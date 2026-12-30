@@ -275,26 +275,29 @@ const page = read("templates/walkthrough.html");
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 // The page's own script with a document that only holds what it writes, as in walkthrough-lang.test.cjs. `click` presses a
 // button with that data, `follow` a link; each returns what section 4 then shows.
-async function open(walk, { diff, state, library, id = "S9-w1", hash = "" } = {}) {
-  const parts = {}, heard = {}, scrolled = [], copied = [], app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+async function open(walk, { diff, state, live, library, id = "S9-w1", hash = "" } = {}) {
+  const given = { state, live }, polls = [], parts = {}, heard = {}, scrolled = [], copied = [], app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const part = k => parts[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView: () => scrolled.push(k) };
-  const ctx = { console: { ...console, error() {} }, queueMicrotask, URLSearchParams, setInterval() {}, addEventListener: (k, f) => { heard[k] = f; }, CSS: { escape: x => x },
+  const ctx = { console: { ...console, error() {} }, queueMicrotask, URLSearchParams, setInterval: f => { polls.push(f); }, addEventListener: (k, f) => { heard[k] = f; }, CSS: { escape: x => x },
     navigator: { platform: "", clipboard: { writeText: async t => { copied.push(t); } } }, location: { search: `?w=${id}`, pathname: "/hub/walkthrough.html", hash } };
   ctx.window = ctx;
   ctx.document = {
     title: "", documentElement: {}, addEventListener: (k, f) => { heard[k] = f; }, createElement: () => ({ remove() {} }),
     getElementById: k => k === "app" ? app : /^(s|b|ch)\d+$/.test(k) ? part(k) : null,
     head: { appendChild(el) {
-      const file = el.src.split("?")[0], [name, v] = file.endsWith(".diff.js") ? ["HUB_DIFF", diff] : file.startsWith("walkthroughs/") ? ["HUB_WALK", walk] : file === "state.js" ? ["HUB_STATE", state] : [];
+      const file = el.src.split("?")[0], [name, v] = file.endsWith(".diff.js") ? ["HUB_DIFF", diff] : file.startsWith("walkthroughs/") ? ["HUB_WALK", walk] : file === "state.js" ? ["HUB_STATE", given.state] : file === "live.js" ? ["HUB_LIVE", given.live] : [];
       queueMicrotask(() => { if (!v) return el.onerror?.(); ctx[name] = JSON.parse(JSON.stringify(v)); el.onload(); });
     } },
   };
   vm.createContext(ctx);
   if (library) vm.runInContext(library, ctx);
   vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
-  for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
+  const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
+  await settle();
   const press = target => { scrolled.length = 0; heard.click({ target }); };
-  return { html: app.innerHTML, scrolled, copied, go: to => { scrolled.length = 0; ctx.location.hash = to; heard.hashchange(); }, code: () => part("b4").innerHTML,
+  // next: the page's next reading, with other files beside it
+  const next = async o => { Object.assign(given, o); for (const f of polls) f(); await settle(); return app.innerHTML; };
+  return { html: app.innerHTML, next, scrolled, copied, go: to => { scrolled.length = 0; ctx.location.hash = to; heard.hashchange(); }, code: () => part("b4").innerHTML,
     click: (data, near = {}) => press({ closest: q => q === "button" ? { dataset: data, closest: x => near[x] ?? null } : null }),
     follow: href => press({ closest: q => q.startsWith("a[") ? { getAttribute: () => href } : null }) };
 }
@@ -797,9 +800,44 @@ test("a round newer than the recorded one is no earlier round, links to no older
     // A round before the recorded one is an earlier round, also by its number and not by its text.
     for (const [round, recorded] of [[1, 2], [9, 10]]) assert.equal(await says(round, recorded), `${older[lang]}${link(recorded, lang)}`, `${level}, ${lang}: round ${round} before ${recorded}`);
     assert.ok((await says(2, 3, { status: "pr", walkApproved: "S9-w2" })).endsWith(link(3, lang)), `${level}, ${lang}: the approved round links to the one after it`);
+    // An item whose id holds "-w" itself: the round is what stands after the last one.
+    const other = async (round, recorded) => saysOf(await render(walk(d => { d.item = "X-w9"; d.round = round; }), { id: `X-w9-w${round}`, diff: DIFF, state: { ...EN, lang, autonomy: level, lanes: [{ name: "l", items: [{ id: "X-w9", title: "Sum", status: "active", walkthrough: `X-w9-w${recorded}` }] }] } })).trim();
+    assert.equal(await other(3, 2), review[level][lang], `${level}, ${lang}: an id with -w in it`);
+    assert.ok((await other(1, 2)).startsWith(older[lang]), `${level}, ${lang}: an id with -w in it, an earlier round`);
     // The recorded round waits for the developer where they approve it.
     assert.equal((await says(2, 2, { status: "walk" })).startsWith("<b>Dev</b>"), level === "low", `${level}, ${lang}: the recorded round`);
   }
+});
+
+// state.js says that an item has a PR, and live.js what that PR is on GitHub: a dropped item keeps its `pr`, and one can be merged there before the hub recorded it.
+test("the line under the title says of a PR that is closed or merged on GitHub what it is, and of a parked item that it is on hold", async () => {
+  const link = "PR #7", closed = { en: `${link} Closed without a merge.`, ko: `${link} 병합 없이 닫힘.` }, merged = { en: `${link} Merged.`, ko: `${link} 병합됨.` };
+  const parked = { en: `This item is on hold. ${link} stays as it is until the item goes on.`, ko: `보류 중인 항목입니다. ${link}도 항목을 다시 시작할 때까지 그대로 둡니다.` }, opened = { en: `${link} is already open and is not merged before you approve.`, ko: `이미 열려 있는 ${link}도 승인 전에는 병합하지 않습니다.` };
+  const on = (state, pr = 7) => ({ prs: { S9: { pr, state } } }), text = html => saysOf(html).replace(/<\/?a\b[^>]*>/g, "").trim();
+  for (const lang of ["en", "ko"]) for (const level of ["very-low", "low", "medium", "high"]) {
+    const says = async (live, o, change = {}) => text(await render(walk(d => { Object.assign(d, change); }), { diff: DIFF, live, state: stateAt(level, lang, { status: "review", ...o }) })), at = `${level}, ${lang}`;
+    for (const status of ["todo", "active", "review", "walk"]) {
+      assert.equal(await says(on("CLOSED"), { status }), closed[lang], `${at}, ${status}: closed`);
+      assert.equal(await says(on("MERGED"), { status }), merged[lang], `${at}, ${status}: merged`);
+      if (level.endsWith("low")) assert.equal((await says(on("OPEN"), { status })).endsWith(opened[lang]), status !== "todo", `${at}, ${status}: open`);
+    }
+    for (const live of [undefined, on("OPEN"), {}]) assert.equal(await says(live, { status: "todo" }), parked[lang], `${at}: parked, ${JSON.stringify(live)}`);
+    // An entry about another PR of the item, as after a new one took its place, says nothing of this one.
+    assert.equal(await says(on("CLOSED", 6), {}), await says(undefined, {}), `${at}: another PR`);
+    // The approved round stays approved, and no approval of a merge is asked for one that cannot be merged.
+    assert.ok((await says(on("CLOSED"), { status: "todo", walkApproved: "S9-w1" })).includes(` ${closed[lang]}`), `${at}: the approved round`);
+    assert.equal(await says(on("CLOSED"), { status: "todo", walkApproved: "S9-w0" }, { afterApproval: true }), closed[lang], `${at}: a round after the approval`);
+    // What the hub recorded holds, whatever an old reading says.
+    assert.equal(await says(on("CLOSED"), { status: "merged" }), merged[lang], `${at}: recorded as merged`);
+  }
+});
+
+test("the line follows GitHub on an open page, and keeps what it said when live.js cannot be read once", async () => {
+  const live = state => ({ prs: { S9: { pr: 7, state } } }), page = await open(walk(), { diff: DIFF, live: live("OPEN"), state: stateAt("low", "en", { status: "review" }) }), text = html => saysOf(html).replace(/<\/?a\b[^>]*>/g, "");
+  assert.ok(text(page.html).endsWith("PR #7 is already open and is not merged before you approve."));
+  assert.equal(text(await page.next({ live: live("CLOSED") })), "PR #7 Closed without a merge.");
+  assert.equal(text(await page.next({ live: undefined })), "PR #7 Closed without a merge.");
+  assert.equal(text(await page.next({ live: live("MERGED") })), "PR #7 Merged.");
 });
 
 test("the first section of a round speaks of an approval to come only at a level where the developer gives one", async () => {
@@ -820,12 +858,14 @@ test("a round not approved yet asks for an approval of the PR only at a level wh
   // A PR that is open before the round is approved: one the worker pushed early, or of a hub that an older version left (walkthrough.md, "An open PR without an approved walkthrough").
   // It names no round: after a change the developer asked for, the hub asks about the round after this page's.
   const askOpen = { en: `Once the independent review passes, the hub explains the walkthrough and asks for your approval. ${PR} is already open and is not merged before you approve.`, ko: `독립 리뷰를 통과하면 허브가 워크스루로 설명하고 승인을 요청합니다. 이미 열려 있는 ${PR}도 승인 전에는 병합하지 않습니다.` };
+  // An item at todo with a PR is one the developer parked or dropped (cleanup.md): its review and its approval wait too.
+  const onHold = { en: `This item is on hold. ${PR} stays as it is until the item goes on.`, ko: `보류 중인 항목입니다. ${PR}도 항목을 다시 시작할 때까지 그대로 둡니다.` };
   const chip = { own: { en: "PR opens once approved", ko: "PR은 승인 후 생성" }, hub: { en: "PR opens once the review passes", ko: "PR은 리뷰 통과 후 생성" } };
   const wrong = [];
   for (const lang of ["en", "ko"]) for (const level of ["high", "medium", "low", "very-low", undefined]) for (const status of ["todo", "ready", "active", "review", "walk", "blocked", "pr", "merged"]) for (const pr of status === "pr" || status === "merged" ? [7] : [undefined, 7]) {
     const hub = level === "high" || level === "medium", html = await render(walk(), { diff: DIFF, state: stateAt(level, lang, { status, pr, prUrl: pr && "https://example.com/pull/7" }) });
     const says = saysOf(html).trim(), at = `${level}, ${lang}, ${status}, ${pr ? "PR open" : "no PR"}`;
-    const want = status === "merged" ? `${PR} ${merged[lang]}` : hub ? pr ? `${isOpen[lang]} ${PR}` : opens[lang] : pr ? askOpen[lang] : ask[lang];
+    const want = status === "merged" ? `${PR} ${merged[lang]}` : status === "todo" && pr ? onHold[lang] : hub ? pr ? `${isOpen[lang]} ${PR}` : opens[lang] : pr ? askOpen[lang] : ask[lang];
     // At the levels where the developer approves, an item that waits for them asks them by name.
     if (!hub && status === "walk") assert.ok(says.startsWith("<b>Dev</b>") && says.includes(pr ? { en: "is not merged before you approve", ko: "승인 전에는 병합하지 않습니다" }[lang] : { en: "The PR is not created before you approve.", ko: "승인 전에는 PR이 만들어지지 않습니다." }[lang]), `${at}: ${says}`);
     else if (says !== want) wrong.push(`${at}: ${says}`);
