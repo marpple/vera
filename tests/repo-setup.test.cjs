@@ -188,12 +188,53 @@ test("what a line of the part must name stands once, in tests/AGENTS.md", () => 
 test("the template says what belongs in a body and what it leaves out", () => {
   const template = read(".github/PULL_REQUEST_TEMPLATE.md");
   const what = between(template, "\n## What\n", "\n## "), verification = between(template, "\n## Verification\n", "\n## ");
-  assert.ok(what.includes("The change and the reason for it, with a table only when cases differ."), "## What does not say what belongs there");
+  assert.ok(what.includes("The change and the reason for it, with a table only when cases differ or when there are several fixes, a row for each."), "## What does not say what belongs there");
   assert.ok(verification.includes("The commands you ran and what they printed."), "## Verification does not say what belongs there");
   const [, out] = template.match(/<!-- Left out of the body: ([^>]+) -->/) || [];
   assert.ok(out, "the template does not say what a body leaves out");
   for (const needle of ["the story of the review rounds and what each found", "lists of mutations", "earlier versions of the change", "The review's record holds those."])
     assert.ok(out.includes(needle), `the template does not leave out: ${needle}`);
+});
+
+// When one pull request may hold several small fixes (#734). Three places state it, each on one line: the guide of an agent,
+// the guide of a contributor, and the checklist that every pull request carries. A line that changes in one of them alone fails.
+const SEVERAL = { "AGENTS.md": ["\n## Commits and pull requests\n", "- "], "CONTRIBUTING.md": ["\n## 4. Open the pull request\n", "- "],
+  ".github/PULL_REQUEST_TEMPLATE.md": ["\n## Checklist\n", "- [ ] This pull request follows this rule: "] };
+const severalRule = (rel) => {
+  const [section, lead] = SEVERAL[rel], opens = `${lead}A pull request has one concern`;
+  const lines = between(read(rel), section, "\n## ").split("\n").filter((line) => line.startsWith(opens));
+  assert.strictEqual(lines.length, 1, `${rel}, "${section.trim()}", does not state once when a pull request may hold several small fixes`);
+  return lines[0].slice(lead.length);
+};
+
+test("both guides and the template's checklist say in the same words when one pull request may hold several small fixes, and what stays alone", () => {
+  const rules = Object.keys(SEVERAL).map((rel) => [rel, severalRule(rel)]);
+  for (const [rel, rule] of rules) {
+    for (const needle of ["it may hold several small fixes when all of these are true:",
+      "they are of one area (the same script or the same part of a page)",
+      "each is small and has its own issue, and the pull request closes each (`Closes #a`, `Closes #b`)",
+      "`## What` has a row for each fix, and each fix has its own test",
+      "A change stays alone in two cases, however small it is:",
+      "it changes one of the five points of `AGENTS.md`, \"Check\", so that its run and its revert stay its own",
+      "it adds a behaviour, or is a release or a promotion"])
+      assert.ok(rule.includes(needle), `${rel} does not say: ${needle}`);
+    assert.strictEqual(rule, rules[0][1], `${rel} states the rule in other words than ${rules[0][0]}`);
+  }
+  // No other line of a guide asks for one concern without the fixes that may share a pull request.
+  for (const rel of [...Object.keys(SEVERAL), "README.md", "SECURITY.md", ".github/AGENTS.md", "skills/AGENTS.md", "tests/AGENTS.md", "docs/maintaining-channels.md"])
+    for (const line of read(rel).split("\n").filter((l) => /\bone concern\b/i.test(l))) assert.match(line, /several small fixes/, `${rel} asks for one concern and leaves the several small fixes out: ${line}`);
+});
+
+test("the guides say how a wrong fix is taken out of a pull request that held several", () => {
+  for (const rel of Object.keys(SEVERAL))
+    assert.ok(severalRule(rel).endsWith(" A fix that turns out wrong is taken out by a new pull request that removes that fix alone, not by a revert of the whole."), `${rel} does not say how a wrong fix is taken out again`);
+});
+
+test("the title, the commit and the body of a pull request with several fixes name each of them", () => {
+  for (const rel of ["AGENTS.md", "CONTRIBUTING.md"])
+    assert.ok(between(read(rel), SEVERAL[rel][0], "\n## ").includes("With several fixes, the title names the area and what the fixes have in common, and the body of the squash commit lists each fix."), `${rel} does not say what the title and the squash commit name`);
+  assert.ok(read("AGENTS.md").includes("with a table when cases differ and a row for each fix when there are several"), "AGENTS.md does not ask for a row for each fix under ## What");
+  assert.ok(between(read(".github/PULL_REQUEST_TEMPLATE.md"), "\n## Issue\n", "\n## ").includes("With several fixes, a line for each: Closes #12, then Closes #13."), "the template does not ask for a line for each issue");
 });
 
 test("the rule documents say when a change to the hub needs a sandbox run before the merge, and when the release runs it", () => {

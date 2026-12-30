@@ -4,11 +4,11 @@
 
 <!-- Left out of the body: the story of the review rounds and what each found, lists of mutations, and earlier versions of the change. The review's record holds those. -->
 
-<!-- The change and the reason for it, with a table only when cases differ. Include the change record from docs/maintaining-channels.md#change-record; for a pull request that changes no file under skills/, hooks/ or canary/, one line of it is enough, and the two checklist lines about the sandbox may go. -->
+<!-- The change and the reason for it, with a table only when cases differ or when there are several fixes, a row for each. Include the change record from docs/maintaining-channels.md#change-record; for a pull request that changes no file under skills/, hooks/ or canary/, one line of it is enough, and the two checklist lines about the sandbox may go. -->
 
 ## Issue
 
-<!-- The issue this closes, such as: Closes #12. When there is none (a release, a typo), say why in one line. -->
+<!-- The issue this closes, such as: Closes #12. With several fixes, a line for each: Closes #12, then Closes #13. When there is none (a release, a typo), say why in one line. -->
 
 ## Verification
 
@@ -44,7 +44,7 @@ Run at release: <why none of the five points applies, and what the release's run
 
 ## Checklist
 
-- [ ] This pull request has one concern.
+- [ ] This pull request follows this rule: A pull request has one concern, but it may hold several small fixes when all of these are true: they are of one area (the same script or the same part of a page); each is small and has its own issue, and the pull request closes each (`Closes #a`, `Closes #b`); `## What` has a row for each fix, and each fix has its own test. A change stays alone in two cases, however small it is: it changes one of the five points of `AGENTS.md`, "Check", so that its run and its revert stay its own; or it adds a behaviour, or is a release or a promotion. A fix that turns out wrong is taken out by a new pull request that removes that fix alone, not by a revert of the whole.
 - [ ] I checked the commits and public evidence for private data using the [security checklist](https://github.com/marpple/vera/blob/main/SECURITY.md#reviewing-a-public-contribution).
 - [ ] For changes to workflows, checks, hooks or approval rules, I described the permission impact and requested human review, or none of these changed.
 - [ ] I ran `node tools/test-changed.cjs` from the repo root and every test it picked passed.
