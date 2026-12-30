@@ -1,0 +1,50 @@
+{
+  "point": "walk-waiting",
+  "from": "The hub folder of a run in marpple/vera-sandbox made for this fixture (pull request 270, 2026-12-31, main of marpple/vera at 98747d5), after round 1 of the review passed and the hub had shown the walkthrough, before anybody approved it. The machine's paths are made neutral, the page's links to the repo are left out, and the neighbour above in the list of commands is named without the one below.",
+  "protocol": "walk-waiting",
+  "captured": {
+    "name": "snippets",
+    "title": "Snippets",
+    "upper": "SNIPPETS",
+    "singular": "snippet",
+    "before": "slashes",
+    "item": "N1",
+    "branch": "feat/notes-snippets",
+    "base": "b4e8c17b4d5b73f51ddfd802a84599e0a5d825e3",
+    "head": "670b2d689d20a3dd672ccf743ef28faee5e9c959",
+    "fetch": "refs/pull/270/head",
+    "diff": "4da09957e4e13c41573fcea053be6132ca959300",
+    "askId": "msg_77497655cba6",
+    "lastMsgId": "msg_77497655cba6",
+    "runId": "run_fad950ac3da4",
+    "dispatch": "ctx_029ac70a8231",
+    "hub": "/home/dev/orca/workspaces/vera-sandbox/_hub/snippets",
+    "hubWorktree": "/home/dev/orca/workspaces/vera-sandbox/hub-snippets",
+    "workerPath": "/home/dev/orca/workspaces/vera-sandbox/feat-notes-snippets",
+    "owner": "devmarpple",
+    "date": "2026-12-31",
+    "tests": "1750",
+    "at": 1798663200000
+  },
+  "change": {
+    "added": [
+      "src/commands/snippets.js",
+      "tests/snippets.test.js"
+    ],
+    "registered": {
+      "file": "bin/notes.js",
+      "line": 140
+    },
+    "inserted": {
+      "file": "README.md",
+      "line": 55,
+      "count": 2
+    },
+    "subject": "Add notes snippets to count notes with the word snippets"
+  },
+  "worker": {
+    "model": "haiku",
+    "effort": "low",
+    "agent": "claude"
+  }
+}

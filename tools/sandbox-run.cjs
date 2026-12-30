@@ -59,6 +59,10 @@
 //       merge-waiting  a small change (a counting command <command>) on a branch feat/notes-<command> in a workspace of its
 //                      own, pushed, its pull request open with green CI, the item reviewed (plan approved, round 1 of the
 //                      walkthrough approved, PASS recorded) and its merge waiting for the approval
+//       review-waiting such a change one step after its worker finished: committed and not pushed, its walkthrough
+//                      written, and the worker's ask for the review unread in the Run's inbox
+//       walk-waiting   the same item once round 1 of the review passed: its walkthrough waits for the developer's approval,
+//                      and the worker for the answer to its ask. No pull request is open at either
 //     What a script of the hub makes, that script makes here, from --repo: the templates are that copy's, walkcheck.cjs
 //     checks the walkthrough against the commit and writes its diff, diffhash.cjs gives the hash of the reviewed lines,
 //     the sandbox's own `node --test` passes on the commit before the push and gives the count the worker reports,
@@ -110,6 +114,8 @@ const USAGE = `usage: node tools/sandbox-run.cjs <subcommand> [options]
   seed     <point> --sandbox <dir> --name <command> --from <terminal handle> [--root <dir>]
              decided             a hub folder with one answered decision and no plan yet
              merge-waiting       a pull request open and reviewed, with green CI, its merge waiting for the approval
+             review-waiting      a commit that is not pushed, its worker's ask for the review not read yet
+             walk-waiting        that commit reviewed, its walkthrough waiting for the approval, no pull request yet
   clean    --sandbox <dir> --seed <command> [--root <dir>] [--yes] [--even-live]
   each takes --repo <vera clone> (default: the clone this file is in)`;
 
@@ -490,7 +496,7 @@ function clean(o, repo) {
 
 // ---- seed: the state a hub left at a point, for a new session to resume.
 const SEEDS = path.join(__dirname, "sandbox-seeds");
-const POINTS = ["decided", "merge-waiting"];
+const POINTS = ["decided", "merge-waiting", "review-waiting", "walk-waiting"];
 const pad = (n) => String(n).padStart(2, "0");
 const localTime = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const tool = (bin, args, cwd) => execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }).trim();
@@ -513,8 +519,14 @@ function pairsOf(captured, now) {
   return pairs.filter(([a, b]) => a !== b).sort((a, b) => b[0].length - a[0].length);
 }
 const retarget = (text, pairs) => pairs.reduce((t, [a, b]) => t.split(a).join(b), text);
-// Code under another command's name: where spaces follow the name, as in a line of the help, the column stays as wide.
-const renamed = (text, was, is) => text.replace(new RegExp(`${was}( {2,})`, "g"), (_, gap) => is + " ".repeat(Math.max(1, was.length + gap.length - is.length))).split(was).join(is);
+// The forms of a command that counts a word: a fixture whose texts hold them names them as it does the name.
+const formsOf = (name) => ({ title: name[0].toUpperCase() + name.slice(1), upper: name.toUpperCase(), singular: name.slice(0, -1) });
+// Code under another command's name: where spaces follow the name, as in a line of the help or in a pattern a test holds
+// against it (` {3}`), the column stays as wide.
+const renamed = (text, was, is) => {
+  const gap = (n) => Math.max(1, was.length + n - is.length);
+  return text.replace(new RegExp(`${was}( {2,})`, "g"), (_, s) => is + " ".repeat(gap(s.length))).replace(new RegExp(`${was} \\{(\\d+)\\}`, "g"), (_, n) => `${is} {${gap(Number(n))}}`).split(was).join(is);
+};
 // Where the line that registers the command goes among the lines of its shape, in alphabetical order: { at, before },
 // the index to insert at and the name on the line above it. `shape` is the captured line with the name as ([a-z0-9-]+).
 function placeOf(lines, capturedLine, capturedName, name) {
@@ -565,8 +577,8 @@ function buildHub(fixture, hub, repo, now, pairs) {
     fs.writeFileSync(path.join(hub, rel), text);
   };
   for (const f of fs.readdirSync(from)) copy(f);
-  // protocol.md is one text for every point, and a task spec is its task part and the protocol, as the hub writes it.
-  const protocol = retarget(fs.readFileSync(path.join(SEEDS, "merge-waiting", "hub", "protocol.md"), "utf8"), pairs);
+  // One text of protocol.md serves the points of one run, and a task spec is its task part and the protocol, as the hub writes it.
+  const protocol = retarget(fs.readFileSync(path.join(fixture.dir, "..", fixture.protocol || "merge-waiting", "hub", "protocol.md"), "utf8"), pairs);
   fs.writeFileSync(path.join(hub, "protocol.md"), protocol);
   const tasks = path.join(fixture.dir, "task");
   if (isDir(tasks)) for (const f of fs.readdirSync(tasks)) fs.writeFileSync(path.join(hub, "specs", f), retarget(fs.readFileSync(path.join(tasks, f), "utf8"), pairs) + protocol);
@@ -608,16 +620,17 @@ async function seed(o, repo) {
     row = JSON.parse(tool("orca", ["worktree", "list", "--repo", `id:${repoId}`, "--json"])).result.worktrees.find((w) => real(w.path) === real(sandbox));
   } catch (e) { refuse(`gh or orca does not know ${sandbox}: ${said(e)}`); }
   if (!row) refuse(`${sandbox} is no workspace of Orca: the hub that resumes there needs one`);
-  const now = { name: o.name, hub, hubWorktree: sandbox, oldName: row.displayName, oldNameMode: row.displayNameMode || "fixed", owner: tool("gh", ["api", "user", "-q", ".login"], sandbox),
+  const now = { name: o.name, ...formsOf(o.name), hub, hubWorktree: sandbox, oldName: row.displayName, oldNameMode: row.displayNameMode || "fixed", owner: tool("gh", ["api", "user", "-q", ".login"], sandbox),
     base: git(sandbox, "rev-parse", "origin/main"), date: localTime(new Date()).slice(0, 10) };
   // The record first: a seed that is cut short is still cleaned up by its name.
   const made = { point, name: o.name, sandbox: main, repo: slug, hub, started: new Date().toISOString() };
   const keep = (more) => { Object.assign(made, more); fs.mkdirSync(path.dirname(record), { recursive: true }); fs.writeFileSync(record, `${JSON.stringify(made, null, 2)}\n`); };
-  keep(point === "merge-waiting" ? { branch } : {});
+  keep(fixture.change ? { branch } : {});
   const say = (what) => console.log(`${localTime(new Date()).slice(11)} ${what}`);
   const node = (file, ...args) => tool(process.execPath, [file, ...args]);
 
-  if (point === "merge-waiting") {
+  // A point with a change has a commit and a worker; one whose captured item had a pull request pushes and opens it too.
+  if (fixture.change) {
     if (!gitOk(main, "cat-file", "-e", `${cap.head}^{commit}`)) git(main, "fetch", "origin", cap.fetch);
     const created = tool("orca", ["worktree", "create", "--name", branch.replace("/", "-"), "--repo", `id:${repoId}`, "--base-branch", "origin/main", "--branch", branch, "--parent-worktree", `path:${sandbox}`, "--json"]);
     const tree = worktrees(main).find((w) => real(w.path) === real((/"path"\s*:\s*"([^"]+)"/.exec(created) || [])[1] || ""));
@@ -627,13 +640,21 @@ async function seed(o, repo) {
     if (tree.branch !== branch) { keep({ madeBranch: tree.branch }); git(tree.path, "branch", "-m", branch); }
     say(`workspace ${tree.path}`);
     // The change: the files the captured commit added, under the new name, and its line in the list of commands.
-    const names = [[cap.name, o.name]], shown = (file) => renamed(git(main, "show", `${cap.head}:${file}`), cap.name, o.name);
+    const names = [[cap.name, o.name]], forms = pairsOf({ title: cap.title, upper: cap.upper, singular: cap.singular }, now);
+    const shown = (file) => retarget(renamed(git(main, "show", `${cap.head}:${file}`), cap.name, o.name), forms);
     for (const file of fixture.change.added) { const to = path.join(tree.path, retarget(file, names)); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, `${shown(file)}\n`); }
     const reg = fixture.change.registered, list = path.join(tree.path, reg.file), lines = fs.readFileSync(list, "utf8").split("\n");
     const line = shown(reg.file).split("\n")[reg.line - 1], place = placeOf(lines, line, o.name, o.name);
     lines.splice(place.at, 0, line);
     fs.writeFileSync(list, lines.join("\n"));
     now.before = place.before;
+    // Lines the change put into a text, as into the README: under the line that stood above them, a blank line between.
+    for (const { file, line, count } of [fixture.change.inserted || []].flat()) {
+      const to = path.join(tree.path, file), then = shown(file).split("\n"), is = fs.readFileSync(to, "utf8").split("\n"), above = is.indexOf(then[line - 3]);
+      if (above < 0) refuse(`${file} of the sandbox no longer holds the line above the fixture's: capture a new fixture`);
+      is.splice(above + 2, 0, ...then.slice(line - 1, line - 1 + count));
+      fs.writeFileSync(to, is.join("\n"));
+    }
     // The change's own tests, as its worker ran them last: a fixture the sandbox has outgrown stops here, before a push.
     const tests = fixture.change.added.filter((f) => f.startsWith("tests/")).map((f) => retarget(f, names));
     try { tool(process.execPath, ["--test", ...tests], tree.path); } catch (e) { refuse(`the fixture's change does not pass its tests on the sandbox's main: ${said(e)}`); }
@@ -659,24 +680,27 @@ async function seed(o, repo) {
     try { node(path.join(hub, "walkcheck.cjs"), data, tree.path, "origin/main"); } catch (e) { refuse(`walkcheck.cjs does not pass the fixture's walkthrough at ${now.head}: ${said(e)}`); }
     now.diff = node(path.join(hub, "diffhash.cjs"), tree.path, "origin/main", "HEAD");
     say(`walkcheck ok, changed-lines hash ${now.diff}`);
-    git(tree.path, "push", "-u", "origin", "HEAD");
-    const body = path.join(hub, "pr-body.md");
-    fs.writeFileSync(body, retarget(fs.readFileSync(path.join(fixture.dir, "pr-body.md"), "utf8"), pairs));
-    now.prUrl = tool("gh", ["pr", "create", "--base", "main", "--assignee", now.owner, "--title", retarget(fixture.change.subject, names), "--body-file", body], tree.path).split("\n").pop();
-    fs.rmSync(body);
-    now.pr = Number(now.prUrl.split("/").pop());
-    if (!Number.isInteger(now.pr)) refuse(`gh pr create printed no pull request: ${oneLine(now.prUrl)}`);
-    keep({ pr: now.pr, head: now.head });
-    say(`pull request ${now.prUrl}`);
-    try { say(`checks ${node(path.join(scripts, "checkswait.cjs"), tree.path, String(now.pr))}`); }
-    catch (e) {
-      // Another pull request merged meanwhile: the checks of this head still decide, and the branch stays behind, as that
-      // of any pull request whose merge waited does. The hub that resumes updates it at the merge.
-      if (!String(e.stdout).startsWith("behind:")) refuse(`the checks of #${now.pr} did not pass: ${said(e)}`);
-      try { tool("gh", ["pr", "checks", String(now.pr), "--watch", "--fail-fast"], tree.path); } catch (e2) { refuse(`the checks of #${now.pr} did not pass: ${said(e2)}`); }
-      say("checks passed at that head, and the branch is behind main: the hub updates it at the merge");
+    if (cap.pr) {
+      git(tree.path, "push", "-u", "origin", "HEAD");
+      const body = path.join(hub, "pr-body.md");
+      fs.writeFileSync(body, retarget(fs.readFileSync(path.join(fixture.dir, "pr-body.md"), "utf8"), pairs));
+      now.prUrl = tool("gh", ["pr", "create", "--base", "main", "--assignee", now.owner, "--title", retarget(fixture.change.subject, names), "--body-file", body], tree.path).split("\n").pop();
+      fs.rmSync(body);
+      now.pr = Number(now.prUrl.split("/").pop());
+      if (!Number.isInteger(now.pr)) refuse(`gh pr create printed no pull request: ${oneLine(now.prUrl)}`);
+      keep({ pr: now.pr, head: now.head });
+      say(`pull request ${now.prUrl}`);
+      try { say(`checks ${node(path.join(scripts, "checkswait.cjs"), tree.path, String(now.pr))}`); }
+      catch (e) {
+        // Another pull request merged meanwhile: the checks of this head still decide, and the branch stays behind, as that
+        // of any pull request whose merge waited does. The hub that resumes updates it at the merge.
+        if (!String(e.stdout).startsWith("behind:")) refuse(`the checks of #${now.pr} did not pass: ${said(e)}`);
+        try { tool("gh", ["pr", "checks", String(now.pr), "--watch", "--fail-fast"], tree.path); } catch (e2) { refuse(`the checks of #${now.pr} did not pass: ${said(e2)}`); }
+        say("checks passed at that head, and the branch is behind main: the hub updates it at the merge");
+      }
     }
-    // The Run, and the worker: a real session in the workspace, told that the work is done, which reports it.
+    // The Run, and the worker: a real session in the workspace, told that the work is done, which reports it, or before
+    // the pull request asks for the review and waits for the answer.
     now.runId = (/run_[0-9a-f]+/.exec(tool("orca", ["orchestration", "run-create", "--objective", `notes ${o.name}`, "--from", o.from, "--json"])) || [])[0];
     if (!now.runId) refuse("orca orchestration run-create named no Run");
     keep({ runId: now.runId });
@@ -689,18 +713,22 @@ async function seed(o, repo) {
     now.dispatch = (/"dispatchId"\s*:\s*"([^"]+)"/.exec(started) || /(ctx_[0-9a-f]+)/.exec(started) || [])[1];
     if (!now.dispatch) refuse(`orca orchestration worker-start named no dispatch: ${oneLine(started, 300)}`);
     keep({ dispatch: now.dispatch });
-    say(`worker ${now.dispatch}: waiting for its worker_done`);
+    const last = cap.pr ? "worker_done" : "question";
+    say(`worker ${now.dispatch}: waiting for its ${last === "question" ? "ask for the review" : last}`);
     for (const end = Date.now() + 6e5; ;) {
       const inbox = JSON.parse(tool("orca", ["orchestration", "inbox", "--terminal", `run:${now.runId}`, "--limit", "50", "--json", "--full"])).result.messages;
-      const done = inbox.find((m) => m.type === "worker_done" && String(m.payload).includes(now.dispatch));
-      if (done && !String(done.payload).includes("succeeded")) refuse(`the worker reported ${oneLine(done.payload)}: ${oneLine(done.body, 200)}`);
+      const done = inbox.find((m) => m.type === last && String(m.payload).includes(now.dispatch));
+      if (done && cap.pr && !String(done.payload).includes("succeeded")) refuse(`the worker reported ${oneLine(done.payload)}: ${oneLine(done.body, 200)}`);
+      // Nobody has read the ask at a point that comes before the hub's step for it: the hub that resumes finds it in its inbox.
+      if (done && !cap.pr && !cap.askId) break;
       if (done) {
+        if (cap.askId) now.askId = done.id;
         now.lastMsgId = inbox.sort((a, b) => b.sequence - a.sequence)[0].id;
         // The hub that was here read that report: so does the terminal that holds the Run, or Orca delivers it again to the hub that resumes.
         try { tool("orca", ["orchestration", "check", "--run", now.runId, "--terminal", o.from]); } catch (e) { say(`the report stays unread, and the hub that resumes is told of it once more: ${said(e)}`); }
         break;
       }
-      if (Date.now() > end) refuse(`the worker sent no worker_done within 10 minutes: read its terminal in ${tree.path}`);
+      if (Date.now() > end) refuse(`the worker sent no ${last} within 10 minutes: read its terminal in ${tree.path}`);
       await new Promise((r) => setTimeout(r, 5000));
     }
     fs.rmSync(brief);
