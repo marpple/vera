@@ -73,6 +73,29 @@ test("outgoing references, messages, paths and added lines are checked without p
   check(0, `HEAD ${clean} refs/heads/change ${old}\n`);
 });
 
+test("a file in a folder and a commit without a parent are read as any other", t => {
+  const { git, write, commit, marker, check, base } = fixture(t);
+  const push = head => `HEAD ${head} refs/heads/topic ${base}\n`;
+  // git names the files of a folder only when asked to.
+  fs.mkdirSync(path.join(git("rev-parse", "--show-toplevel"), "deep/er"), { recursive: true });
+  write("deep/er/.env", "fixture");
+  const nested = commit("Add a nested file");
+  const named = check(1, push(nested));
+  assert.ok(named.includes("file name") && named.includes(nested.slice(0, 12)), named);
+  // A history that starts anew and is merged in: its first commit has no parent to be read against.
+  git("checkout", "-q", "--orphan", "other", base);
+  git("rm", "-rqf", ".");
+  write("else", marker);
+  const root = commit("Start elsewhere");
+  write("else", "public");
+  commit("Clean up");
+  git("checkout", "-q", "main");
+  git("reset", "-q", "--hard", base);
+  git("merge", "-q", "--allow-unrelated-histories", "--no-ff", "-m", "Merge the other history", "other");
+  const added = check(1, push(git("rev-parse", "HEAD")));
+  assert.ok(added.includes("added text") && added.includes(root.slice(0, 12)), added);
+});
+
 test("an annotated tag is checked even when its commit is public", t => {
   const { git, marker, check } = fixture(t);
   git("tag", "-a", "topic", "-m", marker);
@@ -95,4 +118,141 @@ test("Git runs the trusted hook on a real push and the remote stays unchanged on
   commit("Restore guide");
   assert.throws(push, e => e.stderr.includes("review added text") && !e.stderr.includes(marker));
   assert.equal(git("--git-dir=.git/receiver", "rev-parse", "refs/heads/topic"), base);
+});
+
+// A branch that is on the remote and was brought onto a newer main: the range from its old head held main's own commits,
+// which are public already, and the push stopped on a line one of them added.
+function moved(t) {
+  const f = fixture(t), { git, write, commit, base } = f;
+  git("checkout", "-q", "-b", "topic");
+  write("notes", "mine");
+  const pushed = commit("Add notes");
+  git("checkout", "-q", "-b", "trunk", base);
+  write("guide", "https://github.com/" + "marpple/example-internal");
+  write(".env.example", "fixture"); // a name that stops a push, which main already holds too
+  const trunk = commit("Document the other repository");
+  git("update-ref", "refs/remotes/origin/main", trunk);
+  git("checkout", "-q", "topic");
+  const push = head => `HEAD ${head} refs/heads/topic ${pushed}\n`;
+  return { ...f, pushed, trunk, push };
+}
+
+test("a branch rebased onto a newer main is checked for its own commits, not for those main already holds", t => {
+  const { git, write, commit, marker, check, trunk, push } = moved(t);
+  git("rebase", "-q", trunk);
+  const rebased = git("rev-parse", "HEAD");
+  assert.match(check(0, push(rebased)), /checked 1 commits/, "the commit of the branch, written again by the rebase");
+  // The local origin/main says nothing of another remote: a push there is read from the old head, main's commit included.
+  assert.ok(check(1, push(rebased), ["--pre-push", "elsewhere", "unused"]).includes(trunk.slice(0, 12)));
+  // A commit the rebase wrote again is new, whatever the old head held.
+  write("notes", marker);
+  git("add", "-A");
+  git("commit", "-q", "--amend", "--no-edit");
+  const amended = git("rev-parse", "HEAD");
+  assert.ok(check(1, push(amended)).includes(amended.slice(0, 12)));
+  write("notes", "mine");
+  commit("Clean up");
+  assert.ok(check(1, push(git("rev-parse", "HEAD"))).includes(amended.slice(0, 12)), "a later cleanup hides nothing");
+});
+
+test("a merge of main is checked for the lines no parent holds", t => {
+  const { git, write, commit, marker, check, trunk, pushed, push } = moved(t);
+  git("merge", "-q", "--no-ff", "-m", "Merge main", trunk);
+  const merge = git("rev-parse", "HEAD");
+  assert.match(check(0, push(merge)), /checked 1 commits/, "the merge alone: main's commit is public, and the merge added nothing");
+  assert.match(check(0), /checked 2 commits/, "a run by hand, from origin/main: the branch's commit and the merge");
+  // The merge's own edit, in a file each parent has and in a new one.
+  for (const [file, data, reason] of [["guide", marker, "added text"], [marker, "clean", "file name"]]) {
+    git("reset", "-q", "--hard", pushed);
+    git("merge", "-q", "--no-ff", "--no-commit", trunk);
+    write(file, data);
+    const own = commit("Merge main");
+    const out = check(1, push(own));
+    assert.ok(out.includes(reason) && out.includes(own.slice(0, 12)), out);
+  }
+  // A line that only the branch's own parent holds was read when that parent was pushed.
+  git("reset", "-q", "--hard", pushed);
+  write("notes", "https://github.com/" + "marpple/example-internal");
+  const linked = commit("Add a link");
+  git("merge", "-q", "--no-ff", "-m", "Merge main", trunk);
+  assert.match(check(0, `HEAD ${git("rev-parse", "HEAD")} refs/heads/topic ${linked}\n`), /checked 1 commits/);
+  // Against a parent that holds the file as binary git shows no lines, so that parent clears none of the merge's.
+  git("reset", "-q", "--hard", pushed);
+  git("checkout", "-q", "trunk");
+  write("notes", "\0");
+  const binary = commit("Add binary notes");
+  git("update-ref", "refs/remotes/origin/main", binary);
+  git("checkout", "-q", "topic");
+  git("merge", "-q", "-s", "ours", "--no-commit", binary);
+  write("notes", "mine\n" + marker);
+  const text = commit("Merge main");
+  const stopped = check(1, push(text));
+  assert.ok(stopped.includes("added text") && stopped.includes(text.slice(0, 12)), stopped);
+  // The same with the binary parent first: main merges the branch.
+  git("checkout", "-q", "--detach", binary);
+  git("merge", "-q", "-s", "ours", "--no-commit", pushed);
+  write("notes", "mine\n" + marker);
+  const reverse = commit("Merge the branch");
+  const first = check(1, push(reverse));
+  assert.ok(first.includes("added text") && first.includes(reverse.slice(0, 12)), first);
+  // A file that is binary against one parent alone is named for a review by hand: its lines were read against the other.
+  git("checkout", "-q", "topic");
+  git("reset", "-q", "--hard", pushed);
+  git("merge", "-q", "-s", "ours", "--no-commit", binary);
+  write("notes", "mine\nand more");
+  const half = commit("Merge main");
+  const named = check(0, push(half));
+  assert.ok(named.includes(`review binary content in ${half.slice(0, 12)} manually`), named);
+  // A binary file the merge itself changed is named too.
+  git("reset", "-q", "--hard", pushed);
+  write("shot", "\0one");
+  const shot = commit("Add a shot");
+  git("merge", "-q", "-s", "ours", "--no-commit", binary);
+  write("shot", "\0two");
+  const edited = commit("Merge main");
+  const notice = check(0, `HEAD ${edited} refs/heads/topic ${shot}\n`);
+  assert.ok(notice.includes(`review binary content in ${edited.slice(0, 12)} manually`), notice);
+  git("update-ref", "refs/remotes/origin/main", trunk);
+  // A binary file that one parent brought stops no line of the other from being held: main's link is public, beside the branch's shot.
+  git("reset", "-q", "--hard", shot);
+  git("merge", "-q", "--no-ff", "-m", "Merge main", trunk);
+  assert.match(check(0, `HEAD ${git("rev-parse", "HEAD")} refs/heads/topic ${shot}\n`), /checked 1 commits/);
+  // A side branch that is not public is still read commit by commit.
+  git("reset", "-q", "--hard", pushed);
+  git("checkout", "-q", "-b", "side", pushed);
+  write("more", marker);
+  const side = commit("Add more");
+  write("more", "public");
+  commit("Clean up");
+  git("checkout", "-q", "topic");
+  git("merge", "-q", "--no-ff", "-m", "Merge side", "side");
+  assert.ok(check(1, push(git("rev-parse", "HEAD"))).includes(side.slice(0, 12)));
+});
+
+test("without a local origin/main, a branch on the remote is checked from its old head as before", t => {
+  const { git, write, commit, check, trunk, push } = moved(t);
+  git("update-ref", "-d", "refs/remotes/origin/main");
+  write("notes", "mine too");
+  const next = commit("Add to the notes");
+  assert.match(check(0, push(next)), /checked 1 commits/);
+  git("rebase", "-q", trunk);
+  assert.ok(check(1, push(git("rev-parse", "HEAD"))).includes(trunk.slice(0, 12)), "nothing says that main's commit is public");
+  check(2, `HEAD ${next} refs/heads/new ${"0".repeat(40)}\n`); // a new branch has no base to start from
+});
+
+test("a merge of several branches counts what is new against every parent", t => {
+  const { git, write, commit, marker, check, trunk, pushed, push } = moved(t);
+  git("checkout", "-q", "-b", "side", pushed);
+  write("more", "public");
+  commit("Add more");
+  git("checkout", "-q", "topic");
+  // main is the last of three parents: what it brought is new against the other two, and public.
+  git("merge", "-q", "--no-ff", "-m", "Merge both", "side", trunk);
+  assert.match(check(0, push(git("rev-parse", "HEAD"))), /checked 2 commits/, "the side branch's commit and the merge");
+  git("reset", "-q", "--hard", pushed);
+  git("merge", "-q", "--no-ff", "--no-commit", "side", trunk);
+  write("more", marker);
+  const own = commit("Merge both");
+  const out = check(1, push(own));
+  assert.ok(out.includes("added text") && out.includes(own.slice(0, 12)), out);
 });
