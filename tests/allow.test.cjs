@@ -254,6 +254,8 @@ test("high allows every command and edit, an rm outside the worktree included, a
   assert.deepStrictEqual(p.ask, [], "high asks about something: a prompt waits for a developer who is not there");
   for (const tool of ["Bash", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"])
     assert.ok(p.allow.includes(tool), `high does not allow every use of ${tool}`);
+  // Without it Claude Code refuses a harmless rm for a dot that another command of its line passes (#758). It allows no command that Bash does not.
+  assert.deepStrictEqual(p.allow.filter((r) => r.startsWith("Bash")), ["Bash", "Bash(rm *)"], "high allows rm by name beside Bash, as every other level does");
   assert.doesNotMatch(JSON.stringify(p), /\(\*\)/, "a (*) rule keeps a file tool inside the working directories");
   const denied = (cmd) => p.deny.some((r) => matches(r, cmd));
   const allowed = (cmd) => p.allow.some((r) => matches(r, cmd)) && !denied(cmd);
@@ -982,7 +984,7 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
     for (const base of ["develop", "a b"]) assert.deepStrictEqual(bytesIn(written("medium", base)), bytesIn(written("medium")), base);
     // Canary's experiments change its rules; Stable's change only with a change to high itself.
     const sha = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex");
-    if (channel === "Stable") assert.deepStrictEqual(plain.map(sha), ["2373e9c56fcd84281808bb5f4c49ea76a03f605dd280a8521b8da2448d19679b",
+    if (channel === "Stable") assert.deepStrictEqual(plain.map(sha), ["def5e37c570026392217645dd490af313c2cf2a13201edf814ff19847c926db6",
       "89d1d9eb6d723d0712c749e611f14dfb3e78e78629a1d269fe2c785976f29d53"], "the rules of high changed");
   });
 
@@ -1200,5 +1202,7 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the 
   assert.match(part, new RegExp(`\\n- \`${WHOLE}:\`: at every level, \`reply\` [^\\n]*one by one[^\\n]*the \`rm\` alone, with literal paths inside its worktree`));
   assert.match(part, new RegExp(`\\n- \`${PROTECTED}:\`, \`${UNKNOWN}:\`, or anything else: the refusal holds[^\\n]*"Precedence"`));
   assert.match(part, /only for Claude Code's rules[^\n]*Codex/);
-  assert.match(allow, /\*\*What a rule is compared with\.\*\*[^\n]*Claude Code 2\.1\.358[^\n]*default, auto and bypass modes[^\n]*`acceptEdits`/);
+  assert.match(allow, /\*\*What a rule is compared with\.\*\*[^\n]*Claude Code 2\.1\.358[^\n]*default, auto and bypassPermissions mode[^\n]*With `Bash\(rm \*\)` beside it[^\n]*that line runs[^\n]*each protected target[^\n]*stays refused[^\n]*refused with both/);
+  assert.match(allow, /by its bare name \(`Bash`, [^)]*\)[^\n]*and `Bash\(rm \*\)` beside them/);
+  assert.match(rule13, /Claude Code can compare a refusal with the whole line too/);
 });

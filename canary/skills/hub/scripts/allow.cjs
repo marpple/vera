@@ -67,8 +67,10 @@ const FORCE_HIGH = ["--force", "-f", "-ff", ...BUNDLED.flatMap((c) => [`-f${c}`,
 const PUSH_FLAGS = [...FORCE_HIGH, "--mirror", "--all", "--branches"];
 const PUSHES = ["git push", "git -C * push"];
 const pushTo = (p, b) => [` ${b}`, `:${b}`, `:refs/heads/${b}`, ` refs/heads/${b}`].flatMap((t) => [`Bash(${p} *${t})`, `Bash(${p} *${t} *)`]);
+// Bash(rm *) allows nothing that Bash does not. With Bash alone Claude Code also compares the rm rules with a whole line that it can take apart,
+// and refuses a harmless rm for a dot of a later command (#758; measured on 2.1.358, references/allow-list.md).
 const HIGH = {
-  allow: ["Bash", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"],
+  allow: ["Bash", "Bash(rm *)", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"],
   ask: [],
   deny: [...new Set([...MEDIUM.deny, "Bash(gh * pr merge)", "Bash(gh -R* pr merge *)", "Bash(gh --repo* pr merge *)",
     // A trailing " *" matches the bare command only when it is the rule's one wildcard, so git -C * push needs the bare form too.
@@ -386,7 +388,7 @@ function check() {
 }
 
 // explain reads a line Claude Code refused to a worker and prints one line that starts with one of three answers: "only the whole line
-// matched" (exit 0), "the rm itself is protected" (1), "cannot tell" (2). Claude Code compares a rule with the whole line too, so a rule
+// matched" (exit 0), "the rm itself is protected" (1), "cannot tell" (2). Claude Code can compare a rule with the whole line too, so a rule
 // against "rm x . y" refuses a harmless rm for a dot of a later command (#758). It runs and expands nothing of the line, and is no shell:
 // the first answer is only for an rm of plain words that name paths inside the worktree, and all it does not know for sure is "cannot tell".
 const SAYS = ["only the whole line matched", "the rm itself is protected", "cannot tell"];
