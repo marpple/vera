@@ -346,13 +346,14 @@ test("no file has an attribute that changes what git shows, merges or checks out
 
 test("AGENTS.md says when a reviewer may skip the folded files, and to read them in every other case", () => {
   const section = between(read("AGENTS.md"), "\n## Issues, branches, and review\n", "\n## ");
-  for (const needle of ["folded does not mean checked", "A reviewer may skip them only where the log of the `sandbox` check, for the head under review, holds a line that begins with `This pull request changes <n> file(s) of the packaged preview",
-    "**In every other case, open the folded files and read them**, above all where a patch under `tools/canary/` or the profile changed.",
+  for (const needle of ["folded does not mean checked", "and the log of the `sandbox` check, for the head under review, holds a line that begins with `This pull request changes <n> file(s) of the packaged preview",
+    "**In every other case, open the folded files and read them**, above all where a patch or the profile changed. With a changed patch the check can print the line all the same",
     // Where the check says nothing although files repeat, or the line does not reach a file.
     "for all the changed files of the preview together or not at all", "a `### Canary sandbox run` part in the body", "It never covers `canary/LICENSE`", "where the pull request changes the check itself"])
     assert.ok(section.includes(needle), `AGENTS.md, "Issues, branches, and review", does not say: ${needle}`);
   const review = between(read("CONTRIBUTING.md"), "\n## 5. Review\n", "\n## ");
   assert.match(review, /folded does not mean checked[^\n]*\(AGENTS\.md#issues-branches-and-review\)/, "CONTRIBUTING.md, \"Review\", does not lead to the rule");
+  assert.ok(review.includes("except where the pull request changes neither `tools/canary/` nor `tools/package-canary.cjs` and the `sandbox` check says that they repeat the root files"), "CONTRIBUTING.md, \"Review\", leaves out a condition of the rule");
 });
 
 test("the files a contributor reads and fills are in English", () => {

@@ -720,6 +720,15 @@ test("the check prints the line AGENTS.md quotes where the preview repeats the r
   // The packager copies the licence too, which is no part of what runs: the check does not count it.
   const licence = copies(change, {}, (r) => { r.write("LICENSE", "new"); r.write("canary/LICENSE", "other"); });
   assert.match(licence.run(own(licence)).out, /changes 1 file\(s\) of the packaged preview/, "canary/LICENSE is not counted");
+  // With a changed patch the check prints the line although the preview's diff says something of its own: of the packager's
+  // inputs it reads the profile alone. So the rule does not go by the line there.
+  const patch = (r) => r.write("tools/canary/view-settings.patch", "changed");
+  for (const [name, now, preview] of [["an experiment's line that lands behind a new return", { two: "two\nreturn" }, { two: "two\nreturn\nthe experiment's line" }],
+    ["an experiment's lines dropped", change, { two: "two", six: "six" }]]) {
+    const r = copies(now, preview, patch);
+    assert.match(r.run(own(r)).out, line, name);
+  }
+  assert.ok(rule.includes("A reviewer may skip them only where the pull request changes neither a file under `tools/canary/` nor `tools/package-canary.cjs`, and "), "the rule lets a reviewer skip the files by the line alone, also where a patch changed");
 });
 
 // Three pull requests stacked on one another, #1 under #2 under #3, each one line of the same file, and one hub that ran

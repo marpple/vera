@@ -66,7 +66,7 @@ Before the first push and every update, run `node tools/check-publication.cjs` f
 
 - For changes to workflows, checks, hooks or approval rules, follow the [human review procedure](SECURITY.md#when-to-request-human-review). A maintainer must allow workflow runs for all outside contributors to a fork pull request. Allowing a run does not approve the change.
 - An approval is not required to merge. Ask for a review when the change is risky or you want a second reader; the maintainer is requested automatically on every pull request.
-- GitHub folds the packaged Canary copy in the diff, and folded does not mean checked. Open those files and read them, except where the `sandbox` check says that they repeat the root files: [AGENTS.md](AGENTS.md#issues-branches-and-review) names the line to look for.
+- GitHub folds the packaged Canary copy in the diff, and folded does not mean checked. Open those files and read them, except where the pull request changes neither `tools/canary/` nor `tools/package-canary.cjs` and the `sandbox` check says that they repeat the root files: [AGENTS.md](AGENTS.md#issues-branches-and-review) names the line to look for.
 - Every review conversation must be resolved before the merge.
 - The checks and the other rules apply to everyone, admins included.
 
