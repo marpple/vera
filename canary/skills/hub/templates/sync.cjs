@@ -1504,12 +1504,16 @@ const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MER
 const LEVELS = ["very-low", "low", "medium", "high"];
 const levelOf = s => LEVELS.includes(s.autonomy) ? s.autonomy : "low";
 KINDS.push("level");
+// That the developer saw what the hub decided alone in a stage review, by the button under its record (CUT-<k>): it approves
+// nothing and closes no to-do. Open until the hub notes `seen` on the record, which takes the button away, or marks it.
+KINDS.push("seen");
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
   if (kind === "note") { const [, about, to] = noted(ref); return about ? todoFor(s, about, to) : null; } // open as long as the to-do it is about
   const level = ["very-low", "medium", "high"].includes(s.autonomy) ? s.autonomy : "low";
   if (kind === "level") return LEVELS.includes(ref) && ref !== level ? {} : null;
   if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
+  if (kind === "seen") { const d = /^CUT-\d+$/.test(ref) && rows(s.decisions).find(x => x.id === ref); return d && d.by === "hub" && d.status === "answered" && d.verdict !== "base" && !d.seen ? { d } : null; }
   if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
   // An update they asked for stays open until the hub runs a copy that is not older than it: by this copy's own version, never
   // by the last lookup, so a sync that starts again, or --feedback, which looks nothing up, does not set it aside.
