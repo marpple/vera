@@ -4,7 +4,9 @@ require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -305,6 +307,53 @@ test("the rule documents say when a change to the hub needs a sandbox run before
   for (const needle of ["and the `sandbox` job of `workflows/sandbox.yml`", "`workflows/sandbox.yml` runs on `pull_request`", "| `scripts/` |",
     "The check cannot see the run itself"])
     assert.ok(github.includes(needle), `.github/AGENTS.md does not say: ${needle}`);
+});
+
+// What GitHub folds in a diff (#732): the files the packager writes under canary/, by a build of its own, so that a new one
+// is covered. The README beside them in a build is a copy of the one written by hand. Returns those files and every
+// tracked one.
+function foldable(t) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vera-attributes-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const build = path.join(tmp, "canary");
+  execFileSync(process.execPath, [path.join(root, "tools/package-canary.cjs"), build], { stdio: "pipe" });
+  const generated = fs.readdirSync(build, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+    .map((entry) => path.relative(tmp, path.join(entry.parentPath, entry.name)).split(path.sep).join("/")).filter((file) => file !== "canary/README.md");
+  assert.ok(generated.includes("canary/skills/hub/SKILL.md") && generated.includes("canary/LICENSE"), "the build holds the preview");
+  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+  assert.ok(tracked.includes("canary/README.md"), "the preview's README is tracked");
+  return { generated, files: [...new Set([...tracked, ...generated])] };
+}
+// [file, attribute, value] as git itself reads them, without the attributes of this machine.
+function attributes(files, ...which) {
+  const out = execFileSync("git", ["-c", `core.attributesFile=${os.devNull}`, "check-attr", "--stdin", "-z", ...which],
+    { cwd: root, encoding: "utf8", input: files.join("\0") + "\0", env: { ...process.env, GIT_ATTR_NOSYSTEM: "1" } }).split("\0").slice(0, -1);
+  return Array.from({ length: out.length / 3 }, (_, i) => out.slice(i * 3, i * 3 + 3));
+}
+
+test("GitHub folds every file the packager writes, and no other", (t) => {
+  const { generated, files } = foldable(t);
+  const marked = attributes(files, "linguist-generated").filter(([, , value]) => !["unset", "unspecified"].includes(value)).map(([file]) => file);
+  assert.deepStrictEqual(marked.sort(), generated.sort(), "git check-attr linguist-generated does not name the generated files alone");
+});
+
+// tools/canary/.gitattributes tells git which spaces of a patch are no mistake; it changes no byte either.
+test("no file has an attribute that changes what git shows, merges or checks out", (t) => {
+  const { generated, files } = foldable(t);
+  const other = attributes(files, "-a").filter(([file, name]) => name !== "linguist-generated" && !(name === "whitespace" && !generated.includes(file)));
+  assert.deepStrictEqual(other, [], "an attribute beside linguist-generated");
+});
+
+test("AGENTS.md says when a reviewer may skip the folded files, and to read them in every other case", () => {
+  const section = between(read("AGENTS.md"), "\n## Issues, branches, and review\n", "\n## ");
+  for (const needle of ["folded does not mean checked", "and the log of the `sandbox` check, for the head under review, holds a line that begins with `This pull request changes <n> file(s) of the packaged preview",
+    "**In every other case, open the folded files and read them**, above all where a patch or the profile changed. With a changed patch the check can print the line all the same",
+    // Where the check says nothing although files repeat, or the line does not reach a file.
+    "for all the changed files of the preview together or not at all", "a `### Canary sandbox run` part in the body", "It never covers `canary/LICENSE`", "where the pull request changes the check itself"])
+    assert.ok(section.includes(needle), `AGENTS.md, "Issues, branches, and review", does not say: ${needle}`);
+  const review = between(read("CONTRIBUTING.md"), "\n## 5. Review\n", "\n## ");
+  assert.match(review, /folded does not mean checked[^\n]*\(AGENTS\.md#issues-branches-and-review\)/, "CONTRIBUTING.md, \"Review\", does not lead to the rule");
+  assert.ok(review.includes("except where the pull request changes neither `tools/canary/` nor `tools/package-canary.cjs` and the `sandbox` check says that they repeat the root files"), "CONTRIBUTING.md, \"Review\", leaves out a condition of the rule");
 });
 
 test("the files a contributor reads and fills are in English", () => {

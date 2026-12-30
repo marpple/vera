@@ -694,6 +694,43 @@ test("a Canary file whose change differs from its root file's, or whose changed 
   fails(alone.run(body("Tests passed.")), /no "### Canary sandbox run" part/, "the root file unchanged");
 });
 
+// AGENTS.md lets a reviewer skip the files of the preview that GitHub folds by a line of this check (#732): the line it
+// quotes is the one the check prints, and where it prints none, the reviewer reads them.
+test("the check prints the line AGENTS.md quotes where the preview repeats the root files, and only there", () => {
+  const rule = fs.readFileSync(path.join(__dirname, "..", "AGENTS.md"), "utf8").split("\n").find((line) => line.includes("folded does not mean checked"));
+  assert.ok(rule, "AGENTS.md has no rule for the folded files");
+  // What the rule quotes of the output: the code with a space in it.
+  const quoted = rule.split("`").filter((text, i) => i % 2 && text.includes(" ")).map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("<n>", "\\d+"));
+  assert.strictEqual(quoted.length, 2, `the rule quotes the line's beginning and how it may go on: ${rule}`);
+  const [begins, goesOn] = quoted, line = new RegExp(`^${begins}`, "m");
+  const change = { four: "FOUR" }, own = (r) => body(...evidence("Sandbox run", r.head));
+  const same = (r) => { r.write("skills/hub/scripts/prune.cjs", "shared"); r.write("canary/skills/hub/scripts/prune.cjs", "shared"); };
+  const alike = repo();
+  same(alike);
+  assert.match(alike.run(body(...evidence("Sandbox run", alike.commit("a shared script")))).out, new RegExp(`^${begins}: `, "m"), "the root files byte for byte");
+  const lines = copies(change);
+  assert.match(lines.run(own(lines)).out, new RegExp(`^${begins} ${goesOn}: `, "m"), "changed by the same lines");
+  // Files that repeat, and no line: the rule names each of these cases.
+  for (const [name, preview, also] of [["one file that does not repeat", {}, (r) => { same(r); r.write("canary/hooks/only.cjs", "x"); }],
+    ["an experiment's lines that moved", { two: "two", three: "three\nthe experiment's line" }], ["a changed profile", {}, (r) => r.write("tools/canary/profile.json", "{}")]]) {
+    const r = copies(change, preview, also);
+    assert.doesNotMatch(r.run(own(r)).out, line, name);
+  }
+  assert.doesNotMatch(lines.run(body(...evidence("Sandbox run", lines.head), ...evidence("Canary sandbox run", lines.head))).out, line, "a part of its own in the body");
+  // The packager copies the licence too, which is no part of what runs: the check does not count it.
+  const licence = copies(change, {}, (r) => { r.write("LICENSE", "new"); r.write("canary/LICENSE", "other"); });
+  assert.match(licence.run(own(licence)).out, /changes 1 file\(s\) of the packaged preview/, "canary/LICENSE is not counted");
+  // With a changed patch the check prints the line although the preview's diff says something of its own: of the packager's
+  // inputs it reads the profile alone. So the rule does not go by the line there.
+  const patch = (r) => r.write("tools/canary/view-settings.patch", "changed");
+  for (const [name, now, preview] of [["an experiment's line that lands behind a new return", { two: "two\nreturn" }, { two: "two\nreturn\nthe experiment's line" }],
+    ["an experiment's lines dropped", change, { two: "two", six: "six" }]]) {
+    const r = copies(now, preview, patch);
+    assert.match(r.run(own(r)).out, line, name);
+  }
+  assert.ok(rule.includes("A reviewer may skip them only where the pull request changes neither a file under `tools/canary/` nor `tools/package-canary.cjs`, and "), "the rule lets a reviewer skip the files by the line alone, also where a patch changed");
+});
+
 // Three pull requests stacked on one another, #1 under #2 under #3, each one line of the same file, and one hub that ran
 // the tip. Returns the head of each and a run of the check for the one asked, whose base is main unless `on` names another.
 const stack = (root = "") => {

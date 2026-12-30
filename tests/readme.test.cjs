@@ -140,6 +140,18 @@ test("README tells a maintainer how to release: the version file, the PR title, 
   }
 });
 
+// An existing install stays on its copy until the version changes; a new one gets the plugin from main as it stands (#732).
+test("README and CONTRIBUTING tell what a merge reaches: no existing install, and a new one", () => {
+  const releasing = readme().split("\n## Releasing\n")[1].split("\n## ")[0], merge = fs.readFileSync(path.join(ROOT, "CONTRIBUTING.md"), "utf8").split("\n## 6. Merge\n")[1].split("\n## ")[0];
+  for (const [name, text] of [["README.md", releasing], ["CONTRIBUTING.md", merge]]) {
+    assert.doesNotMatch(text, /anyone's install/, `${name} says that a merge reaches nobody's install`);
+    assert.match(text, /does not reach an existing install/, `${name} does not say what an existing install gets`);
+    assert.match(text, /A new install between two releases gets the plugin from `main` as it stands/, `${name} does not say what a new install gets`);
+  }
+  assert.match(releasing, /That was seen for Canary on Codex\. For Stable and for Claude Code it follows from the marketplace entry and was not tested\./, "README.md claims more than what was seen");
+  assert.ok(releasing.includes("gather the merged changes of a channel into one release"), "README.md keeps the advice to gather changes");
+});
+
 // CONTRIBUTING.md and .github/rulesets/main.json merge on the two checks with no approval; the release steps say the same.
 test("README's release steps ask for the checks and no approval, as the ruleset on record does", () => {
   const text = readme();
