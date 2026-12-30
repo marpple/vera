@@ -462,12 +462,16 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
   test(`${channel}: walkcheck tells a file that was emptied, or was empty before, from one that was deleted or added`, t => {
     const s = { ...setup(t), script }, put = (f, v) => fs.writeFileSync(path.join(s.wt, f), v), commit = m => { git(s.wt, "add", "-A"); git(s.wt, "commit", "-qm", m); };
     git(s.wt, "reset", "-q", "--hard", "origin/main");
-    put("cut", "a\nb\n"); put("emptied", "a\n"); put("filled", ""); put("gone", "a\n"); put("mode", "a\n"); commit("base"); git(s.wt, "update-ref", "refs/remotes/origin/main", "HEAD");
-    put("cut", "b\n"); put("emptied", ""); put("filled", "a\n"); fs.rmSync(path.join(s.wt, "gone")); put("mode", ""); fs.chmodSync(path.join(s.wt, "mode"), 0o755); put("new", "a\n"); commit("feature");
-    const files = [["cut", 0, 1], ["emptied", 0, 1], ["filled", 1, 0], ["gone", 0, 1], ["mode", 0, 1], ["new", 1, 0]].map(([path, added, removed]) => ({ path, added, removed }));
+    // git writes the line above a hunk after its counts, and that line can hold such a hunk itself.
+    const quotes = n => `${"the hunk of an emptied file: @@ -1 +0,0 @@"}\n1\n2\n3\n4\n5\n${n}\n7\n8\n9\n`;
+    put("quotes", quotes(6)); put("cut", "a\nb\n"); put("emptied", "a\n"); put("filled", ""); put("gone", "a\n"); put("mode", "a\n"); commit("base"); git(s.wt, "update-ref", "refs/remotes/origin/main", "HEAD");
+    put("quotes", quotes("six")); put("cut", "b\n"); put("emptied", ""); put("filled", "a\n"); fs.rmSync(path.join(s.wt, "gone")); put("mode", ""); fs.chmodSync(path.join(s.wt, "mode"), 0o755); put("new", "a\n"); commit("feature");
+    const files = [["cut", 0, 1], ["emptied", 0, 1], ["filled", 1, 0], ["gone", 0, 1], ["mode", 0, 1], ["new", 1, 0], ["quotes", 1, 1]].map(([path, added, removed]) => ({ path, added, removed }));
     Object.assign(s.data, { head: git(s.wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files });
-    // The hunk of an emptied file is known by its counts, so the number of lines around a change is never git's setting: with none, a line cut from the top has that hunk too.
+    // The hunk of an emptied file is known by its counts, so the number of lines around a change is never git's setting, nor its variable: with none, a line cut from the top has that hunk too.
     git(s.wt, "config", "diff.context", "0");
+    process.env.GIT_DIFF_OPTS = "-u0";
+    t.after(() => { delete process.env.GIT_DIFF_OPTS; });
     const r = walkcheck(s, s.data);
     assert.strictEqual(r.out, "ok\n");
     assert.deepStrictEqual(diffFiles(r.diff), [
@@ -476,7 +480,8 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
       { path: "filled", note: "wasEmpty", lines: ["@@ -0,0 +1 @@", "+a"] },
       { path: "gone", lines: ["@@ -1 +0,0 @@", "-a"] },
       { path: "mode", note: "nowEmpty", lines: ["@@ -1 +0,0 @@", "-a"] },
-      { path: "new", lines: ["@@ -0,0 +1 @@", "+a"] }]);
+      { path: "new", lines: ["@@ -0,0 +1 @@", "+a"] },
+      { path: "quotes", lines: ["@@ -4,7 +4,7 @@ the hunk of an emptied file: @@ -1 +0,0 @@", " 3", " 4", " 5", "-6", "+six", " 7", " 8", " 9"] }]);
   });
 
   test(`${channel}: walkcheck counts the lines of a file that became a link together with the link's`, t => {
