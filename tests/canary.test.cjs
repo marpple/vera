@@ -392,6 +392,13 @@ both("the sync lists an unanswered page request for a PR and drops it once the h
   assert.deepEqual(asked(walkItem()), {}, "only a request sent at low asks for the PR");
   mail("proceed", undefined);
   assert.deepEqual(asked(walkItem({ reviewedDiff: undefined })), {}, "no reviewed code to ask about");
+  for (const runtime of [undefined, "claude-app"]) { // a cycle alone, without the message to the hub that voids it as well
+    mail("proceed");
+    assert.deepEqual(asked(walkItem({ hold: "until Friday" }), [], { runtime }), {}, "on hold");
+    assert.deepEqual(asked(walkItem(), [], { runtime }), {}, "an approval from before the hold stays void once it is lifted");
+    fs.rmSync(path.join(dir, "walk-feedback", id + ".held"));
+    assert.deepEqual(asked(walkItem(), [], { runtime }), listed, "nothing but the hold took it out");
+  }
   mail("ask");
   assert.deepEqual(asked(walkItem()), {}, "a question is the hub's to answer");
 });

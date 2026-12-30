@@ -938,6 +938,36 @@ test("a walkthrough is approved from the dashboard only at low, for the reviewed
   assert.deepStrictEqual(h.feedback(), [], "at medium the hub carries the walkthrough on");
 });
 
+// A cycle reads state.js at its start and then waits for orca, and wakeHub() reads it before it sends the hub a message: what either
+// read before the hold was lifted says nothing of an approval given since.
+for (const [command, under] of [["ps", "a cycle"], ["send", "a message to the hub"]]) test(`an approval given after the hold was lifted reaches the hub, though ${under} that read the hold was under way`, async t => {
+  const walk = id => item(id, { status: "walk", phases: 4, walkthrough: id + "-w1", reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a" });
+  const at = o => state({ items: [{ ...walk("N1"), ...o }, walk("N2")] });
+  const h = await hub(t, at()), orca = path.join(h.dir, "..", "bin", "orca"), gate = path.join(h.dir, "..", "gate"), waits = path.join(h.dir, "..", "waits");
+  fs.mkdirSync(path.join(h.dir, "walkthroughs"));
+  for (const id of ["N1", "N2"]) fs.writeFileSync(path.join(h.dir, "walkthroughs", id + "-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: id, round: 1, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
+  const ask = async (action, id) => (await h.walk({ action, round: id + "-w1", head: "d4e5f6a", diff: "0f1e2d3c", text: "Approved" })).status;
+  const cycles = async () => { for (const _ of "12") { const last = h.live()?.at; await until("a cycle", () => h.live() && h.live().at !== last); } };
+  const offers = (id, on) => until(`the page ${on ? "" : "not "}to offer the approval of ${id}`, () => h.live()?.walkReady?.includes(id) === on);
+  await offers("N1", true);
+  h.write(at({ hold: "until Friday" }));
+  await offers("N1", false); // so every cycle from here on read the hold
+  fs.writeFileSync(gate, ""); // orca answers ${command} only once this file is gone
+  fs.writeFileSync(orca + ".tmp", `#!/bin/sh\nif [ "$2" = ${command} ]; then echo >> "${waits}"; while [ -f "${gate}" ]; do sleep 0.05; done; fi\necho {}\n`, { mode: 0o755 });
+  fs.renameSync(orca + ".tmp", orca);
+  if (command === "send") assert.strictEqual(await ask("proceed", "N2"), 201); // what the hub is told of
+  await until("orca to be asked", () => fs.existsSync(waits));
+  h.write(at());
+  assert.strictEqual(await ask("proceed", "N1"), 201);
+  fs.rmSync(gate);
+  await cycles();
+  assert.deepStrictEqual(h.feedback().filter(m => m.round === "N1-w1").map(m => m.action), ["proceed"]);
+  h.write(at({ hold: "until Friday" }));
+  await cycles();
+  h.write(at());
+  assert.deepStrictEqual(h.feedback().filter(m => m.round === "N1-w1"), [], "a hold that comes after it still voids it");
+});
+
 test("at very-low the change that waits for its commit is approved by its first option or answered in words, and the walkthrough is approved as at low", async t => {
   const walk = item("N1", { status: "walk", phases: 4, walkthrough: "N1-w1", reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a" });
   const code = change(2, 1);
