@@ -722,8 +722,10 @@ function noteLimit(at, said, resets, handle) {
 
 // The hub's own session, for live.js hubSession: the agent at the Run's coordinator handle, whoever else works in its
 // workspace. null when Orca lists none there (the session is closed) or names no coordinator: some agents have no address either.
+// Orca empties the coordinator of a Run whose terminal was closed: with one seen before (`holder`), the session is gone then, unless an
+// agent is in the pane of that one. Where only the session ended, the terminal keeps the name.
 // Beside it, what a wake has to name now: nothing unless the hub's turn is over and the oldest overdue thing, or a new lookAgain, is due one.
-// sure: this cycle's run-show named the coordinator. Without that a session that Orca does not list proves nothing. read: it read the
+// sure: this cycle's run-show named the coordinator, or that there is none any more. Without that a session that Orca does not list proves nothing. read: it read the
 // inbox too. Without that a sync that starts again does not know what is overdue.
 // With nobody at the handle, the hub is the agent in the pane of the one last seen there: Orca knows a coordinator by its pane too,
 // so run-current answers that one as the hub, and no other session in the workspace is in that pane. `moved` says so.
@@ -732,7 +734,7 @@ function hubState(ps, handle, open, sure, read, lang) {
   const a = at || sure && wakes.pane && agents.find(x => x.paneKey === wakes.pane && !x.parentPaneKey);
   moved = !!a && !at;
   if (at && at.paneKey) keep("pane", at.paneKey);
-  if (!a && !sure) return [handle ? hubSession : null, []];
+  if (!a && !sure || a && !handle) return [handle ? hubSession : null, []];
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
   const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state, prompt } = a || {}, main = mainAgent || {}, failure = main.failure || {};
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
@@ -2637,7 +2639,7 @@ async function syncOnce(withGh) {
   prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
-  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!hubHandle, !!inbox, S.lang);
+  if (ps && S.runId && hubHandle !== null) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
   else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";
