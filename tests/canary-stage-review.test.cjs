@@ -858,7 +858,7 @@ test("Stage review says who decides each conclusion, as a table, and how the dev
   assert.match(alone, /^1\. The record is `answered` with `by: "hub"`/m);
   assert.match(alone, /^2\. The first sentence of `summary` says the result, and what to tell you to undo it/m);
   assert.match(alone, /^3\. One line in `log`\.$/m);
-  assert.match(alone, /^4\. That sentence stays first in `summary` until the developer next writes in the chat or answers on the page, or the hub closes\./m);
+  assert.match(alone, /^4\. That sentence stays first in `summary` until the developer presses \*\*I have seen this\*\* under the record[^\n]*, writes in the chat or answers something else on the page, or the hub closes\./m);
   assert.match(alone, /^5\. The final report of a stage in which you kept or moved work alone starts with that, and you write it there before `closed: true`\.$/m);
   assert.match(alone, /^When the work came from the developer's message, your answer to that message says where it went: "send no message" is for what you decided with nobody asking\.$/m);
 });
