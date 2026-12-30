@@ -46,7 +46,7 @@ test("the walkthrough page: the last section ends with its rail, and a narrow wi
   assert.match(WALK, /\.sec:last-of-type > \.sec-b \{ padding-bottom: 0; \}/);
   const wide = WALK.indexOf(".sec:last-of-type > .sec-b"), narrow = WALK.match(/@media \(max-width: 600px\) \{ main[\s\S]*?\n\}/);
   assert.ok(narrow && wide > 0);
-  assert.match(narrow[0], /\.in \{ padding: 10px 12px 10px 22px; \}/);
+  assert.match(narrow[0], /\.in \{ padding: 12px 14px 12px 25px; \}/);
   const left = Number(WALK.match(/\.pf > summary::before \{ content: "✓"; position: absolute; left: -(\d+)px;/)[1]);
   assert.ok(22 - left >= 8, "the mark has room between the dashed edge and its line");
   assert.ok(narrow[0].includes(".figs > b + span { border-top: 0; }"), "no line over the first figure, under the dashed one");
@@ -64,5 +64,5 @@ test("the walkthrough and the preview's page of a Markdown file keep the dashboa
   assert.deepEqual([DASH, WALK, DOC].map(gap), ["2px", "2px", "2px"]);
   for (const rule of [".rows { display: grid; gap: var(--gap); }", ".fold { margin-top: var(--gap); }", ".fold[open] > summary { margin-bottom: var(--gap) !important; }"]) assert.ok(WALK.includes(rule), rule);
   assert.match(WALK, /\n\.stats \{[^}]* gap: var\(--gap\); margin-bottom: var\(--gap\); \}/);
-  for (const [css, name] of [[WALK, "walkthrough"], [DOC, "doc"]]) assert.match(css, /\n\.ticket \{[^}]* margin-bottom: 6px; \}/, `${name}: the first section hangs on the header as on the dashboard`);
+  for (const [css, name] of [[WALK, "walkthrough"], [DOC, "doc"]]) assert.match(css, /\n\.ticket \{[^}]* margin-bottom: 7px; \}/, `${name}: the first section hangs on the header as on the dashboard`);
 });

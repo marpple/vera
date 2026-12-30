@@ -248,7 +248,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: a promise with more than three t
   const none = (await second(5)).match(/<details class="pfs un"><summary>([^<]*)<\/summary><ul class="ok">(.*?)<\/ul><\/details>(<ul class="ok">)?/s);
   assert.deepEqual([none[1], count(none[2], "<li"), none[3]], [S.none, 5, undefined], "a round that broke nothing has no test to single out, and its line says that nothing was broken");
   assert.match(rule(".pfs.un > summary"), /color: var\(--text-3\)/, "not in the colour of what is proven");
-  assert.match(rule(".pfs > .ok"), /display: grid; gap: 4px;/, "the folded tests stand as the ones in sight do");
+  assert.match(rule(".pfs > .ok"), /display: grid; gap: 5px;/, "the folded tests stand as the ones in sight do");
   assert.match(rule(".in > .pfs"), /max-width: none/, "over the whole width, so that their marks stand under the others'");
   assert.ok(!(await second(3, names)).includes('class="pfs"'), "up to three stand as they are");
 });
