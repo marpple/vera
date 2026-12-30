@@ -238,18 +238,20 @@ const sameChange = (from, head, file, root) => {
   return change !== "" && change === hunks(from, head, root);
 };
 
+// The mode and the content of a path in a commit, "" when it is not there.
+const entry = (at, file) => git(["ls-tree", at, "--", file]).replace(/\t.*$/s, "");
+
 // How the Canary files the pull request changes repeat the root files it also changes: "same" when each is, at its head,
 // the root file of the same path, byte for byte, so that the run of the Stable part ran these bytes; "change" when each
 // that is not takes the same change as its root file; "" when one does neither. The preview's manifest and its VERSION
 // have no root file under the watched folders, and a change to the profile is a promotion or a release.
 function repeatsRoot(files, stableFiles, from, head) {
   if (changedFiles(from, head, icase([PROFILE])).length) return "";
-  const at = (file) => git(["ls-tree", head, "--", file]).replace(/\t.*$/s, "");
   let how = "same";
   for (const file of files) {
     const root = file.slice(CANARY.root.length);
     if (!stableFiles.includes(root)) return "";
-    if (at(file) === at(root)) continue;
+    if (entry(head, file) === entry(head, root)) continue;
     if (!sameChange(from, head, file, root)) return "";
     how = "change";
   }
@@ -299,17 +301,28 @@ function pageDecides(channel, from, head, named) {
 const notDrawn = (channel, since, n) => (since.hashes[n.slice(1)] || [null])
   .map((hash) => (hash ? pageDecides(channel, `${hash}^`, hash) : "it merged nothing into this channel since its last release")).find(Boolean) || "";
 
-// True when the Stable commit still holds what the preview has of a pull request's change to one root file: the two copies of
-// the file are the same, or no line the change added is in the preview's copy and gone from the Stable one, and none it took
-// out is back in the Stable one alone. Where git shows no lines of the change (a binary file, a mode), only the same file will do.
-function stillHeld(commit, stable, head, root) {
-  const file = CANARY.root + root;
-  const entry = (at, path) => git(["ls-tree", at, "--", path]).replace(/\t.*$/s, "");
-  if (entry(stable, root) === entry(head, file)) return true;
-  const lines = (at, path) => { try { return new Set(git(["show", `${at}:${path}`]).split("\n")); } catch { return new Set(); } };
-  const ours = lines(stable, root), preview = lines(head, file);
-  const change = hunks(`${commit}^`, commit, root).split("\n").filter((l) => /^[+-]/.test(l));
-  return change.length > 0 && change.every((l) => { const text = l.slice(1); return l[0] === "+" ? ours.has(text) || !preview.has(text) : !ours.has(text) || preview.has(text); });
+// The places of a root file that a merged commit changed and the preview's copy did not take, each as its lines: a commit that
+// leaves the two copies equal, or changes both the same way, has none. null when git shows no lines of the change.
+const inStableAlone = (commit, root) => {
+  const before = `${commit}^`, file = CANARY.root + root;
+  if (entry(commit, root) === entry(commit, file) || sameChange(before, commit, file, root)) return [];
+  const places = (path) => hunks(before, commit, path).split(/^@@\n/m).filter(Boolean);
+  const mine = places(root);
+  if (!mine.length) return null;
+  for (const place of places(file)) { const at = mine.indexOf(place); if (at >= 0) mine.splice(at, 1); }
+  return mine;
+};
+// True when the Stable release still held a pull request's change to one root file as the preview has it: the run's file is
+// the preview's now, or no commit between the two undid a line of the change in Stable alone, by taking out a line it added
+// or bringing back one it took out. The commits are read, not the files at the end: a file does not say which of two equal
+// lines is whose. Where git shows no lines of a change (a binary file, a mode), any later change in Stable alone counts.
+function stillHeld(commit, stable, release, head, root) {
+  if (entry(stable, root) === entry(head, CANARY.root + root)) return true;
+  const undoes = new Set(hunks(`${commit}^`, commit, root).split("\n").filter((l) => /^[+-]/.test(l)).map((l) => (l[0] === "+" ? "-" : "+") + l.slice(1)));
+  return git(["log", "--format=%H", `${commit}..${release}`, "--", `:(literal)${root}`]).split("\n").filter(Boolean).every((later) => {
+    const alone = inStableAlone(later, root);
+    return alone && (!alone.length || (undoes.size > 0 && !alone.some((place) => place.split("\n").some((l) => undoes.has(l)))));
+  });
 }
 
 // Why the Stable run on this commit does not stand for a merged pull request in a Canary release, or "" when it does. All of it
@@ -324,7 +337,7 @@ function notShared(commit, stable, release, head) {
   const differs = files.filter((file) => !repeatsRoot([file], roots, before, commit));
   if (differs.length) return `${differs.slice(0, MAX_NAMED).join(", ")} is not the root file it also changes, nor changed by the same lines as that file`;
   if (forkPoint(commit, release) !== commit) return "it merged after the Stable release that commit belongs to";
-  const gone = files.map((file) => file.slice(CANARY.root.length)).filter((root) => !stillHeld(commit, stable, head, root));
+  const gone = files.map((file) => file.slice(CANARY.root.length)).filter((root) => !stillHeld(commit, stable, release, head, root));
   return gone.length ? `that commit no longer holds its change to ${gone.slice(0, MAX_NAMED).join(", ")}, which the preview still has` : "";
 }
 
@@ -334,8 +347,9 @@ function notShared(commit, stable, release, head) {
 // there, and what it reached, a reader checks.
 function sharedRun(from, head, said) {
   const since = sinceRelease(CANARY, from);
-  if (!since) return { why: "No earlier release of this channel is in the history, so there is nothing to read the line against." };
-  if (since.unnamed.length) return { why: `The line needs every change since the last release to be a pull request, and ${since.unnamed.length} commit(s) name none: ${since.unnamed.slice(0, MAX_NAMED).join("; ")}.` };
+  const run = "Take the \"Stable ran:\" line out, have the preview's own run reach every change since the last release, and name that run with a line Ran on: <full 40-character hash>.";
+  if (!since) return { why: `No earlier release of this channel is in the history, so there is nothing to read the line against. ${run}` };
+  if (since.unnamed.length) return { why: `The line needs every change since the last release to be a pull request, and ${since.unnamed.length} commit(s) name none: ${since.unnamed.slice(0, MAX_NAMED).join("; ")}. ${run}` };
   const on = (line) => said.map((l) => l.text.match(line)).filter(Boolean).map((m) => m[1]);
   const numbers = (texts) => texts.join(" ").match(/#\d+/g) || [];
   const runs = on(STABLE_RAN), stood = numbers(runs), own = numbers(on(WITH)), each = numbers(on(EACH)), drawn = numbers(on(TESTED));

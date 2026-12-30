@@ -1293,12 +1293,18 @@ test("a Canary release names the Stable run for the pull requests whose files bo
   assert.match(ok.out, /stands for #12, #15; its own run for #13; a page test for #14: each pull request since the last release of this channel is named\. A reader checks/);
   assert.strictEqual(r.part(`Stable ran: #12, #14 and #15 on \`${r.ran}\`.`, "Each ran: #13, before its merge.").code, 0, "with words, and the page as shared");
   assert.strictEqual(r.part(`Stable ran: #12 on ${r.ran}`, `Stable ran: #15 on ${r.fifteen}`, "Ran with: #13, #14").code, 0, "a line for each run, one on main right before the release");
+  // Stable alone changed other lines of the same file since, by itself and beside a change both copies took.
+  const apart = bothReleased({ more: [["Change Stable's own line (#21)", { [ALLOW]: shared({ four: "FOUR, and more", seven: "7" })[ALLOW] }],
+    ["Change a shared line and Stable's own (#22)", { [ALLOW]: shared({ four: "4", seven: "8" })[ALLOW], [`canary/${ALLOW}`]: shared({ four: "4" })[`canary/${ALLOW}`] }]] });
+  const beside = apart.part(`Stable ran: #12, #15 on ${apart.ran}`, "Ran with: #13, #22", "Page tested: #14");
+  assert.strictEqual(beside.code, 0, beside.out);
   // Without the line a release is judged as before.
   assert.match(r.part("Ran with: #99", "Page tested: #13").out, /holds the same changes there: passed\.\n$/);
 });
 
 test("a Canary release that names the Stable run fails for each pull request that stands nowhere, and for one the Stable run does not stand for", () => {
   const rest = ["Ran with: #13", "Page tested: #14"], stands = (numbers) => (r) => [`Stable ran: ${numbers} on ${r.ran}`, ...rest];
+  const inBoth = (text) => ({ "skills/hub/new.md": text, "canary/skills/hub/new.md": text });
   const plain = bothReleased(), twenty = stands("#12, #15, #20"), other = { "skills/hub/SKILL.md": "x\n", "canary/skills/hub/SKILL.md": "x\n" };
   for (const [name, why, lines, history] of [
     ["one left out", /names #12 nowhere, merged into this channel since its last release/, stands("#15")],
@@ -1317,12 +1323,14 @@ test("a Canary release that names the Stable run fails for each pull request tha
     ["one merged after the Stable release", /does not stand for #20: it merged after the Stable release that commit belongs to/, twenty, { after: [["A shared fix (#20)", other]] }],
     ["one that Stable took back", /does not stand for #20: that commit no longer holds its change to skills\/hub\/SKILL\.md, which the preview still has/, twenty, { more: [["A shared rule (#20)", other], ["Take it back in Stable (#21)", { "skills/hub/SKILL.md": "one\n" }]] }],
     ["one that Stable took back, of a file only like the root's", /does not stand for #20: that commit no longer holds its change to skills\/hub\/scripts\/allow\.cjs/, twenty, { more: [["Take a line out (#20)", shared({ four: "FOUR, and more", five: "" })], ["Bring it back in Stable (#21)", { [ALLOW]: shared({ four: "FOUR, and more" })[ALLOW] }]] }],
+    ...[["a line that stands twice", "return;\nb\n", "return;\nb\nreturn;\n"], ["one of two such lines taken out", "return;\nb\nreturn;\n", "return;\nb\n"], ["a line that moved", "a\nb\nc\n", "b\nc\na\n"]].map(([what, was, is]) =>
+      [`one that Stable took back, ${what}`, /does not stand for #20: that commit no longer holds its change to skills\/hub\/new\.md/, stands("#12, #15, #19, #20"), { more: [["Add a file (#19)", inBoth(was)], ["Change it (#20)", inBoth(is)], ["Take it back in Stable (#21)", { "skills/hub/new.md": was }]] }]),
     ["a commit that is not there", /1{40} is not found/, () => [`Stable ran: #12, #15 on ${"1".repeat(40)}`, ...rest]],
     ["a commit no Stable release ran", /is the run of no Stable release/, (r) => [`Stable ran: #12, #15 on ${r.git("rev-parse", "main~2")}`, ...rest]],
     ["no commit", /has to read "Stable ran: #<number>, #<number> on <full 40-character hash>"/, () => ["Stable ran: #12, #15", ...rest]],
     ["a short hash", /has to read "Stable ran:/, (r) => [`Stable ran: #12, #15 on ${r.ran.slice(0, 7)}`, ...rest]],
     ["no number", /has to read "Stable ran:/, (r) => [`Stable ran: on ${r.ran}`, "Ran with: #12, #13, #15", "Page tested: #14"]],
-    ["a push without a pull request", /1 commit\(s\) name none: A push/, stands("#12, #15"), { more: [["A push", other]] }],
+    ["a push without a pull request", /1 commit\(s\) name none: A push\. Take the "Stable ran:" line out, have the preview's own run reach every change since the last release, and name that run with a line Ran on: <full 40-character hash>\./, stands("#12, #15"), { more: [["A push", other]] }],
   ]) {
     const r = history ? bothReleased(history) : plain;
     fails(r.part(...lines(r)), why, name);
@@ -1345,7 +1353,7 @@ test("the line of the Stable run is refused without the preview's own run, and i
   const first = repo();
   first.write("canary/skills/hub/VERSION", "0.1.0\n");
   const only = first.commit("The first release");
-  fails(first.run(body(...evidence("Canary sandbox run", only), `Stable ran: #12 on ${only}`)), /No earlier release of this channel is in the history/, "no release before it");
+  fails(first.run(body(...evidence("Canary sandbox run", only), `Stable ran: #12 on ${only}`)), /No earlier release of this channel is in the history[^]*Take the "Stable ran:" line out, have the preview's own run reach every change since the last release, and name that run with a line Ran on: <full 40-character hash>\./, "no release before it");
 });
 
 test("every file on the always risky list exists and refuses the line, in its own channel only", () => {
