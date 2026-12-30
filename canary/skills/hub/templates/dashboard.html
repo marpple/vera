@@ -1836,9 +1836,10 @@ function selectBack(was) {
   // What was selected in an item's row is not selected anywhere outside that row, also not in the same item's row in another section.
   if (!item || itemName(itemRow(r.startContainer)) === item.name) s.addRange(r);
 }
+let openAt = 0; // when this page last began a reading that found the hub open: its close is later (clock)
 async function tick() {
-  const s = await load("state.js", "HUB_STATE");
-  if (s) { raw = s; stateBroken = false; } else stateBroken = true;
+  const began = Date.now(), s = await load("state.js", "HUB_STATE");
+  if (s) { raw = s; stateBroken = false; if (!s.closed) openAt = began; } else stateBroken = true;
   // After state.js, which archive.cjs writes second: a pair read while it runs can show a moved entry twice, never lose one.
   // A missing archive.js is a hub that moved nothing; one that does not run keeps the last good read.
   const a = await load("archive.js", "HUB_ARCHIVE");
@@ -2888,11 +2889,12 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (lvOpen && e.key === "Escape" && S) { lvClose(); drawLevel('[data-lv="open"]'); } });
 document.addEventListener("focusin", e => { lvIn = !!(e.target && e.target.closest && e.target.closest("#lv")); });
 
-// How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws. It stands still at the close, which
-// is the hub's last edit of state.js: as the sync read it, or as the hub typed it where the sync ended before that edit. A time ahead is neither.
+// How long the hub has run, in the ticket and in the bar that stays: each second, apart from the redraws. It stands still at the close, the hub's
+// last edit of state.js: the sync's reading of its time (stateAt), once it wrote after the close. Until then, or where it ended before, that reading is
+// of an older edit, and the later of what the hub typed, to the minute, and of the page's last look at an open hub is nearer. A time ahead is none.
 const two = n => String(n).padStart(2, "0");
 function clock() {
-  const now = Date.now(), ends = S && S.closed ? [L && L.stateAt, S.updatedAt].map(t => Date.parse(t || "")).filter(t => t <= now) : [];
+  const now = Date.now(), ends = raw && raw.closed ? [Date.parse((L && L.stateAt) || ""), Date.parse(raw.updatedAt || ""), openAt || NaN].filter(t => t <= now) : [];
   const from = Date.parse((L && L.startedAt) || ""), s = Math.max(0, Math.floor(((ends.length ? Math.max(...ends) : now) - from) / 1000));
   const t = Number.isFinite(from) ? `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : "";
   for (const e of app.querySelectorAll(".since b")) e.textContent = t;
