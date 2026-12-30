@@ -13,6 +13,21 @@ const files = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry 
   return entry.isDirectory() ? files(file) : [file];
 });
 
+// Git is told that there is no repository, wherever `cwd` is: in a folder below the top of a work tree, `git apply` leaves
+// out each path that is not below that folder and exits 0, also with --no-index (#729). GIT_DIR holds for every spelling
+// of the path, and over the variables git gives to a hook, which GIT_CEILING_DIRECTORIES does not.
+function gitApply(cwd, file, ...options) {
+  try {
+    return execFileSync("git", ["apply", ...options, file], { cwd, encoding: "utf8", stdio: "pipe", env: { ...process.env, GIT_DIR: os.devNull } });
+  } catch (error) {
+    fail("The patch " + path.basename(file, ".patch") + " does not apply: " + (error.stderr || error.message));
+  }
+}
+// One at a time, so that the error names the patch.
+function applyAll(cwd, patches) {
+  for (const file of patches) gitApply(cwd, file, "--no-index", "--whitespace=error");
+}
+
 function namespace(target) {
   const source = fs.readFileSync(target, "utf8");
   let text = source.replaceAll("vera:hub", "vera-canary:hub").replaceAll("vera@mco", "vera-canary@mco")
@@ -53,7 +68,7 @@ function build(dest, patches) {
   fs.writeFileSync(path.join(dest, ".claude-plugin/plugin.json"), JSON.stringify(manifest, null, 2) + "\n");
   for (const file of ["LICENSE", "hooks", "skills/hub"])
     fs.cpSync(path.join(root, file), path.join(dest, file), { recursive: true });
-  if (patches.length) execFileSync("git", ["apply", "--no-index", "--whitespace=error", ...patches], { cwd: dest });
+  applyAll(dest, patches);
   fs.writeFileSync(path.join(dest, "skills/hub/VERSION"), version + "\n");
   for (const target of files(path.join(dest, "skills/hub"))) namespace(target);
 }
@@ -74,7 +89,7 @@ function patch(name) {
   if (!/^[a-z][a-z0-9-]*$/.test(name) || !features.includes(name)) fail("Unknown feature: " + name);
   const file = path.join(__dirname, "canary", name + ".patch");
   const diff = fs.readFileSync(file, "utf8");
-  const targets = execFileSync("git", ["apply", "--numstat", "-z", file], { cwd: root, encoding: "utf8" })
+  const targets = gitApply(root, file, "--numstat", "-z")
     .split("\0").filter(Boolean).map(row => row.split("\t")[2]);
   if (!targets.length || targets.some(name => !name.startsWith("skills/hub/") || name === "skills/hub/VERSION") ||
       /vera-canary|VERA CANARY|VERA_CANARY|^diff --git (?!a\/skills\/hub\/)/m.test(diff))
@@ -101,7 +116,7 @@ if (command === "--promotion") {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vera-promotion-"));
   try {
     fs.cpSync(path.join(root, "skills/hub"), path.join(tmp, "skills/hub"), { recursive: true });
-    execFileSync("git", ["apply", "--no-index", "--whitespace=error", ...selected], { cwd: tmp });
+    applyAll(tmp, selected);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

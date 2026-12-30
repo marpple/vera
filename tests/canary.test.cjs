@@ -351,6 +351,58 @@ test("a promotion exports experiments that change the same lines, in the profile
   assert.equal(fs.readFileSync(path.join(dir, file), "utf8"), "Second.\nKept.\n");
 });
 
+// In a folder below the top of a work tree, `git apply` leaves out each path that is not below that folder and exits 0:
+// a candidate built inside the repository, as canary/README.md does, held no experiment and nothing said so (#729).
+// A copy of the repo for a git work tree of its own, whose profile names these experiments too: { name: patch }.
+function packagerInWorkTree(t, experiments) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "vera-inside-")), top = path.join(base, "top"), dir = path.join(top, "vera"), temp = path.join(top, "temp");
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  for (const entry of ["tools", "canary", ".claude-plugin", "skills/hub", "hooks", "LICENSE"])
+    fs.cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
+  fs.mkdirSync(temp);
+  const profilePath = path.join(dir, "tools/canary/profile.json"), profile = JSON.parse(fs.readFileSync(profilePath, "utf8"));
+  fs.writeFileSync(profilePath, JSON.stringify({ ...profile, features: [...profile.features, ...Object.keys(experiments)] }));
+  for (const name in experiments) fs.writeFileSync(path.join(dir, "tools/canary", name + ".patch"), experiments[name]);
+  const init = where => execFileSync("git", ["init", "-q", where]);
+  const run = (args, env) => execFileSync(process.execPath, ["tools/package-canary.cjs", ...args],
+    { cwd: dir, stdio: "pipe", encoding: "utf8", env: { ...process.env, ...env } });
+  return { base, top, dir, temp, init, run };
+}
+const EXTRA = "skills/hub/references/extra.md";
+const ADDS = `diff --git a/${EXTRA} b/${EXTRA}\nnew file mode 100644\n--- /dev/null\n+++ b/${EXTRA}\n@@ -0,0 +1 @@\n+Extra.\n`;
+const contents = dir => Object.fromEntries(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile())
+  .map(e => path.join(e.parentPath, e.name)).sort().map(file => [path.relative(dir, file), fs.readFileSync(file, "utf8")]));
+
+test("a candidate built inside the repository is, file by file, the one built outside it", t => {
+  const { base, dir, init, run } = packagerInWorkTree(t, { extra: ADDS }), outside = path.join(base, "outside");
+  init(dir);
+  run(["inside"]);
+  run([outside]);
+  const [built, expected] = [contents(path.join(dir, "inside")), contents(outside)];
+  assert.equal(expected[EXTRA], "Extra.\n", "outside, the experiment is there");
+  assert.deepEqual(Object.keys(expected).filter(file => built[file] !== expected[file]), [], "files that lack an experiment inside");
+  assert.deepEqual(Object.keys(built), Object.keys(expected));
+});
+
+test("the check and a promotion hold where the temporary folder and the copy itself lie inside a work tree", t => {
+  const over = `diff --git a/${EXTRA} b/${EXTRA}\n--- a/${EXTRA}\n+++ b/${EXTRA}\n@@ -1 +1 @@\n-Extra.\n+Over.\n`;
+  const { top, dir, temp, init, run } = packagerInWorkTree(t, { extra: ADDS, over });
+  fs.writeFileSync(path.join(dir, "canary", EXTRA), "Over.\n");
+  init(top);
+  run(["--check"], { TMPDIR: temp });
+  assert.equal(run(["--promotion", "extra"], { TMPDIR: temp }), ADDS);
+  assert.throws(() => run(["--promotion", "over"], { TMPDIR: temp }), /The patch over does not apply/, "alone it has nothing to change");
+  assert.deepEqual(fs.readdirSync(temp), []);
+});
+
+test("a patch that does not apply ends the packager with its name, inside the repository as outside", t => {
+  const extra = "diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md\n--- a/skills/hub/SKILL.md\n+++ b/skills/hub/SKILL.md\n@@ -1 +1 @@\n-No such line.\n+Changed.\n";
+  const { base, dir, init, run } = packagerInWorkTree(t, { extra });
+  init(dir);
+  for (const where of ["inside", path.join(base, "outside")])
+    assert.throws(() => run([where]), /The patch extra does not apply: error: patch failed: skills\/hub\/SKILL\.md/, where === "inside" ? where : "outside");
+});
+
 // A walkthrough page's PR request is the developer's approval (#209). Until the hub answers, the sync names the
 // request in live.js, and the dashboard says that the approval was sent and the hub is handling it.
 const walkItem = more => ({ id: "A4", title: "Title A4", status: "walk", phases: 4, base: "main", walkthrough: "A4-w1", reviewedDiff: "d1", ...more });
