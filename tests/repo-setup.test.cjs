@@ -59,8 +59,8 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   const checks = rule("required_status_checks").parameters;
   // A merge does not wait for the newest main: CI runs on main after it, and AGENTS.md says what a red main stops.
   assert.strictEqual(checks.strict_required_status_checks_policy, false);
-  assert.ok(read("AGENTS.md").includes("The branch need not hold the newest `main`, except for a release: CI runs again on `main` after each merge, and a red `main` is fixed before the next merge and before any release."));
-  assert.match(read(".github/workflows/ci.yml"), /^on:\n  pull_request:\n  push:\n    branches: \[main\]$/m, "ci.yml runs on main after each merge");
+  assert.ok(read("AGENTS.md").includes("The branch need not hold the newest `main`, except for a release: CI runs again on `main` after a merge, and a red `main` is fixed before the next merge and before any release."));
+  assert.match(read(".github/workflows/ci.yml"), /^on:\n  pull_request:\n  push:\n    branches: \[main\]$/m, "ci.yml runs on main after a merge");
   const agents = read("AGENTS.md");
   const ci = read(".github/workflows/ci.yml");
   // The suite runs on macOS alone, in a matrix. The one job the ruleset names passes only when every job of the matrix did:
@@ -68,15 +68,37 @@ test("the main ruleset on record is the one AGENTS.md describes", () => {
   const [suite, gate] = ci.slice(ci.indexOf("\njobs:\n")).split("\n  test:\n");
   assert.match(suite, /^  suite:\n/m);
   assert.deepStrictEqual([...suite.matchAll(/runs-on: (.+)/g)].map((m) => m[1]), ["macos-latest"], "the suite runs on macOS and on no other system");
-  assert.match(suite, /^        half: \[1, 2\]$/m);
+  assert.match(suite, /^        node: \["26"\]\n        half: \[1, 2\]\n    steps:$/m, "the suite is two jobs, both on Node 26");
   assert.ok(suite.includes("- run: node --test --test-timeout=600000 --test-shard=${{ matrix.half }}/2\n"), "each job of the suite runs its half of the files");
   // A run that hangs ends by itself (#428): a test after ten minutes, the job after 30. Not with --test-force-exit, which loses results.
   assert.doesNotMatch(ci, /^\s*- run:.*--test-force-exit/m);
   assert.match(suite, /^    timeout-minutes: 30$/m, "a job of the suite that does not end is ended");
   for (const line of ["    name: test", "    if: always()", "    needs: suite", '      - run: test "$SUITE" = success', "          SUITE: ${{ needs.suite.result }}"]) assert.ok(gate.split("\n").includes(line), `the test job has no line: ${line}`);
-  assert.match(ci, /^concurrency:\n  group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n  cancel-in-progress: true$/m, "a new push ends the run before it, and a run on main stands alone");
   assert.deepStrictEqual(checks.required_status_checks.map((c) => c.context), ["test", "sandbox"], "the required checks are test and sandbox");
   for (const name of ["test", "sandbox"]) assert.ok(agents.includes("`" + name + "`"), `AGENTS.md does not name ${name}`);
+});
+
+// GitHub lets one run of a group go on and one wait, and a new run takes the place of the one that waits (#724). The two
+// expressions are read here for the events that start ci.yml: they are JavaScript too, but for a missing field, which is
+// empty there and needs ?. here.
+test("main keeps one running and the newest waiting run of ci, and a new push to a pull request ends the run before it", () => {
+  const [, block] = read(".github/workflows/ci.yml").match(/^concurrency:\n((?:  .+\n)+)/m);
+  const keys = Object.fromEntries([...block.matchAll(/^  ([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]]));
+  assert.deepStrictEqual(Object.keys(keys), ["group", "cancel-in-progress"], "another key, such as queue: max, lets more than one run wait");
+  const value = (key, github) => keys[key].replace(/\$\{\{ (.+?) \}\}/g, (_, expr) => new Function("github", `return ${expr.replace(/\.(?=\w)/g, "?.")}`)(github));
+  const push = (sha) => ({ event_name: "push", ref: "refs/heads/main", sha, event: {} });
+  const pull = (number, sha) => ({ event_name: "pull_request", ref: `refs/pull/${number}/merge`, sha, event: { pull_request: { number } } });
+  assert.strictEqual(value("group", push("a1")), value("group", push("b2")), "all runs on main share one group");
+  assert.strictEqual(value("cancel-in-progress", push("b2")), "false", "a later merge does not end a run on main that started");
+  assert.strictEqual(value("group", pull(7, "a1")), value("group", pull(7, "b2")), "all runs of one pull request share one group");
+  assert.strictEqual(value("cancel-in-progress", pull(7, "b2")), "true", "a new push to a pull request ends the run before it");
+  assert.strictEqual(new Set([push("a1"), pull(7, "a1"), pull(8, "a1")].map((event) => value("group", event))).size, 3, "main and each pull request have a group of their own");
+  const agents = read("AGENTS.md");
+  for (const needle of ["**`main` has at most one running and one waiting run of `ci`.**", "A run that started goes on to its end", "A release needs a green run of the newest `main` on Node 26",
+    "**A red `main` can stand for several merges.**", "`gh run list --workflow ci --branch main`", "`git log --oneline <green>..<red>`"])
+    assert.ok(agents.includes(needle), `AGENTS.md does not say: ${needle}`);
+  for (const rel of ["CONTRIBUTING.md", ".github/AGENTS.md"])
+    assert.ok(read(rel).includes("of the runs that wait on `main` only the newest stays"), `${rel} does not say which run waits on main`);
 });
 
 test("workflow actions name a full commit and its release", () => {

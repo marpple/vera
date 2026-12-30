@@ -1,7 +1,7 @@
 # tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-11-24 · **Updated:** 2026-12-29
+**Generated:** 2026-11-24 · **Updated:** 2026-12-30
 
 ## Purpose
 
@@ -12,7 +12,7 @@ The whole check for this repo: `node --test` from the root runs every file here 
 | File | Description |
 |------|-------------|
 | `statusline.test.cjs` | Claude and Codex statusline rendering, configuration, install, doctor, upgrade, and restore |
-| `agents-md.test.cjs` | The root `AGENTS.md` and the directory guides: the paths they name exist, they name the check command and CI's Node versions, and every place that repeats the oldest supported Node names `MIN_NODE` of `preflight.cjs` |
+| `agents-md.test.cjs` | The root `AGENTS.md` and the directory guides: the paths they name exist, they name the check command and the one Node version CI runs, and every place that repeats the oldest supported Node names `MIN_NODE` of `preflight.cjs` |
 | `test-changed.test.cjs` | `tools/test-changed.cjs`: it picks a changed test, the tests that name a changed file (a packaged copy by the name of its root file) and the tests of the whole repo, lists without running, and the rule documents send the check before a push to it |
 | `review-stats.test.cjs` | `tools/review-stats.cjs`: it reads the saved verdicts of hub folders in the form `reviewer.md` gives, counts the rounds per item, the rounds after a PASS and the ones the walkthrough page alone blocked, leaves out and names an item with a verdict in another form or a round that is not saved, reads a hub folder once, and prints the same numbers with `--json`; with `--repo`, on a repo the test builds with git, it says what moved the head before each later round (the same head, new commits, a rebase) and how many lines of the item's own patch differ, keeps a parent item's lines out of a stacked item's patch, and counts a round with no known head as unknown |
 | `stage-stats.test.cjs` | `tools/stage-stats.cjs`: from hub folders the test builds, it counts what passed through each hub, what it planned and what merged, by the definitions of the stage review: an archived item by its stub in an own lane or with no stub, none whose stub is in another owner's lane, another lane's item that a worker row names in `state.js` or `archive.js`, and the `todo` items; the same counts after `archive.cjs` moved the history; the limit or `none`, the level, and the answered `CUT-<k>` records of both files by their verdict; a stage hub's row found by the cell with its folder's name under headers in Korean, and the row's estimate as a number after "about", a count of PRs, a range or a number alone at the end, `?` where it would be a guess; a `state.js` or `archive.js` that does not run as data is one `unreadable:` line beside the hubs that were read, is never run as code, and its error is not printed; one line for each hub and the summary, the same with `--json`, a hub folder read once, nothing written, nothing a hub wrote in the output; and exit 2 with the usage |
@@ -145,7 +145,7 @@ node --test                     # the whole suite, which CI runs on every pull r
 
 `tools/test-changed.cjs` picks the test files that changed, those that name a changed file (its base name and, for a file in a folder, the top folder of its path), and those that read the repo as a whole; `--list` prints them and runs nothing. So a test names the files it reads or runs, and the folder they are in: a test that never says `canary` is not run for a change under `canary/`. A changed test file also picks the tests that name it, and a change under `tools/canary/` the tests that name the packager. For a file of either runtime it is a first pass: a test also reads files it never names, through a script that loads another or through the packager, and those tests are CI's to find. Leave the whole suite to CI unless you look for a failure CI showed: beside the test runs of other sessions it takes many minutes and fails in waits that are right.
 
-Every test must pass on Node 22 and on Node 26, on macOS: that is what the check a merge needs, `test`, stands for, and CI runs the tests on no other system. CI runs the files in two halves, so a test must not need a file of the other half to have run. To run one file: `node --test tests/<name>.test.cjs`.
+Every test must pass on Node 26, on macOS: that is what the check a merge needs, `test`, stands for, and CI runs the tests on no other system. CI does not run Node 22, the oldest version Vera supports: a test or a script that fails there alone is found by a report, and it is still a bug to fix. CI runs the files in two halves, so a test must not need a file of the other half to have run. To run one file: `node --test tests/<name>.test.cjs`.
 
 ### Common Patterns
 
