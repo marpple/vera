@@ -8,27 +8,27 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request ends the run of the push before it: the macOS runners are few. A run on main has a
-# group of its own, so it is never ended.
+# The macOS runners are few (#724). A new push to a pull request ends the run of the push before it. All runs on main
+# share one group: the one that started goes on to its end, and GitHub keeps only the newest of those that wait.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   suite:
-    # The suite runs on macOS alone, where the developers work. Each Node runs it in two halves at the same time,
-    # because a macOS runner runs two test files at once and the whole suite took about 8 minutes on one.
+    # The suite runs on macOS alone, where the developers work, in two halves at the same time: a macOS runner runs two
+    # test files at once, and one job would take as long as both halves together.
     name: suite (macos, ${{ matrix.node }}, ${{ matrix.half }}/2)
     runs-on: macos-latest
     # No run holds a runner for hours: a job that did not end ran for 2 h 20 min until it was cancelled (#428). A half
-    # takes 4 to 8 minutes, so 30 is a job that will not end. The option of the command below ends most of them sooner.
+    # takes 5 to 10 minutes, so 30 is a job that will not end.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # The oldest release line Node.js still maintains, which is the oldest the README allows (MIN_NODE in
-        # skills/hub/scripts/preflight.cjs says when it moves), and the newest LTS line.
-        node: ["22", "26"]
+        # The newest LTS line, and no other: a second version takes two more of the few runners. The oldest version Vera
+        # supports (MIN_NODE in skills/hub/scripts/preflight.cjs) is not run here; AGENTS.md says what that leaves open.
+        node: ["26"]
         half: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,11 +38,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      # --test-timeout: a test that waits for what never comes fails after ten minutes. Node 22 counts the file as a
-      # whole with it, and names the file: the slowest files take about three minutes there. So on Node 22 it also ends
-      # a file whose tests are over while a process it started lives. Node 26 waits for such a process for ever, and
-      # only the job's limit ends it. Not --test-force-exit, which would: with it a file's last results did not reach
-      # the run on Node 22.24.0 in 10 of 25 tries, and the run was green with fewer tests (#428).
+      # --test-timeout: a test that waits for what never comes fails after ten minutes, by its name. It ends the test and
+      # not the file: while a process or a timer the file started lives, Node 26 waits for it for ever, and only the
+      # job's limit ends that. Not --test-force-exit, which would: with it a file's last results did not reach the run
+      # in 10 of 25 tries, and the run was green with fewer tests (#428, measured on Node 22.24.0).
       - run: node --test --test-timeout=600000 --test-shard=${{ matrix.half }}/2
 
   test:
