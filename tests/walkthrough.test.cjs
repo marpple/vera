@@ -829,7 +829,7 @@ test("the line under the title says of a PR that is closed or merged on GitHub w
     assert.equal(await says(on("CLOSED", 6), {}), await says(undefined, {}), `${at}: another PR`);
     // The approved round stays approved, and no approval of a merge is asked for one that cannot be merged.
     assert.ok((await says(on("CLOSED"), { status: "todo", walkApproved: "S9-w1" })).includes(` ${closed[lang]}`), `${at}: the approved round`);
-    assert.equal(await says(on("CLOSED"), { status: "todo", walkApproved: "S9-w0" }, { afterApproval: true }), closed[lang], `${at}: a round after the approval`);
+    assert.equal(await says(on("CLOSED"), { status: "pr", walkApproved: "S9-w0" }, { afterApproval: true }), closed[lang], `${at}: a round after the approval`);
     // What the hub recorded holds, whatever an old reading says.
     assert.equal(await says(on("CLOSED"), { status: "merged" }), merged[lang], `${at}: recorded as merged`);
   }
