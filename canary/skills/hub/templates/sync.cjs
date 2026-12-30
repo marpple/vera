@@ -1265,6 +1265,8 @@ function messages() {
 }
 // A PR request sent before the developer asked to wait (the item's hold) approves nothing any more, and stays void once they
 // lift the hold: <id>.held beside its file takes it out of every list, as openAnswers does with a click on the dashboard.
+// Only for a state.js read just before, with no await in between: an older one can still name a hold that is lifted by now, and
+// would void what the developer approved since.
 function voidHeld(s) {
   const ids = new Set(rows(s.lanes).flatMap(l => rows(l.items)).filter(i => i.hold).map(i => i.id));
   if (ids.size) try { for (const m of messages()) if (m.action === "proceed" && ids.has(String(m.round).replace(/-w\d+$/, ""))) fs.writeFileSync(path.join(MAIL, m.id + ".held"), ""); } catch {}
@@ -1292,7 +1294,6 @@ const noticeWalks = (S, list) => tellIn(WALKS_NOTICED, S.hubSession || "", list)
 // counts (walkRequest below). The request is the developer's approval (references/walkthrough.md, "Walkthrough inbox"): the
 // dashboard says that it was sent and that the hub is handling it. An unreadable request or round lists nothing, as before.
 function walkAsked(S) {
-  voidHeld(S);
   const asked = {};
   const items = ["low", "very-low"].includes(S.autonomy || "low") ? arr(S.lanes).flatMap(l => arr(l.items))
     .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending && !i.hold) : [];
@@ -2579,6 +2580,7 @@ async function syncOnce(withGh) {
   try { S = readHub(); }
   // focus: what the last cycle gave the page stays, or one cycle that met the hub rewriting state.js took the way to a session from every card.
   catch (e) { errors.push(`state.js: ${oneLine(e.message, 120)}`); writeLive({ at: new Date().toISOString(), stateAt: stateAt(), ...prev, ...(lastLive?.focus ? { focus: lastLive.focus } : {}), errors: [...errors, ...ghErrors] }); return null; }
+  voidHeld(S);
   talkHere = talkOn(S);
   try { talkFromNow = talkHere ? talkFroms(S) : null; } catch { talkFromNow = null; }
   let psAt = 0; // when Orca answered ps: the calls beside it can take much longer
