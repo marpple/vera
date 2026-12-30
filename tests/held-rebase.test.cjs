@@ -241,17 +241,16 @@ fs.writeFileSync(${JSON.stringify(pr)}, JSON.stringify(pr));
     }
   });
 
-  test(`${channel}: the merge preview and the check that a child ran its rebase answer about the base branch`, t => {
-    const { main, b, item, moves, send } = setup(t), doc = part("merging.md", "Preflight before asking for approval") + stack;
+  // The merge preview is mergecheck.cjs's now: mergecheck.test.cjs runs it in a repo with no main.
+  test(`${channel}: the check that a child ran its rebase answers about the base branch`, t => {
+    const { main, b, item, moves, send } = setup(t);
     const status = (re, slots) => {
-      const found = doc.match(re);
+      const found = stack.match(re);
       assert.ok(found, `the text has no command like ${re}`);
       const args = Object.entries(slots).reduce((s, [slot, v]) => s.replaceAll(slot, v), ofHub(found[1])).split(" ");
       return spawnSync("git", args, { env, encoding: "utf8" }).status;
     };
-    const preview = () => { git(b, "push", "-qf", "origin", "feat/b"); git(main, "fetch", "-q", "origin"); return status(/^git (-C <repo path> merge-tree --write-tree origin\/\S+ S) /m, { "<repo path>": main, " S": ` ${git(b, "rev-parse", "HEAD")}` }); };
     const ran = () => status(/Once a rebase has gone out[^\n]*`git (-C <worktree path> merge-base --is-ancestor [^`]+ HEAD)` exits 0/, { "<worktree path>": b, "<base>": trunk, "<A's mergeSha>": mergeSha }) === 0;
-    assert.strictEqual(preview(), 0, "the item merges without a conflict");
     const mergeSha = moves.merged(false); // the merge is on GitHub, and no command of the text has fetched it here
     assert.ok(!ran(), "the parent merged, and the child has not run its rebase");
     git(b, "fetch", "-q", "origin");
@@ -261,7 +260,6 @@ fs.writeFileSync(${JSON.stringify(pr)}, JSON.stringify(pr));
     commit(main, "other.txt", "x\n"); git(main, "push", "-q", "origin", trunk); git(b, "fetch", "-q", "origin");
     assert.ok(ran(), "and has when another item merged after it");
     assert.strictEqual(item.base, trunk);
-    assert.strictEqual(preview(), 0, "the rebased item merges without a conflict");
   });
 
   test(`${channel}: a child whose own lines changed in the held rebase has another hash`, t => {

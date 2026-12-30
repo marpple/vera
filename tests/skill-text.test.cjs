@@ -777,9 +777,12 @@ test("the skill says when rewritten rules reach a running worker, and to record 
 // From an independent audit of the instructions and the guards.
 test("the merge preflight hashes, checks and merges one commit, taken from git and not from a worker", () => {
   const merging = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "references", "merging.md"), "utf8");
-  assert.match(merging, /git -C <repo path> rev-parse origin\/<head-branch>\s+# S: must equal headRefOid above/);
-  assert.match(merging, /<the changed-lines hash at S, review\.md>/);
-  assert.match(merging, /Take it from `git rev-parse` here, never from a worker's message/);
+  // One script takes S from git, compares GitHub's head with it and hashes it (#672): the hub reads S from its `ok:` line.
+  assert.match(merging, /It fetches, takes the pushed head S from `git rev-parse origin\/<branch>`, asks GitHub for the pull request, hashes the changed lines at S, and tries the merge into the base\./);
+  assert.match(merging, /S is the one commit the whole preflight is about: the commit GitHub shows as the PR's head, the commit the script hashed, and the commit you merge\. Take it from this line, never from a worker's message or the item's `head`\./);
+  const script = fs.readFileSync(path.join(__dirname, "..", "skills", "hub", "scripts", "mergecheck.cjs"), "utf8");
+  assert.match(script, /const S = git\(`git rev-parse origin\/\$\{it\.branch\}`, \["rev-parse", "--verify", "--quiet", `origin\/\$\{it\.branch\}\^\{commit\}`\]\)\.out;/);
+  assert.doesNotMatch(script, /\bit\.head\b/, "the script reads the item's head");
   assert.match(merging, /--match-head-commit <S>/);
   assert.doesNotMatch(merging, /<approved head>/);
 });
@@ -1968,7 +1971,8 @@ test("merging.md refuses an approval that disagrees with the question, a wish, a
   assert.match(approval, /is asked again\. At `high` you decide the bypass yourself \("At High"\)\./);
   assert.match(approval, /At `high`, a stop-list hit \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Stop list at High"\) is approved the same way: only by an answer that names the stopped step, or that chooses or says yes to an option that named it \("run it" after the question named the column the migration drops\)\./);
   assert.match(merging, /When you cannot name one, say so and ask the developer who can review it, or whether to merge with `--admin`, which only an answer that names it approves \("Approval"\)\./);
-  assert.match(merging, /`gh pr merge <n> --<method> --match-head-commit <S>` \(the preflight's S\), with `--admin` only for an item whose bypass the developer approved \("Approval"\) or, at `high`, that "At High" allows\./);
+  // The bypass goes into the merge through the flag of the preflight's run, which prints the command (#672).
+  assert.match(merging, /The line ends in `--admin` only when you passed `--admin` to that run, which you do only for an item whose bypass the developer approved \("Approval"\) or, at `high`, that "At High" allows\./);
   assert.match(merging, /where `old-A` is the S of A's preflight, with `--admin` only when the developer approved the bypass for A \("Approval"\) or, at `high`, "At High" allows it for A\./);
   const stops = read(path.join(skillDir, "SKILL.md")).match(/\*\*Stop list at High\.\*\*[^\n]*/);
   assert.ok(stops, "SKILL.md has no Stop list at High paragraph");

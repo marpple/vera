@@ -685,8 +685,8 @@ test("a hash warning is answered only by putting back a value the hub dropped: n
   assert.deepStrictEqual(said(/Hash warnings/g), []);
   assert.doesNotMatch(text("references/dashboard.md"), /\n## Hash warnings\n/);
   // Where the skill already reviews such an item: the step that reviews on a green worker_done when reviewedDiff is empty
-  // or reviewPending is set, and the merge preflight the hub runs, which compares the changed lines with reviewedDiff
-  // before any merge (merging.md; mergecheck.cjs, which a later stage has the hub run, is not named here).
+  // or reviewPending is set, and the merge preflight the hub runs, mergecheck.cjs, which compares the changed lines with
+  // reviewedDiff before any merge (merging.md).
   assert.match(text("SKILL.md"), /\n1\. `reviewPending` set or `reviewedDiff` empty \(an upgraded item\): review it/);
   assert.match(text("references/merging.md"), /\n- Hash differs from `reviewedDiff`: the PR's own lines changed after the review\. It gets a new walkthrough round and a review first/);
   // Until then a resume prints it again (the Resume bullet that runs the check), and a merged item leaves state.js for archive.js.

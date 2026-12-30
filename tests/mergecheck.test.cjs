@@ -43,7 +43,7 @@ function setup(t) {
   h.gh = (over = {}) => fs.writeFileSync(h.answer, JSON.stringify({ state: "OPEN", baseRefName: "main", headRefName: "feature",
     headRefOid: git(h.wt, "rev-parse", "origin/feature"), mergeStateStatus: "CLEAN", reviewDecision: "", statusCheckRollup: [PASS], ...over }));
   h.list = (prs = [], base) => fs.writeFileSync(`${h.answer}.list${base ? `.${base}` : ""}`, JSON.stringify(prs));
-  h.repo = (over = {}) => fs.writeFileSync(`${h.answer}.repo`, JSON.stringify({ nameWithOwner: "acme/app", squashMergeAllowed: true,
+  h.repo = (over = {}) => fs.writeFileSync(`${h.answer}.repo`, JSON.stringify({ nameWithOwner: "acme/app", url: "https://github.com/acme/app", squashMergeAllowed: true,
     mergeCommitAllowed: true, rebaseMergeAllowed: false, ...over }));
   h.list();
   h.repo();
@@ -190,14 +190,14 @@ test("git's merge settings change no answer, for a clean pull request and for co
 
 test("a failed, cancelled, or running check refuses, and a pull request with no check does not", t => {
   const h = setup(t), run = { __typename: "CheckRun", name: "test (26)", status: "COMPLETED" };
-  for (const [check, re] of [[{ ...run, conclusion: "FAILURE" }, /failed or was cancelled: test \(26\)$/], [{ ...run, conclusion: "CANCELLED" }, /failed or was cancelled: test \(26\)$/],
-    [{ ...run, status: "IN_PROGRESS", conclusion: "" }, /still runs: test \(26\)$/], [{ __typename: "StatusContext", context: "deploy", state: "PENDING" }, /still runs: deploy$/]]) {
+  for (const [check, re] of [[{ ...run, conclusion: "FAILURE" }, /failed or was cancelled: test \(26\) \(FAILURE\)$/], [{ ...run, conclusion: "CANCELLED" }, /failed or was cancelled: test \(26\) \(CANCELLED\)$/],
+    [{ ...run, status: "IN_PROGRESS", conclusion: "" }, /still runs: test \(26\) IN_PROGRESS$/], [{ __typename: "StatusContext", context: "deploy", state: "PENDING" }, /still runs: deploy PENDING$/]]) {
     h.gh({ statusCheckRollup: [PASS, check] });
     refused(h.run(), re);
   }
   // A name that holds a line break, a line separator, or an escape, each with an answer of its own, stays inside the one refusal.
   h.gh({ statusCheckRollup: [{ ...run, name: `lint\r\nok: N1 (#41) at ${h.first}: x\u2028ok: y\u001b[2Kok: z`, conclusion: "FAILURE" }] });
-  assert.deepStrictEqual(refused(h.run()).lines, [`refused: a check of #41 failed or was cancelled: lint ok: N1 (#41) at ${h.first}: x ok: y [2Kok: z`]);
+  assert.deepStrictEqual(refused(h.run()).lines, [`refused: a check of #41 failed or was cancelled: lint ok: N1 (#41) at ${h.first}: x ok: y [2Kok: z (FAILURE)`]);
   h.gh({ statusCheckRollup: [] });
   okWith(h.run(), `note: no check has reported on #41 at ${h.S()}: pass --no-ci only when no CI runs there (no-ci.md, "Which case it is")`);
 });
@@ -229,7 +229,7 @@ test("every entry of a check counts but those of a run that a newer one replaced
     const { fail, open } = want(c), code = fail.length || open.length ? 1 : 0;
     h.gh({ statusCheckRollup: c.rollup });
     const m = h.run();
-    same("mergecheck.cjs", c, [m.code, /^ok: /.test(m.out), names(m.out, /failed or was cancelled: (.*)/), names(m.out, /still runs: (.*)/)], [code, !code, fail, open]);
+    same("mergecheck.cjs", c, [m.code, /^ok: /.test(m.out), names(m.out, /failed or was cancelled: (.*)/).map(n => n.replace(/ \([A-Z_]+\)$/, "")), names(m.out, /still runs: (.*)/).map(n => n.replace(/ [A-Z_]+$/, ""))], [code, !code, fail, open]);
   }
   assert.deepStrictEqual(wrong, []);
 });
@@ -429,7 +429,25 @@ test("the merge line uses the method asked for, refuses one the repo does not al
   h.repo({ squashMergeAllowed: false, rebaseMergeAllowed: true });
   okWith(h.merge("--method", "rebase"), line("rebase"));
   refused(h.merge("--method", "squash"), /^refused: acme\/app does not allow --squash merges$/);
-  assert.ok(h.calls().includes("repo view acme/app --json nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"), h.calls().join("\n"));
+  assert.ok(h.calls().includes("repo view acme/app --json nameWithOwner,url,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"), h.calls().join("\n"));
+});
+
+// gh names a repo without its host, and `--repo OWNER/NAME` asks github.com where gh knows more than one host. The hub
+// runs the line as it is printed, so the line names the host, also where state.js names no repo and gh took it from the clone.
+test("the merge line and the update step name the host of a repo that is not on github.com", t => {
+  const h = setup(t), S = h.S(), at = "ghe.example.com/team/app";
+  h.repo({ nameWithOwner: "team/app", url: "https://ghe.example.com/team/app" });
+  for (const repo of [at, undefined]) {
+    h.state({}, { repo });
+    okWith(h.merge("--method", "squash"), `merge: gh pr merge 41 --repo ${at} --squash --match-head-commit ${S}`);
+    refused(h.merge("--method", "rebase"), /^refused: ghe\.example\.com\/team\/app does not allow --rebase merges$/);
+  }
+  h.gh({ mergeStateStatus: "BEHIND" });
+  okWith(h.merge("--method", "squash"), `note: #41 is behind main: run gh pr update-branch 41 --repo ${at}, wait for green CI, and run this again for its new head`);
+  // An answer without the address says nothing about the host: no line is printed from a guess.
+  h.gh();
+  h.repo({ nameWithOwner: "team/app", url: undefined });
+  cannot(h.merge("--method", "squash"), /^cannot check: gh repo view did not answer with nameWithOwner, url, and squashMergeAllowed\n$/);
 });
 
 // The developer approved the merge, the lines changed, and a new review passed: the old approval is not one for them.
@@ -492,7 +510,7 @@ test("a pull request with no check gets a merge line only when the hub says that
   okWith(merge("--no-ci"), none, line);
   // GitHub can list a required check that nothing runs as EXPECTED: it holds the merge as an empty rollup does.
   h.gh({ statusCheckRollup: [{ __typename: "StatusContext", context: "test", state: "EXPECTED" }] });
-  refused(merge(), /still runs: test$/);
+  refused(merge(), /still runs: test EXPECTED$/);
   okWith(merge("--no-ci"), none, line);
   // An updated branch waits for no CI where none runs.
   h.gh({ statusCheckRollup: [], mergeStateStatus: "BEHIND" });
@@ -502,7 +520,35 @@ test("a pull request with no check gets a merge line only when the hub says that
   okWith(merge("--no-ci"), none, "note: GitHub cannot merge #41 as it is: mergeStateStatus is BLOCKED");
   // A check that reported after the hub decided counts.
   h.gh({ statusCheckRollup: [{ ...PASS, conclusion: "FAILURE" }] });
-  refused(merge("--no-ci"), /failed or was cancelled: test \(18\)$/);
+  refused(merge("--no-ci"), /failed or was cancelled: test \(18\) \(FAILURE\)$/);
+});
+// A base whose merge queue runs a required check: nothing reports it on the pull request, GitHub says BLOCKED, and the merge
+// goes through the queue with no bypass (no-ci.md, "A required check that never reports").
+test("--queue lets the merge line out for a blocked pull request without --admin, and is no bypass", t => {
+  const h = setup(t), S = h.S(), merge = (...f) => h.merge("--method", "squash", ...f), line = `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${S}`;
+  const blocked = "note: GitHub cannot merge #41 as it is: mergeStateStatus is BLOCKED", waits = { __typename: "StatusContext", context: "e2e", state: "EXPECTED" };
+  h.gh({ mergeStateStatus: "BLOCKED" });
+  okWith(merge(), blocked);
+  okWith(merge("--queue"), blocked, line);
+  // The queue is the developer's answer to a question, and at high none is asked.
+  h.state({}, { autonomy: "high" });
+  okWith(merge("--queue"), blocked);
+  h.state();
+  // No flag lets a line out while a check has not reported: one that GitHub only expects, alone or beside one that passed.
+  for (const rollup of [[waits], [PASS, waits]]) {
+    h.gh({ mergeStateStatus: "BLOCKED", statusCheckRollup: rollup });
+    for (const flags of [[], ["--queue"], ["--admin"]]) refused(merge(...flags), /^refused: a check of #41 still runs: e2e EXPECTED$/);
+  }
+  // A check that failed, a review that blocks and any other state hold as in every run.
+  h.gh({ mergeStateStatus: "BLOCKED", statusCheckRollup: [{ ...PASS, conclusion: "FAILURE" }] });
+  refused(merge("--queue"), /^refused: a check of #41 failed or was cancelled: test \(18\) \(FAILURE\)$/);
+  h.gh({ mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" });
+  okWith(merge("--queue"), blocked, "note: #41 has no approving review on GitHub: reviewDecision is REVIEW_REQUIRED");
+  h.gh({ mergeStateStatus: "DIRTY" });
+  okWith(merge("--queue"), "note: GitHub cannot merge #41 as it is: mergeStateStatus is DIRTY");
+  // It is the other way than --admin, and only a run for the merge takes it.
+  cannot(merge("--queue", "--admin"), /^cannot check: usage: /);
+  cannot(h.run(h.hub, "N1", h.wt, "--queue"), /^cannot check: usage: /);
 });
 
 // Each fake ignores SIGTERM, so only a SIGKILL ends it at the timeout; without one, h.run's own bound ends the run red. The
@@ -550,4 +596,141 @@ test("it runs no merge and writes nothing in the hub folder but codereview.cjs's
   assert.ok(fs.existsSync(store), "codereview.cjs check ran at very-low");
   assert.deepStrictEqual(h.calls().filter(c => !/^(pr view|pr list|repo view) /.test(c)), [], "gh only answered questions");
   assert.strictEqual(git(h.origin, "rev-parse", "main"), main, "nothing was merged");
+});
+
+// The base is the hub's baseBranch, in a repo that has no main at all: the fetch, the hash and the merge ask about that branch.
+test("in a repo with no main it checks the item against the hub's base branch, a conflict with it included", t => {
+  const h = setup(t);
+  git(h.origin, "branch", "-m", "main", "develop");
+  git(h.wt, "fetch", "-q", "--prune", "origin");
+  assert.throws(() => git(h.wt, "rev-parse", "--verify", "-q", "origin/main"), "the clone has no origin/main left");
+  h.state({ base: "develop" }, { baseBranch: "develop" });
+  h.gh({ baseRefName: "develop" });
+  okWith(h.merge("--method", "squash"), `merge: gh pr merge 41 --repo acme/app --squash --match-head-commit ${h.S()}`);
+  h.commit(h.origin, "app.js", "const a = 9;\nmodule.exports = a;\n");
+  refused(h.run(), /^refused: [0-9a-f]{40} conflicts with origin\/develop in: app\.js$/);
+});
+
+// #672: no instruction named the script, and a hub compared the answers of six commands itself. Each case is a line the
+// script prints here, and the place of merging.md's preflight that says what the hub does with it. A reason the script
+// gains gets a case here and a sentence there: the counts at the end are red until it has.
+test("merging.md has the hub run the script before it asks and before it merges, and says what to do with every line it prints", t => {
+  const h = setup(t), merge = (...f) => h.merge("--method", "squash", ...f);
+  const reset = () => { h.state(); h.gh(); h.list(); h.list([], "feature"); h.repo(); };
+  const HASH = "- Hash differs from `reviewedDiff`", FIELD = "- A reason that names a field of `state.js`", HELD = "- The item is on hold", GONE = "- The PR is not open on GitHub",
+    NONE = "- No check has reported on the PR", FAILED = "- A run of a check that a newer run replaced does not count.", STATE = "- GitHub cannot merge the PR as it is", BUILT = "- An item or an open PR is built on the item's branch", CANNOT = "**`cannot check:`**";
+  const state = (re, where, item, top, more) => [re, where, () => { h.state(item, top, more); return h.run(); }];
+  const github = (re, where, over, run = h.run) => [re, where, () => { h.gh(over); return run(); }];
+  const check = (over = {}) => ({ statusCheckRollup: [{ ...PASS, ...over }] });
+  const cases = [
+    [/^ok: N1 \(#41\) at [0-9a-f]{40}: the changed lines hash to [0-9a-f]{40}, the hash the reviewer passed$/, "**`ok:`**", h.run],
+    [/^merge: gh pr merge 41 --repo acme\/app --squash --match-head-commit [0-9a-f]{40}$/, "**`merge:`**", merge],
+    state(/^refused: N1 is pr, not ready$/, FIELD, { status: "pr" }),
+    state(/^refused: N1 has reviewPending: that checkpoint comes first$/, FIELD, { reviewPending: true }),
+    state(/^refused: N1 has walkPending: that checkpoint comes first$/, FIELD, { walkPending: true }),
+    state(/^refused: N1 has no walkApproved: /, FIELD, { walkApproved: undefined }),
+    state(/^refused: N1 has no reviewedDiff of 40 hex characters: /, FIELD, { reviewedDiff: undefined }),
+    state(/^refused: N1 is stacked on N0: its base is feature-0, not main$/, FIELD, { base: "feature-0" }),
+    state(/^refused: its base is develop, not main$/, FIELD, { base: "develop" }),
+    state(/^refused: N1 has no pr number$/, FIELD, { pr: undefined }),
+    state(/^refused: N1 has no branch$/, FIELD, { branch: undefined }),
+    state(/^refused: the hashes are in the old form: resume first$/, FIELD, {}, { hashForm: 1 }),
+    state(/^refused: N1 is on hold: wait until tomorrow$/, HELD, { hold: "wait until tomorrow" }),
+    [/^refused: N1 has no mergeApproved: /, HELD, () => { h.state({ mergeApproved: undefined }); return merge(); }],
+    [/^refused: mergeApproved of N1 is for other lines than the reviewed ones: /, HELD, () => { h.state({ mergeApproved: "b".repeat(40) }); return merge(); }],
+    github(/^refused: #41 is MERGED on GitHub, not open$/, GONE, { state: "MERGED" }),
+    github(/^refused: the base of #41 on GitHub is develop, and state\.js says main$/, GONE, { baseRefName: "develop" }),
+    github(/^refused: the branch of #41 on GitHub is other, and state\.js says feature$/, GONE, { headRefName: "other" }),
+    github(/^refused: GitHub's head of #41 is a{40}, and origin\/feature is [0-9a-f]{40}: run this again once they agree$/, "- GitHub's head of the PR is not S", { headRefOid: "a".repeat(40) }),
+    github(/^refused: a check of #41 failed or was cancelled: test \(18\) \(CANCELLED\)$/, FAILED, check({ conclusion: "CANCELLED" })),
+    github(/^refused: a check of #41 still runs: test \(18\) IN_PROGRESS$/, "- A check still runs", check({ status: "IN_PROGRESS", conclusion: "" })),
+    [/^refused: acme\/app does not allow --rebase merges$/, "- The repo does not allow the method", () => h.merge("--method", "rebase")],
+    [/^refused: at very-low, codereview\.cjs check says unapproved: /, "- At `very-low`, a commit nobody approved", () => { h.state({}, { autonomy: "very-low" }); return h.run(); }],
+    github(/^note: no check has reported on #41 at /, NONE, { statusCheckRollup: [] }),
+    github(/^note: no CI ran on #41 at /, NONE, { statusCheckRollup: [] }, () => h.run(h.hub, "N1", h.wt, "--no-ci")),
+    github(/^note: GitHub cannot merge #41 as it is: mergeStateStatus is BLOCKED$/, STATE, { mergeStateStatus: "BLOCKED" }),
+    github(/^note: #41 is behind main: it needs a base update before the merge$/, "- `mergeStateStatus: BEHIND`", { mergeStateStatus: "BEHIND" }),
+    github(/^note: #41 is behind main: run gh pr update-branch 41 --repo acme\/app, /, "- `mergeStateStatus: BEHIND`", { mergeStateStatus: "BEHIND" }, merge),
+    github(/^note: #41 has no approving review on GitHub: reviewDecision is REVIEW_REQUIRED$/, "- `reviewDecision` is not `APPROVED`", { reviewDecision: "REVIEW_REQUIRED" }),
+    [/^note: #42 on feature-2 is built on feature: record its head and pass it with --child feature-2=<head> /, BUILT, () => { h.list([{ number: 42, headRefName: "feature-2" }], "feature"); return h.run(); }],
+    state(/^note: N2 on feature-2 is built on feature: no worker is on it, /, BUILT, {}, { workers: [{ item: "N2", tone: "done" }] }, [{ id: "N2", status: "todo", base: "feature", branch: "feature-2" }]),
+    github(/^cannot check: GitHub has not worked out yet whether #41 can merge \(mergeStateStatus UNKNOWN\): /, CANNOT, { mergeStateStatus: "UNKNOWN" }),
+    [/^cannot check: usage: /, CANNOT, () => h.run(h.hub, "N1")],
+    state(/^refused: the changed lines hash to [0-9a-f]{40}, and walkDiff is c{40}: [^\n]*no later round records the change$/, HASH, { walkDiff: "c".repeat(40) }),
+    // The two that move a branch come last: every case after them would see the move.
+    [/^refused: [0-9a-f]{40} conflicts with origin\/main in: app\.js$/, "- A conflict with the base", () => { h.commit(h.origin, "app.js", "const a = 9;\nmodule.exports = a;\n"); return h.run(); }],
+    [/^refused: the changed lines at [0-9a-f]{40} hash to [0-9a-f]{40}, and the reviewer passed [0-9a-f]{40}: the code changed after the review$/, HASH, () => { h.commit(h.wt, "app.js", "const a = 3;\nmodule.exports = a;\n"); h.push(h.wt); return h.run(); }],
+  ];
+  for (const [re, , run] of cases) {
+    reset();
+    const r = run();
+    assert.ok(r.lines.some(l => re.test(l)), `${re} in: ${r.out}${r.err}`);
+  }
+  const src = fs.readFileSync(MERGECHECK, "utf8"), count = re => (src.match(re) || []).length;
+  assert.deepStrictEqual([count(/\bno\.push\(/g), count(/say\(1, "refused", (?!no\))/g), count(/\bnote\(/g)], [19, 2, 6],
+    "the script gained or lost a reason: give it a case above and a sentence in merging.md, then change these counts");
+
+  const section = (text, heading) => (text.split(`\n## ${heading}\n`)[1] || "").split("\n## ")[0];
+  // What the hub does with each line, in the words of its place: a place that keeps its first words and loses its step is red too.
+  const STEPS = {
+    "**`ok:`**": ["Take it from this line, never from a worker's message or the item's `head`.", "Each `note:` line after it is a fact that your message says"],
+    "**`merge:`**": ["Run it as it is printed (\"Merging a PR with nothing stacked on it\"), with nothing before it but the prefix of [start.md](start.md), \"Another gh account\", where the hub uses one, and run `gh pr merge` in no other form.",
+      "A run with `--for-merge` that prints `ok:` and no `merge:` line merges nothing yet: one of its notes says what comes first.",
+      "When that step is done and the same note still stands, the item is `blocked`, with the note as its reason. `BEHIND` is the exception: it goes by the steps and the bound of its own bullet."],
+    "**`refused:`**": ["the item is neither asked for nor merged as it is"],
+    [HASH]: ["It gets a new walkthrough round and a review first ([walkthrough.md](walkthrough.md), \"Changes after the approval\").", "The same holds when the lines differ from `walkDiff` and no later round records the change."],
+    "- A conflict with the base": ["name the conflicting files and send the rebase to the PR's worker."],
+    [FAILED]: ["re-run it with `gh run rerun <run-id>`, the number after `/runs/` in the check's link (`gh pr checks <n>`)",
+      "The line names each check with its conclusion, `test (CANCELLED)`. `ACTION_REQUIRED` waits for a person ([no-ci.md](no-ci.md), \"Waits for an approval\"). Any other conclusion is red CI: `send` the worker the check's name, to fix by protocol rule 6d.",
+      "You merge nothing past a check that failed, required or not"],
+    "- A check still runs": ["the line names each with its status, `test IN_PROGRESS`.", "Every check it names is `EXPECTED`: [no-ci.md](no-ci.md) comes first",
+      "start `checkswait.cjs` as the `BEHIND` bullet below starts it, without `--after`, and go on by its line as steps 2 to 8 there say, the bound counted from that log line.",
+      "Nothing was updated here, so on `behind:` run the preflight again in place of step 4.",
+      "A check that stays `EXPECTED` beside ones that reported ends that wait in `blocked`: no flag passes over it, and a PR that the developer wants merged as it is, they merge on GitHub."],
+    "- GitHub's head of the PR is not S": ["Run it again a minute later, five times at most; then the item is `blocked`, with the line as its reason."],
+    [FIELD]: ["the item is not `ready`, has `reviewPending` or `walkPending`, has no `walkApproved` or `reviewedDiff`, is stacked or on another base, has no `pr` or `branch`, or the hashes are in the old form",
+      "Do that step. A stacked item waits until its parent merged (\"Merging the bottom of a stack\"). Never write a field to make this check pass."],
+    [HELD]: ["nothing merges.", "A hold waits for the developer (\"Taken back\"); an approval that is missing, taken back, or older than the lines is asked for again (\"Approval\")."],
+    [GONE]: ["go by [dashboard.md](dashboard.md), \"What GitHub says of a merge\".", "find out which of the two is wrong, and correct that one, before anything else."],
+    "- The repo does not allow the method": ["choose again by \"Merge method\"."],
+    "- At `very-low`, a commit nobody approved": ["[code-review.md](code-review.md), \"Every commit approved\"."],
+    "**`note:`**": ["Say each in the message that asks.", "a note holds the `merge:` line back where its bullet says so, and `BEHIND` always does"],
+    [NONE]: ["[no-ci.md](no-ci.md), \"Which case it is\", comes first.", "run the script again with `--no-ci`", "Without `--no-ci` it holds the line back."],
+    [STATE]: ["read [no-ci.md](no-ci.md), \"A required check that never reports\", and name such a check in the message.",
+      "in a run with `--for-merge`, run it again a minute later, and when the note still stands the item is `blocked`, with the note as its reason.", "The note holds the line back, except `BLOCKED` in a run with `--admin` or, below `high`, with `--queue`."],
+    "- `mergeStateStatus: BEHIND`": ["run `gh pr update-branch <n>`", "Then, in this order:"],
+    "- `reviewDecision` is not `APPROVED`": ["name the reviewer to ask.", "It holds the line back in a run without `--admin`.",
+      "With `--admin` below `high`, a review that your bypass question did not show is asked again before you run the line (\"Approval\")."],
+    [BUILT]: ["The run with `--for-merge` prints its `merge:` line only once each of those branches has its `--child <branch>=<head>`.", "A child that no worker is on needs none, as its note says."],
+    [CANNOT]: ["says nothing about the item, so nothing is asked and nothing merges on it.", "A reason that starts with `usage:` is your own command: correct it.",
+      "A run that your command tool cut off with no line counts as a `cannot check:`.", "run it again a minute later, five times at most.",
+      "When it still cannot check, set the item `blocked`, with the line as its reason. The commands it would have run are no way around it."],
+  };
+  for (const [re, where] of cases) assert.ok(STEPS[where], `${re} has no place with a step: ${where}`);
+  for (const root of ["skills", "canary/skills"]) {
+    const read = file => fs.readFileSync(path.join(__dirname, "..", root, "hub", "references", file), "utf8");
+    const says = (part, ...sentences) => { for (const s of sentences) assert.ok(part.includes(s), `${root} does not say: ${s}`); };
+    const text = read("merging.md"), pre = section(text, "Preflight before asking for approval");
+    assert.match(pre, /\nnode <this skill's folder>\/scripts\/mergecheck\.cjs <hub> <item-id> <repo path> +# before you ask\n/, root);
+    assert.match(pre, /\nnode <this skill's folder>\/scripts\/mergecheck\.cjs <hub> <item-id> <repo path> --for-merge --method <method> +# before you merge\n/, root);
+    // The answers a hub compared itself: none of those commands is left in the preflight.
+    for (const old of ["gh pr view <n> --json", "rev-parse origin/<head-branch>", "<the changed-lines hash at S, review.md>", "merge-tree"]) assert.ok(!pre.includes(old), `${root} still has: ${old}`);
+    says(pre, "Never make its comparisons by hand in its place, at any level: a merge without an `ok:` of this script for its head is a merge without the hash comparison.",
+      "**Which run.** Below `high`, run it without `--for-merge` before you ask, and with `--for-merge` once the approval is recorded (\"Approval\")", "At `high` the run with `--for-merge` is the only one (\"At High\").",
+      "The script decides none of its four other flags, so pass each only where its rule allows it: `--no-ci` where [no-ci.md](no-ci.md) says that no CI runs here; `--admin` for an item whose bypass the developer approved (\"Approval\") or, at `high`, that \"At High\" allows; `--queue`, in place of `--admin`, where the question named the base's merge queue and the developer approved it, an answer you record as you record a bypass ([no-ci.md](no-ci.md), \"A required check that never reports\"); `--child <branch>=<head>` for each branch built on the item's (\"Merging the bottom of a stack\").");
+    for (const [where, steps] of Object.entries(STEPS)) {
+      const place = pre.split("\n").find(l => l.startsWith(where));
+      assert.ok(place, `${root}: the preflight has no place that starts with ${where}`);
+      says(place, ...steps);
+    }
+    // The merge itself is that line, for a PR alone and for the bottom of a stack, and a bypass at high goes through the flag,
+    // for the commit and the review whose rules the hub read.
+    says(section(text, "Merging a PR with nothing stacked on it"), "run the `merge:` line of its run with `--for-merge`, `gh pr merge <n> --repo <repo> --<method> --match-head-commit <S>`. The line ends in `--admin` only when you passed `--admin` to that run,");
+    const stack = section(text, "Merging the bottom of a stack");
+    assert.match(stack, /\n1\. Record the head SHA of every branch built on A[^\n]*The notes of A's preflight name each of them\.[^\n]*pass each to A's run with `--for-merge` as `--child <branch>=<head>`\.\n/, root);
+    says(stack, "\n2. `gh pr merge A --repo <repo> --<method> --match-head-commit <old-A>`, as the `merge:` line of that run prints it,");
+    says(section(text, "Merge method"), "pass it to the preflight as `--method <method>`: it refuses one the repo does not allow.");
+    says(section(text, "At High"), "The preflight then prints `ok:` with no `merge:` line, and the only notes that hold the line back are that review and `mergeStateStatus: BLOCKED`. Before it, check the rest yourself", "as if both were required. Once the checks below hold, run the preflight again with `--admin`: its `merge:` line then ends in `--admin`. Run that line only when this run's `ok:` names the S you checked and its review note still says `REVIEW_REQUIRED`: for another S or another review, the checks below start over.");
+    says(read("no-ci.md"), "or the merge preflight notes that no check has reported or refuses for checks that are all `EXPECTED`.", "The preflight's run for that merge takes `--queue` in place of `--admin`.");
+  }
 });
