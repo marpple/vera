@@ -4,11 +4,13 @@
 //   node allow.cjs write <worktree> <very-low|low|medium|high> [base branch]
 //   node allow.cjs remove <worktree>
 //   node allow.cjs check <worktree>                      exit 1 while anything it wrote is still there
+//   node allow.cjs explain <worktree> <file>             what a refused line was refused for; the file holds the line
 // It writes only <worktree>/.claude/settings.local.json, <worktree>/.codex/rules/vera-hub.rules, a
 // .gitignore in each of .claude and .codex that keeps them out of git, and a record in the worktree's git
-// dir. It never sets a permission mode and never reads or writes user settings. write exits 1 only when it
+// dir. It never sets a permission mode and never writes user settings; only explain reads them. write exits 1 only when it
 // wrote neither half. The base branch is the hub's own (baseBranch in state.js): high refuses a push to it as to main.
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
@@ -221,8 +223,8 @@ const IGNORE = "# vera hub allow.cjs: removed with its allow list\nsettings.loca
 const CODEX_IGNORE = "# vera hub allow.cjs: removed with its allow list\nrules/vera-hub.rules\n.gitignore\n";
 
 const [cmd, arg, level, given] = process.argv.slice(2);
-if (!arg || !["write", "remove", "check"].includes(cmd) || (cmd === "write" && !Object.hasOwn(RULES, level))) {
-  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] | remove <worktree> | check <worktree>");
+if (!arg || !["write", "remove", "check", "explain"].includes(cmd) || (cmd === "write" && !Object.hasOwn(RULES, level)) || (cmd === "explain" && !level)) {
+  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] | remove <worktree> | check <worktree> | explain <worktree> <file that holds the line>");
   process.exit(2);
 }
 const wt = path.resolve(arg);
@@ -383,4 +385,99 @@ function check() {
   console.log(`clean: ${wt}`);
 }
 
-({ write, remove, check })[cmd]();
+// explain reads a line Claude Code refused to a worker and prints one line that starts with one of three answers: "only the whole line
+// matched" (exit 0), "the rm itself is protected" (1), "cannot tell" (2). Claude Code compares a rule with the whole line too, so a rule
+// against "rm x . y" refuses a harmless rm for a dot of a later command (#758). It runs and expands nothing of the line, and is no shell:
+// the first answer is only for an rm of plain words that name paths inside the worktree, and all it does not know for sure is "cannot tell".
+const SAYS = ["only the whole line matched", "the rm itself is protected", "cannot tell"];
+const answer = (code, why) => { console.log(`${SAYS[code]}: ${why}`); process.exit(code); };
+const unsure = (why) => answer(2, why);
+// A rule's text as a pattern: * is any text, and a last " *" (or ":*") that is the only one also matches the bare command. exact is how
+// Claude Code compares; loose finds the text anywhere in the line, for the developer's rules, where a match too many only means "cannot tell".
+const pattern = (body) => {
+  const b = body.replace(/:\*$/, " *"), text = (t) => t.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^]*");
+  return b.endsWith(" *") && b.indexOf("*") === b.length - 1 ? `${text(b.slice(0, -2))}( [^]*)?` : text(b);
+};
+const exact = (rule, text) => new RegExp(`^${pattern(rule.slice(5, -1))}$`).test(text);
+const loose = (body, text) => new RegExp(`(?<![\\w-])${pattern(body)}(?![\\w-])`).test(text);
+const plain = (text) => text.replace(/\\\n|['"\\]/g, "").replace(/[ \t]+/g, " "); // what quotes hide is found too
+// The parts of a line: a gap, a cut between two commands, output that goes nowhere, a word that means itself, and the odd rest.
+const PART = /([ \t]+)|(&&|\|\||[;|&()\n])|(\d?>{1,2}(?:&\d|[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^']*'|"[^"$`\\]*")+)|(\\[^]|"(?:[^"\\]|\\[^])*"|[^])/gu;
+function commands(line) {
+  const all = [{ words: [], raw: "", odd: false }];
+  for (const [part, gap, cut, nowhere, word] of line.matchAll(PART)) {
+    const now = all.at(-1);
+    if (cut === "(" && now.raw.trim()) now.odd = true; // a glob of zsh, a function or a substitution
+    if (cut) { all.push({ words: [], raw: "", odd: false }); continue; }
+    now.raw += part;
+    if (word) now.words.push(word.replace(/'([^']*)'|"([^"]*)"/g, "$1$2"));
+    else if (!gap && !nowhere) now.odd = true;
+  }
+  return all.map((c) => ({ ...c, raw: c.raw.trim() }));
+}
+// The deny and ask rules that write did not add, with the file of each. Claude Code reads a worktree's local file from the main checkout.
+function developersRules(here, added) {
+  const main = path.dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.trim());
+  const policy = process.platform === "darwin" ? "/Library/Application Support/ClaudeCode" : "/etc/claude-code";
+  const parts = path.join(policy, "managed-settings.d");
+  const files = [...[here, main].flatMap((d) => ["settings.json", "settings.local.json"].map((n) => path.join(d, ".claude", n))),
+    ...[process.env.CLAUDE_CONFIG_DIR, path.join(os.homedir(), ".claude")].filter(Boolean).flatMap((d) => ["settings.json", "remote-settings.json"].map((n) => path.join(d, n))),
+    path.join(policy, "managed-settings.json"), "/Library/Managed Preferences/com.anthropic.claudecode.plist",
+    ...(fs.existsSync(parts) ? fs.readdirSync(parts).filter((n) => n.endsWith(".json")).map((n) => path.join(parts, n)) : [])];
+  return [...new Set(files)].filter((f) => fs.existsSync(f)).flatMap((f) => {
+    const text = fs.readFileSync(f, "utf8");
+    if (!validSettings(text)) unsure(`${f} cannot be read as settings`);
+    const p = JSON.parse(text).permissions || {}, ours = f === path.join(here, ".claude", "settings.local.json") ? added : {};
+    return ["deny", "ask"].flatMap((k) => (p[k] || []).filter((r) => !(ours[k] || []).includes(r)).map((r) => ({ rule: String(r), f })));
+  });
+}
+// A rule for files may reach a command that names one: it counts when the line names all of its folders and files, or an rm one of them.
+function mayMatch(rule, line, paths) {
+  const [, tool, body] = rule.match(/^([^(]*)(?:\(([^]*)\))?$/) || [rule, "*"];
+  if (tool === "Bash" || tool.includes("*")) return body === undefined || loose(body, line) || loose(plain(body), plain(line));
+  if (!["Read", "Edit", "Write", "NotebookEdit", "MultiEdit"].includes(tool)) return false;
+  const names = (body || "").split(/[/*]+/).filter((n) => n && !/^[.~]+$/.test(n));
+  return /[?[{\\]/.test(body) || names.every((n) => (plain(line) + wt).includes(n)) || paths.some((p) => p.split("/").some((n) => names.includes(n)));
+}
+
+function explain() {
+  let line, added;
+  try { line = fs.readFileSync(level, "utf8").trim(); } catch { unsure("no file holds the line: write it to a file and pass the file's path"); }
+  try { added = claudeHalf(JSON.parse(fs.readFileSync(record, "utf8"))).added; } catch { /* the next line says so */ }
+  if (!added) unsure("there is no record of Claude Code rules that allow.cjs wrote for this worktree");
+  const here = fs.realpathSync(wt), theirs = developersRules(here, added);
+  const now = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")).permissions?.deny || [] : [];
+  const ours = added.deny.filter((r) => r.startsWith("Bash(") && now.includes(r)), text = plain(line);
+  const rms = commands(line).filter((c) => c.words[0] === "rm");
+  const seen = text.match(/(?<![\p{L}\p{N}_.-])rm(?![\p{L}\p{N}_./-])/gu) || []; // each rm the text names, also one that no command here starts with
+  if (!seen.length) unsure("there is no rm in the line");
+  for (const c of rms) {
+    const hit = ours.filter((r) => exact(r, c.raw) || (!c.odd && exact(r, c.words.join(" "))));
+    if (hit.length) answer(1, `${JSON.stringify(c.raw)} alone matches ${hit.join(", ")}`);
+  }
+  const paths = [];
+  for (const c of rms) {
+    const end = c.words.indexOf("--"), names = c.words.slice(1).filter((w, i) => (end > 0 && i + 1 > end) || !w.startsWith("-"));
+    if (c.odd || !names.length) unsure(`${JSON.stringify(c.raw)} cannot be read for sure: a variable, a glob, a tilde, a substitution, a quote, or no path`);
+    paths.push(...names);
+  }
+  if (rms.length !== seen.length) unsure("an rm in the line cannot be read for sure: no command that this script can read starts with it");
+  const moves = /(?<![\w./-])(cd|pushd|popd|chdir|alias)(?![\w./-])/.test(text);
+  for (const p of paths) {
+    const full = path.resolve(here, p), root = [here, wt].find((r) => full.startsWith(r + path.sep));
+    const names = root ? path.relative(root, full).split(path.sep) : [];
+    if (!root || (moves && !path.isAbsolute(p)) || p.split("/").includes("..")
+      || names.some((n, i) => /^\.(git|claude|codex)$/i.test(n) || isLink(path.join(root, ...names.slice(0, i + 1)))))
+      unsure(`${JSON.stringify(p)} is not plainly a file or folder of the worktree's own`);
+  }
+  const own = theirs.find((t) => mayMatch(t.rule, line, paths));
+  if (own) unsure(`a rule of the developer's own may match: ${own.rule} in ${own.f}`);
+  // Run apart, such a command would go through: the refusal of the whole line stopped it too.
+  if (/\bgit\b[^]*\b(push|clean|reset|checkout|restore|switch|stash|branch|worktree)\b|\bgh\b[^]*\bmerge\b|-delete\b|\b(rmdir|unlink|shred|trash|truncate)\b/.test(text))
+    unsure("the line also pushes, merges, or deletes in another way");
+  const whole = ours.filter((r) => exact(r, line));
+  if (!whole.length) unsure("no rule that allow.cjs wrote matches the whole line");
+  answer(0, `${whole.join(", ")}. Alone, ${rms.map((c) => JSON.stringify(c.raw)).join(" and ")} matches none`);
+}
+
+({ write, remove, check, explain })[cmd]();
