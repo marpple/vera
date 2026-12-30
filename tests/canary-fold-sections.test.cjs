@@ -1,7 +1,8 @@
 "use strict";
 // fold-sections: a section of the dashboard folds from its stub to one line that sums it up, and the stub of the to-dos lists them. It builds on
 // view-settings: the panel holds the row that folds and unfolds all of them. A stand-in window has no layout, so what stands here is what the page
-// draws, what a press does to it and what an answer sends; the heights, the scrolling and the four views were checked in a browser from 1440 down to 360px, and
+// draws, what its sheet says of the columns, what a press does to it and what an answer sends; the heights, the scrolling, the edges the chips and the names on the stubs
+// stand on, each frame of a fold and an unfold, and the four views were checked in a browser from 1440 down to 360px, and
 // an unfolded page there against the page without the experiment, box by box: without the marks and the list on the stubs every box stood where it did.
 require("./git-env.cjs");
 const test = require("node:test");
@@ -17,9 +18,9 @@ const FIRST = /<script id="vw-first">([\s\S]*?)<\/script>/, PANEL = /<div id="vw
 const VIEWS = ["s", "m", "r", "l"], ALL = ["ask", "status", "agents", "flow", "check", "decision", "log"], REST = ALL.slice(1);
 const WORDS = {
   ko: { names: ["할 일", "작업 현황", "에이전트", "개발 흐름", "PR별 체크포인트", "지금까지 정한 것", "기록"], fold: "접기", unfold: "펼치기", none: "할 일 없음", list: "할 일 바로가기", to: id => `${id} 할 일로 이동`, kinds: ["결정", "병합 승인"], sent: "답 보냄", row: "구역", open: "모두 펼침", shut: "모두 접음",
-    lines: ["내 차례 2 Q1 N3", "구현 단계 1 N1 병합 준비됨 1 N3 병합됨 1 N2", "작업 중 0 대기 1 HUB 작업 중", "내 차례 1 N3 First 1/2 Second 0/1", "N1 2/8 N2 8/8 N3 7/8", "결정 2 최근 · Mine", "10:25 Merged N2 전체 2 건"] },
+    lines: ["내 차례 2 Q1 N3", "구현 단계 1 N1 병합 준비됨 1 N3 병합됨 1 N2", "작업 중 0 대기 1 HUB 작업 중", "내 차례 1 N3 First 1/2 Second 0/1", "N1 2/8 N2 8/8 N3 7/8", "결정 2 최근 · Mine", "전체 기록 2 10:25 Merged N2"] },
   en: { names: ["To do", "Work status", "Agents", "Work flow", "Steps per PR", "Decided so far", "Log"], fold: "Fold", unfold: "Unfold", none: "No to-do", list: "Jump to a to-do", to: id => `Go to to-do ${id}`, kinds: ["Decision", "Merge"], sent: "Answer sent", row: "Sections", open: "Unfold all", shut: "Fold all",
-    lines: ["Your turn 2 Q1 N3", "Implementation 1 N1 Ready to merge 1 N3 Merged 1 N2", "Working 0 Waiting 1 HUB working", "Your turn 1 N3 First 1/2 Second 0/1", "N1 2/8 N2 8/8 N3 7/8", "Decided 2 Latest · Mine", "10:25 Merged N2 All 2 entries"] } };
+    lines: ["Your turn 2 Q1 N3", "Implementation 1 N1 Ready to merge 1 N3 Merged 1 N2", "Working 0 Waiting 1 HUB working", "Your turn 1 N3 First 1/2 Second 0/1", "N1 2/8 N2 8/8 N3 7/8", "Decided 2 Latest · Mine", "All entries 2 10:25 Merged N2"] } };
 const item = (id, status, phases, more) => ({ id, title: `Title ${id}`, status, phases, base: "main", ...more });
 const lanes = [{ name: "First", countsAsPr: true, items: [item("N1", "active", 2), item("N2", "merged", 8, { pr: 2 })] }, { name: "Second", countsAsPr: true, items: [item("N3", "ready", 7, { pr: 3, head: "abc1234" })] }];
 const question = (id, text = "Which one?") => ({ id, status: "open", text, options: ["This", "That"], recommend: "This" });
@@ -47,13 +48,13 @@ async function open(file, { lang = "en", folds, state = {}, live = {}, view = "l
   const press = near => fire("click", typeof near.closest === "function" ? near : { closest: q => near[q] || null });
   return { ...p, press, wait: (ms = 1000) => { clock += ms; }, fire, root: p.ctx.document.documentElement.dataset, secs, sec: name => secs().find(s => s.name === name), kept: () => p.stored[KEY] };
 }
-// One section as an element: its stub's button and mark, what it holds, and its line. `ran`: the movements it was told to make.
+// One section as an element: its stub with its button and mark, what it holds, and its line, 84px high beside the stub and 60px by itself, as it is on the way. `ran`: the movements it was told to make, those of the stub apart.
 function element(p, name, folded, top = 300) {
-  const ran = [], cls = new Set(folded ? ["sec", "folded"] : ["sec"]), box = height => { const own = []; return { offsetHeight: height, getAnimations: () => own, animate: frames => { const run = { frames, cancel: () => { run.stopped = true; } }; ran.push(run); own.push(run); return run; } }; };
-  const body = Object.defineProperty(box(900), "offsetHeight", { get: () => cls.has("folded") && !cls.has("folding") ? 0 : 900 }), attrs = { "aria-expanded": String(!folded) }, tip = { dataset: {} };
-  const line = html => Object.assign(box(60), { html, remove: () => { sec.line = null; }, closest: q => q.split(", ").includes(".fd-l") ? sec.line : q === ".sec" ? sec : null });
-  const sec = { ran, body, tip, cls, line: null, scrolled: 0, getBoundingClientRect: () => ({ top }), scrollIntoView: () => { sec.scrolled++; }, insertAdjacentHTML: (where, html) => { assert.equal(where, "beforeend"); sec.line = line(html); }, get lastElementChild() { return sec.line; },
-    classList: { contains: c => cls.has(c), toggle: (c, on) => { on ? cls.add(c) : cls.delete(c); }, remove: c => cls.delete(c) }, querySelector: q => ({ ".sec-b": body, ".fd-l": sec.line, ".fd-m": tip, "button[data-fold]": b })[q] };
+  const ran = [], stubRan = [], cls = new Set(folded ? ["sec", "folded"] : ["sec"]), box = (height, ran) => { const own = []; return { offsetHeight: height, getAnimations: () => own, animate: (frames, { duration, fill }) => { const run = { frames, time: `${duration} ${fill}`, cancel: () => { run.stopped = true; } }; ran.push(run); own.push(run); return run; } }; };
+  const body = Object.defineProperty(box(900, ran), "offsetHeight", { get: () => cls.has("folded") && !cls.has("folding") ? 0 : 900 }), rail = box(900, stubRan), attrs = { "aria-expanded": String(!folded) }, tip = { dataset: {} };
+  const line = html => Object.assign(Object.defineProperty(box(60, ran), "offsetHeight", { get: () => cls.has("folding") ? 60 : 84 }), { html, remove: () => { sec.line = null; }, closest: q => q.split(", ").includes(".fd-l") ? sec.line : q === ".sec" ? sec : null });
+  const sec = { ran, stubRan, body, tip, cls, line: null, scrolled: 0, getBoundingClientRect: () => ({ top }), scrollIntoView: () => { sec.scrolled++; }, insertAdjacentHTML: (where, html) => { assert.equal(where, "beforeend"); sec.line = line(html); }, get lastElementChild() { return sec.line; },
+    classList: { contains: c => cls.has(c), toggle: (c, on) => { on ? cls.add(c) : cls.delete(c); }, remove: c => cls.delete(c) }, querySelector: q => ({ ".sec-b": body, ".rail-h": rail, ".fd-l": sec.line, ".fd-m": tip, "button[data-fold]": b })[q] };
   if (folded) sec.line = line("");
   const b = { dataset: { fold: name }, sec, focused: 0, closest: q => q.split(", ").includes("button[data-fold]") ? b : q === ".sec" ? sec : null, getAttribute: k => attrs[k], setAttribute: (k, v) => { attrs[k] = v; }, focus: () => { b.focused++; } };
   const others = p.app.querySelector;
@@ -126,7 +127,7 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([linked.kept(), linked.root.folded], ['["flow"]', ""]);
   });
 
-  for (const lang of ["ko", "en"]) test(`${name}: each stub is a button that says its section and whether it is open, and a folded section is its name and one line (${lang})`, async () => {
+  for (const lang of ["ko", "en"]) test(`${name}: each stub is a button that says its section and whether it is open, and a folded section says the rest in the line beside it (${lang})`, async () => {
     const w = WORDS[lang], p = await open(file, { lang });
     assert.deepEqual(p.secs().map(s => [s.name, s.folded, s.line]), ALL.map(k => [k, false, null]), "all of them unfolded at first");
     for (const { html } of p.secs()) {
@@ -135,15 +136,15 @@ for (const { name, root } of copies(NAME)) {
       assert.ok(stub.includes(`<i class="fd-m" data-tip="${w.fold}" aria-hidden="true"></i>`), "the mark says what the press does");
     }
     const q = await open(file, { lang, folds: ALL });
-    assert.deepEqual(q.secs().map(s => s.line), ALL.map((k, at) => `${w.names[at]} ${w.lines[at]}`.trim()));
+    assert.deepEqual(q.secs().map(s => s.line), w.lines, "the line does not say the name again");
+    assert.deepEqual(q.secs().map(s => s.html.match(/<h2>[\s\S]*?<\/svg>([^<]+)/)[1]), w.names, "the stub does");
     for (const { html, folded } of q.secs()) {
       assert.ok(folded && html.includes('aria-expanded="false"') && html.includes(`data-tip="${w.unfold}"`));
       assert.ok(html.includes('<div class="sec-b">'), "what it holds stays in the page");
     }
     assert.match(q.sec("ask").html, /<\/svg>[^<]+<b>2<\/b><\/h2>/, "the stub of the to-dos keeps their number");
-    assert.match(q.sec("ask").line, new RegExp(w.lines[0]));
     const idle = await open(file, { lang, folds: ["ask"], state: { decisions: [], lanes: [lanes[0]] } });
-    assert.equal(idle.sec("ask").line, `${w.names[0]} ${w.none}`);
+    assert.equal(idle.sec("ask").line, w.none);
   });
 
   test(`${name}: what waits for the developer is red in the line of a folded section, an answer that is out is not, and what does not fit is counted`, async () => {
@@ -162,31 +163,75 @@ for (const { name, root } of copies(NAME)) {
     assert.match(walked.sec("ask").html, /<button type="button" class="tn-go done" data-to="0" aria-label="Go to to-do N1, [^"]*, Answer sent">/);
     // What the hub asks in `ask` alone, with no to-do of its own beside it, and a worker the developer has to look at.
     const alone = await open(file, { folds: ALL, state: { ask: "Restart the sync", decisions: [], lanes: [lanes[0]] } });
-    assert.deepEqual([chips(alone, "ask"), alone.sec("ask").line], [[["you", "Your turn 1"]], "To do Your turn 1 Restart the sync"]);
+    assert.deepEqual([chips(alone, "ask"), alone.sec("ask").line], [[["you", "Your turn 1"]], "Your turn 1 Restart the sync"]);
     const look = await open(file, { folds: ALL, live: { workers: { N1: { at: new Date().toISOString(), state: "done" } } } });
     assert.deepEqual(chips(look, "agents")[0], ["you", "To check 1"]);
-    // Forty items: a dozen of them in the line, the unfinished ones first, and at a glance seven, whose line may stand in the narrower column.
+    // Forty items: a dozen of them in the line, the unfinished ones first, and at a glance eight, whose line may stand in the narrower column.
     const many = { lanes: [{ name: "Long", countsAsPr: true, items: [item("M0", "merged", 8), ...Array.from({ length: 39 }, (_, k) => item(`T${k}`, "todo", 0))] }] };
     const large = await open(file, { folds: ALL, state: many }), small = await open(file, { folds: ALL, state: many, view: "s" });
     assert.deepEqual([chips(large, "check").length, chips(large, "check")[0][1], chips(large, "check").at(-1)[1]], [13, "T0 0/8", "+28"]);
-    assert.deepEqual([chips(small, "check").length, chips(small, "check").at(-1)[1]], [8, "+33"]);
-    assert.deepEqual([chips(large, "status")[0][1], chips(small, "status")[0][1]], ["Waiting 39 T0 T1 T2 +36", "Waiting 39"]);
-    // Long ids: as many as two rows of the line hold, and in a chip that counts them those that fit, one at least where it is the developer's turn.
+    assert.deepEqual([chips(small, "check").length, chips(small, "check").at(-1)[1]], [9, "+32"]);
+    assert.deepEqual([chips(large, "status")[0][1], chips(small, "status")[0][1]], ["Waiting 39 T0 T1 +37", "Waiting 39 T0 T1 +37"]);
+    // Long ids take two columns, so half as many stand in the line, and in a chip that counts them those that fit, one at least where it is the developer's turn.
     const long = (n, status, letters, more) => ({ lanes: [{ name: "Long", countsAsPr: true, items: Array.from({ length: n }, (_, k) => item(`${"ABCDEFGHIJKLMNOPQRSTUVWXYZ".slice(0, letters - 2)}${10 + k}`, status, 2, more)) }], decisions: [] });
-    for (const [letters, n] of [[4, 11], [10, 8], [24, 6]]) { const p = await open(file, { folds: ALL, state: long(14, "todo", letters) }); assert.deepEqual([chips(p, "check").length - 1, chips(p, "check").at(-1)[1]], [n, `+${14 - n}`], `${letters} letters`); }
+    for (const [letters, n] of [[4, 12], [10, 6], [24, 6]]) { const p = await open(file, { folds: ALL, state: long(14, "todo", letters) }); assert.deepEqual([chips(p, "check").length - 1, chips(p, "check").at(-1)[1]], [n, `+${14 - n}`], `${letters} letters`); }
+    const broken = await open(file, { folds: ALL, state: { lanes: [{ ...lanes[0], name: "First\nand more" }] } });
+    assert.equal(chips(broken, "flow").at(-1)[1], "First and more 1/2", "a name with a line break in it");
     const turn = await open(file, { folds: ALL, state: long(3, "blocked", 24, { ext: "No key" }) }), two = await open(file, { folds: ALL, state: long(3, "blocked", 10, { ext: "No key" }) });
+    assert.equal(chips(turn, "status")[0][1], "Blocked 3", "a stage counts long ids and names none");
     assert.deepEqual([chips(turn, "ask")[0][1], chips(two, "ask")[0][1]], ["Your turn 3 ABCDEFGHIJKLMNOPQRSTUV10 +2", "Your turn 3 ABCDEFGH10 ABCDEFGH11 +1"]);
+  });
+
+  test(`${name}: a folded stub keeps its sign, its name and its number as they stand unfolded, and only its foot is shorter`, () => {
+    const stub = cssRules(sheet.slice(7, -8)).filter(r => /\.folded/.test(r.selector) && /\.rail-[ht]|h2|\.fd-m|svg/.test(r.selector)), narrow = "@media (max-width: 460px) ";
+    assert.deepEqual(stub.map(r => `${[...r.at, r.selector].join(" ")} { ${r.body} }`).sort(), [".folded .fd-m::before { top: 5.5px; left: 4px; transform: rotate(-45deg); }", ".sec.folded > .rail-h { padding-bottom: 0; }", ".folded > .rail-h .rail-t { padding-bottom: 0; }",
+      ...["::before", "::after", " > i", " h2::after"].map(s => `.sec.folded > .rail-h${s} { display: none; }`), ".sec.folded > .rail-h h2 { padding-bottom: 5px; }", ".sec.folded > .rail-h .fd-m { margin-top: 2px; }", `${narrow}.sec.folded > .rail-h h2 { gap: 6px; font-size: 14px; }`].sort(), "the narrow stub, where the name runs down it, has it smaller");
+  });
+
+  test(`${name}: what the folded lines say stands on one set of columns: a chip has no width of its own, and a sentence has a row of its own under the chips`, async () => {
+    const rules = cssRules(sheet.slice(7, -8)), of = s => rules.filter(r => !r.at.length && r.selector === s).map(r => r.body).join(" ");
+    assert.match(of(".fd-l > div"), /display: grid; grid-template-columns: repeat\(auto-fill, minmax\(var\(--fd\), 1fr\)\);/);
+    assert.match(of(".fd-c"), /display: grid; grid-template-columns: minmax\(0, 1fr\) auto; grid-auto-flow: column;/, "in it the number and what follows stand at its right end");
+    assert.deepEqual(rules.filter(r => /\.fd-c(?![\w-])[^ ]*$/.test(r.selector) && /(?:^|[; ])(?:(?:min-|max-)?width|flex|justify-self): (?!0)/.test(r.body)).map(r => r.selector), [".fit > .fd-c"], "only while it is measured");
+    assert.match(of(".fd-s"), /^grid-column: 1 \/ -1;/);
+    // The sentence is the last thing of each line, but for the one that asks something of the developer, which is red and leads it.
+    const over = { lanes: [{ ...lanes[0], items: [item("N1", "merged", 8), item("N2", "merged", 8)] }], decisions: [], workers: [] };
+    const parts = html => [...html.match(/<div class="fd-l"><div>([\s\S]*)<\/div><\/div><\/section>/)[1].matchAll(/<span class="fd-([cs])( you)?/g)].map(m => m[1] + (m[2] ? "!" : "")).join("");
+    for (const lang of ["ko", "en"]) {
+      const p = await open(file, { lang, folds: ALL });
+      assert.deepEqual(p.secs().map(s => parts(s.html)), ["c!", "cc!c", "ccs", "c!cc", "ccc", "cs", "cs"]);
+      assert.equal(parts((await open(file, { lang, folds: ALL, state: over })).sec("agents").html), "s!ccs");
+    }
+  });
+
+  test(`${name}: a chip that needs more room than a column takes two of them, and the ids in a line have one width`, async () => {
+    const p = await open(file, { folds: ALL });
+    // Lines of so many columns of 150px, with chips as wide as their text and the ids in some of them.
+    const line = (cols, chips) => { const on = new Set(), vars = {}, l = { on, vars, style: { setProperty: (k, v) => { vars[k] = v; }, removeProperty: k => { delete vars[k]; } }, classList: { add: c => on.add(c), remove: c => on.delete(c) }, columns: Array(cols).fill("150px").join(" ") };
+      l.chips = chips.map(([wide, ids]) => { const small = ids && { getBoundingClientRect: () => ({ width: on.has("fit") ? ids : 1 }) }, c = { style: { gridColumn: "span 2" }, getBoundingClientRect: () => ({ width: on.has("fit") && !c.style.gridColumn ? wide : 150 }), querySelector: q => q === "small" ? small || null : null }; return c; });
+      l.querySelectorAll = q => q === ".fd-c" ? l.chips : []; return l; };
+    const fit = lines => { p.app.querySelectorAll = q => q === ".fd-l > div" ? lines : []; p.ctx.getComputedStyle = l => ({ gridTemplateColumns: l.columns, columnGap: "8px" }); p.run("fitFolds()"); return lines.map(l => { assert.ok(!l.on.has("fit"), "measured, and let go"); return l.chips.map(c => c.style.gridColumn); }); };
+    assert.deepEqual(fit([line(7, [[90], [150], [150.4], [151], [900]]), line(1, [[90], [900]])]), [["", "", "", "span 2", "span 2"], ["", ""]], "never more than two, nor more than there are");
+    const ids = line(7, [[140, 40.2], [145, 60.5], [100]]);
+    assert.deepEqual([fit([ids])[0], ids.vars["--ids"]], [["span 2", "", ""], "61px"], "the first has the room of the widest ids too");
+    assert.deepEqual(fit([line(2, [[160, 60], [100, 60], [100]]), line(3, [[160, 60], [100, 60], [100]])]), [["span 2", "span 2", ""], ["span 2", "", ""]], "of two columns, one such chip takes both and so do the others with ids: else each stood beside a gap");
+    for (const at of ["resize", "render", "fold"]) {
+      const ran = [];
+      p.ctx.fitFolds = () => ran.push(at);
+      if (at === "render") p.run("render()"); else if (at === "fold") { const b = element(p, "log", false); p.wait(); p.press({ closest: q => b.closest(q) }); } else assert.match(html, /addEventListener\("resize", \(\) => \{[^}]*fitFolds\(\);/);
+      if (at !== "resize") assert.deepEqual(ran, [at]);
+    }
   });
 
   test(`${name}: a record the developer has yet to say they saw is counted in the line of the decisions, and its button waits in the page`, async () => {
     const cut = { id: "CUT-1", status: "answered", by: "hub", items: [], text: "The numbers", answer: "Stay" }, state = { decisions: [cut] };
     const p = await open(file, { folds: ["decision"], state, fetch: () => ({ ok: true, status: 201, json: async () => ({}) }) });
-    assert.equal(p.sec("decision").line, "Decided so far Not confirmed 1 Decided 1 Latest · The numbers");
-    assert.match(p.sec("decision").html, /<div class="fd-l"><div><b class="fd-t">Decided so far<\/b><span class="fd-c you"><span>Not confirmed<\/span> <b>1<\/b><\/span>/, "in red, and first");
+    assert.equal(p.sec("decision").line, "Not confirmed 1 Decided 1 Latest · The numbers");
+    assert.match(p.sec("decision").html, /<div class="fd-l"><div><span class="fd-c you"><span>Not confirmed<\/span> <b>1<\/b><\/span>/, "in red, and first");
     assert.ok(p.sec("decision").html.includes('data-seen="CUT-1"'));
     p.press({ "[data-seen]": { dataset: { seen: "CUT-1" } } });
     await p.settle();
-    assert.equal(p.sec("decision").line, "Decided so far Decided 1 Latest · The numbers", "told: nothing waits");
+    assert.equal(p.sec("decision").line, "Decided 1 Latest · The numbers", "told: nothing waits");
     assert.match(p.sec("decision").html, /<div class="ds" role="status">The hub has been told<\/div>/);
   });
 
@@ -195,18 +240,24 @@ for (const { name, root } of copies(NAME)) {
     p.run("matchMedia = () => ({ matches: false })");
     click(b);
     assert.deepEqual([[...b.sec.cls], b.getAttribute("aria-expanded"), b.sec.tip.dataset.tip, b.focused], [["sec", "folded", "folding"], "false", "Unfold", 1], "the focus stays on the stub");
-    assert.equal(words(b.sec.line.html), "Work status Implementation 1 N1 Ready to merge 1 N3 Merged 1 N2");
+    assert.equal(words(b.sec.line.html), "Implementation 1 N1 Ready to merge 1 N3 Merged 1 N2");
     assert.deepEqual([p.kept(), p.root.folded], ['["status"]', "status"]);
     assert.equal(p.html(), before, "no redraw: an answer being written stays as it is");
-    assert.deepEqual([...b.sec.ran[0].frames].map(f => [f.height, f.opacity]), [["900px", 1], ["60px", 0]], "it closes down to the line");
+    assert.deepEqual([...b.sec.ran[0].frames].map(f => [f.height, f.opacity]), [["900px", 1], ["84px", 0]], "it closes down to the line, as high as that is beside the stub");
+    assert.deepEqual([...b.sec.ran[1].frames].map(f => f.height), ["84px", "84px", "84px"], "which has its height from the first frame on");
+    assert.deepEqual([b.sec.ran.map(r => r.time), b.sec.stubRan], [["260 both", "260 both"], []], "both hold until the first of them lets go: a browser may start one a frame late, and the page would show its end for that frame");
     b.sec.ran[0].onfinish();
-    assert.ok(!b.sec.cls.has("folding"));
+    assert.deepEqual([b.sec.cls.has("folding"), b.sec.ran.map(r => r.stopped)], [false, [true, true]]);
     p.run("render()");
     assert.deepEqual(p.secs().filter(s => s.folded).map(s => s.name), ["status"], "a redraw keeps it");
     click(b.sec.line);
     assert.deepEqual([[...b.sec.cls], b.getAttribute("aria-expanded"), b.sec.tip.dataset.tip, b.sec.line, p.kept()], [["sec"], "true", "Fold", null, "[]"]);
-    assert.deepEqual([...b.sec.ran.at(-1).frames].map(f => f.height), ["60px", "900px"]);
-    assert.ok(b.sec.ran[0].stopped, "what still moved from the fold does not go on under it");
+    assert.deepEqual([...b.sec.ran.at(-1).frames].map(f => f.height), ["84px", "900px"]);
+    assert.deepEqual([[...b.sec.stubRan[0].frames].map(f => [f.maxHeight, f.overflow]), b.sec.stubRan[0].time, b.sec.ran.at(-1).time], [[["84px", "clip"], ["900px", "clip"]], "260 both", "260 both"], "the stub, higher unfolded, grows along with it");
+    const opens = [b.sec.ran.at(-1), b.sec.stubRan[0]];
+    click(b);
+    assert.deepEqual(opens.map(r => r.stopped), [true, true], "what still moved from the unfolding does not go on under the next fold");
+    click(b);
     assert.equal(b.sec.scrolled, 0);
     const far = element(p, "flow", false, -800);
     click(far);
@@ -349,13 +400,13 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: the line of the agents says what the hub's card asks of the developer: to keep the session of a hub that is closing, in red, and that a usage limit stops it, also beside a worker`, async () => {
     const over = { lanes: [{ ...lanes[0], items: [item("N1", "merged", 8), item("N2", "merged", 8)] }], decisions: [], workers: [] }, since = new Date().toISOString();
     const closing = await open(file, { folds: ["agents"], state: over });
-    assert.ok(closing.sec("agents").html.includes('<b class="fd-t">Agents</b><span class="fd-s you">Every PR is merged, and the hub is closing. Keep its session open until its final report.</span><span class="fd-c'), closing.sec("agents").line);
+    assert.ok(closing.sec("agents").html.includes('<div class="fd-l"><div><span class="fd-s you">Every PR is merged, and the hub is closing. Keep its session open until its final report.</span><span class="fd-c'), closing.sec("agents").line);
     assert.match(sheet, /\.fd-s\.you \{[^}]* white-space: normal; color: var\(--bad\); \}/, "never cut");
     assert.doesNotMatch((await open(file, { folds: ["agents"], state: { ...over, closed: true } })).run("LINES.agents"), /session open/);
     const runs = { N1: { at: since, state: "working", say: "Writing the tests" } }, line = async hubSession => (await open(file, { folds: ["agents"], live: { hubSession, workers: runs } })).sec("agents").line;
-    assert.equal(await line({ state: "waiting", since }), "Agents Working 1 Waiting 0 N1 Writing the tests");
-    assert.match(await line({ state: "waiting", cause: "limit", since }), /^Agents Working 1 Waiting 0 HUB waiting for a limit/);
-    assert.match(await line({ state: "late", since }), /^Agents Working 1 Waiting 0 HUB late$/);
+    assert.equal(await line({ state: "waiting", since }), "Working 1 Waiting 0 N1 Writing the tests");
+    assert.match(await line({ state: "waiting", cause: "limit", since }), /^Working 1 Waiting 0 HUB waiting for a limit/);
+    assert.match(await line({ state: "late", since }), /^Working 1 Waiting 0 HUB late$/);
   });
 
   for (const lang of ["ko", "en"]) test(`${name}: with two to-dos or more their stub lists them, in the colours of their own stubs (${lang})`, async () => {
