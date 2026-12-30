@@ -71,16 +71,20 @@ async function hub(t, s, mode, fill) {
 const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", options: ["Ten", "Twenty"], recommend: "Ten", ...o });
 
 // A page's own script on a stand-in document, over the files and the sync of a hub of these tests. It holds what an
-// answer needs: a click on a button, a text typed in a field, which holds the dashboard's redraw, and the page's next cycle.
+// answer needs: a click on a button, a text typed in a field, which holds the dashboard's redraw, and the page's next cycle. stand() stops
+// the page's own clock and its timers, and pass(ms) moves both on: what the page does within a second then holds on a slow machine too, and
+// what it does after one needs no wait. While it stands, only a slow read (ctx.slow) takes time.
 async function openPage(h, file, search = "", edit = x => x) {
   let busy = 0;
   const track = p => { const done = () => { busy--; }; busy++; p.then(done, done); return p; }, settle = async () => { for (let calm = 0; calm < 3; calm = busy ? 0 : calm + 1) await sleep(20); };
   const on = {}, ticks = [], el = () => { const kids = {}; return { innerHTML: "", textContent: "", querySelector: q => q === "textarea" || q[0] === "." ? null : kids[q] ||= el(), querySelectorAll: () => [], contains: () => false, append() {}, after() {}, close() {}, showModal() {}, show() {}, focus() {} }; };
   const parts = { app: el(), reviewDock: el(), composer: el() }, listen = (type, fn) => (on[type] ||= []).push(fn);
   parts.app.querySelector = () => null;
-  const ctx = { console, performance, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), fetch: (...a) => track(wholeFetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
+  let stood = null, timers = [];
+  const pass = ms => { stood += ms; const due = timers.filter(x => x.at <= stood); timers = timers.filter(x => x.at > stood); for (const x of due) x.fn(); };
+  const ctx = { console, performance: { now: () => stood ?? performance.now() }, setTimeout: (fn, ms) => stood === null ? setTimeout(fn, ms).unref() : timers.push({ fn, at: stood + ms }), fetch: (...a) => track(wholeFetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
   const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), getElementById: k => parts[k] || null, addEventListener: listen,
-    head: { appendChild: s => track(sleep(ctx.slow || 0)).then(() => { try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
+    head: { appendChild: s => track(sleep(ctx.slow || 0)).then(() => { if (stood !== null && ctx.slow) pass(ctx.slow); try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
   Object.assign(ctx, { window: ctx, document });
   vm.createContext(ctx);
   const own = path.join(h.dir, file), html = fs.existsSync(own) ? fs.readFileSync(own, "utf8") : read("templates", file);
@@ -88,7 +92,7 @@ async function openPage(h, file, search = "", edit = x => x) {
   await settle();
   const fire = (type, sel, target) => { for (const fn of on[type]) fn({ type, preventDefault() {}, target: { closest: q => q === sel ? target : null } }); };
   const row = id => parts.app.innerHTML.split(/<li(?: class="tn-[a-z]+")?>/).find(x => x.includes(`<span class="stub"><b>${id}</b>`)) || "";
-  return { ctx, parts, row, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
+  return { ctx, parts, row, settle, stand: () => { stood = Math.round(performance.now()); }, pass, cycle: s => { if (s) h.write(s); for (const fn of ticks) fn(); return settle(); },
     type: (id, value) => { document.activeElement = { matches: q => q === "form.say textarea", blur() { document.activeElement = null; } }; fire("input", "form.say[data-ans]", { dataset: { ans: row(id).match(/<form class="say" data-ans="(\d+)"/)[1] }, elements: { t: { value } } }); },
     click: (id, button, opt = 0) => { const [, ans] = row(id).match(/data-ans="(\d+)" data-opt="0"/);
       if (!row(id).includes(`data-ans="${ans}" data-opt="${opt}" aria-pressed="true"`)) fire("click", "button[data-ans][data-opt]", { dataset: { ans, opt } });
@@ -111,13 +115,14 @@ test("a click on a row that shows an earlier change approves nothing, and the ro
   page.type("CODE-N3", "Rename the helper");
   await page.cycle(changes(change(2, 2, { text: "N2: deletes the old table." }), change(3, 1)));
   assert.match(page.row("CODE-N2"), /adds the rule/, "the typed text holds the redraw");
+  page.stand();
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback(), [], "nothing is approved");
   assert.match(page.row("CODE-N2"), /N2: deletes the old table\.[^\n]*Change 2<[^\n]*data-opt="0"[^\n]*This to-do just changed/);
   assert.match(page.row("CODE-N3"), />Rename the helper<\/textarea>/);
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback(), [], "the second click of a double click lands on a change that was on the page for a moment");
-  await sleep(1000);
+  page.pass(1000);
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option, a.unit]), [["CODE-N2", "Approve", 2]]);
   assert.match(page.row("CODE-N2"), /Sent to the hub: Approve/);
@@ -139,6 +144,7 @@ test("for a second after a refusal every answer control is shut and looks it, al
   await page.cycle(changes(change(2, 2), change(3, 1)));
   const drawn = [{ disabled: true }, { disabled: true }];
   page.parts.app.querySelectorAll = q => q === "button.opt:disabled" ? drawn : [];
+  page.stand();
   await page.send("CODE-N2", "Do not drop the table");
   assert.match(page.row("CODE-N2"), /Change 2<[^\n]*>Do not drop the table<\/textarea>/, "the new change, with the text still there");
   assert.deepStrictEqual(controls(), Array(OPTS).fill(true));
@@ -146,7 +152,9 @@ test("for a second after a refusal every answer control is shut and looks it, al
   await page.send("CODE-N2", "Do not drop the table");
   await page.click("CODE-N3");
   assert.deepStrictEqual(h.feedback(), [], "nobody has read the new rows yet");
-  await until("the controls to open again", () => !drawn.some(b => b.disabled));
+  assert.deepStrictEqual(drawn, [{ disabled: true }, { disabled: true }]);
+  page.pass(1050);
+  assert.deepStrictEqual(drawn, [{ disabled: false }, { disabled: false }], "the controls open again");
   await page.send("CODE-N2", "Do not drop the table");
   await page.click("CODE-N3");
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.option || a.text, a.unit]), [["CODE-N2", "Do not drop the table", 2], ["CODE-N3", "Approve", 1]]);
@@ -184,21 +192,24 @@ test("the controls stay shut while a refusal's redraw is read, and open again wh
   page.parts.app.querySelectorAll = q => q === "button.opt" ? old : [];
   h.write(changes(change(2, 2), change(3, 1)));
   page.ctx.slow = 450; // each of the three files
+  page.stand();
   await page.click("CODE-N2");
   assert.match(page.row("CODE-N2"), /Change 2</);
   assert.deepStrictEqual([old[0].disabled, ...shown(page.parts)], Array(1 + OPTS).fill(true), "the row it was clicked on, then the new ones");
   await page.click("CODE-N2");
   assert.deepStrictEqual(h.feedback(), [], "nobody has read change 2 yet");
   page.ctx.slow = 0;
-  const { tick, setTimeout: timer } = page.ctx;
+  const { tick } = page.ctx;
   for (const [n, broken] of [[3, async () => { throw Error("a draw that fails"); }], [4, () => new Promise(() => {})]]) {
-    await sleep(1100);
+    page.pass(1050);
     h.write(changes(change(2, n), change(3, 1)));
-    Object.assign(page.ctx, { tick: broken, setTimeout: (fn, ms) => timer(fn, ms > 5000 ? 300 : ms), console: { ...console, error() {} } });
+    Object.assign(page.ctx, { tick: broken, console: { ...console, error() {} } });
     await page.click("CODE-N2");
     assert.deepStrictEqual(h.feedback(), [], "refused");
-    await sleep(1900);
-    Object.assign(page.ctx, { tick, setTimeout: timer });
+    page.pass(10000); // as long as the page waits for a read that never ends
+    await page.settle();
+    page.pass(1050);
+    page.ctx.tick = tick;
     await page.cycle();
     assert.deepStrictEqual(shown(page.parts), Array(OPTS).fill(false), `change ${n}: open again`);
   }
@@ -383,6 +394,7 @@ for (const first of ["dashboard", "walkthrough"]) test(`a round approved on the 
     await dash.click("N1");
     assert.match(dash.row("N1"), SAID);
   }
+  await until("the notice", sends);
   await sleep(400);
   assert.strictEqual(sends(), 1, "one notice");
   const [a, ...more] = h.feedback();
@@ -436,7 +448,7 @@ test("an answer is refused without the token, from another site, for a to-do tha
 
 // One try was all a click had: when Orca refused it, the row said "sent" and the hub slept.
 test("a click whose notice fails is told to the hub again until it goes through, and the page says so meanwhile", async t => {
-  const h = await hub(t, state({ decisions: [decision(), decision({ id: "K2" })] }));
+  const h = await hub(t, state({ decisions: [decision(), decision({ id: "K2" }), decision({ id: "K3" })] }));
   const sends = () => h.calls().split("\n").filter(l => l.startsWith("orchestration send"));
   h.refuseSends(true);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
@@ -448,16 +460,16 @@ test("a click whose notice fails is told to the hub again until it goes through,
   assert.ok(sends().every(l => l.includes("K1: page answer")));
   await new Promise(r => setTimeout(r, 500));
   assert.strictEqual(sends().length, n, "one that went through is not sent again");
-  // An answer the hub has read already needs no notice.
+  // An answer the hub has read already needs no notice. A try may be under way when the hub reads it; the notice after that one names the
+  // oldest answer the hub does not know of, and that is the later one.
   h.refuseSends(true);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K2", option: "Ten" })).status, 201);
   await until("its first try", () => sends().length > n);
   assert.strictEqual(h.feedback().length, 2);
-  await new Promise(r => setTimeout(r, 300));
-  const read = sends().length;
-  await new Promise(r => setTimeout(r, 500));
-  assert.strictEqual(sends().length, read);
-  assert.ok(!h.live().answers.some(a => a.late));
+  h.refuseSends(false);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K3", option: "Ten" })).status, 201);
+  await until("a notice that names the later answer", () => sends().at(-1).includes("K3: page answer"));
+  await until("no answer to be late", () => h.live()?.answers?.length === 3 && !h.live().answers.some(a => a.late));
 });
 
 // Orca can store the notice and then lose its answer, and every cycle after that left one more. The table: what Orca does,
@@ -466,7 +478,7 @@ for (const [mode, ids, kept, then] of [["lost", /^cccc+$/, 1], ["hang", /^cc+$/,
   test(`one click leaves the hub one notice when Orca's answer is "${mode}"${then ? `, then "${then}"` : ""}`, async t => {
     const h = await hub(t, state({ decisions: [decision()] }), mode), { orca } = h;
     const click = (await h.post({ kind: "decision", ref: "K1", option: "Ten" })).body.id;
-    if (then) { await until("the first try to fail", () => h.live()?.answers?.[0]?.late); orca.mode(then); }
+    if (then) { await until("the first try to fail", () => h.live()?.answers?.[0]?.late && orca.tries().length); orca.mode(then); } // one that ran out of time before the fake had started left no line
     if (mode === "lost") await until("a fourth try", () => orca.tries().length >= 4);
     else await until("the hub to count as told", () => fs.existsSync(path.join(h.dir, "answers", `${click}.woke`)));
     await sleep(400);
@@ -542,20 +554,20 @@ test("a click whose mark cannot be written wakes the hub once, not without end",
 });
 
 test("a walkthrough request the hub has read is not told again", async t => {
-  const h = await hub(t, state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" })] })), sends = () => h.calls().split("\n").filter(l => l.startsWith("orchestration send")).length;
+  const h = await hub(t, state({ items: [item("N1", { status: "walk", walkthrough: "N1-w1", reviewedDiff: "aa", reviewHead: "d4e5f6a" })], decisions: [decision()] })), sends = () => h.calls().split("\n").filter(l => l.startsWith("orchestration send"));
   h.refuseSends(true);
   fs.mkdirSync(path.join(h.dir, "walkthroughs"));
   fs.writeFileSync(path.join(h.dir, "walkthroughs", "N1-w1.js"), `window.HUB_WALK = ${JSON.stringify({ item: "N1", round: 1, head: "d4e5f6a", review: [{ verdict: "PASS", head: "d4e5f6a" }] })};\n`);
   fs.mkdirSync(path.join(h.dir, "walk-feedback"));
   const id = "0a1b2c3d-0000-4000-8000-000000000001";
   fs.writeFileSync(path.join(h.dir, "walk-feedback", `${id}.json`), JSON.stringify({ id, at: Date.now(), round: "N1-w1", head: "d4e5f6a", level: "low", action: "proceed", diff: "aa", text: "ok" }));
-  await until("a try", () => sends());
+  await until("a try", () => sends().length);
   await until("the page to say it", () => h.live()?.walkAsked?.N1?.late === true);
   assert.strictEqual(h.feedback()[0].id, id);
   await until("the page to stop saying it", () => h.live()?.walkAsked?.N1 && !h.live().walkAsked.N1.late);
-  const n = sends();
-  await new Promise(r => setTimeout(r, 500));
-  assert.strictEqual(sends(), n);
+  h.refuseSends(false); // the next notice names the oldest the hub does not know of, as above
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
+  await until("a notice that names the later answer", () => sends().at(-1).includes("K1: page answer"));
 });
 
 test("options that are numbers or one text have buttons that work", async t => {
@@ -666,6 +678,7 @@ test("the merge is offered and taken only on the branch the hub merges into", as
       assert.deepStrictEqual([dash.row(id).includes(`Merge ${id}</button>`), page.parts.reviewDock.innerHTML.includes('data-review="merge"'), (await h.post({ kind: "merge", ref: id, head: "d4e5f6a" })).status], id === takes ? [true, true, 201] : [false, false, 409], `${id}, ${says}`);
     }
     h.run("--answered", h.feedback()[0].id);
+    await until("live.js to list the answer no more", () => h.live()?.answers?.length === 0);
     for (const id of ["N4", "N5"]) assert.strictEqual((await openPage(h, "walkthrough.html", `?w=${id}-w1`)).parts.reviewDock.innerHTML.includes("Approved. Once the PR is ready to merge, the button"), id === waits, `${id}, ${says}`);
   }
 });
@@ -743,12 +756,13 @@ for (const [what, id, reply, shows, next, typed] of [["what the merge sets off",
   page.type(typed ? id : id === "K1" ? "N3" : "K1", typed || "Not sent yet");
   await page.cycle(next);
   assert.doesNotMatch(page.row(id), shows, "the typed text holds the redraw");
+  page.stand();
   await reply(page);
   assert.deepStrictEqual(h.feedback(), [], "nothing is stored");
   assert.match(page.row(id), shows);
   assert.match(page.row(id), /This to-do just changed/);
   if (typed) assert.ok(page.row(id).includes(`>${typed}</textarea>`), "the text they typed stays");
-  await sleep(1000);
+  page.pass(1000);
   await reply(page);
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.stale]), [[id, undefined]]);
 });
@@ -788,6 +802,7 @@ test("a to-do that says something new shows no earlier answer as sent, also befo
   await page.send("N3", "Yes, drop it");
   round.ask("merge");
   assert.strictEqual(await round.submit(), "");
+  await until("live.js to list the merge", () => h.live()?.answers?.length === 4); // the sync writes it right after its 201, and the dashboard has no other way to know what the other page sent
   for (const p of [page, round]) await p.cycle();
   for (const id of ["K1", "PLAN", "N1", "N3"]) assert.match(page.row(id), /Sent to the hub/);
   assert.match(dock(), /The merge approval was sent to the hub/);
