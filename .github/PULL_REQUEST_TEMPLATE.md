@@ -2,7 +2,9 @@
 
 ## What
 
-<!-- The change and the reason for it. Use a table when cases differ. Include the change record from docs/maintaining-channels.md#change-record; for a pull request that changes no file under skills/, hooks/ or canary/, one line of it is enough, and the two checklist lines about the sandbox may go. -->
+<!-- Left out of the body: the story of the review rounds and what each found, lists of mutations, and earlier versions of the change. The review's record holds those. -->
+
+<!-- The change and the reason for it, with a table only when cases differ. Include the change record from docs/maintaining-channels.md#change-record; for a pull request that changes no file under skills/, hooks/ or canary/, one line of it is enough, and the two checklist lines about the sandbox may go. -->
 
 ## Issue
 
@@ -12,7 +14,7 @@
 
 <!-- The commands you ran and what they printed. Example: `node tools/test-changed.cjs` → tests 236, pass 236, fail 0. The `test` check runs the whole suite. -->
 
-<!-- A release, a promotion, and a change to one of the five points in AGENTS.md, "Check", add this part, without the comment marks; the sandbox check reads it (tests/AGENTS.md, "Trying a change in a real hub"):
+<!-- A release, a promotion, and a change to one of the five points in AGENTS.md, "Check", add this part, without the comment marks; the sandbox check reads it. The table there says which line each kind of change holds, and tests/AGENTS.md, "The lines of the part", what the line must name:
 ### Sandbox run
 Ran on: <the full hash of this pull request's commit that the sandbox hub ran>
 What the hub did and printed, and which cases the run did not reach.
