@@ -441,6 +441,23 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
       { path: "to", note: "nowBinary", lines: ["@@ -1 +0,0 @@", "-lib.js", end] }]);
   });
 
+  // Such a patch has no line of its own when the file on that side is empty: the entry held the link's line alone, as for a link that was deleted or added.
+  test(`${channel}: walkcheck says on which side of a change to or from a link an empty file is`, t => {
+    const s = { ...setup(t), script }, at = f => path.join(s.wt, f), link = f => { fs.rmSync(at(f), { force: true }); fs.symlinkSync("lib.js", at(f)); }, put = (f, v) => { fs.rmSync(at(f), { force: true }); fs.writeFileSync(at(f), v); };
+    const commit = m => { git(s.wt, "add", "-A"); git(s.wt, "commit", "-qm", m); }, end = "\\ No newline at end of file";
+    git(s.wt, "reset", "-q", "--hard", "origin/main");
+    put("from", ""); link("gone"); link("to"); commit("base"); git(s.wt, "update-ref", "refs/remotes/origin/main", "HEAD");
+    link("from"); fs.rmSync(at("gone")); link("new"); put("to", ""); commit("feature");
+    Object.assign(s.data, { head: git(s.wt, "rev-parse", "--short", "HEAD").trim(), kind: "docs", map: {}, flow: [], guide: [], files: [{ path: "from", added: 1, removed: 0 }, { path: "gone", added: 0, removed: 1 }, { path: "new", added: 1, removed: 0 }, { path: "to", added: 0, removed: 1 }] });
+    const r = walkcheck(s, s.data);
+    assert.strictEqual(r.out, "ok\n");
+    assert.deepStrictEqual(diffFiles(r.diff), [
+      { path: "from", note: "wasEmpty", lines: ["@@ -0,0 +1 @@", "+lib.js", end] },
+      { path: "gone", lines: ["@@ -1 +0,0 @@", "-lib.js", end] },
+      { path: "new", lines: ["@@ -0,0 +1 @@", "+lib.js", end] },
+      { path: "to", note: "nowEmpty", lines: ["@@ -1 +0,0 @@", "-lib.js", end] }]);
+  });
+
   test(`${channel}: walkcheck counts the lines of a file that became a link together with the link's`, t => {
     const s = { ...setup(t), script };
     git(s.wt, "reset", "-q", "--hard", "origin/main");

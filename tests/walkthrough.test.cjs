@@ -846,9 +846,9 @@ test("a file that became a link shows the lines of the link, after those of the 
   const link = { target: "target" }, { root, data, item: itemOf } = await roundOf(t, { empty: "", full: "old\n" }, { empty: link, full: link }, [{ path: "empty", added: 1, removed: 0, role: "r" }, { path: "full", added: 1, removed: 1, role: "r" }]);
   const source = read("templates/sync.cjs").match(/\nfunction shownLine\(id, d, file, line\) \{\n[\s\S]*?\n\}\n/)[0];
   const shownLine = new Function("fs", "path", "HUB", "arr", source + "; return shownLine;")(fs, path, path.join(root, "hub"), x => Array.isArray(x) ? x : []);
-  for (const [f, before] of [["empty", []], ["full", ["old"]]]) {
+  for (const [f, before] of [["empty", ["The file before this change was empty."]], ["full", ["old"]]]) {
     const item = itemOf(f);
-    assert.doesNotMatch(item, /class="nodiff"/, f);
+    assert.equal(item.split('class="nodiff"').length - 1, f === "empty" ? 1 : 0, f); // the empty file has no line to show: one sentence says that it was there
     const at = [...before, "target"].map(x => item.indexOf(x));
     assert.ok(at.every((x, k) => x > 0 && (!k || x > at[k - 1])), `${f}: ${item}`);
     assert.equal(shownLine("S9-w1", data, f, 1), "target", f);
@@ -867,6 +867,22 @@ test("a binary file that became a link, or a link that became one, is named besi
       assert.ok(at[0] > 0 && at[1] > at[0], `${f}, ${lang}: ${html}`);
       assert.equal(html.split('class="nodiff"').length - 1, f === "text" ? 0 : 1, `${f}, ${lang}`);
     }
+  }
+});
+
+// Without the sentence such a change is drawn as a link that was added, or one that was deleted: the link's one line, and nothing of the file.
+test("an empty file that became a link, or a link that became one, is named beside the link's line, on its side of it", async t => {
+  const link = { target: "target" };
+  const was = { en: "The file before this change was empty.", ko: "바뀌기 전 파일은 빈 파일이었습니다." }, now = { en: "The file after this change is empty.", ko: "바뀐 뒤 파일은 빈 파일입니다." };
+  const files = [{ path: "from", added: 1, removed: 0, role: "r" }, { path: "new", added: 1, removed: 0, role: "r" }, { path: "to", added: 0, removed: 1, role: "r" }];
+  for (const lang of ["en", "ko"]) {
+    const { item } = await roundOf(t, { from: "", to: link, keep: "x\n" }, { from: link, new: link, to: "", keep: "x\n" }, files, lang);
+    for (const [f, parts] of [["from", [was[lang], "target"]], ["to", ["target", now[lang]]]]) {
+      const html = item(f), at = parts.map(x => html.indexOf(x));
+      assert.ok(at[0] > 0 && at[1] > at[0], `${f}, ${lang}: ${html}`);
+      assert.equal(html.split('class="nodiff"').length - 1, 1, `${f}, ${lang}`);
+    }
+    assert.doesNotMatch(item("new"), /class="nodiff"/, `a link that was added, ${lang}`);
   }
 });
 
