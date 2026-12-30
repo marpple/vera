@@ -1261,6 +1261,101 @@ test("a release names the pull requests a page test showed apart from the ones t
   }
 });
 
+// A Canary release after a Stable one from the same main. main holds: the last Canary release (#11), #12 (a line of both
+// copies), #13 (an experiment), #14 (the page of both, with a test that draws it), #15 (the line of #12 again, in both),
+// `more` commits, and the Stable release (#16), whose branch a Stable hub ran before the squash merge: `ran`.
+const bothReleased = ({ more = [], after = [] } = {}) => {
+  const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) text === null ? r.git("rm", "-q", "-f", file) : r.write(file, text); };
+  const merge = ([subject, files]) => { put(files); return r.commit(subject); };
+  r.git("checkout", "-q", "main");
+  merge(["Start both channels (#10)", { ...shared(), "skills/hub/VERSION": "1.0.0\n", "canary/skills/hub/VERSION": "0.0.9\n", [PROFILE]: profile(["a"]) }]);
+  merge(["Release Vera Canary 0.1.0 (#11)", { "canary/skills/hub/VERSION": "0.1.0\n" }]);
+  merge(["Change a shared line (#12)", shared({ four: "FOUR" })]);
+  merge(["Add the experiment b (#13)", { "canary/skills/hub/templates/doc.html": "b\n", [PROFILE]: profile(["a", "b"]), "tools/canary/b.patch": patch("b") }]);
+  merge(["Say more on the page (#14)", { [PAGE]: "more\n", [`canary/${PAGE}`]: "more\n", [CARD]: DRAWS }]);
+  const fifteen = merge(["Change the shared line again (#15)", shared({ four: "FOUR, and more" })]);
+  more.forEach(merge);
+  r.git("checkout", "-q", "-b", "release");
+  const ran = merge(["Release 1.1.0", { "skills/hub/VERSION": "1.1.0\n" }]);
+  r.git("checkout", "-q", "main");
+  merge(["Release 1.1.0 (#16)", { "skills/hub/VERSION": "1.1.0\n" }]);
+  after.forEach(merge);
+  r.git("checkout", "-q", "-B", "pr");
+  const head = merge(["Release Vera Canary 0.2.0", { "canary/skills/hub/VERSION": "0.2.0\n" }]);
+  return { ...r, ran, head, fifteen, part: (...lines) => r.run(body("### Canary sandbox run", `Ran on: ${head}`, "The preview hub merged a feature.", ...lines)) };
+};
+
+test("a Canary release names the Stable run for the pull requests whose files both copies share, beside its own run", () => {
+  const r = bothReleased();
+  const ok = r.part(`Stable ran: #12, #15 on ${r.ran}`, "Ran with: #13", "Page tested: #14");
+  assert.strictEqual(ok.code, 0, ok.out);
+  assert.match(ok.out, new RegExp(`The sandbox run named in its body, on ${r.head}, holds the same changes there: passed\\. The Stable run on ${r.ran} stands for #12, #15`));
+  assert.match(ok.out, /stands for #12, #15; its own run for #13; a page test for #14: each pull request since the last release of this channel is named\. A reader checks/);
+  assert.strictEqual(r.part(`Stable ran: #12, #14 and #15 on \`${r.ran}\`.`, "Each ran: #13, before its merge.").code, 0, "with words, and the page as shared");
+  assert.strictEqual(r.part(`Stable ran: #12 on ${r.ran}`, `Stable ran: #15 on ${r.fifteen}`, "Ran with: #13, #14").code, 0, "a line for each run, one on main right before the release");
+  // Stable alone changed other lines of the same file since, by itself and beside a change both copies took.
+  const apart = bothReleased({ more: [["Change Stable's own line (#21)", { [ALLOW]: shared({ four: "FOUR, and more", seven: "7" })[ALLOW] }],
+    ["Change a shared line and Stable's own (#22)", { [ALLOW]: shared({ four: "4", seven: "8" })[ALLOW], [`canary/${ALLOW}`]: shared({ four: "4" })[`canary/${ALLOW}`] }]] });
+  const beside = apart.part(`Stable ran: #12, #15 on ${apart.ran}`, "Ran with: #13, #22", "Page tested: #14");
+  assert.strictEqual(beside.code, 0, beside.out);
+  // Without the line a release is judged as before.
+  assert.match(r.part("Ran with: #99", "Page tested: #13").out, /holds the same changes there: passed\.\n$/);
+});
+
+test("a Canary release that names the Stable run fails for each pull request that stands nowhere, and for one the Stable run does not stand for", () => {
+  const rest = ["Ran with: #13", "Page tested: #14"], stands = (numbers) => (r) => [`Stable ran: ${numbers} on ${r.ran}`, ...rest];
+  const inBoth = (text) => ({ "skills/hub/new.md": text, "canary/skills/hub/new.md": text });
+  const plain = bothReleased(), twenty = stands("#12, #15, #20"), other = { "skills/hub/SKILL.md": "x\n", "canary/skills/hub/SKILL.md": "x\n" };
+  for (const [name, why, lines, history] of [
+    ["one left out", /names #12 nowhere, merged into this channel since its last release/, stands("#15")],
+    ["two left out", /names #15, #13 nowhere/, (r) => [`Stable ran: #12 on ${r.ran}`, "Page tested: #14"]],
+    ["one named in words alone", /names #13 nowhere/, (r) => [`Stable ran: #12, #15 on ${r.ran}`, "Page tested: #14", "- **#13.** The hub drew it."]],
+    ["one named on two lines", /lines name #12 more than once/, (r) => [`Stable ran: #12, #15 on ${r.ran}`, "Ran with: #12, #13", "Page tested: #14"]],
+    ["one named twice on a line", /lines name #12 more than once/, stands("#12, #12, #15")],
+    ["one of no pull request here", /lines name #99, which merged nothing into this channel since its last release/, stands("#12, #15, #99")],
+    ["a page test that shows nothing", /"Page tested:" line names #13, which is no change that the page's script decides alone/, (r) => [`Stable ran: #12, #15 on ${r.ran}`, "Page tested: #13, #14"]],
+    ["an experiment", /does not stand for #13: it changes tools\/canary\/b\.patch, tools\/canary\/profile\.json/, (r) => [`Stable ran: #12, #13, #15 on ${r.ran}`, "Page tested: #14"]],
+    ["a patch beside a shared change", /does not stand for #20: it changes tools\/canary\/a\.patch/, twenty, { more: [["Refresh a patch (#20)", { ...other, "tools/canary/a.patch": patch("a") }]] }],
+    ["the profile beside a shared change", /does not stand for #20: it changes tools\/canary\/profile\.json/, twenty, { more: [["Change the profile (#20)", { ...other, [PROFILE]: profile(["b", "a"]) }]] }],
+    ["a line that differs in the preview", /does not stand for #20: canary\/skills\/hub\/scripts\/allow\.cjs is not the root file it also changes, nor changed by the same lines/, twenty, { more: [["Say it otherwise (#20)", { ...other, ...shared({ four: "4" }, { four: "four, otherwise" }) }]] }],
+    ["two it does not stand for", /does not stand for #13: it changes [^]* does not stand for #20: canary\/hooks\/only\.cjs is not the root file[^]*on "Ran with: #13, #20"/, (r) => [`Stable ran: #12, #13, #15, #20 on ${r.ran}`, "Page tested: #14"], { more: [["A hook (#20)", { ...other, "canary/hooks/only.cjs": "x" }]] }],
+    ["a file of the preview alone", /does not stand for #20: canary\/hooks\/only\.cjs is not the root file/, twenty, { more: [["A hook (#20)", { ...other, "canary/hooks/only.cjs": "x" }]] }],
+    ["one merged after the Stable release", /does not stand for #20: it merged after the Stable release that commit belongs to/, twenty, { after: [["A shared fix (#20)", other]] }],
+    ["one that Stable took back", /does not stand for #20: that commit no longer holds its change to skills\/hub\/SKILL\.md, which the preview still has/, twenty, { more: [["A shared rule (#20)", other], ["Take it back in Stable (#21)", { "skills/hub/SKILL.md": "one\n" }]] }],
+    ["one that Stable took back, of a file only like the root's", /does not stand for #20: that commit no longer holds its change to skills\/hub\/scripts\/allow\.cjs/, twenty, { more: [["Take a line out (#20)", shared({ four: "FOUR, and more", five: "" })], ["Bring it back in Stable (#21)", { [ALLOW]: shared({ four: "FOUR, and more" })[ALLOW] }]] }],
+    ...[["a line that stands twice", "return;\nb\n", "return;\nb\nreturn;\n"], ["one of two such lines taken out", "return;\nb\nreturn;\n", "return;\nb\n"], ["a line that moved", "a\nb\nc\n", "b\nc\na\n"], ["two lines that changed places", "a\nb\n", "b\na\n"]].map(([what, was, is]) =>
+      [`one that Stable took back, ${what}`, /does not stand for #20: that commit no longer holds its change to skills\/hub\/new\.md/, stands("#12, #15, #19, #20"), { more: [["Add a file (#19)", inBoth(was)], ["Change it (#20)", inBoth(is)], ["Take it back in Stable (#21)", { "skills/hub/new.md": was }]] }]),
+    ["a commit that is not there", /1{40} is not found/, () => [`Stable ran: #12, #15 on ${"1".repeat(40)}`, ...rest]],
+    ["a commit no Stable release ran", /is the run of no Stable release/, (r) => [`Stable ran: #12, #15 on ${r.git("rev-parse", "main~2")}`, ...rest]],
+    ["no commit", /has to read "Stable ran: #<number>, #<number> on <full 40-character hash>"/, () => ["Stable ran: #12, #15", ...rest]],
+    ["a short hash", /has to read "Stable ran:/, (r) => [`Stable ran: #12, #15 on ${r.ran.slice(0, 7)}`, ...rest]],
+    ["no number", /has to read "Stable ran:/, (r) => [`Stable ran: on ${r.ran}`, "Ran with: #12, #13, #15", "Page tested: #14"]],
+    ["a push without a pull request", /1 commit\(s\) name none: A push\. Take the "Stable ran:" line out, have the preview's own run reach every change since the last release, and name that run with a line Ran on: <full 40-character hash>\./, stands("#12, #15"), { more: [["A push", other]] }],
+  ]) {
+    const r = history ? bothReleased(history) : plain;
+    fails(r.part(...lines(r)), why, name);
+  }
+});
+
+test("the line of the Stable run is refused without the preview's own run, and in a part that is no Canary release's", () => {
+  const r = bothReleased(), line = `Stable ran: #12, #15 on ${r.ran}`, rest = ["Ran with: #13", "Page tested: #14"];
+  const canary = (...lines) => r.run(body("### Canary sandbox run", ...lines));
+  fails(canary("The preview hub merged a feature.", line, ...rest), /"Stable ran:" stands beside the preview's own run, never in its place/, "no run of its own");
+  fails(canary("Each ran: #13", line, "Page tested: #14"), /"Stable ran:" stands beside the preview's own run/, "Each ran in place of the run");
+  fails(canary(`Ran on: ${r.head}`, line, ...rest), /says nothing of what the hub did/, "nothing said of the run");
+  fails(canary(`Ran on: ${r.head}`, line, "Each ran: #13", "Page tested: #14"), /says nothing of what the hub did/, "nothing but lines");
+  const stable = released();
+  stable.write("skills/hub/VERSION", "1.1.0\n");
+  const head = stable.commit("Release 1.1.0");
+  fails(stable.run(body(...evidence("Sandbox run", head), `Stable ran: #12 on ${head}`)), /"Stable ran:" is a line of a Canary release/, "a Stable release");
+  const change = pages();
+  fails(change.run(body(...evidence("Canary sandbox run", change.head), `Stable ran: #12 on ${change.head}`)), /"Stable ran:" is a line of a Canary release/, "no release");
+  const first = repo();
+  first.write("canary/skills/hub/VERSION", "0.1.0\n");
+  const only = first.commit("The first release");
+  fails(first.run(body(...evidence("Canary sandbox run", only), `Stable ran: #12 on ${only}`)), /No earlier release of this channel is in the history[^]*Take the "Stable ran:" line out, have the preview's own run reach every change since the last release, and name that run with a line Ran on: <full 40-character hash>\./, "no release before it");
+});
+
 test("every file on the always risky list exists and refuses the line, in its own channel only", () => {
   assert.ok(RISKY.length >= 18, "the script names no list of files that are always risky");
   const r = pages();

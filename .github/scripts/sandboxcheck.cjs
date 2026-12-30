@@ -16,6 +16,9 @@
 // A run may be one of several pull requests together: a commit that holds every change of this one in the channel, and
 // more, counts when the part names the pull requests the rest belongs to ("Ran with: #12, #15").
 // A release may name a run on a commit that holds its head's files but for the version: the release changes no other line.
+// A Canary release may name, under its own run, the pull requests whose files both copies share as the ones the Stable
+// release's run stands for ("Stable ran: #12, #15 on <hash>"). Each pull request since the last Canary release then stands on
+// one line, and the commits have to show of each shared one that both copies took its change and that the Stable run held it.
 // The check compares commits; a reader still checks what the hub did (tests/AGENTS.md).
 //
 // It only reads commits with git. Its inputs: BASE_SHA (the base branch's tip, the first parent of GitHub's test
@@ -195,6 +198,8 @@ const WITH = /^Ran with:(.*)$/;
 const TRIED = /^Experiments ran:(.*)$/;
 const DRAWN = /^Page test:(.*)$/;
 const TESTED = /^Page tested:(.*)$/;
+// Found also where another line would not be (indented, in another case): the line only ever adds to what is asked.
+const STABLE_RAN = /^\s*Stable ran:(.*)$/i;
 // The page whose script a test can run from data, by its path under a channel's root, and the helper that runs it.
 const PAGE = "skills/hub/templates/dashboard.html", DRAWS = /require\((["'])\.\/page\.cjs\1\)/;
 // The words the pull request template leaves on the line, for any change and for a new experiment.
@@ -213,6 +218,7 @@ const how = (section) => `Under "## Verification", add a "${section}" part: a li
   "A promotion that leaves the packaged preview as it was names, in place of a run, the pull requests whose Canary part ran its experiments: \"Experiments ran: #<number>, #<number>\". " +
   "A change the dashboard's script decides alone, with a test that draws the page on each side of it, names the test in place of a run: \"Page test: tests/<file>.test.cjs\". " +
   "A run of several pull requests together names a commit that holds this one's changes, and the others on the next line: \"Ran with: #<number>, #<number>\". " +
+  "A Canary release names, under its own run, the pull requests of files both copies share that the Stable release's run stands for: \"Stable ran: #<number>, #<number> on <full 40-character hash>\". " +
   "A change that needs no run before the merge needs no part, unless it adds a Canary experiment; in a part, the line \"Run at release: <reason>\" says what the release's run has to reach.";
 
 // The change a pull request makes to one file, as the lines it takes out and adds in each place, in their order and
@@ -232,18 +238,20 @@ const sameChange = (from, head, file, root) => {
   return change !== "" && change === hunks(from, head, root);
 };
 
+// The mode and the content of a path in a commit, "" when it is not there.
+const entry = (at, file) => git(["ls-tree", at, "--", file]).replace(/\t.*$/s, "");
+
 // How the Canary files the pull request changes repeat the root files it also changes: "same" when each is, at its head,
 // the root file of the same path, byte for byte, so that the run of the Stable part ran these bytes; "change" when each
 // that is not takes the same change as its root file; "" when one does neither. The preview's manifest and its VERSION
 // have no root file under the watched folders, and a change to the profile is a promotion or a release.
 function repeatsRoot(files, stableFiles, from, head) {
   if (changedFiles(from, head, icase([PROFILE])).length) return "";
-  const at = (file) => git(["ls-tree", head, "--", file]).replace(/\t.*$/s, "");
   let how = "same";
   for (const file of files) {
     const root = file.slice(CANARY.root.length);
     if (!stableFiles.includes(root)) return "";
-    if (at(file) === at(root)) continue;
+    if (entry(head, file) === entry(head, root)) continue;
     if (!sameChange(from, head, file, root)) return "";
     how = "change";
   }
@@ -287,6 +295,92 @@ function pageDecides(channel, from, head, named) {
     return DRAWS.test(text) && /dashboard\.html|\bDASHBOARDS?\b/.test(text);
   });
   return draws ? "" : `${named === undefined ? "no test it changes" : named} ${named === undefined ? "draws" : "does not draw"} the page with tests/page.cjs${named === undefined ? "" : ", or is not there at the head"}`;
+}
+
+// Why the "Page tested:" line of a release may not name this pull request ("#12"), or "" when the commits bear it out.
+const notDrawn = (channel, since, n) => (since.hashes[n.slice(1)] || [null])
+  .map((hash) => (hash ? pageDecides(channel, `${hash}^`, hash) : "it merged nothing into this channel since its last release")).find(Boolean) || "";
+
+// The places of a root file that a merged commit changed and the preview's copy did not take, each as its lines: a commit that
+// leaves the two copies equal, or changes both the same way, has none. null when git shows no lines of the change.
+const inStableAlone = (commit, root) => {
+  const before = `${commit}^`, file = CANARY.root + root;
+  if (entry(commit, root) === entry(commit, file) || sameChange(before, commit, file, root)) return [];
+  const places = (path) => hunks(before, commit, path).split(/^@@\n/m).filter(Boolean);
+  const mine = places(root);
+  if (!mine.length) return null;
+  for (const place of places(file)) { const at = mine.indexOf(place); if (at >= 0) mine.splice(at, 1); }
+  return mine;
+};
+// True when the Stable release still held a pull request's change to one root file as the preview has it: the run's file is
+// the preview's now, or no commit between the two undid a line of the change in Stable alone, by taking out a line it added
+// or bringing back one it took out. The commits are read, not the files at the end: a file does not say which of two equal
+// lines is whose. Where git shows no lines of a change (a binary file, a mode), any later change in Stable alone counts.
+function stillHeld(commit, stable, release, head, root) {
+  if (entry(stable, root) === entry(head, CANARY.root + root)) return true;
+  const lines = (from, to) => hunks(from, to, root).split("\n").filter((l) => /^[+-]/.test(l));
+  // Both ways: of two lines that changed places git names one as moved, and on the way back it can name the other.
+  const undoes = new Set([...lines(commit, `${commit}^`), ...lines(`${commit}^`, commit).map((l) => (l[0] === "+" ? "-" : "+") + l.slice(1))]);
+  return git(["log", "--format=%H", `${commit}..${release}`, "--", `:(literal)${root}`]).split("\n").filter(Boolean).every((later) => {
+    const alone = inStableAlone(later, root);
+    return alone && (!alone.length || (undoes.size > 0 && !alone.some((place) => place.split("\n").some((l) => undoes.has(l)))));
+  });
+}
+
+// Why the Stable run on this commit does not stand for a merged pull request in a Canary release, or "" when it does. All of it
+// is read from the commits: both copies took the same change, as repeatsRoot asks of one pull request; nothing of what makes
+// the preview differ changed with it (the profile, a patch); and the run held it: it merged before the Stable release the run
+// belongs to, and nothing took it back in Stable alone.
+function notShared(commit, stable, release, head) {
+  const before = `${commit}^`;
+  const own = changedFiles(before, commit, icase(["tools/canary"]));
+  if (own.length) return `it changes ${own.slice(0, MAX_NAMED).join(", ")}, which is the preview's alone`;
+  const files = changedFiles(before, commit, watched(CANARY)), roots = changedFiles(before, commit, watched(STABLE));
+  const differs = files.filter((file) => !repeatsRoot([file], roots, before, commit));
+  if (differs.length) return `${differs.slice(0, MAX_NAMED).join(", ")} is not the root file it also changes, nor changed by the same lines as that file`;
+  if (forkPoint(commit, release) !== commit) return "it merged after the Stable release that commit belongs to";
+  const gone = files.map((file) => file.slice(CANARY.root.length)).filter((root) => !stillHeld(commit, stable, release, head, root));
+  return gone.length ? `that commit no longer holds its change to ${gone.slice(0, MAX_NAMED).join(", ")}, which the preview still has` : "";
+}
+
+// How the part of a Canary release that names a Stable run accounts for each pull request since the last Canary release:
+// { why } when it does not, else what stands for which. The commit has to be one a Stable release's own run may name: it
+// holds the files of a Stable release this branch holds, but for the version. The check reads no body, so that a hub ran
+// there, and what it reached, a reader checks.
+function sharedRun(from, head, said) {
+  const since = sinceRelease(CANARY, from);
+  const run = "Take the \"Stable ran:\" line out, have the preview's own run reach every change since the last release, and name that run with a line Ran on: <full 40-character hash>.";
+  if (!since) return { why: `No earlier release of this channel is in the history, so there is nothing to read the line against. ${run}` };
+  if (since.unnamed.length) return { why: `The line needs every change since the last release to be a pull request, and ${since.unnamed.length} commit(s) name none: ${since.unnamed.slice(0, MAX_NAMED).join("; ")}. ${run}` };
+  const on = (line) => said.map((l) => l.text.match(line)).filter(Boolean).map((m) => m[1]);
+  const numbers = (texts) => texts.join(" ").match(/#\d+/g) || [];
+  const runs = on(STABLE_RAN), stood = numbers(runs), own = numbers(on(WITH)), each = numbers(on(EACH)), drawn = numbers(on(TESTED));
+  const all = [...stood, ...own, ...each, ...drawn];
+  const some = (list) => [...new Set(list)].slice(0, MAX_NAMED).join(", ");
+  const twice = all.filter((n, i) => all.indexOf(n) !== i);
+  if (twice.length) return { why: `Its lines name ${some(twice)} more than once. Name each pull request on one line: the one that says what stands for it.` };
+  const other = all.filter((n) => !since.hashes[n.slice(1)]);
+  if (other.length) return { why: `Its lines name ${some(other)}, which merged nothing into this channel since its last release. Take the number out.` };
+  for (const n of drawn) {
+    const why = notDrawn(CANARY, since, n);
+    if (why) return { why: `Its "Page tested:" line names ${n}, which is no change that the page's script decides alone with a test of it: ${why}. Name it on another line.` };
+  }
+  const releases = git(["log", "--format=%H", from, "--", ":(icase)skills/hub/VERSION"]).split("\n").filter(Boolean);
+  for (const text of runs) {
+    const shas = text.match(/\b[0-9a-f]{40}\b/gi) || [], mine = numbers([text]);
+    if (shas.length !== 1 || !mine.length) return { why: "A line of the Stable run has to read \"Stable ran: #<number>, #<number> on <full 40-character hash>\", with one commit." };
+    const sha = shas[0].toLowerCase();
+    if (!fetched(sha)) return { why: `The Stable run's commit ${sha} is not found. Push the commit the Stable hub ran before you name it.` };
+    const release = releases.find((commit) => sameButVersion(sha, commit, STABLE));
+    if (!release) return { why: `${sha} is the run of no Stable release: none that this branch holds has the files of that commit but for the version. Name the commit the Stable release names on its own Ran on: line, once that release merged and this branch holds it.` };
+    const refused = mine.map((n) => [n, since.hashes[n.slice(1)].map((commit) => notShared(commit, sha, release, head)).find(Boolean)]).filter(([, why]) => why);
+    if (refused.length) return { why: `${refused.map(([n, why]) => `The Stable run on ${sha} does not stand for ${n}: ${why}.`).join(" ")} Have the preview's own run reach what is refused, and name it under that run on "Ran with: ${refused.map(([n]) => n).join(", ")}".` };
+  }
+  const left = since.numbers.map((n) => `#${n}`).filter((n) => !all.includes(n));
+  if (left.length) return { why: `Its part names ${left.join(", ")} nowhere, merged into this channel since its last release. Name each one on one line: "Stable ran:" when the Stable run stands for it, "Ran with:" when the preview's own run reached it, "Each ran:" when it ran before its merge, "Page tested:" when a page test showed it.` };
+  const parts = [[own, "its own run for"], [each, "a run before the merge for"], [drawn, "a page test for"]].filter(([list]) => list.length).map(([list, what]) => `${what} ${list.join(", ")}`);
+  return { why: "", says: ` ${runs.map((text) => `The Stable run on ${text.match(/\b[0-9a-f]{40}\b/i)[0].toLowerCase()} stands for ${numbers([text]).join(", ")}`).join("; ")}${parts.length ? `; ${parts.join("; ")}` : ""}: each pull request since the last release of this channel is named. ` +
+    "A reader checks that a Stable hub ran there and what it reached, and that the preview's own run reached its experiments, its command, its hook, its hub folder and the version its pages show." };
 }
 
 function main(env, say) {
@@ -433,6 +527,14 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   const said = lines.filter((l) => !l.code);
   const each = said.map((l) => l.text.match(EACH)).filter(Boolean).map((m) => m[1]);
   const tested = said.map((l) => l.text.match(TESTED)).filter(Boolean).map((m) => m[1]);
+  let shared = "";
+  if (said.some((l) => STABLE_RAN.test(l.text))) {
+    if (channel !== CANARY || !release) return fail(say, `${changed} "Stable ran:" is a line of a Canary release, in its "### ${CANARY.heading}" part. Take it out here, and name the run of this pull request with a line Ran on: <full 40-character hash>.`);
+    if (!said.some((l) => RAN.test(l.text))) return fail(say, `${changed} "Stable ran:" stands beside the preview's own run, never in its place: only a run of the preview shows its experiments, its command, its hook and its hub folder. Run the preview's hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
+    const { why, says } = sharedRun(from, HEAD_SHA, said);
+    if (why) return fail(say, `${changed} It names a Stable run. ${why}`);
+    shared = says;
+  }
   if (release && (each.length || tested.length) && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
     // Only a release that changes nothing but its version: a file of the runtime it changes has run in no pull request.
     const own = files.filter((file) => ![`${channel.paths[0]}/hub/version`, `${channel.root}.claude-plugin/plugin.json`].includes(file.toLowerCase())
@@ -445,7 +547,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     // The ones the release names as shown by a page test, which the commits have to bear out. One that also ran needs none.
     const drawn = [...new Set(tested.join(" ").match(/#\d+/g) || [])].filter((n) => !named.has(n));
     for (const n of drawn) {
-      const why = (since.hashes[n.slice(1)] || [null]).map((hash) => (hash ? pageDecides(channel, `${hash}^`, hash) : "it merged nothing into this channel since its last release")).find(Boolean);
+      const why = notDrawn(channel, since, n);
       if (why) return fail(say, `${changed} Its "Page tested:" line names ${n}, which is no change that the page's script decides alone with a test of it: ${why}. Name it on "Each ran:" when it ran before its merge; else run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
     }
     const left = since.numbers.filter((n) => !named.has(`#${n}`) && !drawn.includes(`#${n}`));
@@ -489,7 +591,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   const unique = [...new Set(named.filter((s) => /^[0-9a-f]{40}$/.test(s)))];
   const full = unique.slice(0, MAX_NAMED);
   if (!full.length) return fail(say, `${changed} Its "${section}" part names no commit by its full 40-character hash.${both} ${how(section)}`);
-  if (!lines.some((l) => l.text.trim() && (l.code || ![RAN, LATER, WITH, TRIED, DRAWN, TESTED].some((line) => line.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
+  if (!lines.some((l) => l.text.trim() && (l.code || ![RAN, LATER, WITH, TRIED, DRAWN, TESTED, ...(shared ? [STABLE_RAN, EACH] : [])].some((line) => line.test(l.text))))) return fail(say, `${changed} Its "${section}" part names a commit but says nothing of what the hub did. ${how(section)}`);
   // The pull requests a run of several together names beside this one. A release names a run of its own files.
   const others = release ? [] : [...new Set(said.map((l) => l.text.match(WITH)).filter(Boolean).flatMap((m) => m[1].match(/#\d+/g) || []))];
   const notes = [];
@@ -506,7 +608,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
     } catch (e) { notes.push(`${sha}: git could not compare it: ${e.message.split("\n")[0]}`); continue; }
     if (!why) {
       const parents = without ? `, once its commits up to ${without} are taken off, which the base branch already holds` : "";
-      say(`${changed} The sandbox run named in its body, on ${sha}, holds the same ${version ? "files there but for the version" : `changes there${parents}`}: passed.`);
+      say(`${changed} The sandbox run named in its body, on ${sha}, holds the same ${version ? "files there but for the version" : `changes there${parents}`}: passed.${shared}`);
       return 0;
     }
     let held = false;
