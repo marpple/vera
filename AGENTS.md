@@ -91,8 +91,9 @@ The steps a person follows are in `CONTRIBUTING.md`. These are the rules, and Gi
 
 ## Commits and pull requests
 
-- One concern per pull request, branched from `origin/main`. The title becomes the commit subject on `main`.
-- Titles and commit subjects are English sentences in the imperative mood with no type prefix, such as "Refuse gh pr merge in a Claude worker's worktree". The commit body says what changed and why.
-- The pull request body fills `.github/PULL_REQUEST_TEMPLATE.md`: `## What` (the change and the reason, with a table when cases differ), `## Issue` (`Closes #<n>`), `## Verification` (the commands you ran and what they printed, such as the `node --test` count), and the checklist.
+- A pull request has one concern, but it may hold several small fixes when all of these are true: they are of one area (the same script or the same part of a page); each is small and has its own issue, and the pull request closes each (`Closes #a`, `Closes #b`); `## What` has a row for each fix, and each fix has its own test. A change stays alone in two cases, however small it is: it changes one of the five points of `AGENTS.md`, "Check", so that its run and its revert stay its own; or it adds a behaviour, or is a release or a promotion. A fix that turns out wrong is taken out by a new pull request that removes that fix alone, not by a revert of the whole.
+- Branch from `origin/main`. The title becomes the commit subject on `main`.
+- Titles and commit subjects are English sentences in the imperative mood with no type prefix, such as "Refuse gh pr merge in a Claude worker's worktree". The commit body says what changed and why. With several fixes, the title names the area and what the fixes have in common, and the body of the squash commit lists each fix.
+- The pull request body fills `.github/PULL_REQUEST_TEMPLATE.md`: `## What` (the change and the reason, with a table when cases differ and a row for each fix when there are several), `## Issue` (`Closes #<n>`, one for each issue), `## Verification` (the commands you ran and what they printed, such as the `node --test` count), and the checklist.
 - Name no AI agent in commits or pull requests: no `Co-Authored-By` trailer for an agent and no "Generated with" line.
 - A merged release pull request is tagged and published by `.github/workflows/release.yml`: do not create the tag by hand.
