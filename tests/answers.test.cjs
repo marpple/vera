@@ -72,8 +72,9 @@ const decision = (o = {}) => ({ id: "K1", status: "open", text: "Which limit?", 
 
 // A page's own script on a stand-in document, over the files and the sync of a hub of these tests. It holds what an
 // answer needs: a click on a button, a text typed in a field, which holds the dashboard's redraw, and the page's next cycle. stand() stops
-// the page's own clock and its timers, and pass(ms) moves both on: what the page does within a second then holds on a slow machine too, and
-// what it does after one needs no wait. While it stands, only a slow read (ctx.slow) takes time.
+// the page's own clock and its timers, and pass(ms) after it moves both on: what the page does within a second then holds on a slow machine
+// too, and what it does after one needs no wait. While it stands, only a slow read (ctx.slow) takes time. A timer set before stand() and
+// Date.now() run on. The clock stands at a whole number, so that a second is 1000 and never 999.99.
 async function openPage(h, file, search = "", edit = x => x) {
   let busy = 0;
   const track = p => { const done = () => { busy--; }; busy++; p.then(done, done); return p; }, settle = async () => { for (let calm = 0; calm < 3; calm = busy ? 0 : calm + 1) await sleep(20); };
@@ -81,7 +82,11 @@ async function openPage(h, file, search = "", edit = x => x) {
   const parts = { app: el(), reviewDock: el(), composer: el() }, listen = (type, fn) => (on[type] ||= []).push(fn);
   parts.app.querySelector = () => null;
   let stood = null, timers = [];
-  const pass = ms => { stood += ms; const due = timers.filter(x => x.at <= stood); timers = timers.filter(x => x.at > stood); for (const x of due) x.fn(); };
+  const pass = ms => { // each timer that comes due runs at its own time
+    const end = stood + ms;
+    for (let x; (x = timers.filter(y => y.at <= end).sort((a, b) => a.at - b.at)[0]);) { timers = timers.filter(y => y !== x); stood = Math.max(stood, x.at); x.fn(); }
+    stood = end;
+  };
   const ctx = { console, performance: { now: () => stood ?? performance.now() }, setTimeout: (fn, ms) => stood === null ? setTimeout(fn, ms).unref() : timers.push({ fn, at: stood + ms }), fetch: (...a) => track(wholeFetch(...a)), AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search, hash: "" }, addEventListener() {}, setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }) };
   const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), getElementById: k => parts[k] || null, addEventListener: listen,
     head: { appendChild: s => track(sleep(ctx.slow || 0)).then(() => { if (stood !== null && ctx.slow) pass(ctx.slow); try { vm.runInContext(fs.readFileSync(path.join(h.dir, s.src.split("?")[0]), "utf8"), ctx); } catch { return s.onerror(); } s.onload(); }) } };
@@ -149,11 +154,12 @@ test("for a second after a refusal every answer control is shut and looks it, al
   assert.match(page.row("CODE-N2"), /Change 2<[^\n]*>Do not drop the table<\/textarea>/, "the new change, with the text still there");
   assert.deepStrictEqual(controls(), Array(OPTS).fill(true));
   page.ctx.skew = -300000;
+  page.pass(999);
   await page.send("CODE-N2", "Do not drop the table");
   await page.click("CODE-N3");
   assert.deepStrictEqual(h.feedback(), [], "nobody has read the new rows yet");
   assert.deepStrictEqual(drawn, [{ disabled: true }, { disabled: true }]);
-  page.pass(1050);
+  page.pass(51);
   assert.deepStrictEqual(drawn, [{ disabled: false }, { disabled: false }], "the controls open again");
   await page.send("CODE-N2", "Do not drop the table");
   await page.click("CODE-N3");
@@ -461,14 +467,15 @@ test("a click whose notice fails is told to the hub again until it goes through,
   await new Promise(r => setTimeout(r, 500));
   assert.strictEqual(sends().length, n, "one that went through is not sent again");
   // An answer the hub has read already needs no notice. A try may be under way when the hub reads it; the notice after that one names the
-  // oldest answer the hub does not know of, and that is the later one.
+  // oldest answer the hub does not know of, and that is the later one. No notice goes through before that is seen: one that did would make
+  // the later answer the oldest, whatever the hub had read.
   h.refuseSends(true);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K2", option: "Ten" })).status, 201);
   await until("its first try", () => sends().length > n);
   assert.strictEqual(h.feedback().length, 2);
-  h.refuseSends(false);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K3", option: "Ten" })).status, 201);
   await until("a notice that names the later answer", () => sends().at(-1).includes("K3: page answer"));
+  h.refuseSends(false);
   await until("no answer to be late", () => h.live()?.answers?.length === 3 && !h.live().answers.some(a => a.late));
 });
 
@@ -565,8 +572,7 @@ test("a walkthrough request the hub has read is not told again", async t => {
   await until("the page to say it", () => h.live()?.walkAsked?.N1?.late === true);
   assert.strictEqual(h.feedback()[0].id, id);
   await until("the page to stop saying it", () => h.live()?.walkAsked?.N1 && !h.live().walkAsked.N1.late);
-  h.refuseSends(false); // the next notice names the oldest the hub does not know of, as above
-  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201); // the next notice names the oldest the hub does not know of, as above
   await until("a notice that names the later answer", () => sends().at(-1).includes("K1: page answer"));
 });
 
