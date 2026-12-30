@@ -1222,6 +1222,12 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the 
   assert.match(part, new RegExp(`\\n- \`${PROTECTED}:\`, \`${UNKNOWN}:\`, or anything else: the refusal holds[^\\n]*never reply that the worker may run it because of this script`));
   // A refused reply is not sent again and stops no record; the item goes on without the line where it can, and only else does the developer decide.
   assert.match(part, /\n\*\*Your reply\.\*\* Write `state\.js` first, and send the reply as a command of its own[^\n]*stops no record[^\n]*When your own session refuses the reply that lets the commands run, do not send it again in any form/);
+  assert.match(part, /\n- The item can go on without the line when nothing in its scope, tests or commits needs the deletion, and what the line deletes is the worker's own and git does not track it[^\n]*A tracked file[^\n]*takes the other branch/);
+  // At very-low the worker commits with `git add -A` (rule 14) and the tree the developer read is built the same way, so an unignored leftover would go in.
+  assert.match(part, /\n- The item can go on without the line[^\n]*At `very-low` git has to ignore it too[^\n]*`git add -A`[^\n]*change to `very-low`/);
+  assert.match(spec, /`git add -A && git write-tree` must print `<tree>`/);
+  // Going on hides nothing: the developer still hears what the hub's own session refused.
+  assert.match(part, /\n- The item can go on without the line[^\n]*tell the developer at the next checkpoint what it refused and why/);
   assert.match(part, /\n- The item can go on without the line[^\n]*`reply` that the worker leaves the whole line undone[^\n]*out of its commits[^\n]*Log it[^\n]*what is left over[^\n]*block nothing[^\n]*allows nothing/);
   assert.match(part, /\n- It cannot: an `open` decision[^\n]*the developer's to answer at every level, `high` included[^\n]*the line, what the script said, and the reason the check gave[^\n]*allow the commands one by one, or leave the line undone[^\n]*lets you send that reply once/);
   assert.match(part, /\n- It cannot:[^\n]*When the refusal of the line itself holds, there is nothing to allow: the developer runs the line themselves or names another way/);

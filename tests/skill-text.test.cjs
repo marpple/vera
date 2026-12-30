@@ -2094,10 +2094,11 @@ test("a hub never runs again a command its own session refused, at any level", (
   // answer passes a deny rule.
   for (const part of ["A No in which the developer says what to do instead is their instruction: do that, and block nothing for it; a check's own suggestion is not one.",
     "A command a sandbox stopped, which the runtime lets you ask to run outside it, is not refused until that request is.",
-    "When the command serves an item that has not merged, set that item `blocked`; otherwise (a step of the start, a rename, a deploy step or the cleanup after a merge) leave the step undone, and log it when `state.js` exists.",
+    // #758: one reply is no reason to block, and a hub that read only this file has to know it.
+    "When the command serves an item that has not merged, set that item `blocked` (one exception, your refused reply to a worker's `REFUSED:`: the item goes on where it can, [allow-list.md](references/allow-list.md), \"Without the line\"); otherwise (a step of the start, a rename, a deploy step or the cleanup after a merge) leave the step undone, and log it when `state.js` exists.",
     "Either way tell the developer, at `high` too, the command and the reason the check gave: an answer that names the command lets you run it once, or they run it themselves; a deny rule holds whatever they answer, so say that they change the rule or run the command themselves."])
     assert.ok(prec.includes(part), `Precedence does not say: ${part}`);
-  assert.match(skill.slice(skill.indexOf("## Common mistakes")), /\n\| Running a command again, or another form of it, after your own session's permission check refused it \| The refusal holds at every level: set the unmerged item it serves `blocked`, or leave any other step undone, and tell the developer the command and the reason \("Precedence"\) \|\n/);
+  assert.match(skill.slice(skill.indexOf("## Common mistakes")), /\n\| Running a command again, or another form of it, after your own session's permission check refused it \| The refusal holds at every level: set the unmerged item it serves `blocked`, or leave any other step undone, and tell the developer the command and the reason \("Precedence", one exception\) \|\n/);
   assert.ok(read(path.join(refDir, "merging.md")).includes('or the merge with `--admin` fails (the account cannot bypass) or your own session refuses it ([SKILL.md](../SKILL.md), "Precedence"), set the item `blocked` and report it with the reason.'),
     "merging.md does not block an --admin merge the hub's session refused");
   // #143: the README said nothing of it, so a developer could not know why a high hub waits.
