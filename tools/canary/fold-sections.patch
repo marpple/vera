@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 3c0b74b..9b271fe 100644
+index 3c0b74b..7c1843f 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -15,6 +15,13 @@ const VIEW = { key: "vera-view", first: { motion: "high", view: "l" }, all: { mo
@@ -119,16 +119,12 @@ index 3c0b74b..9b271fe 100644
    app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
  <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
  <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
-@@ -2546,6 +2605,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
-   stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
-   placeMini();
-   fitIds();
-+  fitFolds();
-   botShow();
-   fitSay();
-   qaDraw();
-@@ -2554,7 +2614,8 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -2552,9 +2611,12 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+   drawLevel();
+   clock();
    inPhase();
++  if (chosen("view") === "s") stack(); // the chips are measured in the page column their section stands in, and columns() then reads the heights they give
++  fitFolds();
    columns();
    moved(was);
 -  if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
@@ -137,7 +133,7 @@ index 3c0b74b..9b271fe 100644
    selectBack(picked);
  }
  // At a glance, a wide page is two columns: the to-dos and the work flow at the left (data-col), the others at the right in their order. Its rows are 1px high, and each section is
-@@ -2579,16 +2640,133 @@ function columns() {
+@@ -2579,16 +2641,137 @@ function columns() {
    if (grown) grown.disconnect();
    for (const e of stack()) if (grown) grown.observe(e);
  }
@@ -167,15 +163,19 @@ index 3c0b74b..9b271fe 100644
 +  litTodo();
 +}
 +// The columns of the folded lines are the sheet's (--fd), the same in every section. What a chip needs is measured: one that is wider than a column takes two, for itself alone, and one whose
-+// ids may go (data-spare) leaves them out before it does.
++// ids may go (data-spare) leaves them out before it does, and where two do not hold them either.
 +function fitFolds() {
 +  const lines = [...app.querySelectorAll(".fd-l > div")].map(line => ({ line, chips: [...line.querySelectorAll(".fd-c")].map(c => ({ c, ids: c.querySelector("small") })) })), wide = e => e.getBoundingClientRect().width;
 +  for (const { line, chips } of lines) { line.classList.add("fit"); for (const { c, ids } of chips) { c.style.gridColumn = ""; if (ids) ids.hidden = false; } }
 +  for (const { line, chips } of lines) {
-+    const cols = getComputedStyle(line).gridTemplateColumns.split(" "), over = px => cols.length > 1 && px > parseFloat(cols[0]) + .5;
-+    for (const x of chips) { x.two = over(wide(x.c)); x.cut = x.two && !!x.ids && "spare" in x.ids.dataset && !over(wide(x.c) - wide(x.ids) - 6); } // 6: the gap before them
++    const at = getComputedStyle(line), cols = at.gridTemplateColumns.split(" "), one = parseFloat(cols[0]) + .01, most = cols.length > 1 ? 2 * one + parseFloat(at.columnGap) : one; // no more: a part of a pixel too little cuts the ids
++    for (const x of chips) {
++      const own = wide(x.c), bare = x.ids && "spare" in x.ids.dataset ? own - wide(x.ids) - 6 : own; // 6: the gap before them
++      x.cut = bare < own && own > one && (bare <= one || own > most);
++      x.two = cols.length > 1 && (x.cut ? bare : own) > one;
++    }
 +  }
-+  for (const { line, chips } of lines) { line.classList.remove("fit"); for (const { c, ids, two, cut } of chips) { c.style.gridColumn = two && !cut ? "span 2" : ""; if (cut) ids.hidden = true; } }
++  for (const { line, chips } of lines) { line.classList.remove("fit"); for (const { c, ids, two, cut } of chips) { c.style.gridColumn = two ? "span 2" : ""; if (cut) ids.hidden = true; } }
 +}
 +// A link to what a folded section holds unfolds it, before the browser looks for the place it leads to: a card of the work flow, the to-dos, the decisions.
 +function unfoldFor(hash) {
@@ -273,7 +273,7 @@ index 3c0b74b..9b271fe 100644
  }
  // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
  // that would shrink below 12 px wraps instead.
-@@ -2752,7 +2930,7 @@ function fitIds() {
+@@ -2752,7 +2935,7 @@ function fitIds() {
      b.style.fontSize = "";
      if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
    }
@@ -282,7 +282,7 @@ index 3c0b74b..9b271fe 100644
      Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
      const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
      if (size < full) b.style.fontSize = Math.max(12, size) + "px";
-@@ -2765,7 +2943,7 @@ function placeMini() {
+@@ -2765,7 +2948,7 @@ function placeMini() {
    if (top && mini) mini.classList.toggle("on", BAR = top.getBoundingClientRect().bottom <= 0);
  }
  addEventListener("scroll", placeMini, { passive: true });
@@ -291,7 +291,7 @@ index 3c0b74b..9b271fe 100644
  // The documents and the folded lists: what is open is the page's own, so it is not in state.js and ends with the tab.
  document.addEventListener("click", e => {
    const b = e.target && e.target.closest ? e.target.closest("button[data-open]") : null, key = b && b.dataset.open;
-@@ -3027,7 +3205,8 @@ async function sendAnswer(n, body, label, el, quick) {
+@@ -3027,7 +3210,8 @@ async function sendAnswer(n, body, label, el, quick) {
    if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
    sending = null;
@@ -301,7 +301,7 @@ index 3c0b74b..9b271fe 100644
    // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
    if (why === "changed") {
      lastKey = ""; movedAt = Infinity;
-@@ -3819,6 +3998,47 @@ html[data-view="s"] {
+@@ -3819,6 +4003,47 @@ html[data-view="s"] {
  }
  </style>
  <style>
@@ -320,16 +320,16 @@ index 3c0b74b..9b271fe 100644
 +/* Folded: the stub keeps its sign, its name, its number and its mark where they are, and ends under them. The line beside it is a grid of the same columns in every section. */
 +.sec > .sec-b, .fd-l { grid-area: 1 / 2; } .sec.folded:not(.folding) > .sec-b { display: none; }
 +.fd-l { display: grid; min-width: 0; padding: var(--cut) 0 var(--cut) var(--gap); } .sec:first-of-type > .fd-l { padding-top: 0; } .sec:last-of-type > .fd-l { padding-bottom: 0; } .folding > .fd-l { align-self: start; }
-+.fd-l > div { --fd: 144px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(14px, var(--f14, 14px)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
++.fd-l > div { --fd: 124px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(14px, var(--f14, 14px)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
 +.fd-s { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { white-space: normal; color: var(--bad); }
 +/* a chip: its name at the left end, its number at the right end in every one of them, and its ids or its bar before the number. Read out, the number comes right after the name. */
-+.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 9px; border: 1px solid var(--line); white-space: nowrap; } .fd-c > :is(span, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
++.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 7px; border: 1px solid var(--line); white-space: nowrap; } .fd-c > :is(span, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
 +.fd-c b { color: var(--text); font: bold 17px/1 var(--display); letter-spacing: .01em; } .fd-c small { color: var(--text-3); font-size: min(13px, var(--f13, 13px)); }
 +.fd-c.you { border-color: var(--bad); &, b { color: var(--bad); } } .fd-c.run { border-color: var(--clay); } .fd-c.done { &, b { color: var(--text-3); } }
-+.fd-p { display: inline-flex; gap: 2px; } .fd-p i { width: 5px; height: 9px; background: var(--line); } .fd-p .on { background: var(--clay); } .fd-p .now { background: var(--text); } .done > .fd-p .on { background: var(--text-3); }
++.fd-p { display: inline-flex; gap: 1px; } .fd-p i { width: 5px; height: 9px; background: var(--line); } .fd-p .on { background: var(--clay); } .fd-p .now { background: var(--text); } .done > .fd-p .on { background: var(--text-3); }
 +.sec.folded > .rail-h { padding-bottom: 0; &::before, &::after, > i, h2::after { display: none; } } .sec.folded > .rail-h h2 { padding-bottom: 5px; } .sec.folded > .rail-h .fd-m { margin-top: 2px; } .folded > .rail-h .rail-t { padding-bottom: 0; }
-+@media (max-width: 460px) { .fd-l > div { --fd: 124px; padding: 8px 10px; } .fd-c { padding: 3px 7px; } .fd-p i { width: 4px; } .sec.folded > .rail-h h2 { gap: 6px; font-size: 14px; } }
-+html[data-view="s"] { .fd-l > div { --fd: 116px; padding-inline: 12px; } .fd-c { padding-inline: 7px; } .fd-p { gap: 1px; } .fd-p i { width: 4px; } }
++@media (max-width: 460px) { .fd-l > div { padding: 8px 10px; } .fd-p i { width: 4px; } .sec.folded > .rail-h h2 { gap: 6px; font-size: 14px; } }
++html[data-view="s"] { .fd-l > div { --fd: 100px; padding-inline: 12px; } .fd-p i { width: 4px; } }
 +
 +/* The list of the to-dos goes down the section with its name. A chip has the colour of its to-do's stub, which fills it for the one in view. */
 +.rail-t { position: sticky; z-index: 1; top: 60px; padding-bottom: 6px; background: var(--rail-bg); pointer-events: none; } .rail-t h2 { position: relative; top: 0; } .folded .td-nav { display: none; }
@@ -349,7 +349,7 @@ index 3c0b74b..9b271fe 100644
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
-@@ -3894,18 +4114,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3894,18 +4119,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    // What a view does to the page, drawn small: two columns of lines, a list beside its field, the question over them, large cards.
    const art = { s: [[1, 1, 21, 4], [1, 7, 21, 4], [1, 13, 21, 4], [1, 19, 21, 4], [25, 1, 14, 4], [25, 7, 14, 4], [25, 13, 14, 4], [25, 19, 14, 4]], m: [[4, 1, 19, 6], [25, 1, 11, 6], [4, 9, 19, 6], [25, 9, 11, 6], [4, 17, 19, 6], [25, 17, 11, 6]],
      r: [[4, 1, 32, 3], [4, 6, 19, 2.5], [4, 10, 19, 2.5], [25, 6, 11, 6.5], [4, 15, 32, 3], [4, 20, 19, 2.5], [25, 20, 11, 5]], l: [[4, 1, 32, 5], [4, 9, 15, 7], [21, 9, 15, 7], [4, 19, 32, 5]] };
@@ -375,7 +375,7 @@ index 3c0b74b..9b271fe 100644
    };
    const place = () => {
      const b = button();
-@@ -3929,8 +4151,9 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3929,8 +4156,9 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    pop.addEventListener("click", e => {
      const b = e.target.closest("button"), was = root.dataset.view, { k, v } = b?.dataset || {};
      if (!b) return;

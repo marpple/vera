@@ -193,7 +193,7 @@ for (const { name, root } of copies(NAME)) {
     assert.match(of(".fd-l > div"), /display: grid; grid-template-columns: repeat\(auto-fill, minmax\(var\(--fd\), 1fr\)\);/);
     assert.match(of(".fd-c"), /display: grid; grid-template-columns: minmax\(0, 1fr\) auto; grid-auto-flow: column;/);
     assert.deepEqual(rules.filter(r => /\.fd-c(?![\w-])[^ ]*$/.test(r.selector) && /(?:^|[; ])(?:(?:min-|max-)?width|flex|justify-self): (?!0)/.test(r.body)).map(r => r.selector), [".fit > .fd-c"], "only while it is measured");
-    assert.match(of('html[data-view="s"] .fd-l > div'), /^--fd: 116px;/, "at a glance they are narrower");
+    assert.deepEqual(rules.filter(r => /--fd: /.test(r.body)).map(r => `${r.selector} ${r.body.match(/--fd: (\w+)/)[1]}`), [".fd-l > div 124px", 'html[data-view="s"] .fd-l > div 100px'], "one width in every window, and a narrower one at a glance");
     assert.match(of(".fd-c:has(> small:not([hidden]))"), /^grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, max-content\) auto;$/, "what is short of room is that of the ids, never the name");
     assert.deepEqual([of(".fd-c > small"), of(".fd-c > .fd-p"), of(".fd-c > b")].map(s => s.match(/order: \d/)?.[0]), ["order: 1", "order: 1", "order: 2"], "the number stands last in every chip, and is read out right after the name");
     assert.match(of(".fd-s"), /^grid-column: 1 \/ -1;/);
@@ -214,12 +214,21 @@ for (const { name, root } of copies(NAME)) {
       l.chips = chips.map(([wide, ids, spare]) => { const small = ids && { hidden: true, dataset: spare ? { spare: "" } : {}, getBoundingClientRect: () => ({ width: small.hidden ? 0 : on.has("fit") ? ids : 1 }) }, c = { small, style: { gridColumn: "span 2" }, getBoundingClientRect: () => ({ width: on.has("fit") && !c.style.gridColumn ? wide - (small && small.hidden ? ids + 6 : 0) : 150 }), querySelector: q => q === "small" ? small || null : null }; return c; });
       l.querySelectorAll = q => q === ".fd-c" ? l.chips : []; return l; };
     // What each chip got: its columns, and whether its ids show.
-    const fit = (...lines) => { p.app.querySelectorAll = q => q === ".fd-l > div" ? lines : []; p.ctx.getComputedStyle = l => ({ gridTemplateColumns: l.columns }); p.run("fitFolds()"); return lines.map(l => { assert.ok(!l.on.has("fit"), "measured, and let go"); return l.chips.map(c => (c.style.gridColumn ? "2" : "1") + (c.small ? c.small.hidden ? "-" : "+" : "")).join(" "); }); };
-    assert.deepEqual(fit(line(7, [[90], [150], [150.4], [151], [900]]), line(1, [[90], [900]])), ["1 1 1 2 2", "1 1"], "never more than two, nor more than there are");
+    const fit = (...lines) => { p.app.querySelectorAll = q => q === ".fd-l > div" ? lines : []; p.ctx.getComputedStyle = l => ({ gridTemplateColumns: l.columns, columnGap: "8px" }); p.run("fitFolds()"); return lines.map(l => { assert.ok(!l.on.has("fit"), "measured, and let go"); return l.chips.map(c => (c.style.gridColumn ? "2" : "1") + (c.small ? c.small.hidden ? "-" : "+" : "")).join(" "); }); };
+    assert.deepEqual(fit(line(7, [[90], [150], [150.2], [151], [900]]), line(1, [[90], [900]])), ["1 1 2 2 2", "1 1"], "never more than two, nor more than there are");
+    assert.deepEqual(fit(line(7, [[150.22, 15, true], [150.22, 15]])), ["1- 2+"], "short of a part of a pixel, the page would cut an id");
+    assert.deepEqual(fit(line(7, [[308, 60, true], [309, 60, true], [309, 60]]), line(1, [[150, 60, true], [151, 60, true]])), ["2+ 2- 2+", "1+ 1-"], "ids of a stage that two columns do not hold go too, and so where there is one column");
     assert.deepEqual(fit(line(2, [[160, 60], [100, 40]]), line(2, [[160, 60, true], [100, 30, true], [149, 60, true], [300, 60, true]])), ["2+ 1+", "1- 1+ 1+ 2+"], "ids that name what waits stay; those of a stage go before it grows, but where its name alone takes two columns");
     assert.deepEqual(fit(line(2, Array.from({ length: 8 }, (_, k) => [k % 3 ? 120 : 190, k % 3 ? 30 : 90, true]))), ["1- 1+ 1+ 1- 1+ 1+ 1- 1+"], "eight stages stand in four rows of two, however long the ids of some are");
     const marks = html => [...html.matchAll(/<small( data-spare)?>/g)].map(m => !!m[1]);
     assert.deepEqual(["ask", "status", "flow"].map(k => marks(p.sec(k).html.match(/<div class="fd-l">[\s\S]*/)[0])), [[false], [true, true, true], [false]]);
+    // At a glance a wide page is two columns: a chip is measured once its section stands in one, and the heights are read once the chips stand.
+    for (const [view, steps] of [["s", ["stack", "fitFolds", "columns"]], ["l", ["fitFolds", "columns"]]]) {
+      const q = await open(file, { folds: ALL, view }), ran = [];
+      for (const n of ["stack", "fitFolds", "columns"]) q.ctx[n] = () => { ran.push(n); return []; };
+      q.run("render()");
+      assert.deepEqual(ran, steps, view);
+    }
     for (const at of ["resize", "render", "fold"]) {
       const ran = [];
       p.ctx.fitFolds = () => ran.push(at);

@@ -2605,13 +2605,14 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
   placeMini();
   fitIds();
-  fitFolds();
   botShow();
   fitSay();
   qaDraw();
   drawLevel();
   clock();
   inPhase();
+  if (chosen("view") === "s") stack(); // the chips are measured in the page column their section stands in, and columns() then reads the heights they give
+  fitFolds();
   columns();
   moved(was);
   if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
@@ -2666,15 +2667,19 @@ function foldSec(names, on, still = lessMotion()) {
   litTodo();
 }
 // The columns of the folded lines are the sheet's (--fd), the same in every section. What a chip needs is measured: one that is wider than a column takes two, for itself alone, and one whose
-// ids may go (data-spare) leaves them out before it does.
+// ids may go (data-spare) leaves them out before it does, and where two do not hold them either.
 function fitFolds() {
   const lines = [...app.querySelectorAll(".fd-l > div")].map(line => ({ line, chips: [...line.querySelectorAll(".fd-c")].map(c => ({ c, ids: c.querySelector("small") })) })), wide = e => e.getBoundingClientRect().width;
   for (const { line, chips } of lines) { line.classList.add("fit"); for (const { c, ids } of chips) { c.style.gridColumn = ""; if (ids) ids.hidden = false; } }
   for (const { line, chips } of lines) {
-    const cols = getComputedStyle(line).gridTemplateColumns.split(" "), over = px => cols.length > 1 && px > parseFloat(cols[0]) + .5;
-    for (const x of chips) { x.two = over(wide(x.c)); x.cut = x.two && !!x.ids && "spare" in x.ids.dataset && !over(wide(x.c) - wide(x.ids) - 6); } // 6: the gap before them
+    const at = getComputedStyle(line), cols = at.gridTemplateColumns.split(" "), one = parseFloat(cols[0]) + .01, most = cols.length > 1 ? 2 * one + parseFloat(at.columnGap) : one; // no more: a part of a pixel too little cuts the ids
+    for (const x of chips) {
+      const own = wide(x.c), bare = x.ids && "spare" in x.ids.dataset ? own - wide(x.ids) - 6 : own; // 6: the gap before them
+      x.cut = bare < own && own > one && (bare <= one || own > most);
+      x.two = cols.length > 1 && (x.cut ? bare : own) > one;
+    }
   }
-  for (const { line, chips } of lines) { line.classList.remove("fit"); for (const { c, ids, two, cut } of chips) { c.style.gridColumn = two && !cut ? "span 2" : ""; if (cut) ids.hidden = true; } }
+  for (const { line, chips } of lines) { line.classList.remove("fit"); for (const { c, ids, two, cut } of chips) { c.style.gridColumn = two ? "span 2" : ""; if (cut) ids.hidden = true; } }
 }
 // A link to what a folded section holds unfolds it, before the browser looks for the place it leads to: a card of the work flow, the to-dos, the decisions.
 function unfoldFor(hash) {
@@ -4013,16 +4018,16 @@ html[data-view="s"] {
 /* Folded: the stub keeps its sign, its name, its number and its mark where they are, and ends under them. The line beside it is a grid of the same columns in every section. */
 .sec > .sec-b, .fd-l { grid-area: 1 / 2; } .sec.folded:not(.folding) > .sec-b { display: none; }
 .fd-l { display: grid; min-width: 0; padding: var(--cut) 0 var(--cut) var(--gap); } .sec:first-of-type > .fd-l { padding-top: 0; } .sec:last-of-type > .fd-l { padding-bottom: 0; } .folding > .fd-l { align-self: start; }
-.fd-l > div { --fd: 144px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(14px, var(--f14, 14px)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
+.fd-l > div { --fd: 124px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(14px, var(--f14, 14px)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
 .fd-s { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { white-space: normal; color: var(--bad); }
 /* a chip: its name at the left end, its number at the right end in every one of them, and its ids or its bar before the number. Read out, the number comes right after the name. */
-.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 9px; border: 1px solid var(--line); white-space: nowrap; } .fd-c > :is(span, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
+.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 7px; border: 1px solid var(--line); white-space: nowrap; } .fd-c > :is(span, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
 .fd-c b { color: var(--text); font: bold 17px/1 var(--display); letter-spacing: .01em; } .fd-c small { color: var(--text-3); font-size: min(13px, var(--f13, 13px)); }
 .fd-c.you { border-color: var(--bad); &, b { color: var(--bad); } } .fd-c.run { border-color: var(--clay); } .fd-c.done { &, b { color: var(--text-3); } }
-.fd-p { display: inline-flex; gap: 2px; } .fd-p i { width: 5px; height: 9px; background: var(--line); } .fd-p .on { background: var(--clay); } .fd-p .now { background: var(--text); } .done > .fd-p .on { background: var(--text-3); }
+.fd-p { display: inline-flex; gap: 1px; } .fd-p i { width: 5px; height: 9px; background: var(--line); } .fd-p .on { background: var(--clay); } .fd-p .now { background: var(--text); } .done > .fd-p .on { background: var(--text-3); }
 .sec.folded > .rail-h { padding-bottom: 0; &::before, &::after, > i, h2::after { display: none; } } .sec.folded > .rail-h h2 { padding-bottom: 5px; } .sec.folded > .rail-h .fd-m { margin-top: 2px; } .folded > .rail-h .rail-t { padding-bottom: 0; }
-@media (max-width: 460px) { .fd-l > div { --fd: 124px; padding: 8px 10px; } .fd-c { padding: 3px 7px; } .fd-p i { width: 4px; } .sec.folded > .rail-h h2 { gap: 6px; font-size: 14px; } }
-html[data-view="s"] { .fd-l > div { --fd: 116px; padding-inline: 12px; } .fd-c { padding-inline: 7px; } .fd-p { gap: 1px; } .fd-p i { width: 4px; } }
+@media (max-width: 460px) { .fd-l > div { padding: 8px 10px; } .fd-p i { width: 4px; } .sec.folded > .rail-h h2 { gap: 6px; font-size: 14px; } }
+html[data-view="s"] { .fd-l > div { --fd: 100px; padding-inline: 12px; } .fd-p i { width: 4px; } }
 
 /* The list of the to-dos goes down the section with its name. A chip has the colour of its to-do's stub, which fills it for the one in view. */
 .rail-t { position: sticky; z-index: 1; top: 60px; padding-bottom: 6px; background: var(--rail-bg); pointer-events: none; } .rail-t h2 { position: relative; top: 0; } .folded .td-nav { display: none; }
