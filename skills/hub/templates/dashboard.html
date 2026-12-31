@@ -1918,7 +1918,9 @@ let lvOpen = false, lvSel = "", lvConfirm = false, lvBusy = false, lvFail = "", 
 const lvClose = () => { lvOpen = lvConfirm = false; lvSel = lvFail = ""; };
 const lvShown = () => S && LV.includes(S.autonomy) ? S.autonomy : "low";
 // A sync that takes answers runs, as for the to-dos' own buttons.
-const lvCan = () => { const m = L ? mins(L.at) : null; return !!S && !!answerAt() && !liveMissing && !stateBroken && !S.closed && !(m !== null && m >= SYNC_STALE_MIN); };
+const syncOn = () => { const m = L ? mins(L.at) : null; return !!S && !liveMissing && !stateBroken && !S.closed && !(m !== null && m >= SYNC_STALE_MIN); }, lvCan = () => syncOn() && !!answerAt();
+// A page opened as a file beside a sync that runs: it says why it sends nothing (T.asFile), and still shows an answer that is out. Without the sync its address is dead, and the page has other words for that.
+const besideSync = () => asFile() && syncOn() && Array.isArray(L.answers);
 function levelHtml() {
   const shown = lvShown(), can = lvCan(), at = LV.indexOf(shown), name = l => T.levelName[l], now = Date.now();
   if (lvGone && now - lvGone.at > LV_SENT_MS) lvGone = null;
@@ -1944,7 +1946,7 @@ function levelHtml() {
   const sum = t ? [toHub.length ? T.lvToHub(toHub.join(", ")) : "", toMe.length ? T.lvToMe(toMe.join(", ")) : "", T.lvPerm[ti] !== T.lvPerm[at] ? T.lvPermTo(T.lvPerm[ti]) : ""].filter(Boolean).join(" · ") : "";
   // A request that is out can be taken back here until the hub read it.
   const note = req ? `<span class="lv-note"><i></i><span>${out && out.late ? T.ansLate : T.lvSent(name(req))}</span>${can ? `<button type="button" class="lv-btn" data-lv="undo"${lvBusy ? " disabled" : ""}>${T.lvUndo}</button>` : ""}</span>${fail}` : "";
-  const foot = req ? "" : !can ? `<span class="lv-foot">${asFile() && !S.closed ? T.asFile : T.lvChat}</span>`
+  const foot = req ? "" : !can ? `<span class="lv-foot">${besideSync() ? T.asFile : T.lvChat}</span>`
     : `<span class="lv-act"><span class="lv-sum">${sum || T.lvPick}</span><button type="button" class="lv-btn lv-go" data-lv="apply"${t && !lvBusy ? "" : " disabled"}>${t ? T.lvGo(name(t)) : T.lvGoNone}</button></span>${fail}`;
   return `<span class="lv" id="lv">${chip}<span class="lv-pop" id="lv-pop" role="group" aria-label="${T.lvHead}">${head}${note}<span class="lv-leg" aria-hidden="true"><span class="me"><em>${LV_ME}</em>${T.lvMe}</span><i></i><span class="hub">${T.lvHub}<em>${LV_HUB}</em></span></span><span class="lv-t" style="grid-template-rows:repeat(${R}, auto)">${bands}<span class="lv-h" style="grid-row:1;grid-column:1"></span>${heads}${rows}${perm}</span>${foot}</span></span>`;
 }
@@ -2005,9 +2007,10 @@ async function sendLevel(ref, cancel) {
 const seenAt = {}, SEEN = /^CUT-\d+$/;
 let seenBusy = false, seenFail = "";
 function seenFoot(d) {
-  if (!SEEN.test(d.id) || d.verdict === "base" || d.seen || !lvCan()) return "";
+  if (!SEEN.test(d.id) || d.verdict === "base" || d.seen || !lvCan() && !besideSync()) return "";
   const out = L.answers.find(a => a && a.kind === "seen" && a.ref === d.id);
   if (out || Date.now() - (seenAt[d.id] || 0) < LV_SENT_MS) return `<div class="ds" role="status">${out && out.late ? T.ansLate : T.seenSent}</div>`;
+  if (!lvCan()) return "";
   return `<div class="ds"><button type="button" class="lv-btn" data-seen="${esc(d.id)}">${T.seenGo}</button></div>${seenFail === d.id ? `<div class="said fail" role="alert">${T.ansFail}</div>` : ""}`;
 }
 async function sendSeen(ref) {
@@ -2124,7 +2127,7 @@ function render() {
   const canAnswer = !!answerAt() && !stale && !liveMissing && !stateBroken && !S.closed;
   ACTS = [];
   const answerOf = (kind, ref, { buttons = [], say = "", extra = {}, bulk = null }) => {
-    if (!canAnswer) return null;
+    if (!canAnswer && !besideSync()) return null;
     if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
     // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
     // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
@@ -2140,6 +2143,7 @@ function render() {
     const sent = live || mine;
     if (live && (live.text || "") === (DRAFT[key] || "").trim()) { delete DRAFT[key]; delete FAIL[key]; } // the sync holds these words, though its reply did not come through
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
+    if (!canAnswer) return null;
     if (DRAFT[key] && WROTE[key] && WROTE[key] !== JSON.stringify(extra)) { OLD[key] = joined(OLD[key], DRAFT[key].trim()); delete DRAFT[key]; }
     const n = ACTS.push({ kind, ref, key, buttons, extra, bulk }) - 1, off = shut() ? " disabled" : "";
     return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : b.unsure ? "unsure" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
@@ -2195,7 +2199,7 @@ function render() {
       let own = name; for (let n = 2; rowNames.includes(own); n++) own = `${name}#${n}`; // the same task twice, or two prompts whose terminal nobody knows
       rowNames.push(own);
     });
-    return rows.length ? `${asFile() && !S.closed ? `<p class="as-file">${T.asFile}</p>` : ""}<ol class="todo">${rows.map(x => x[1]).join("")}</ol>` : "";
+    return (besideSync() ? `<p class="as-file">${T.asFile}</p>` : "") + (rows.length ? `<ol class="todo">${rows.map(x => x[1]).join("")}</ol>` : "");
   };
   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
   // Only live waits supply prompt tickets. A missing or failed Orca reading cannot settle a reminder.
