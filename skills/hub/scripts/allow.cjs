@@ -411,11 +411,19 @@ const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>{1,2}(?:&\d|[ \t]*\/dev\/null)(?![^
 // The commands that run nothing else, delete nothing and move nowhere. Any other could hide an rm, so a line that holds one is unreadable too.
 const KNOWN = ["rm", "echo", "printf", "ls", "cat", "head", "tail", "wc", "pwd", "true", "false", "basename", "dirname", "mkdir", "touch"];
 // A command is read when it is one assignment (not of PATH, which decides what a name runs) or starts with a known name that stands as such.
-// form holds one letter for each of its parts. printf -v assigns too, so the first argument of a printf is a word and no option.
+// form holds one letter for each of its parts.
 function readable({ words, raw, form }) {
   if (/^ *$/.test(form)) return true;
   if (/^ *we[wvs]? *$/.test(form)) return /^[A-Za-z_]\w*=/.test(raw) && !/^path=/i.test(raw);
-  return /^ *w(?![wvse])/.test(form) && KNOWN.includes(words[0]) && (words[0] !== "printf" || (/^ *w w/.test(form) && !words[1].startsWith("-")));
+  return /^ *w(?![wvse])/.test(form) && KNOWN.includes(words[0]) && (words[0] !== "printf" || onlyPrints({ words, raw, form }));
+}
+// printf assigns too: with -v, with %n, and in zsh with each number it formats, a * included, since zsh reads one as arithmetic, where PATH=5
+// assigns (#872). So its first argument is a format in plain text that asks for text alone, or for numbers too when digits are all it is given.
+const TEXT = /^(?!-)([^%$]|%%|%[-+ #\d.]*[bcqs])*$/, NUMBERS = /^(?!-)([^%$]|%%|%[-+ #\d.]*[bcqsdiouxXeEfFgGaA])*$/;
+function onlyPrints({ words, raw, form }) {
+  const format = (/^ *w w/.test(form) && raw.match(/^printf[ \t]+((?:'[^']*'|"[^"]*"|[^\s'"])+)/)?.[1]) || "-";
+  const digits = /^[wn ]*$/.test(form) && words.slice(2).every((n) => /^-?[\d.]+$/.test(n));
+  return (digits ? NUMBERS : TEXT).test(format.replace(/'([^']*)'|"([^"]*)"/g, "$1$2"));
 }
 function commands(line) {
   const open = [], all = [], start = () => { all.push({ words: [], raw: "", form: "" }); return all.at(-1); };

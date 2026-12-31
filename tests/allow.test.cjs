@@ -1140,6 +1140,22 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: expl
   });
 });
 
+// printf stores a value in a variable with -v, with %n, and in zsh with every number it formats: zsh reads one as arithmetic, where PATH=5 assigns (#872).
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain cannot tell of a printf that can set a variable, and still reads one that only prints`, async () => {
+  const l = explainLab({ script }), cases = [];
+  for (const [answer, ...forms] of [
+    [UNKNOWN, ...["%n", "abc%n", "%5n", "%-n", "%05n", "%.3n", "% n", "%+n", "%#n", "%ln", "%hhn", "%1$n", "%*n", "%s%n", "%%%n", "%s 100% n"].map((f) => `'${f}' PATH PATH`)],
+    [UNKNOWN, "%n PATH", "'%''n' PATH", '"%"n PATH', "'%'\"n\" PATH", `"%'n" PATH`, `"%'%n" PATH`, "a=%n PATH", "%n 5", "-- '%n' PATH", "2>/dev/null '%n' PATH", "-v PATH %s ."],
+    // A format that a value or a substitution makes, whole or in part.
+    [UNKNOWN, "$x PATH", '"$x" PATH', '"a$x" PATH', "a$x PATH", "''$x PATH", "a$(echo %n) PATH", "%s=$x PATH"],
+    [UNKNOWN, ...["d", "i", "o", "u", "x", "X", "e", "E", "f", "F", "g", "G", "a", "5.1f", "s %d", "*s", ".*s"].map((f) => `'%${f}' 'PATH=5' 'PATH=5'`)],
+    [UNKNOWN, "%d PATH=5", "%d PATH++", "%d y", "%d $y", '%d "$y"', "%d 5 $y", "%d $(echo PATH=5)", "%d 5 'PATH=5'"],
+    [WHOLE, "a", "''", "'a b'", "a=b", "a=%s b", "'%s' $x", "'%s' \"$x\" $(echo b)", "%s a b", "'%s and %s' a b", "'%-5.2s|%c%b%q' a b c d", "'100%%'", "'%%n' PATH", "'%s' '%n' PATH", "'%s' 'PATH=5'", "'%s' 50%", "'%s' a 2>/dev/null"],
+    [WHOLE, "%d 5", "'%d of %5.1f%%' 3 -4.5", "%x 255 2>/dev/null"],
+  ]) for (const form of forms) cases.push([answer, `rm -r a; printf ${form}; ls . y`]);
+  await each(cases, ([answer, line]) => l.is(answer, line));
+});
+
 test("explain never explains away a rule of the developer's own, wherever it stands", async () => {
   const l = explainLab({ linked: true }), line = FOLDERS + TAIL;
   const own = path.join(l.wt, ".claude", "settings.local.json"), mine = fs.readFileSync(own, "utf8");
