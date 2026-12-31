@@ -74,4 +74,10 @@ for (const root of ["", "canary/"]) {
     assert.equal(said(rules, ".gt", "padding")[0], "12px var(--pad) 13px calc(5.875rem + 6px)", "a chapter's words start where its title does");
     assert.equal(said(rules, ".ch > .chh > .end", "padding")[0], "0 var(--pad) 10px calc(.875rem + 6px)", "and so do the names of its files, where they stand under it");
   });
+
+  test(`${what}: there a figure of the header goes on between its words, inside its box: a document's date, a walkthrough's kind`, () => {
+    const doc = sheets(read(root + "skills/hub/templates/doc.html")).filter(r => r.at[0] === few);
+    assert.deepEqual([said(doc, ".figs span b", "white-space"), said(doc, ".figs span b", "text-align")], [["normal"], ["right"]]);
+    assert.deepEqual([at(".figs span b", "white-space"), at(".figs span b", "text-align")], ["normal", "right"]);
+  });
 }

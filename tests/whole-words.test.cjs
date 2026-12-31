@@ -72,7 +72,7 @@ for (const root of COPIES) {
       ["a file's row", `<span class="tt mono">${NAME}</span>`], ["a rule", 'docs/<wbr>saved<span class="hy">-s</span>earches/<wbr>limits.md'], ["a question", `Why ${CUT}?</summary>`], ["a reference", `:3">${NAME}:3</a>`], ["the head of a column", `<span class="mono">${NAME}</span>`]])
       assert.ok(html.includes(part), where);
     assert.ok(!html.includes('class="warn"'), "every section is drawn");
-    for (const [where, part] of [["the command that ran", `>node -<span class="hy">-t</span>est ${CUT}</p>`], ["a test's name", `<dd>other ${CUT}</dd>`], ["a chapter's files", `<span class="mono">${NAME}</span></span></button>`]]) assert.ok(html.includes(part), where);
+    for (const [where, part] of [["the command that ran", `>node <span class="hy">--t</span>est ${CUT}</p>`], ["a test's name", `<dd>other ${CUT}</dd>`], ["a chapter's files", `<span class="mono">${NAME}</span></span></button>`]]) assert.ok(html.includes(part), where);
     assert.ok(html.replace(/<[^>]*>/g, "").includes(`See ${LONG} first.`), "the text is the path as it was");
     assert.deepEqual([p.run('unbroken("a.js")'), p.run('unbroken("a < b")')], ["a.js", "a &lt; b"], "a name that has no place to wrap stays as it is");
   });
@@ -138,8 +138,9 @@ for (const root of COPIES) {
   test(`${what}: what has no place to wrap stays in the window: a long file name, a long run of hyphens, wide code before a particle, a path in a document's table`, async () => {
     for (const part of [".fh > b", ".fh > span"]) assert.deepEqual(says(walk, part, "min-width"), ["0"], part);
     assert.deepEqual(says(walk, ".pl.few > li.fxr > span", "max-width"), ["100%"], "beside its button, or alone on the line");
-    const p = await open(root), d = await draw(root + DOC, { search: "?f=a.md", more: { "md/a.md.js": ["HUB_DOC", { path: "a.md", at: "", text: "`-----a --b c-`\n" }] } }), cut = '----<span class="hy">-a</span> -<span class="hy">-b</span> c<span class="hy">-</span>';
-    assert.equal(p.run('unbroken("-----a --b c-")'), cut, "only the last hyphen of a run holds the letter after it");
+    assert.deepEqual(says(walk, ".pr.none", "white-space"), ["normal"], "the words in the header while there is no pull request");
+    const p = await open(root), d = await draw(root + DOC, { search: "?f=a.md", more: { "md/a.md.js": ["HUB_DOC", { path: "a.md", at: "", text: "`-----a --b c-`\n" }] } }), cut = '--<span class="hy">---a</span> <span class="hy">--b</span> c<span class="hy">-</span>';
+    assert.equal(p.run('unbroken("-----a --b c-")'), cut, "a flag is held whole, and a longer run by its last three hyphens");
     assert.ok(d.html().includes(`<code>${cut}</code>`), "in a document too");
     const held = text => p.run(`say(${JSON.stringify("`" + text + "`를")})`).startsWith('<span class="hy">');
     assert.deepEqual([held("abcdefghijklmnopqrstuvwx)"), held("abcdefghijklmnopqrstuvwxy)"), held("가나다라마바사아자차카타)"), held("가나다라마바사아자차카타파)")], [true, false, true, false], "a letter of Hangul is as wide as two others");
