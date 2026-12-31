@@ -13,6 +13,7 @@ const { spawnSync, execFileSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...f) => fs.readFileSync(path.join(ROOT, ...f), "utf8");
+const { asPreview } = require("./helpers.cjs");
 const SCRIPT = path.join(ROOT, "canary/skills/hub/scripts/rebasedelta.cjs");
 const DIFFHASH = path.join(ROOT, "canary/skills/hub/templates/diffhash.cjs");
 
@@ -846,14 +847,14 @@ test("the preview's hub runs the script before the brief of a round after a reba
   assert.ok(slot.includes("read these parts as reviewer.md, \"A later round\", says for each kind, and what it names for them, in place of the whole diff and the changed files"), slot);
   assert.ok(slot.length < 600);
   // The brief's own line for a later round stands before the slot, in both channels.
-  const stable = read("skills/hub/references/review.md");
+  const stable = asPreview("references/review.md"); // Stable's file, with what an experiment of the profile adds to the preview's
   const round = l => l.startsWith("<Round 2 or later: previous blocking findings");
   assert.ok(brief.split("\n").findIndex(round) >= 0 && brief.split("\n").findIndex(round) < brief.split("\n").indexOf(slot));
   assert.ok(stable === rules, "Stable's hub has the same rule");
 });
 
 test("Stable ships the same script and names it in the same two rule files, and the worker protocol names it nowhere", () => {
-  for (const file of ["scripts/rebasedelta.cjs", "references/review.md", "references/reviewer.md"]) assert.ok(read("skills/hub", file) === read("canary/skills/hub", file), `${file}: one text for both`);
+  for (const file of ["scripts/rebasedelta.cjs", "references/review.md", "references/reviewer.md"]) assert.ok(asPreview(file) === read("canary/skills/hub", file), `${file}: one text for both`);
   for (const file of ["review.md", "reviewer.md"]) assert.match(read("skills/hub/references", file), /rebasedelta|After a rebase the brief may list/, file);
   // protocolhash.cjs hashes parts of these three: the script is the hub's and its list the reviewer's, so a live worker is told nothing of it.
   for (const file of ["worker-spec.md", "walkthrough.md", "claude-app.md"]) assert.ok(!read("skills/hub/references", file).includes("rebasedelta"), `${file} does not name it`);

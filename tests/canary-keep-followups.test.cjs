@@ -53,7 +53,8 @@ test("the preview's hub sends the worker no finding that did not block: not afte
 });
 
 test("Stable has the same review rule, page and sentence that describes it, and the worker protocol says nothing of it", () => {
-  for (const file of ["references/review.md", "references/walkthrough.md"]) assert.ok(read("skills/hub", file) === read("canary/skills/hub", file), `${file}: one text for both`);
+  // One text for both, but for what an experiment of the profile adds to the preview's (asPreview).
+  for (const file of ["references/review.md", "references/walkthrough.md"]) assert.ok(asPreview(file) === read("canary/skills/hub", file), `${file}: one text for both`);
   assert.ok(read("skills/hub/references/review.md").includes("the non-blocking findings are follow-ups, at every level"));
   assert.ok(unchannel(read("canary/skills/hub/templates/walkthrough.html")) === unchannel(asPreview("templates/walkthrough.html")), "the two pages differ by the channel's strip and the preview's experiments alone");
   const told = read("skills/hub/references/walkthrough.md");

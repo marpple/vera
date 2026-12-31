@@ -1,0 +1,212 @@
+diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
+index f21a21d..196648c 100644
+--- a/skills/hub/SKILL.md
++++ b/skills/hub/SKILL.md
+@@ -139,8 +139,8 @@ The developer picks a level when the hub starts (default `low`) and may change i
+    - In the repo's folder, run `node <this skill's folder>/scripts/preflight.cjs` (with `--runtime claude-app` on the Claude app) and handle its `missing:` lines as for a new hub, before `run-use`. Then run `node <this skill's folder>/scripts/latest.cjs` and handle what it prints ("A newer Vera" below).
+    - `orca orchestration run-use --id <runId>`, `orca orchestration worker-list --run <runId>`, `gh pr list --author @me --state open`, and `orca orchestration inbox --terminal run:<runId> --limit 50 --json --full`. Look at the messages whose `sequence` is above that of the message `lastMsgId` names (all when `lastMsgId` is empty). Reconcile each against `state.js` rather than replaying it: one whose effect `state.js` already shows (the item is past that phase, the decision is answered) needs nothing; the rest are handled now as in the loop (a message's `id` is what `reply --id` takes). Reconcile the worker list and open PRs into `state.js` too: a worker whose `done` row is in `archive.js` has its row.
+    - Finish what a cut left half done: the marks of dashboard.md, "Cut off between 2 and 3".
+-   - Protocol, after the worker list is reconciled. Run `node <this skill's folder>/scripts/protocolhash.cjs` (with `--runtime claude-app` on the Claude app). When it prints the `protocolFrom` in `state.js`, go on; a `cannot hash:` line is not a hash: tell the developer its reason and go on. Otherwise the worker protocol in this skill changed since `protocol.md` was written, or the hub predates `protocolFrom`. Do these in order, so a resume cut short sends again rather than never:
+-     1. Write `<hub>/protocol.new.md` as step 5 in [start.md](references/start.md) writes `protocol.md`, from the slots `protocol.md` filled, except the autonomy level, which comes from `state.js`; fill a slot `protocol.md` lacks as that step does.
++   - Protocol, after the worker list is reconciled. Run `node <this skill's folder>/scripts/protocolhash.cjs` (with `--runtime claude-app` on the Claude app). When it prints the `protocolFrom` in `state.js`, and `protocol.md` holds the line `allow.cjs turn` prints now (an update can move this skill's folder), go on; a `cannot hash:` line is not a hash: tell the developer its reason and go on. Otherwise the worker protocol in this skill changed since `protocol.md` was written, or the hub predates `protocolFrom`. Do these in order, so a resume cut short sends again rather than never:
++     1. Write `<hub>/protocol.new.md` as step 5 in [start.md](references/start.md) writes `protocol.md`, from the slots `protocol.md` filled, except the autonomy level, which comes from `state.js`, and `<turn line>`, which `allow.cjs turn` prints; fill a slot `protocol.md` lacks as that step does.
+      2. When `cmp -s <hub>/protocol.new.md <hub>/protocol.md` says they differ, `send` each live worker: a `workers` row whose tone is not `done` and whose dispatch is not `released` (on the Claude app, whose session is not archived), including a `support` worker waiting with its PR open, since it follows the protocol when you reopen it. Send the full text with "This replaces the Hub protocol section of your spec. Where they differ, this one holds. No reply needed: carry on with what you were doing. If an ask of yours has no reply yet and no command of yours waits for it, do not send it again: wait for its reply as rule 8 says.", and replace the protocol part of every live worker's `specs/<id>.md` with the same text. A worker that had already sent worker_done wakes for this `send` under a new dispatch id: record it ("Loop"); it has nothing to carry on with, so its turn ends without a new message and the `escalation` that follows (on the Claude app, a `stopped` line) needs nothing. A worker that waits on your answer to its ask or question inside its `ask` reads this `send` there and waits on (protocol rule 8). One that ended its turn to wait, as every worker on the Claude app does and a worker on an earlier protocol did, wakes for it: on Orca it then waits as rule 8 says or ends its turn once more, and that `escalation` (on the Claude app, a `stopped` line) is handled by the `escalation` row, while an ask or question it waited on still waits for your answer.
+      3. `mv <hub>/protocol.new.md <hub>/protocol.md`, then set `protocolFrom` to the hash it printed.
+    - Hash form, after the templates are copied and the worker list is reconciled. No `hashForm: 2` in `state.js`: convert its hashes by [references/upgrade.md](references/upgrade.md), "From hashes in the old form", which ends by setting `hashForm: 2`.
+diff --git a/skills/hub/references/allow-list.md b/skills/hub/references/allow-list.md
+index 15ab005..453e85d 100644
+--- a/skills/hub/references/allow-list.md
++++ b/skills/hub/references/allow-list.md
+@@ -12,6 +12,8 @@ These rules can cause irreversible loss, including outside the worktree. They re
+ 
+ **The body of its own pull request.** A worker edits the body of its own PR by its own judgment (protocol rule 6d), with `gh pr edit --body-file <name>`: with no number, `gh` edits the PR of the worktree's branch. Below `high`, Claude Code allows `Bash(gh pr edit --body-file *)` and asks, since ask outranks allow, for a second word after the name (a number, a URL, `--title`, `--base`, a label), for a name that starts with `/`, `~`, `$`, `-` or a quote, and for one that holds `..`. Every other `gh pr edit` has no rule and asks as before: a number first, `--body`, `-F`, `--body-file=<name>`. A name with a folder in it, or one that is a link, still runs. Codex gets no such rule and asks as before: its format cannot end a command, so the rule would also let a title or another pull request through. At `high` a Claude Code worker runs every `gh pr edit` already. No rule refuses the rest, and no script sees a worker's command: a title, a base and a label stay with the protocol's own words.
+ 
++**The turn of a full check.** Below `high`, `write` allows a Claude Code worker one more line, the exact command `allow.cjs turn` prints, with no wildcard: `node "<this skill's folder>/scripts/checkturn.cjs"`, the first part of the line a full check starts with (protocol rule 5). The script takes no command and runs none, so the rule lets nothing else through: with an argument, or with the path spelled another way, the line asks as before, and the check after the `;` keeps its own rules. Where the path of this skill's folder holds anything but letters, digits, spaces and `. / _ - @ + = , %`, there is no line and no rule, and `allow.cjs turn` prints `none:`: a `*` in a Bash rule is a wildcard, and the rule would allow more than the script. At `high` the bare `Bash` covers it. Codex gets no such rule, since a prefix rule cannot end a command: a Codex worker's line follows its own approval settings, and in a sandbox that keeps the script from the cache folder it says so and the check runs without a turn. A reviewer you start as a subagent has your session's rules, not these. After an update that moved this skill's folder, the resume gives each live worker the new line ([SKILL.md](../SKILL.md), "Start or resume") before it writes the rule for it.
++
+ Existing rules in the local Codex file stay in effect alongside Vera’s additions. If it changes during the run, cleanup and rewrite stop. Keep the record and reconcile edits before retrying. Never replace the user’s changes.
+ 
+ **The base branch.** Pass `<baseBranch>` ([SKILL.md](../SKILL.md), "Hub folder") at every level and in every call, also where another file gives the command without it. At `high`, a push to it is then refused in every form in which a push to `main` or `master` is, for a Claude Code and for a Codex worker; the other levels do not read it. The `wrote` line of `high` ends with the branches it refuses a push to: when `<baseBranch>` is not among them, run `write` again with it.
+diff --git a/skills/hub/references/review.md b/skills/hub/references/review.md
+index a7ddb7b..fc0eecf 100644
+--- a/skills/hub/references/review.md
++++ b/skills/hub/references/review.md
+@@ -68,6 +68,7 @@ Read `git -C <path> diff origin/<base>...HEAD`, the changed files in that worktr
+ <After a rebase, when `rebasedelta.cjs` printed a list ("After a rebase"): Since the patch that round passed, these parts are the ones to read, and no other: <every line it printed>. So read these parts as reviewer.md, "A later round", says for each kind, and what it names for them, in place of the whole diff and the changed files.>
+ <After the developer's approval: The developer approved walkthrough round <k>. Since then: <the new round's `changes`>.>
+ Follow <this skill's folder>/references/reviewer.md: it holds the six checks, in order, and the form of your answer. If you cannot read that file, answer only `CANNOT READ reviewer.md` and stop.
++A full check you run takes its turn among the full checks of this machine: reviewer.md, "The full check".
+ Write your answer, in that form, to <hub>/reviews/<id>-r<n>.md, then answer with one line: `VERDICT: <PASS|CHANGES>, <b> blocking, <n> non-blocking`, the verdict and the counts of that file. If you cannot write that file, answer with the whole answer instead.
+ Write the three parts of each finding in <the PR language: SKILL.md, "Language">, all in one register (in Korean the formal polite style, unless the repo's convention says otherwise) and with one word for each thing; the verdict line and the tags stay in English, exactly as the form writes them.
+ ```
+diff --git a/skills/hub/references/reviewer.md b/skills/hub/references/reviewer.md
+index 9a18cc2..fff91a0 100644
+--- a/skills/hub/references/reviewer.md
++++ b/skills/hub/references/reviewer.md
+@@ -13,6 +13,10 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ 5. Shape: within the size budget in the spec; no mechanical change mixed into behaviour.
+ 6. Walkthrough: its purpose, map, flow, guide, terms, and design say what the code really does, and each note of the guide stands at the line it speaks of. Anything that would give the developer a wrong picture of the code is a blocking finding.
+ 
++## The full check
++
++When you run the item's full check, the commands of rule 5 of the protocol at the end of the task spec that run the whole suite, start it as that rule says: as the one line whose first part is `checkturn.cjs` and whose second part, after the `;`, is the check. The first part waits until no other full check runs on this machine, so that yours does not fail for the load of another, and runs nothing itself. Run the line with the longest time limit your tool gives one command, and the whole line again when it was cut off. When the line is refused, run the check alone. A single test file or a quick check takes no turn. Where rule 5 names no such line, run the check as it is.
++
+ ## What blocks
+ 
+ A finding is blocking only when it is one of these:
+diff --git a/skills/hub/references/worker-spec.md b/skills/hub/references/worker-spec.md
+index 8d110a8..b9a9537 100644
+--- a/skills/hub/references/worker-spec.md
++++ b/skills/hub/references/worker-spec.md
+@@ -10,6 +10,8 @@ Fill the `<…>` slots from the repo (`package.json` scripts, `AGENTS.md`/`CLAUD
+ 
+ After the block, append the walkthrough template (the `js` block in [walkthrough.md](walkthrough.md), "What the worker hands you") under the heading `## Walkthrough template`: rule 6 points to it.
+ 
++`<turn line>` is the line that `node <this skill's folder>/scripts/allow.cjs turn` prints, copied as it is, quotes included: `allow.cjs write` allows exactly that string below `high`, so any other spelling of it asks the developer. When it prints `none:`, leave rule 5 out from `TURNS.` on.
++
+ ```markdown
+ ## Hub protocol (from the hub, on behalf of <developer name>)
+ 
+@@ -19,6 +21,8 @@ After the block, append the walkthrough template (the `js` block in [walkthrough
+ 4. TDD IS REQUIRED. For each behaviour in "Evidence required": write its test first, run it, and see it fail for the expected reason (an assertion about the missing behaviour, not an import or compile error), then write only the code that makes it pass. A bug fix starts with a test that reproduces the bug. Production code that no failing test asked for is not accepted. Record every red: test name and the failing assertion line, from a run made before the code existed. Before the PR, run the failure injections in your task (break the implementation on purpose), confirm the named tests go red, restore, and record the result. A task marked "mechanical" adds no behaviour: its evidence is the existing suite green before and after, unchanged. A task marked "schema" (additive migration only): its tests assert the constraints the migration adds (a unique key rejects a duplicate, a default fills in) and fail before the migration is applied; also record that the migration applies cleanly on a database at <hub base branch>'s schema. A task marked "docs": the repo's doc checks pass.
+    Recovery, not an option: when you find production code that was written before its test, set it aside with this command, at the root of your worktree, never in the stash, which all worktrees of the repo share: `test ! -s <aside> && git add -- <files> && git diff-index --cached --binary -p --no-ext-diff --ignore-submodules=none HEAD -- <files> > <aside> && test -s <aside> && git restore --no-recurse-submodules --source=HEAD --staged --worktree -- <files>`, with `<hub>/handoff/<branch-slug>-aside-<n>.patch` as `<aside>`, a new n each time. Never run its last step alone. Run the test, record the red, bring the files back with `git apply --whitespace=nowarn <aside>`, and name them in your next `red` status and in the PR body ("recovered: code written before its test in <files>"). Files you stashed before this rule reached you: `git stash pop stash@{<n>}`, the entry `git stash list` shows for your branch.
+ 5. VERIFICATION IS REQUIRED. Run <exact commands, e.g. pnpm check && pnpm typecheck && pnpm test> in this worktree on the final head, before every push. All pass. Report the summary lines (test counts, coverage, exit codes) from that run, never from memory or from an earlier head. Never skip, focus (.only), delete, or weaken a test, lower a coverage threshold, or use `--no-verify` to get green. A check you cannot make pass is `--outcome failed` (rule 10), not a guess.
++   TURNS. The full check, the commands of this rule that run the whole suite, takes turns with the other full checks on this machine. Start it as one line, `<turn line>; <the full check>`, exactly so: the first part waits until a place is free, says on stderr what it waits for, and runs nothing; the check is your own command after the `;`, so it also runs when the first part fails, and its exit code and output are its own. Another spelling of the first part, or anything between it and the `;`, asks <the developer> for permission. A single test file or a quick check takes no turn: run it as before.
++   The wait comes on top of the check's own time, so run the line with the longest time limit your tool gives one command, or in the background where your tool has that, and wait for its end. When it was cut off before the check ended, run the whole line again: the place of a line that is gone is free, and a result you did not see is no result. A line on stderr that ends in `without a turn` says that the first part could not wait or waited too long: the check ran all the same, and its result counts. If you started before this rule reached you, start your next full check this way.
+ 6. REVIEW AND WALKTHROUGH, THEN PUSH / PR. MERGE — never, and never `--admin`. Commit message style: <repo convention>. <AI attribution rule, e.g. no Co-Authored-By or "Generated with" lines>.
+    a. When rule 5 passes, commit locally and do NOT push yet. Write `<hub>/walkthroughs/<item-id>-w<n>.js` (n = 1, then +1 each round) in the shape of "Walkthrough template" at the end of this protocol, every part of it filled as its comments say. Run `node <hub>/walkcheck.cjs <that file> <your worktree's absolute path> origin/<base>` and fix every line it prints until it prints `ok`. A line starting `note:` under `ok` names sentences to write again as it says: do so, and run it again. A line starting `cannot check:` is about the command, not the file: run `git fetch origin`, check the path and base, and run it again. The hub writes `review` and adds to `qa`: whenever you write a walkthrough file again, load it first and keep both as they are.
+    b. `orca orchestration ask --question "<item-id>: ready for review: <path>. Head <sha>."`, and wait for the reply (rule 8). An independent reviewer reads your commits and the walkthrough; once it passes, the hub walks <the developer> through it (at medium and high the hub approves it itself: rule 13). The walkthrough file is outside your worktree; if writing it needs a permission prompt, send `--phase approval` (rule 7) first.
+diff --git a/skills/hub/scripts/allow.cjs b/skills/hub/scripts/allow.cjs
+index 24ad661..99a3eed 100644
+--- a/skills/hub/scripts/allow.cjs
++++ b/skills/hub/scripts/allow.cjs
+@@ -5,6 +5,7 @@
+ //   node allow.cjs remove <worktree>
+ //   node allow.cjs check <worktree>                      exit 1 while anything it wrote is still there
+ //   node allow.cjs explain <worktree> <file>             what a refused line was refused for; the file holds the line
++//   node allow.cjs turn                                  the first part of the line a full check starts with, or "none:" and exit 1
+ // It writes only <worktree>/.claude/settings.local.json, <worktree>/.codex/rules/vera-hub.rules, a
+ // .gitignore in each of .claude and .codex that keeps them out of git, and a record in the worktree's git
+ // dir. It never sets a permission mode and never writes user settings; only explain reads them. write exits 1 only when it
+@@ -87,7 +88,12 @@ const RULES = { "very-low": LOW, low: LOW, medium: MEDIUM, high: HIGH };
+ const wrongName = (b) => (/^(origin|refs)\//.test(b) ? "starts with origin/ or refs/: pass the bare branch name, such as develop"
+   : !/^[\p{L}\p{N}_][\p{L}\p{M}\p{N}._/@+=,%-]*$/u.test(b) || ["HEAD", "origin"].includes(b) ? "could change what a rule means: a name starts with "
+     + "a letter, a digit or _, holds nothing else but . / - @ + = , and %, and is not HEAD or origin" : "");
+-const claudeRules = (level, base) => (base ? { ...RULES[level], deny: [...RULES[level].deny, ...PUSHES.flatMap((p) => pushTo(p, base))] } : RULES[level]);
++// Below high, the first part of the line a full check takes its turn with (checkturn.cjs, protocol rule 5) runs without a prompt: the exact
++// command, with no wildcard, so an argument or another spelling still asks. The script runs no command, so the rule lets nothing else through.
++// High allows Bash already. Codex gets none: a prefix rule cannot end a command.
++const TURN = require("./checkturn.cjs").LINE;
++const claudeRules = (level, base) => (base ? { ...RULES[level], deny: [...RULES[level].deny, ...PUSHES.flatMap((p) => pushTo(p, base))] }
++  : level !== "high" && TURN ? { ...RULES[level], allow: [...RULES[level].allow, `Bash(${TURN})`] } : RULES[level]);
+ const KEYS = ["allow", "ask", "deny"];
+ // Codex prefix_rule syntax (developers.openai.com/codex/rules, measured on Codex CLI 0.166.0): a rule
+ // matches a command whose argument list starts with its pattern, each position a literal or a list of
+@@ -226,6 +232,10 @@ const IGNORE = "# vera hub allow.cjs: removed with its allow list\nsettings.loca
+ const CODEX_IGNORE = "# vera hub allow.cjs: removed with its allow list\nrules/vera-hub.rules\n.gitignore\n";
+ 
+ const [cmd, arg, level, given] = process.argv.slice(2);
++if (cmd === "turn") {
++  console.log(TURN || "none: the path of this folder holds a character that the shell or a permission rule could read as more than itself, so no line names checkturn.cjs and full checks take no turns");
++  process.exit(TURN ? 0 : 1);
++}
+ if (!arg || !["write", "remove", "check", "explain"].includes(cmd) || (cmd === "write" && !Object.hasOwn(RULES, level)) || (cmd === "explain" && !level)) {
+   console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] | remove <worktree> | check <worktree> | explain <worktree> <file that holds the line>");
+   process.exit(2);
+diff --git a/skills/hub/scripts/checkturn.cjs b/skills/hub/scripts/checkturn.cjs
+new file mode 100644
+index 0000000..43035fe
+--- /dev/null
++++ b/skills/hub/scripts/checkturn.cjs
+@@ -0,0 +1,92 @@
++#!/usr/bin/env node
++"use strict";
++// Lets the full checks of workers and reviewers take turns on one machine. An agent runs one line of two parts,
++//   node "<this skill's folder>/scripts/checkturn.cjs"; <the full check>
++// and the check is its own command: this script takes no command, reads no argument and no input, and starts nothing but `ps`.
++// It waits until one of the places is free (one, or VERA_CHECK_PLACES), takes it for the shell that runs the line, and ends. The place is
++// free once that shell is gone and, where the shell leads a process group as an agent's tool starts it, no process of the group is left:
++// a check that ended, was killed or was cut off gives its place back with no step of its own. First come, first served.
++// Nobody waits and no place is held longer than VERA_CHECK_TURN_MINUTES (30): after that a check runs without a turn, so a shell that
++// lives on after its check, or a process a check left behind, holds up nobody for good. Whatever fails, the script says so and exits 0.
++// What it says goes to stderr: `turn: waiting ...` once for each check it waits behind, then `turn: taken ...`.
++// The places are the user's, for every hub, repository and channel: <the user's cache folder>/vera-check-turns/turns.<n>.json, of which
++// the newest holds the list in order, the first entries the places: [{ pid, born, group, cwd, since, at }]. An entry holds the folder
++// and the times and nothing of the command. While it waits (`at` null) it names this process, afterwards the shell.
++// No list is changed: the next one is linked under the next number, which one process alone can do, so there is no lock to break.
++const fs = require("node:fs");
++const os = require("node:os");
++const path = require("node:path");
++const { execFileSync } = require("node:child_process");
++
++// The first part of the line, for the protocol and for the rule allow.cjs writes: one string, and none for a path that holds anything but
++// these plain characters: inside double quotes the shell reads $ ` \ and ", and a Bash rule reads a * as a wildcard and would allow other paths.
++const LINE = /^[\p{L}\p{M}\p{N}_ .\/@+=,%-]+$/u.test(__filename) ? `node "${__filename}"` : "";
++if (require.main !== module) return void (module.exports = { LINE });
++
++const PLACES = Math.max(1, Math.floor(Number(process.env.VERA_CHECK_PLACES)) || 1), LONGEST = (Number(process.env.VERA_CHECK_TURN_MINUTES) > 0 ? Number(process.env.VERA_CHECK_TURN_MINUTES) : 30) * 60000;
++const xdg = process.env.XDG_CACHE_HOME, dir = path.join(process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg
++  : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
++  : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache")), "vera-check-turns");
++const file = n => path.join(dir, `turns.${n}.json`), number = f => +(f.match(/^turns\.(\d+)\.json$/) || [])[1] || 0;
++const say = text => process.stderr.write(`turn: ${text}\n`);
++
++// The processes of these ids as ps knows them: when each began and its group, in the same words whatever the reader's locale and time
++// zone. null where ps does not run, and from then on once it gave no answer in five seconds: a ps that hangs holds no check up.
++let noPs = false;
++function seen(pids) {
++  let rows = "";
++  if (noPs || !pids.length) return noPs ? null : new Map();
++  try {
++    rows = execFileSync("ps", ["-o", "pid=,pgid=,lstart=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
++  } catch (e) { if (e.status !== 1) return (noPs = true, null); rows = String(e.stdout); }
++  return new Map(rows.split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/)).filter(Boolean).map(m => [+m[1], { group: +m[2], born: m[3] }]));
++}
++const lives = pid => { try { return process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
++// An entry counts while its owner lives: the process that began when the entry says (another program that got its id did not), or,
++// once the shell that led a group is gone, what is left of the group. A place counts no longer than LONGEST, and neither does an entry
++// that waits: a script that is stopped and never takes its turn stands in front of nobody for longer.
++function alive(e, ps) {
++  if (!(Date.now() - Date.parse(e.at || e.since) < LONGEST)) return false;
++  const p = ps ? ps.get(e.pid) : lives(e.pid) && {};
++  return p ? !e.born || !p.born || p.born === e.born : Boolean(e.at && e.group && lives(-e.pid));
++}
++function read() {
++  const n = Math.max(0, ...fs.readdirSync(dir).map(number));
++  let list;
++  try { list = n ? JSON.parse(fs.readFileSync(file(n), "utf8")) : []; } catch (e) { if (e.code === "ENOENT") return read(); }
++  return { n, list: Array.isArray(list) ? list.filter(e => e && typeof e === "object") : [] };
++}
++// Makes the next list of the newest one without the entries whose owner is gone, until the newest list is what fn makes of it.
++function change(fn) {
++  for (;;) {
++    const { n, list } = read(), ps = seen(list.map(e => e.pid).filter(Number.isInteger)), next = fn(list.filter(e => alive(e, ps)));
++    if (JSON.stringify(next) === JSON.stringify(list)) return next;
++    const tmp = path.join(dir, `tmp.${process.pid}`);
++    fs.writeFileSync(tmp, JSON.stringify(next));
++    try { fs.linkSync(tmp, file(n + 1)); } catch (e) { if (e.code !== "EEXIST") throw e; } finally { fs.rmSync(tmp, { force: true }); }
++    for (const f of fs.readdirSync(dir)) if (number(f) && number(f) < n) fs.rmSync(path.join(dir, f), { force: true });
++  }
++}
++
++function main() {
++  fs.mkdirSync(dir, { recursive: true });
++  const began = Date.now(), since = new Date(began).toISOString(), ps = seen([process.pid, process.ppid]) || new Map(), shell = ps.get(process.ppid) || {};
++  const me = { pid: process.pid, born: (ps.get(process.pid) || {}).born || "", group: false, cwd: process.cwd(), since, at: null };
++  // A place this shell still holds is of a line it ran before: a shell that runs many lines waits for none of its own.
++  const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === process.ppid && e.born === (shell.born || "");
++  for (let told; ;) {
++    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : [...l.filter(e => !earlier(e)), me])), k = list.findIndex(mine), [head] = list;
++    if (k < PLACES) {
++      change(l => l.map(e => (mine(e) ? { ...me, pid: process.ppid, born: shell.born || "", group: shell.group === process.ppid, at: new Date().toISOString() } : e)));
++      return say(told ? `taken after ${Math.round(waited / 1000)} s` : "taken at once");
++    }
++    if (waited >= LONGEST) {
++      change(l => l.filter(e => !mine(e)));
++      return say(`waited ${LONGEST / 60000} min, the longest (VERA_CHECK_TURN_MINUTES); the check runs without a turn`);
++    }
++    if (told !== head.cwd + head.since) say(`waiting for the full check in ${head.cwd} since ${head.at || head.since}, ${k - PLACES} before this one`);
++    told = head.cwd + head.since;
++    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
++  }
++}
++try { main(); } catch (e) { say(`cannot keep the places (${e.code || e.message}); the check runs without a turn`); }
