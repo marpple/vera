@@ -159,16 +159,16 @@ test("the close writes report.md, and a stage's close goes to staging.md", () =>
   const close = read("references/cleanup.md").split("## Closing the hub")[1];
   assert.match(close, /\[staging\.md\]\(staging\.md\), "Closing a stage"/);
   assert.ok(close.indexOf('"Closing a stage"') < close.indexOf("Set `closed: true`"));
-  assert.ok(close.indexOf("Set `closed: true`") < close.indexOf("Final report per item"));
+  assert.ok(close.indexOf("Set `closed: true`") < close.indexOf("4. **The final report.**"));
   assert.match(close, /A stage hub \(its `spec\.md` starts with a `Project:` line\) first reads \[staging\.md\]/);
 });
 // A session that ended between `closed: true` and the report left a closed hub without one, which no new session is offered.
 for (const folder of ["skills", "canary/skills"]) test(`${folder}: the final report is saved before closed: true, given after it, and ends by saying that the session may be closed`, () => {
   const of = f => fs.readFileSync(path.join(__dirname, "..", folder, "hub", "references", f), "utf8");
   const lines = of("cleanup.md").split("\n## Closing the hub\n")[1].split("\n"), step = n => lines.findIndex(l => l.startsWith(n + ". ")), two = lines.slice(step(2), step(3)), three = lines[step(3)], report = lines.slice(step(4), step(5)).join("\n");
-  assert.ok(two.includes("   - Then write the final report (step 4) to `<hub>/report.md`, before step 3 sets `closed: true`. A stage hub first reads [staging.md](staging.md), \"Closing a stage\", which adds to the report. Number its follow-ups as step 5 says. What the first `--feedback` of step 3 brings, such as work for later, goes into the file too, before `closed: true`."), "a line of its own, before the step that closes");
+  assert.ok(two.includes("   - Then make the final report, `<hub>/report.md`, as step 4 says, before step 3 sets `closed: true`. A stage hub first reads [staging.md](staging.md), \"Closing a stage\", which adds to the report. What the first `--feedback` of step 3 brings, such as work for later, goes into the report too, before `closed: true`."), "a line of its own, before the step that closes");
   assert.ok(three.includes("Set `closed: true`"));
-  assert.ok(report.includes("It is saved before `closed: true` (step 2), so that a session that ends in between leaves an open hub, which a new session finishes, and never a closed one with no report. Once step 3 is done, give the same report in the chat."));
+  assert.ok(report.includes("The report is saved before `closed: true` (step 2), so that a session that ends in between leaves an open hub, which a new session finishes, and never a closed one with no report. Once step 3 is done, give the same report in the chat."));
   assert.doesNotMatch(report, /and save the same report/);
   assert.ok(report.includes("\n   - The last sentence of the report says that the hub is closed and that this session may be closed. In the chat, when a question of step 5 or 6 follows the report, say it after the answer to the last one."));
   // The last stage: the project file says closed before its hub does, and no report ends with it.
