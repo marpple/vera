@@ -12,7 +12,7 @@
 // After either first line, one "warn: <id or field>: <sentence>" line for each warning; a warning changes neither the
 // first line nor the exit code. One that state.good.js of the same run already had is printed again only with --resume:
 // a parked item, for one, stays todo with its phases for the rest of the run. --resume also ends the copies' generation,
-// so only the Resume step passes it. It warns about:
+// so only the Resume step passes it. The one about HIGH-TOLD is printed on every run until it is done. It warns about:
 //   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
 //     a mergeApproved that is not the item's reviewedDiff;
@@ -32,6 +32,9 @@
 //     hold there): the page counts such an ask as one to-do, whatever it says;
 //   - a ghUser: the gh account this hub asks GitHub as, which a resumed hub has to use again (references/start.md,
 //     "Another gh account"), or a value that is no login;
+//   - at high, a HIGH-TOLD record with no `told` or one under the newest number of HIGH_NEWS: the developer heard an older text of
+//     what High allows, and the line gives what is new in words to send. No record at all is no warning: a hub that starts
+//     at high has none until its message with the plan (SKILL.md, "The record of it");
 //   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
 //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
 //     that does not start with window.HUB_STATE = {;
@@ -93,6 +96,11 @@ const STATUS = ["todo", "active", "review", "walk", "pr", "ready", "merged", "bl
 const TONE = ["active", "support", "done"];
 const DECISION = ["open", "watching", "answered"];
 const RUNTIME = ["orca", "claude-app"];
+// What each number of the text "Telling the developer what High allows" (SKILL.md) added to the one before it, as the hub says
+// it to the developer. The newest number is the one a record has to hold; tests/skill-text.test.cjs holds it to SKILL.md.
+const HIGH_NEWS = {
+  2: "An `rm` has an allow rule of its own, so in auto mode it runs without Claude Code's classifier. When only the whole of a worker's refused line matched a rule, I let the worker run a harmless `rm` by myself."
+};
 const VERDICT = ["base", "keep", "move", "insert"], CUT = /^CUT-\d+$/; // of a CUT-<k> decision
 const GOOD = ["state.good.js", "state.good.1.js", "state.good.2.js"]; // newest first
 const AGE_MS = Number(process.env.VERA_GOOD_MS) || 10 * 60000;
@@ -292,6 +300,15 @@ function standing(S, src, A, dir) {
   return out;
 }
 
+// The message a hub at high owes a developer who heard an older text of what High allows. A sentence in SKILL.md alone was passed
+// over, on a resume and after a compaction, so this is printed on every run and not only when it is new.
+function owed(S) {
+  const told = list(S.decisions).filter(isObj).filter(d => d.id === "HIGH-TOLD"), now = Math.max(...Object.keys(HIGH_NEWS)), heard = d => Number(d.told) || 1;
+  if (S.autonomy !== "high" || S.closed === true || !told.length || told.some(d => heard(d) >= now)) return [];
+  const last = Math.max(...told.map(heard)), news = Object.keys(HIGH_NEWS).filter(n => n > last).map(n => HIGH_NEWS[n]).join(" ");
+  return [`warn: HIGH-TOLD: the developer heard an older text of what High allows (number ${last}, now ${now}), so you owe them a message: the one that ends this turn, with nothing to answer. It begins with what is new, in their language: "Since I last told you what the level high allows, it allows more. ${news}" Then it says the whole (SKILL.md, "Telling the developer what High allows"). In the turn of that message, and in no other, replace the record with one that holds told: ${now} (SKILL.md, "The record of it"): \`told\` without that message tells them nothing`];
+}
+
 // Each field of an unmerged item of state.js that held a value in the saved copy G and is now empty: only its branch when
 // no worker of the item is live, since the others then go for its next worker ("against state.good.js" above).
 function emptied(S, G) {
@@ -396,6 +413,7 @@ function main() {
   }
   const had = new Set(G ? standing(G, saved.toString("utf8"), A, dir) : []);
   warnings.push(...standing(S, buffer.toString("utf8"), A, dir).filter(w => resume || !had.has(w)), ...(G ? emptied(S, G) : []));
+  warnings.push(...owed(S));
   const mark = resume && plan.review(S, A, dir).mark;
   if (mark) warnings.push(`warn: STAGE-REVIEW: a stage review was cut off${mark.state === "answered" ? `, and ${mark.cut} is answered: finish it, and decide nothing again` : mark.state === "open" ? `, and ${mark.cut} is open: it waits for the developer, so show the question again` : mark.cut ? `, and it has no ${mark.cut} yet: go on with the review` : ": go on with it"} ${READ}`);
   // Items that left are looked for only when every item can be found by its id: a refused lane or id is fixed first.

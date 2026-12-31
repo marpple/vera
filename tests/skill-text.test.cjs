@@ -287,12 +287,13 @@ test("a developer who chooses high is told once what it lets the hub and its wor
     // #143: allow-list.md says the hub tells the developer that a refused command spelled another way runs.
     "they are refused `gh pr merge`, a push to `<baseBranch>`, `main`, or `master`, and a plain force push, by the text of the command only, so one inside a wrapper or a script, or spelled another way (a longer flag bundle, a quoted ref), runs;",
     "a worker asks you before a step of the stop list;",
-    // #758: the hub answers a mistaken refusal without asking, so the developer is told that it does.
-    "after a mistaken refusal you by yourself let a worker run a harmless `rm`, one command at a time;",
+    // #758: the hub answers such a refusal without asking, so the developer is told that it does, and for which refusal (allow-list.md, "A refused line").
+    "when only the whole of a worker's refused line matched a rule, you by yourself let it run a harmless `rm`, one command at a time;",
     "you merge every PR whose verification, review, and preflight pass, one that changes CI or the repo's rules included, with `--admin` when the only rule it does not meet is a required review (which passes over a required CODEOWNERS review and the required reviewers too), and before a step the repo requires that you cannot do yourself;",
     "you answer product decisions by your recommendation and overrule a finding that is not severe after it blocked twice; the final report lists each of these; you still stop for the three steps of the stop list.",
     // Every level lets an rm run outside the worktree, refuses a few literal targets, and Claude Code's own rm checks still ask.
-    "Explain that `rm` can delete outside the worktree and that literal refusals and runtime checks still apply.",
+    // #773: in auto mode the rule of its own lets an rm pass the classifier that decides every other command (allow-list.md, "What each level writes").
+    "Explain that `rm` has an allow rule of its own, so in auto mode it runs without Claude Code's classifier, that it can delete outside the worktree, and that literal refusals and runtime checks still apply.",
     // Deny rules refuse; only ask rules prompt.
     "Say too that their own deny rules still refuse and their own ask rules still prompt a worker, and that whether your own session asks them depends on how they started it.",
     // #143: the telling promised --admin merges that the hub's own session may refuse.
@@ -462,14 +463,57 @@ test("a worker at high asks the hub before a step of the stop list, and the hub 
 test("a hub that reached high without being told what it allows tells the developer on its resume, before the allow list widens", () => {
   const skill = read(path.join(skillDir, "SKILL.md"));
   // #143: "Then record" read as after the message, but the message ends the turn: the record is written before it.
-  assert.ok(skill.includes('Record that you said it in the turn that says it, before that message (at the start and on a change it is the message that ends the turn): `{ id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "<what you said, in one line>" }`, with no `items`, so `archive.cjs` never moves it; a later telling replaces it. Record it only in the turn whose message says all of this, never in an earlier one: not when you build `state.js` ([references/start.md](references/start.md), step 5), and not for the level question, whose option text is only a summary.'),
+  assert.ok(skill.includes('Record that you said it in the turn that says it, before that message (at the start and on a change it is the message that ends the turn): `{ id: "HIGH-TOLD", told: 2, status: "answered", by: "hub", text: "Told the developer what High allows", answer: "<what you said, in one line>" }`, with no `items`, so `archive.cjs` never moves it; a later telling replaces it. Record it only in the turn whose message says all of this, never in an earlier one: not when you build `state.js` ([references/start.md](references/start.md), step 5), and not for the level question, whose option text is only a summary.'),
     "the telling is not recorded in state.js");
   const resume = skill.slice(skill.indexOf("   **Resume** an existing hub:"), skill.indexOf("**A newer Vera.**"));
-  const told = resume.indexOf("   - What High allows, before the allow list. At `high`, with no `HIGH-TOLD` decision in `state.js` (the hub reached `high` before this rule, at its start or by a later change, and nobody told the developer what it now allows), tell the developer what High allows and record it (\"Telling the developer what High allows\"), before the next bullet rewrites any worker's rules.");
+  const told = resume.indexOf("   - What High allows, before the allow list. At `high`, with no `HIGH-TOLD` decision in `state.js`, ");
   const allow = resume.indexOf("   - Allow list, after the worker list is reconciled.");
   assert.ok(told > 0, "a resume at high does not tell a developer who was never told");
   assert.strictEqual(allow - told, resume.slice(told).indexOf("\n") + 1, "the telling is not the bullet right before the allow list's rewrite");
 });
+
+// #773: the record did not say which text the developer had heard, so a hub told before #763 never told what it added. The text has a
+// number, and the record holds it. HEARD is the text each number stands for: a change to the paragraph fails here until somebody decides.
+const HEARD = { 2: "66c94f681f764fdb" };
+for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]]) {
+  const skill = read(path.join(dir, "SKILL.md")), line = (start) => skill.split("\n").find((l) => l.startsWith(start)) || "";
+  const record = line("**The record of it.**"), bullet = line("   - What High allows, before the allow list."), number = Number((record.match(/`told` is the number of the text above, now (\d+)\./) || [])[1]);
+
+  test(`${channel}: the text about High has one number, in its record's form too, and the hub can say what each number added`, () => {
+    assert.ok(number >= 2, "no number for the text the developer is told");
+    assert.strictEqual(Number((record.match(/`\{ id: "HIGH-TOLD", told: (\d+), /) || [])[1]), number, "the record's form holds another number");
+    // The script holds what each number added, and says it to a hub with an older record (tests/statecheck.test.cjs).
+    const news = (read(path.join(dir, "scripts", "statecheck.cjs")).match(/\nconst HIGH_NEWS = \{\n([\s\S]*?)\n\};/) || [])[1] || "";
+    assert.deepStrictEqual([...news.matchAll(/^ {2}(\d+): "[^"\n]{20,}",?$/gm)].map((m) => Number(m[1])), Array.from({ length: number - 1 }, (_, i) => i + 2), "statecheck.cjs does not say what each number added");
+    assert.match(record, /`statecheck\.cjs` holds what each number added\./);
+  });
+
+  test(`${channel}: what the developer is told about High does not change without a new number`, () => {
+    const now = require("node:crypto").createHash("sha256").update(line("**Telling the developer what High allows.**")).digest("hex").slice(0, 16);
+    assert.strictEqual(Math.max(...Object.keys(HEARD)), number, "HEARD has no line for the number in SKILL.md, or an older one");
+    assert.strictEqual(now, HEARD[number], `the paragraph "Telling the developer what High allows" changed. When it now allows or refuses something else, a hub that told the older text has to tell again: give "The record of it" the next number, in its form too, say what is new at that number in HIGH_NEWS of scripts/statecheck.cjs, and add a line to HEARD with ${now}. Only when the same facts stand in other words, write ${now} at ${number}.`);
+  });
+
+  test(`${channel}: a resume at high tells again for a record that is missing, has no number or a lower one, and for no other`, () => {
+    assert.match(bullet, /At `high`, with no `HIGH-TOLD` decision in `state\.js`, or one whose `told` is missing or under the number in "The record of it", tell the developer what High allows and record it so, before the next bullet rewrites any worker's rules\./);
+    assert.match(bullet, /With an older record, begin as the `warn: HIGH-TOLD` line of `statecheck\.cjs` says\./);
+    assert.match(bullet, /With that number or a higher one, say nothing\.$/);
+    assert.match(record, /a later telling replaces it/, "the older record would stay beside the new one, and the next resume would tell again");
+  });
+
+  // The hub reads the newer SKILL.md after a compaction, and may never be resumed: this is where it hears of a change that left the protocol as it was.
+  test(`${channel}: a compaction under an unchanged protocol skips the rest of step 1, but not what High allows`, () => {
+    assert.match(line("**After a compaction.**"), /does not exist, skip the rest of step 1 \(templates, [^)]*and protocol bullets\), but not its bullet "What High allows"\. Otherwise the skill changed/);
+    // The line of statecheck.cjs reaches the hub here only when it runs the script; the hook lists the same steps.
+    assert.match(line("**After a compaction.**"), /then read `state\.js` and `spec\.md` in the hub folder next and run `statecheck\.cjs <hub>`\./);
+  });
+
+  // state.js exists from step 5 on, without the record, so a compaction or a resume before the plan message tells by the bullet above.
+  test(`${channel}: a start that a compaction or a resume cut tells what High allows once, not again with the plan`, () => {
+    const at = read(path.join(dir, "references", "start.md")).split("\n").find((l) => l.startsWith("**At `medium` and `high`**")) || "";
+    assert.match(at, /in that turn, not in step 5\. It leaves both out when `HIGH-TOLD` already holds the present number: a compaction or a resume during the start told them \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Start or resume"\)\./);
+  });
+}
 
 // Version 0.20.0 and older kept a stop-list hit as an open decision without `chat`, or in `ask` or `needs`
 // alone: the pages a resume copies gave the first and the last live buttons and did not show the other. The upgrade's own copy comes after this step too.
@@ -1392,7 +1436,8 @@ test("the plan is the last message of a turn, and only low waits for an answer",
   assert.match(text, /At `medium` and `high`[^\n]*do not wait[^\n]*in the message that ends the turn in which you started the workers/);
   const rule = rowsOf(section(read(path.join(skillDir, "SKILL.md")), "Autonomy levels")).find((r) => r[0] === "Work plan");
   assert.ok(rule, "SKILL.md has no Work plan row");
-  for (const cell of rule.slice(1, 3)) assert.match(cell, /^the developer approves it before any worker starts/);
+  assert.strictEqual(rule[1], "as Low");
+  assert.match(rule[2], /^the developer approves it before any worker starts/);
   for (const cell of rule.slice(3)) assert.match(cell, /^you start, and show it/);
 });
 
@@ -2161,7 +2206,7 @@ test("a new hub at high records HIGH-TOLD only in the turn whose message says wh
   assert.doesNotMatch(tell, /a new hub adds it when it builds `state\.js`/);
   assert.match(skill, /Record it only in the turn whose message says all of this, never in an earlier one: not when you build `state\.js` \(\[references\/start\.md\]\(references\/start\.md\), step 5\), and not for the level question, whose option text is only a summary\./);
   const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
-  assert.match(mistakes, /\n\| Recording `HIGH-TOLD` before a message said what High allows, or taking the level question's option text for that message \| Say all of "Telling the developer what High allows" in the message that shows the plan or confirms the change, and record it in that turn: a resume and a compaction trust the record and do not tell again \|\n/);
+  assert.match(mistakes, /\n\| Recording `HIGH-TOLD`, or adding `told` to it, before a message said what High allows, or taking the level question's option text for that message \| Say all of "Telling the developer what High allows" in the message that shows the plan or confirms the change, and record it in that turn: a record with the present number is trusted, and nobody tells again \|\n/);
   const start = read(path.join(refDir, "start.md"));
   const at = start.split("\n").find((l) => l.startsWith("**At `medium` and `high`**")) || "";
   assert.ok(at.includes("show the plan in the message that ends the turn in which you started the workers. At `high`, that message first says what High allows, and you add `HIGH-TOLD` to `state.js` in that turn, not in step 5."),
