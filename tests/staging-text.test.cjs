@@ -188,9 +188,9 @@ test("a stage's hand-off is written before closed: true, and a hub the developer
   assert.match(s, /Before you estimate, run `node <this skill's folder>\/scripts\/findhub\.cjs <root>\/_hub\/` and read every line that names a `\.project\.md` file, whatever its first word:/);
   assert.match(s, /Every stage of a project runs in the runtime and on the computer that hold this file/);
 });
-test("a stage start takes only autonomy and workerCap from the closed stage's state.js, with a command that prints just those", () => {
+test("a stage start takes only autonomy, workerCap and the answer to the plan from the closed stage's state.js, with a command that prints just those", () => {
   const s = read("references/staging.md");
-  assert.match(s, /take `autonomy` and `workerCap` from its `state\.js` with this command, never by reading the file/);
+  assert.match(s, /take `autonomy`, `workerCap` and the answer to its plan from its `state\.js` with this command, never by reading the file/);
   assert.match(s, /An `autonomy` it does not print, or one other than `very-low`, `low`, `medium`, and `high`, is `low`/);
   const cmd = s.match(/`node -e '([^']+)' <that stage's folder>\/state\.js`/);
   assert.ok(cmd, "staging.md step 3 has no node -e command for the closed stage's state.js");
@@ -207,6 +207,8 @@ test("a stage start takes only autonomy and workerCap from the closed stage's st
     assert.deepStrictEqual(run(read("templates/state.js")), { autonomy: "low", workerCap: 2 });
     // A hub that rewrote the file on one line, with a comment after it.
     assert.deepStrictEqual(run('window.HUB_STATE = {"lanes":[{"items":[{"id":"N1"}]}],"workerCap":3,"autonomy":"high"}; // end'), { autonomy: "high", workerCap: 3 });
+    // What the developer said to the plan, which may name the number of workers.
+    assert.deepStrictEqual(run('window.HUB_STATE = {decisions: [null, {id: "Q1", answer: "no"}, {id: "PLAN", answer: "Start, with 2 workers"}], workerCap: 2, autonomy: "low"};'), { autonomy: "low", workerCap: 2, plan: "Start, with 2 workers" });
     // An older hub without either field prints neither.
     assert.deepStrictEqual(run('window.HUB_STATE = {"lanes":[]};'), {});
   } finally {

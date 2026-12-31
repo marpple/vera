@@ -116,7 +116,7 @@ Your session asks for the first two of these, with the decisions the first PRs n
 
 - confirmation of the spec it wrote from your discussion,
 - once, how much you want to check yourself, with what you check at each of the four [autonomy levels](#autonomy-levels) side by side, and whether to keep its other defaults (the worker agent, the PR assignee),
-- approval of the work plan: how the feature is split into PRs, in what order, and how many workers run at a time. The hub sets that number itself, as many as there are independent PRs up to a ceiling of half the machine's cores, between 2 and 4; name a number to the hub at any time and it becomes the ceiling,
+- approval of the work plan: how the feature is split into PRs, in what order, and how many workers run at a time. The hub sets that number itself, as many as there are independent PRs up to a ceiling of half the machine's cores, between 2 and 4, and fewer when little memory is free or other hubs are at work; name a number to the hub at any time and it becomes the ceiling,
 - product decisions it should not guess,
 - a walkthrough of each PR before the PR opens,
 - approval of each merge,
