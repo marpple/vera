@@ -98,6 +98,7 @@ Not in this PR: <what neighbours own or later PRs do>.
 <repo docs to read first; files owned by others that must not change, and where drafts for them go>.
 
 ## Environment
+MCP servers: <the names the item needs, or "none": allow-list.md, "The MCP servers an item needs". Leave this line out for a Codex worker, on the Claude app, and where every server starts>. No other one starts with your session. When the task needs another, `ask` the hub for it by name (rule 8) and say what for: it starts in your running session once the hub has added it. Do not add it yourself.
 <machine quirks earlier workers hit, each with its workaround, or "none">.
 
 <protocol.md appended here>
