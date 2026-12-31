@@ -3350,7 +3350,7 @@ async function sendAnswer(n, body, label, el, quick) {
   if (!f || !a || sending) return;
   sending = { a, body };
   onItsWay(el);
-  const from = performance.now(), old = OLD[a.key] || "", said = { of: DREW[a.key] && DREW[a.key].is, words: !!body.text };
+  const from = performance.now(), old = OLD[a.key] || "", said = { of: DREW[a.key] && DREW[a.key].is, words: !!(body.text || old) };
   delete FAIL[a.key];
   let why = "";
   try {

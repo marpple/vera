@@ -311,6 +311,10 @@ each("words of a refused answer stay on the page when its to-do first changed in
     a.drop("walk:N1");
     assert.equal(a.row("N1"), "", why);
   }
+  const b = await page(walk(1), READY); b.reply = () => no("gone");
+  b.type("N1", WORDS); b.pick("N1", 0); await b.send("N1"); await b.read(walk(2), READY);
+  b.pick("N1", 0); await b.send("N1"); await b.read(gone, READY, 65000);
+  assert.deepEqual([b.posts().map(x => x.text), b.kept("N1")], [[WORDS, undefined], [T.kept, HTML, T.drop]], "the next round's answer, refused as well, held none of them");
 });
 
 each("two such rows stand where their to-dos stood, uncounted, until they are put away; without words one goes with its reason", async (T, page) => {
