@@ -308,7 +308,7 @@ function merge(old, now) {
 
 const cell = s => String(s).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim();
 const flat = s => String(s).replace(/\s*\n\s*/g, " ").trim();
-const plain = s => flat(s).replace(/[\\`*_[\]<>&#|]/g, "\\$&"); // words that stand in the report as they were typed
+const plain = s => flat(s).replace(/[\\`*_[\]<>&#|~]/g, "\\$&"); // words that stand in the report as they were typed
 
 // The walkthroughs are linked as files: the page of the report can come from a server that ends with the hub.
 function markdown(r, lang, files) {

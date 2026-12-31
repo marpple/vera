@@ -8,7 +8,7 @@ const fs = require("node:fs"), os = require("node:os"), path = require("node:pat
 const { spawn, spawnSync } = require("node:child_process");
 const { until, atEnd } = require("./helpers.cjs"), { copies } = require("./channel.cjs");
 
-const NAME = "closing-page", ROOT = path.join(__dirname, ".."), FIX = "Fix it <now>", LATER = "Decide later", WORDS = 'Only <b>"after"</b> May\nand \'not\' before & then';
+const NAME = "closing-page", ROOT = path.join(__dirname, ".."), FIX = "Fix it <now>", LATER = "Decide later", WORDS = 'Only <b>"after"</b> May\nand \'not\' ~~before~~ & then';
 const left = (title, more) => ({ of: [], group: "put", mark: "fact", undo: false, title, text: "x", when: "x", leave: "x", size: "x", evidence: "x", why: "x", recommend: FIX, options: [{ name: FIX, text: "x", does: "work" }, { name: LATER, text: "x", does: "later" }], ...more });
 const REPORT = { lead: "It merged.", noCi: [], care: [], followUps: [left("First"), left("Second"), left("Filed", { issue: "https://example.com/issues/9" })], settled: [], alone: [], specChanges: [], offBaseline: [], kept: [], checks: [], stalls: [], span: { began: "2026-11-08 08:08", merged: "2026-11-08 14:20" } };
 const OK = "ok: report.md: 1 merged, 3 left to do", said = (...of) => of.map(([n, option, note = "", by = "self"]) => ({ n, option, by, note })), BOTH = said([1, FIX, WORDS], [2, LATER]);
@@ -98,7 +98,7 @@ for (const { name, root } of copies(NAME)) {
     fs.rmSync(h.at("answers", `${id}.json`));
     put(".gone.json"); // the hub set `left: 0` first: the sync has put the file aside
     for (const args of [["--answers", id], ["--answers", id], []]) assert.deepEqual([h.build(...args), answers()], [OK, [{ option: FIX, by: "recommended", note: WORDS }, { option: LATER, by: "self", note: "" }, undefined]]);
-    assert.deepEqual(fs.readFileSync(h.at("report.md"), "utf8").split("\n").filter(l => /^\d\. /.test(l)), ["1. First: x **Decided, as recommended:** Fix it \\<now\\>. Only \\<b\\>\"after\"\\</b\\> May and 'not' before \\& then", "2. Second: x **Decided:** Decide later", "3. Filed: x → https://example.com/issues/9"]);
+    assert.deepEqual(fs.readFileSync(h.at("report.md"), "utf8").split("\n").filter(l => /^\d\. /.test(l)), ["1. First: x **Decided, as recommended:** Fix it \\<now\\>. Only \\<b\\>\"after\"\\</b\\> May and 'not' \\~\\~before\\~\\~ \\& then", "2. Second: x **Decided:** Decide later", "3. Filed: x → https://example.com/issues/9"]);
   });
 
   test(`${name}: an answer of the chat goes into the report by the same script, one that nobody gave stays open, and one that does not fit is refused whole`, async t => {

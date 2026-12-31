@@ -517,7 +517,7 @@ index 71b2c69..efa9c13 100644
  const WORK = /\.(patch|bundle)$/i;
  // A name as a file system that ignores case and Unicode form holds it.
 diff --git a/skills/hub/scripts/report.cjs b/skills/hub/scripts/report.cjs
-index 96937d2..af0f2a0 100644
+index 96937d2..51ab0b3 100644
 --- a/skills/hub/scripts/report.cjs
 +++ b/skills/hub/scripts/report.cjs
 @@ -2,26 +2,43 @@
@@ -758,7 +758,7 @@ index 96937d2..af0f2a0 100644
  
  const cell = s => String(s).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim();
  const flat = s => String(s).replace(/\s*\n\s*/g, " ").trim();
-+const plain = s => flat(s).replace(/[\\`*_[\]<>&#|]/g, "\\$&"); // words that stand in the report as they were typed
++const plain = s => flat(s).replace(/[\\`*_[\]<>&#|~]/g, "\\$&"); // words that stand in the report as they were typed
  
  // The walkthroughs are linked as files: the page of the report can come from a server that ends with the hub.
  function markdown(r, lang, files) {
