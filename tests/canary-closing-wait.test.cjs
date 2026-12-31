@@ -42,7 +42,7 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([W.waits, W.closes].map(part => at.html.includes(part)), [true, false], "nothing says that the hub closes by itself");
     // The answer is given on the page only while the sync takes one there: its live.js then names what it asks (asked), and lists an answer that is out.
     const out = { id: "a", at: 1, kind: "close", ref: "close" }, old = new Date(Date.now() - 600000).toISOString();
-    for (const [why, live, how] of [["it takes them", { asked: "h" }, "here"], ["they are out", { asked: "h", answers: [out] }, "sent"], ["an older sync", {}, "chat"], ["a sync that stopped", { asked: "h", at: old }, "chat"], ["no way to send", { asked: "h", walk: null }, "chat"]]) {
+    for (const [why, live, how] of [["it takes them", { asked: "h" }, "here"], ["they are out", { asked: "h", answers: [out] }, "sent"], ["an older sync", {}, "chat"], ["a sync that stopped", { asked: "h", at: old }, "chat"], ["no way to send", { asked: "h", walk: null }, "chat"], ["they are out, and no way to send", { asked: "h", walk: null, answers: [out] }, "sent"], ["they are out, and a sync that stopped", { asked: "h", at: old, answers: [out] }, "chat"]]) {
       const row = (await page(root, { ...LEFT, lang }, { ...session("waiting"), ...live })).rows.find(r => r.startsWith('<li class="tn-end">'));
       assert.deepEqual(["here", "sent", "chat"].filter(k => row.includes(W[k])), [how], why);
     }

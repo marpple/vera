@@ -1059,7 +1059,7 @@ index ce52c8a..4c4dd0f 100644
 +  else if ("closing" in S && S.closed !== true) for (const i of list(S.lanes).filter(l => isObj(l) && l.countsAsPr).flatMap(l => list(l.items)).filter(i => isObj(i) && i.status !== "merged")) problem(name(i.id), "status", i.status, '"merged" while closing stands: take closing out before work goes on');
  
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index b86d976..89f0613 100644
+index b86d976..9020c25 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -978,2 +978,21 @@ ol.todo.todo .how { line-height: 1.35; }
@@ -1105,9 +1105,9 @@ index b86d976..89f0613 100644
 +  drawTabs(endN, waitsEnd);
 +  const HK = waitsEnd ? { ...T.hubCard, closing: T.close.waits } : T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
    const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
-@@ -2380,2 +2412,3 @@ function render() {
+@@ -2453,2 +2485,3 @@ function render() {
    if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
-+  if (waitsEnd) todoN = todo.unshift({ id: "", tone: "end", kind: T.close.tabs[2], waitKind: T.close.next, text: T.close.text(endN), opts: `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: T.close.how[stale || !answerAt() || !L.asked ? "chat" : L.answers.some(a => a && a.kind === "close") ? "sent" : "page"] }); // asked: the sync takes the answers of that page
++  if (waitsEnd) todoN = todo.unshift({ id: "", tone: "end", kind: T.close.tabs[2], waitKind: T.close.next, text: T.close.text(endN), opts: `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: T.close.how[!stale && list(L?.answers).some(a => a && a.kind === "close") ? "sent" : stale || !answerAt() || !L.asked ? "chat" : "page"] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
    if (warns.length) todoN = todo.unshift(...warns);
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
 index c9aef37..ec1f514 100644
