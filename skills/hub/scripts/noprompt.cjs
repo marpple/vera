@@ -67,30 +67,40 @@ function developerAsks({ top, common }, cwd, line) {
     return [...dirs.flatMap(d => ["settings.json", "settings.local.json"].map(n => path.join(d, ".claude", n))), ...own.flatMap(d => ["settings.json", "remote-settings.json"].map(n => path.join(d, n))),
       path.join(policy, "managed-settings.json"), ...(there(() => fs.readdirSync(more)) || []).filter(n => n.endsWith(".json")).map(n => path.join(more, n)),
       ...["", os.userInfo().username].map(u => path.join("/Library/Managed Preferences", u, "com.anthropic.claudecode.plist"))]
-      .some(f => [JSON.parse(there(() => fs.readFileSync(f, "utf8"))?.trim() || "{}").permissions?.ask ?? []].flat().some(rule => mayName(String(rule), line, [top, main, ...own], dirs.at(-1))));
+      .some(f => [JSON.parse(there(() => fs.readFileSync(f, "utf8"))?.trim() || "{}").permissions?.ask ?? []].flat().some(rule => mayName(String(rule), line, [top, main, process.env.CLAUDE_PROJECT_DIR || top, ...own], dirs)));
   } catch { return true; } // a file that cannot be read may hold such a rule; an empty one holds none
 }
-const plain = t => t.replace(/\\\n|['"\\]/g, "").replace(/\s+/g, " ");
+const plain = t => t.normalize("NFC").replace(/\\\n|['"\\]/g, "").replace(/\s+/g, " ");
 // Whether the text holds the parts one after the other: what a rule with a * between them asks. The time of one regular expression for it grows steeply with the text.
 const inOrder = (parts, text) => { let at = 0; return parts.every(p => { const i = text.indexOf(p, at); at = i + p.length; return i >= 0; }); };
-function mayName(rule, line, roots, cwd) {
+function mayName(rule, line, roots, dirs) {
   const [, tool, body] = rule.match(/^\s*([^(]*?)\s*(?:\(([^]*)\))?\s*$/) || [rule, "*"];
   if (/^bash$/i.test(tool) || tool.includes("*")) return body === undefined || inOrder(plain(body).replace(/(:| )\*$/, "*").split("*"), plain(line));
   if (!/^(read|edit|write|notebookedit|multiedit)$/i.test(tool)) return false; // a rule for another tool reaches no command
-  return body === undefined || mayReach(body, plain(line).toLowerCase(), roots, cwd);
+  return body === undefined || mayReach(body, line, roots, dirs);
 }
-// A rule for files may reach the line when each folder and file it names stands in the line, or is a folder the shell stands in below the place the
-// rule counts from; or when an rm in the line names one of them. What a pattern leaves open is a *, and of {a,b} one is enough. Letters count in either case.
-function mayReach(body, said, roots, cwd) {
-  const choices = [], open = plain(body.replace(/\\[^]/g, "*").replace(/\[[^]*\]|\[[^]*$|\?/g, "*")).toLowerCase().replace(/\{([^{}]*)\}/g, (_, list) => { choices.push(list.split(",")); return "*"; });
-  if (/[{}]/.test(open)) return true; // one group in another, or one that is not closed
+// The words of the line that are a pattern of the shell, cut at each *. What a quote, a backslash or a variable hides is a * too, but makes no word a
+// pattern. A shell that gets its commands as a text reads the quoted signs as well.
+const SIGNS = /[\s/;&|()<>`{},$=]+/;
+const patterns = line => (/(^|\s)-\w*c\b|\beval\b/.test(line) ? line : line.replace(/(?:'[^']*|"(?:\\[^]|[^"\\])*)(['"]?)/g, (q, end) => end ? q.replace(/[^\w./~-]/g, "\0") : q))
+  .replace(/\\[^\w]|\$(\{[^{}]*\}|\w+|[?*@#!$-])/g, "\0").replace(/\{[^{}\s]*\}/g, g => /,|\.\./.test(g) ? "*" : g).replace(/\[[^\s[\]]+\]|\?/g, "*").toLowerCase().split(SIGNS).filter(w => w.includes("*")).map(w => plain(w).split(/[*\0[\]]/));
+// Whether one name can fit both, each cut at its *: their starts and their ends agree, and a name without a * holds the parts of the other.
+const fits = (a, b) => (a[0].startsWith(b[0]) || b[0].startsWith(a[0])) && (a.at(-1).endsWith(b.at(-1)) || b.at(-1).endsWith(a.at(-1))) && (a.length > 1 || inOrder(b, a[0])) && (b.length > 1 || inOrder(a, b[0]));
+// A rule for files may reach the line when each folder and file it names stands in the line, fits a pattern there or is a folder the session is in; or
+// when an rm in the line names one of them. What a pattern of the rule leaves open is a *, and of {a,b} one is enough. Letters count in either case.
+function mayReach(body, line, roots, dirs) {
+  const choices = [], open = plain(body.replace(/\\[^]/g, "*").replace(/\[[^\]/]*\]|\?/g, "*")).toLowerCase().replace(/\{([^{}]*)\}/g, (_, list) => { choices.push(list.split(",")); return "*"; });
+  if (/[[\]{}]/.test(open)) return true; // a group in another, or one that this does not read
   const names = text => text.split("/").map(n => n.split("*")).filter(parts => parts.some(p => /[^.~]/.test(p)));
   const needs = [...names(open).map(parts => [[parts]]), ...choices.map(list => list.map(one => names(`*${one}*`)))];
-  const forms = dir => { try { return [dir, fs.realpathSync(dir)]; } catch { return [dir]; } }, from = body.startsWith("//") ? ["/"] : body.startsWith("~") ? [os.homedir()] : roots;
-  const below = from.flatMap(forms).flatMap(root => forms(cwd).map(dir => path.relative(root, dir).toLowerCase().split(path.sep))).filter(way => way[0] !== "..").flat();
-  const is = (parts, name) => parts.length > 1 ? inOrder(parts, name) : parts[0] === name;
-  return needs.every(ways => ways.some(way => way.every(parts => parts.every(p => said.includes(p)) || below.some(name => is(parts, name)))))
-    || (/\brm\b/.test(said) && said.split(/[\s/;&|()<>`{},$=]+/).some(word => needs.flat(2).some(parts => is(parts, word))));
+  // A folder counts by its names below the place the rule counts from: the root, the home folder, or one of the session's. The line may go back to a folder
+  // the session was in. The shell can stand outside all of these: then each name of its folder counts for a rule that is relative to it.
+  const forms = dir => { try { return [dir, fs.realpathSync(dir)]; } catch { return [dir]; } }, far = body.startsWith("//") ? ["/"] : body.startsWith("~") ? [os.homedir()] : null, from = (far || roots).flatMap(forms);
+  const below = dir => from.map(root => path.relative(root, dir).split(path.sep)).filter(way => way[0] !== ".."), cwd = forms(dirs.at(-1)).at(-1);
+  const folders = [...dirs.flatMap(forms).flatMap(below).flat(), ...(far || below(cwd).length ? [] : cwd.split(path.sep))].map(name => [plain(name).toLowerCase()]);
+  const said = plain(line).toLowerCase(), there = [...folders, ...patterns(line)];
+  return needs.every(ways => ways.some(way => way.every(parts => parts.every(p => said.includes(p)) || there.some(name => fits(parts, name)))))
+    || (/\brm\b/.test(said) && [...said.split(SIGNS).map(word => [word]), ...patterns(line)].some(word => needs.flat(2).some(parts => fits(parts, word))));
 }
 
 // Codex reads the same hooks.json and asks for ordinary commands too: its input holds turn_id, and there nothing is said.

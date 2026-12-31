@@ -40,9 +40,9 @@ function lab(prefix, list, under = "") {
   l.run = id => l.orca(`[ "$1 $2 $3" = "orchestration run-current --json" ] && printf '%s' '${JSON.stringify({ ok: true, result: { runId: id } })}'`);
   l.state(); l.record("high"); l.run(RUN);
   put(path.join(l.repo, ".git", list), l.hub + "\n");
-  l.fire = (over = {}, { dir = l.repo, late = 0, stdin, script = path.join(ROOT, prefix, "skills/hub/scripts/noprompt.cjs"), PATH = `${l.bin}${path.delimiter}${process.env.PATH}` } = {}) => {
+  l.fire = (over = {}, { dir = l.repo, home = l.home, late = 0, stdin, script = path.join(ROOT, prefix, "skills/hub/scripts/noprompt.cjs"), PATH = `${l.bin}${path.delimiter}${process.env.PATH}` } = {}) => {
     const input = { session_id: "s1", cwd: dir, permission_mode: "bypassPermissions", hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: LINE }, permission_suggestions: [], ...over };
-    const env = { ...process.env, HOME: l.home, CLAUDE_CONFIG_DIR: "", CLAUDE_PROJECT_DIR: dir, PATH };
+    const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: "", CLAUDE_PROJECT_DIR: dir, PATH };
     return new Promise(done => {
       const child = execFile(process.execPath, [script], { cwd: os.tmpdir(), env, timeout: 20000 }, (e, stdout, stderr) => done({ status: e ? e.code : 0, stdout, stderr }));
       child.stdin.on("error", () => {}); // it may end before it reads
@@ -56,6 +56,17 @@ function lab(prefix, list, under = "") {
     return out.hookSpecificOutput.decision.message;
   };
   l.silent = async (what, ...how) => assert.deepStrictEqual(await l.fire(...how), { status: 0, stdout: "", stderr: "" }, `${what}: not left as it is`);
+  // Each case [rule, line, more] on its own, with a home folder whose settings hold the rule: the cases whose answer is not the wanted one.
+  l.wrong = async (wanted, cases) => {
+    const wrong = [], one = async ([rule, line, more], i) => {
+      const home = path.join(l.home, wanted + i), over = typeof more === "function" ? more(home) : more;
+      ask(path.join(home, ".claude", "settings.json"), rule); if (over?.cwd) fs.mkdirSync(over.cwd, { recursive: true });
+      const { stdout, status } = await l.fire({ ...says(line), ...over }, { home });
+      if (status !== 0 || (stdout ? "refused" : "asks") !== wanted) wrong.push(`${rule} | ${line.replace(LINE, "")} | ${over?.cwd ? path.relative(l.repo, over.cwd) : ""}`);
+    };
+    for (let i = 0; i < cases.length; i += 6) await Promise.all(cases.slice(i, i + 6).map((c, k) => one(c, i + k)));
+    return wrong;
+  };
   return l;
 }
 
@@ -125,21 +136,32 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
       const l = lab(prefix, list, under);
       for (const rule of rules) { ask(path.join(l.home, ".claude", "settings.json"), rule); for (const line of REPORTED) for (const dir of [l.repo, l.worker]) await l.refused(`${rule}, a checkout under ${under}/: ${line}`, says(line), { dir }); }
     }
+    // A test, a status, a quoted sign and a pattern that fits no name of the rule name nothing either.
+    const l = lab(prefix, list, "src"), rules = ["Edit(src/**)", "Edit(deploy/[ab].pem)", "Read(~/.ssh/**)"];
+    assert.deepStrictEqual(await l.wrong("refused", rules.flatMap(rule => ['; [ -n "$x" ] && echo $?', "; for f in *.js; do echo $f; done", "; grep 'a*b' c", ' > "$F"'].map(end => [rule, LINE + end]))), []);
   });
 
   test(`${channel}: a rule that may name the line keeps the prompt, by the line, the shell's folder or an rm`, async () => {
-    const l = lab(prefix, list, "src"), main = path.join(l.repo, ".claude", "settings.json"), inside = name => ({ cwd: path.join(l.repo, name) });
-    for (const name of ["deploy", "migrations"]) fs.mkdirSync(path.join(l.repo, name));
-    fs.mkdirSync(path.join(l.home, "work")); fs.symlinkSync(path.join(l.repo, "deploy"), path.join(l.repo, "link"));
-    for (const [rule, tail, more] of [["Bash(git push *)", "; git push origin a"], ["Edit(src/**)", " > src/a"], ["Edit(.env*)", " > .env.local"], ["Read(~/.ssh/**)", "; cat ~/.ssh/a"], ["Edit(it's/**)", ' > "it\'s/a"'],
-      ["Edit(**/*.{pem,key})", " > a.key"], ["Edit(**/*.{pem,key})", " > a.{crt,pem}"], ["Edit(migrations/[0-9]*.sql)", " > migrations/01.sql"], ["Edit({a,{b,c}}/d)", " > c/d"], ["Edit(deploy/**)", " > Deploy/a"],
+    const l = lab(prefix, list, "src"), inside = name => ({ cwd: path.join(l.repo, name) }), beside = name => ({ cwd: path.join(path.dirname(l.hub), name) });
+    fs.mkdirSync(path.join(l.repo, "deploy")); fs.symlinkSync(path.join(l.repo, "deploy"), path.join(l.repo, "link"));
+    const cases = [
+      // By the line.
+      ["Bash(git push *)", "; git push origin a"], ["Edit(src/**)", " > src/a"], ["Edit(.env*)", " > .env.local"], ["Read(~/.ssh/**)", "; cat ~/.ssh/a"], ["Edit(it's/**)", ' > "it\'s/a"'], ["Edit(deploy/**)", " > Deploy/a"],
+      ["Edit(**/*.{pem,key})", " > a.key"], ["Edit(**/*.{pem,key})", " > a.{crt,pem}"], ["Edit(**/*.pem)", " > a.{crt,pem}"], ["Edit(migrations/[0-9]*.sql)", " > migrations/01.sql"], ["Edit({a,{b,c}}/d)", " > c/d"], ["Edit([]a]b/**)", " > ab/c"],
+      // By a word of the line that is a pattern of the shell.
+      ["Edit(migrations/[0-9]*.sql)", "; for f in migrations/*; do echo x > $f; done"], ["Edit(migrations/[0-9]*.sql)", "; sed -i '' s/a/b/ migrations/*"], ["Edit(deploy/?.pem)", "; cat deploy/*"], ["Edit(**/*.{pem,key})", "; cat deploy/server.*"],
+      ["Edit(deploy/a.pem)", "; cat dep*/[ab].pem"], ["Edit(deploy/a.pem)", "; cat $D*/?.pem"], ["Edit(deploy/a.pem)", '; $=s -c "cat deploy/*"'], ["Edit(a b/**)", '; cat "a b"*/c'],
+      // By the folder the shell stands in, below the place the rule counts from or outside every such place.
       ["Edit(deploy/**)", " > a", inside("deploy")], ["Edit(deploy/**)", " > a", inside("link")], ["Edit(dep*/**)", " > a", inside("deploy")], ["Edit({dep,con}*/**)", " > a", inside("deploy")], ["Edit(migrations/[0-9]*.sql)", " > 01.sql", inside("migrations")],
-      [`Edit(/${l.repo}/**)`, ""], ["Edit(~/work/**)", " > a", { cwd: path.join(l.home, "work") }],
-      ...["; rm -r deploy", "; rm -r deploy&& echo a", "; rm -r deploy|cat", "; rm -r deploy&", "; rm -r deploy>a", "; (rm -r deploy)"].flatMap(t => [["Edit(deploy/keys/**)", t], ["Edit({conf,deploy}/keys/**)", t]])]) {
-      ask(main, rule); await l.silent(`${rule} and a line that ends in ${tail}`, { ...says(LINE + tail), ...more });
-    }
+      ["Edit(app[12]/deploy/[ab].pem)", " > a.pem", inside("app1/deploy")], ["Edit(it's/**)", " > a", inside("it's")], ["Edit(a  b/**)", " > a", inside("a  b")], ["Edit(한글/**)", " > a", inside("한글".normalize("NFD"))],
+      [`Edit(/${l.repo}/**)`, ""], ["Edit(~/work/**)", " > a", home => ({ cwd: path.join(home, "work") })], ["Edit(secrets/**)", " > a", beside("secrets")], ["Edit(../hub/**)", " > a", beside("hub")], ["Edit(../hub/state.js)", " > state.js", beside("hub")],
+      ...["$OLDPWD", "$CLAUDE_PROJECT_DIR"].map(dir => [`Edit(/${l.repo}/deploy/**)`, `; cd "${dir}" && echo b > deploy/a`, beside("hub")]),
+      // By an rm of one of the rule's folders.
+      ["Edit([Ss]ecrets/[Kk]eys/**)", "; (rm -r Secrets)"], ["Edit(app[12]/deploy/[ab].pem)", "; rm -r app1/deploy"], ["Edit(deploy/keys/**)", "; rm -r dep*"],
+      ...["; rm -r deploy", "; rm -r deploy&& echo a", "; rm -r deploy|cat", "; rm -r deploy&", "; rm -r deploy>a", "; (rm -r deploy)"].flatMap(end => [["Edit(deploy/keys/**)", end], ["Edit({conf,deploy}/keys/**)", end]])];
+    assert.deepStrictEqual(await l.wrong("asks", cases.map(([rule, end, more]) => [rule, LINE + end, more])), []);
     // The settings of the folder the session started in count by themselves, where the shell stands elsewhere.
-    fs.rmSync(main); ask(path.join(l.repo, "app", ".claude", "settings.json"), "Bash(kill *)");
+    ask(path.join(l.repo, "app", ".claude", "settings.json"), "Bash(kill *)");
     await l.silent("a session that started beside the rule, its shell in the hub folder", { cwd: l.hub }, { dir: path.join(l.repo, "app") });
   });
 
@@ -147,7 +169,8 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
     const l = lab(prefix, list), user = path.join(l.home, ".claude", "settings.json");
     for (const text of ["", "\n"]) { put(user, text); await l.refused(`settings of ${text.length} bytes`); }
     ask(user, "Bash(*foo*bar*baz*)"); await l.refused("a line of 6,000 characters", says(`${LINE}; echo ${"foobar".repeat(1000)}`));
-    await l.silent("the rule and a line it matches", says(LINE + "; echo a foo bar baz"));
+    ask(user, "Edit(deploy/a.pem)"); await l.refused("a quote that is not closed", says(`${LINE}; echo ${'\\"'.repeat(140000)}`));
+    ask(user, "Bash(*foo*bar*baz*)"); await l.silent("the rule and a line it matches", says(LINE + "; echo a foo bar baz"));
   });
 
   test(`${channel}: orca is asked once, however many hubs are open, and one that ignores the signal holds nothing up`, async () => {
@@ -190,7 +213,7 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
       /\n *Send your shell[^\n]*begins with `Vera hub:`[^\n]*once/]) assert.match(text, part, name);
     const allow = doc("references/allow-list.md"), part = allow.slice(allow.indexOf("\n**A prompt nobody answers.**"), allow.indexOf("\n**What a rule is compared with.**"));
     for (const said of [/approves nothing/, /not one of the refusals of \[SKILL\.md\]\(\.\.\/SKILL\.md\), "Precedence", or of protocol rule 13/, /\n- A worker[^\n]*every mode but auto and plan[^\n]*already allow/,
-      /\n- Your own session[^\n]*only in `bypassPermissions` mode[^\n]*still waits/, /\n- In auto mode[^\n]*classifier/, /\n- What the developer asked to be asked about still asks/, /\n- [^\n]*Claude app/, /\n- Not covered:[^\n]*floating terminal that was started outside the repo/, /\n- Not covered:[^\n]*managed preferences file/, /settings file that cannot be read/]) assert.match(part, said);
+      /\n- Your own session[^\n]*only in `bypassPermissions` mode[^\n]*still waits/, /\n- In auto mode[^\n]*classifier/, /\n- What the developer asked to be asked about still asks[^\n]*only through a variable/, /\n- [^\n]*Claude app/, /\n- Not covered:[^\n]*floating terminal that was started outside the repo/, /\n- Not covered:[^\n]*managed preferences file/, /settings file that cannot be read/]) assert.match(part, said);
     assert.match(allow, /\n[^\n]*The hook of "A prompt nobody answers" below refuses two of these[^\n]*only outside the limits of that hook\.\n\nWhat still asks/);
     const orca = doc("references/dashboard.md"), prompts = orca.slice(orca.indexOf("\n## Worker permission prompts"), orca.indexOf("\n## Sentences"));
     assert.match(prompts, /Orca does not learn that Vera's hook refused a line[^\n]*about two minutes[^\n]*answer nothing/);
