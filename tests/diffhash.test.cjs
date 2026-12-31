@@ -346,6 +346,14 @@ test("diff.context, diff.interHunkContext and diff.indentHeuristic do not change
   assert.strictEqual(hashOf(s.wt, "origin/main", "HEAD"), before);
 });
 
+test("GIT_DIFF_OPTS and diff.suppressBlankEmpty change neither form of the hash", t => {
+  const lines = ["", "a", "", "b", "", "c", ""], s = build(t, d => put(d, "f.txt", lines.join("\n") + "\n"), d => put(d, "f.txt", lines.join("\n").replace("b", "b2") + "\n"));
+  const both = (extra = {}) => ["--v1", ""].map(form => { const r = run(extra, ...(form ? [form] : []), s.wt, "origin/main", "HEAD"); assert.match(r.out, /^[0-9a-f]{40}\n$/); return r.out; }), before = both();
+  for (const opts of ["-u0", "-u3", "--unified=9"]) assert.deepStrictEqual(both({ GIT_DIFF_OPTS: opts }), before, opts);
+  git(s.wt, "config", "diff.suppressBlankEmpty", "true");
+  assert.deepStrictEqual(both(), before, "diff.suppressBlankEmpty");
+});
+
 test("a function name or line number in the hunk header does not change the hash", t => {
   const body = n => ["function f() {", ...Array.from({ length: n }, (_, i) => `  pad${i}();`), "  a();", "  b();", "  c();", "}"].join("\n") + "\n";
   const hashFor = (name, pad) => {

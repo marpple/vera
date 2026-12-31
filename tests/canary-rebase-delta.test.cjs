@@ -331,10 +331,14 @@ test("a change git carried over by itself among other lines than it passed with 
   assert.deepEqual(git(dir, "show", `${head}:shift.txt`).split("\n").slice(27, 34), ["line 27", "line 28", "line 29", "line 30 of the item", "line 31", "line 32", "line 33 of the other"], "lines 28 to 34 of the head");
   assert.deepEqual(git(dir, "diff", "--name-only", r.tree, head).split("\n"), ["again.txt", "anew.txt", "api.js", "between.txt", "blank.txt", "edge.txt", "left.txt", "over.txt", "pair.txt", "self.txt", "shift.txt"], "only what the worker wrote differs from the tree");
   assert.ok(!git(dir, "diff", r.tree, head).includes("requireAdmin"), "the diff against the tree does not show the guard: git put it there");
-  // With this setting git prints an empty unchanged line with nothing before it, as in blank.txt and self.txt above the change: the
-  // list is the same, and so the line of self.txt is still counted as line 11.
+  // With this setting git prints an empty unchanged line with nothing before it, as in blank.txt and self.txt above the change, and
+  // with this variable it prints other lines of context than it is asked for: the hash that passed is found, and the list is the same.
   git(dir, "config", "diff.suppressBlankEmpty", "true");
-  assert.deepEqual(listed(dir, "main", head, item, hash(dir, "main", item), { then: m0, now: m1 }), r);
+  assert.deepEqual(listed(dir, "main", head, item, passed, { then: m0, now: m1 }), r);
+  git(dir, "config", "--unset", "diff.suppressBlankEmpty");
+  t.after(() => delete env.GIT_DIFF_OPTS);
+  env.GIT_DIFF_OPTS = "-u0";
+  assert.deepEqual(listed(dir, "main", head, item, passed, { then: m0, now: m1 }), r);
 });
 
 // Two handlers with the same lines around the place a guard goes: what a list of parts must tell apart.
