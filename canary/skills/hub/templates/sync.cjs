@@ -1352,6 +1352,11 @@ function outstanding() {
     return !answered(rounds.get(m.round), m);
   });
 }
+// A PR request whose page showed another PR than the item has now, or none, approves nothing: --feedback lists it with why, and no page
+// counts it as the round's approval. Not once the round is approved: the request without a PR is then the one that opened it.
+const PR_CHANGED = "the item's pull request changed";
+const overtaken = (s, m) => m.action === "proceed" && itemsOf(s).some(i => i.walkthrough === m.round && i.walkApproved !== m.round && !samePr(m, i));
+const walkMail = s => outstanding().map(m => overtaken(s, m) ? { ...m, stale: PR_CHANGED } : m);
 // The requests this hub session was told about, by a wait or by --feedback: a wait ends once for each, not again while it is
 // open. The file names the session, so the wait of one that resumed the hub still ends for a request the last one left.
 // It holds ids and no time, since a clock that is set back would hide a new request.
@@ -1371,7 +1376,7 @@ function walkAsked(S) {
   let mail = [];
   try { mail = messages(); } catch {}
   for (const m of mail) {
-    const i = m.action === "proceed" && ["low", "very-low"].includes(m.level) && items.find(x => x.walkthrough === m.round && x.reviewedDiff && x.reviewedDiff === m.diff && samePr(m, x));
+    const i = m.action === "proceed" && ["low", "very-low"].includes(m.level) && items.find(x => x.walkthrough === m.round && x.reviewedDiff && x.reviewedDiff === m.diff && !overtaken(S, m));
     if (!i) continue;
     try { const d = roundData(m.round); if (d.head === m.head && !answered(d, m)) asked[i.id] = { round: m.round, ...(late(MAIL, m.id) ? { late: true } : {}) }; } catch {}
   }
@@ -1382,12 +1387,12 @@ function feedback(wait) {
   voidHeld(s);
   if (s.closed) { // sent between the hub's last look and the close: listed once, whatever a notice or a wait said of it
     const unread = (dir, list) => list.filter(m => !marked(m.id, "read", dir)).map(m => ({ ...m, closed: "the hub closed before you read it" }));
-    const walk = unread(MAIL, outstanding()), answers = [...unread(ANSWERS, answerMail()), ...unhandled(s)];
+    const walk = unread(MAIL, walkMail(s)), answers = [...unread(ANSWERS, answerMail()), ...unhandled(s)];
     console.log(JSON.stringify([...walk, ...answers]));
     for (const m of walk) mark(m.id, "read", MAIL);
     return answers.forEach(a => mark(a.id, "read"));
   }
-  const walk = outstanding(), answers = unhandled(s);
+  const walk = walkMail(s), answers = unhandled(s);
   if (!wait || freshWalks(s).length || freshAnswers(s).length) {
     console.log(JSON.stringify([...walk, ...answers]));
     notice(answers); noticeWalks(s, walk);
@@ -1470,7 +1475,7 @@ function walkRequest(req, res) {
       if (!i || s.closed || i.walkthrough !== b.round || b.head !== d.head || i.status === "merged" || i.reviewPending) return end(409);
       const level = s.autonomy || "low";
       voidHeld(s);
-      const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m));
+      const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m) && !overtaken(s, m));
       // A round takes one approval, from either page: this one looks into the dashboard's inbox, and answerRequest into this one.
       const clicked = openAnswers(s).some(a => !a.stale && a.kind === "walk" && a.round === b.round);
       const approved = clicked || i.walkApproved === b.round || mail.some(m => m.action === "proceed"), ready = !approved && walkReady(s, i, d);
@@ -1601,7 +1606,7 @@ function staleWhy(s, a, t) {
   if (a.kind === "decision" && a.ref === "PLAN" && a.plan !== planOf(s)) return "the plan changed";
   if (a.kind === "decision" && !sameChange(a, t.d)) return "the change that waits for its commit is another one";
   if (a.kind === "walk" && (t.i.walkthrough !== a.round || t.i.reviewedDiff !== a.diff)) return "the walkthrough round or the reviewed code changed";
-  if (a.kind === "walk" && !samePr(a, t.i)) return "the item's pull request changed";
+  if (a.kind === "walk" && !samePr(a, t.i)) return PR_CHANGED;
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
   // One stored before the pages sent the hash has none, and is read as it was.
   if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";

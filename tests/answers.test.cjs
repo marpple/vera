@@ -1002,6 +1002,30 @@ test("a walkthrough whose pull request GitHub reports as closed or merged takes 
   for (const [id, pr] of [["N2", 42], ["N3", 43]]) assert.strictEqual((await h.post({ kind: "walk", ref: id, round: id + "-w1", diff: "0f1e2d3c", pr })).status, 409, id);
 });
 
+test("an approval sent from the walkthrough page counts nowhere once the pull request of its item changed, and its round then takes one new approval", async t => {
+  for (const [from, to] of [[undefined, 41], [41, 43], [41, undefined]]) {
+    const at = (pr, o = {}) => state({ items: [opened("N1", { pr, ...o })], top: TOP }), h = await hub(t, at(from)), what = `${from} to ${to}`;
+    saveRound(h, "N1");
+    const sends = async pr => { const r = await h.walk({ action: "proceed", round: "N1-w1", head: "d4e5f6a", diff: "0f1e2d3c", pr, text: "Yes" }); return [r.status, r.body.why]; };
+    const page = async () => { const { body: b } = await h.walk({ action: "read", round: "N1-w1", head: "d4e5f6a" }); return [b.ready, b.mail.length]; };
+    assert.deepStrictEqual(await sends(from), [201, undefined], what);
+    assert.deepStrictEqual([await page(), h.feedback().map(m => m.stale)], [[false, 1], [undefined]], `${what}: it waits for the hub`);
+    h.write(at(to));
+    assert.deepStrictEqual(h.feedback().map(m => [m.action, m.pr, m.stale]), [["proceed", from, "the item's pull request changed"]], `${what}: the hub reads why it counts no more`);
+    assert.deepStrictEqual(await page(), [true, 0], `${what}: the page offers the approval again`);
+    assert.deepStrictEqual(await sends(to), [201, undefined], what);
+    assert.deepStrictEqual(h.feedback().map(m => [m.pr, !!m.stale]), [[from, true], [to, false]], what);
+    assert.deepStrictEqual(await sends(to), [409, "approved"], `${what}: one approval for a round`);
+    assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c", pr: to })).status, 409, `${what}: from either page`);
+  }
+  // The approval that opened the pull request is no old one, though the hub has not noted yet that it acted on it.
+  const none = state({ items: [opened("N1", { pr: undefined })], top: TOP }), h = await hub(t, none);
+  saveRound(h, "N1");
+  assert.strictEqual((await h.walk({ action: "proceed", round: "N1-w1", head: "d4e5f6a", diff: "0f1e2d3c", text: "Yes" })).status, 201);
+  h.write(state({ items: [opened("N1", { status: "pr", phases: 6, walkApproved: "N1-w1" })], top: TOP }));
+  assert.deepStrictEqual(h.feedback().map(m => m.stale), [undefined]);
+});
+
 for (const lang of ["en", "ko"]) test(`${lang}: the ticket and the walkthrough page of an open pull request offer the same approval, which says what it sets off`, async t => {
   const T = WITH_PR[lang], top = { ...TOP, lang }, at = o => state({ items: [opened("N1", o)], top }), h = await hub(t, at());
   saveRound(h, "N1"); saveRound(h, "N1", 2);
@@ -1046,6 +1070,8 @@ test("the hub sends the developer only to a place that takes the answer, and fol
   assert.doesNotMatch(skill, /waits on a prompt; the dashboard lists it too/);
   const where = part("## Where you send the developer", "\n## ");
   for (const re of [/\| A worker's permission prompt \| That worker's terminal/, /\| A walkthrough [^|]*\| [^|]*with its pull request open or not/, /\| A decision \| [^|]*with \`chat\`, the chat alone/, /\| A merge \| [^|]*closed, conflicting, or failing/, /\| An item on hold \| The chat alone[^|]*stays in the list and says that it is on hold: never say that it was taken off/]) assert.match(where, re);
+  assert.match(where, /\| A merge \|[^\n]*A merge with `--admin`: the chat alone, by an answer that names the bypass/);
+  assert.match(part("- A `proceed`", "\n"), /one with `stale`[^.]*its `pr` is not the item's[^.]*: do not act on it/);
   assert.match(walk, /with its pull request open already, the first choice is \*\*Approve the walkthrough\*\*/);
   assert.match(part("| `walk` |", "\n"), /With `pr`, that pull request is open already: do what "Approved" says for an open one\. It is never the approval of its merge/);
   assert.match(part("- A `proceed`", "\n"), /It approves this round, never a merge/);
