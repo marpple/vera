@@ -1269,7 +1269,7 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
     const lines = ref("code-review.md").split("\n"), at = lines.findIndex((l) => l.startsWith("- **To `very-low`** while workers run"));
     // Inside the item that SKILL.md sends the hub to at that change, and not beside it.
     const step = lines[at + 1];
-    assert.match(step, /^ {2}- \*\*What a refused line left over\*\*[^\n]*Before that `send`, look in `log` and in the decisions [^\n]*`git -C <worktree path> status --porcelain --untracked-files=all -- <file>` prints/);
+    assert.match(step, /^ {2}- \*\*What a refused line left over\*\*[^\n]*Before that `send`, look in `log`, in `<hub>\/log\.md` when it exists, and in the decisions [^\n]*`git -C <worktree path> status --porcelain --untracked-files=all -- <file>` prints/);
     assert.match(step, /Tell the developer[^\n]*goes into the worker's next commit, where they see it in the change they approve, unless they delete it themselves first/);
     assert.match(step, /In that `send`, give the worker the reply of \[allow-list\.md\]\(allow-list\.md\), "A leftover at `very-low`"/);
     assert.match(ref("allow-list.md"), /\n- The item can go on without the line[^\n]*At a change to `very-low`, \[code-review\.md\]\(code-review\.md\), "When the level changes, and cleanup", says what happens to what is left over/);
