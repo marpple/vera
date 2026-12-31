@@ -243,6 +243,7 @@ const sameChange = (from, head, file, root) => {
 
 // The mode and the content of a path in a commit, "" when it is not there.
 const entry = (at, file) => git(["ls-tree", at, "--", file]).replace(/\t.*$/s, "");
+const modeOf = (at, file) => entry(at, file).split(" ")[0], contentOf = (at, file) => entry(at, file).split(" ")[2];
 
 // How the Canary files the pull request changes repeat the root files it also changes: "same" when each is, at its head,
 // the root file of the same path, byte for byte, so that the run of the Stable part ran these bytes; "change" when each
@@ -305,10 +306,12 @@ const notDrawn = (channel, since, n) => (since.hashes[n.slice(1)] || [null])
   .map((hash) => (hash ? pageDecides(channel, `${hash}^`, hash) : "it merged nothing into this channel since its last release")).find(Boolean) || "";
 
 // The places of a root file that a merged commit changed and the preview's copy did not take, each as its lines: a commit that
-// leaves the two copies equal, or changes both the same way, has none. null when git shows no lines of the change.
+// leaves the two copies equal, changes both the same way, or gives both one mode and no other text, has none. null when git
+// shows no lines of the change.
 const inStableAlone = (commit, root) => {
   const before = `${commit}^`, file = CANARY.root + root;
   if (entry(commit, root) === entry(commit, file) || sameChange(before, commit, file, root)) return [];
+  if (contentOf(before, root) === contentOf(commit, root) && modeOf(commit, root) === modeOf(commit, file)) return [];
   const places = (path) => hunks(before, commit, path).split(/^@@\n/m).filter(Boolean);
   const mine = places(root);
   if (!mine.length) return null;
@@ -327,18 +330,18 @@ const inStableAlone = (commit, root) => {
 //   file, and the tests refuse any other copy, so this takes a patch made for it.
 // - A merge commit that drops the change: `git log` with a path can leave it out. main takes squash merges only.
 function takenBack(commit, stable, release, head, root) {
-  const file = CANARY.root + root, mode = (at, path) => entry(at, path).split(" ")[0];
+  const file = CANARY.root + root, set = modeOf(commit, root), held = modeOf(release, root);
   if (entry(stable, root) === entry(head, file)) return "";
-  if (mode(`${commit}^`, root) !== mode(commit, root) && !["", mode(commit, root), mode(release, file)].includes(mode(release, root)))
-    return `Stable alone later took back the file mode it set on ${root}`;
+  if (set && set !== modeOf(`${commit}^`, root) && !["", set, modeOf(release, file)].includes(held)) return `the Stable release no longer had the file mode it set on ${root}`;
   const lines = (from, to) => hunks(from, to, root).split("\n").filter((l) => /^[+-]/.test(l));
   // Both ways: of two lines that changed places git names one as moved, and on the way back it can name the other.
   const undoes = new Set([...lines(commit, `${commit}^`), ...lines(`${commit}^`, commit).map((l) => (l[0] === "+" ? "-" : "+") + l.slice(1))]);
   for (const later of git(["log", "--format=%H", `${commit}..${release}`, "--", `:(literal)${root}`]).split("\n").filter(Boolean)) {
-    const alone = inStableAlone(later, root), at = `${root} (commit ${later.slice(0, 10)})`;
+    const alone = inStableAlone(later, root), by = `commit ${later.slice(0, 10)}`;
     if (alone && !alone.length) continue;
-    if (!alone || !undoes.size) return `Stable alone later changed ${at}, and git shows no lines to tell whether that took its change back`;
-    if (alone.some((place) => place.split("\n").some((l) => undoes.has(l)))) return `Stable alone later took back a line like one it changed in ${at}`;
+    if (!set && !modeOf(`${later}^`, root)) return `${by} brought ${root} back in Stable's copy`;
+    if (!alone || !undoes.size) return `${by} changed ${root} and not the preview's copy the same way, and git shows no lines to tell whether that took its change back`;
+    if (alone.some((place) => place.split("\n").some((l) => undoes.has(l)))) return `${by} took back a line like one it changed in ${root}, and did not change the preview's copy the same way`;
   }
   return "";
 }

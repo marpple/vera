@@ -1323,12 +1323,12 @@ test("a Canary release that names the Stable run fails for each pull request tha
     ["two it does not stand for", /does not stand for #13: it changes [^]* does not stand for #20: canary\/hooks\/only\.cjs is not the root file[^]*on "Ran with: #13, #20"/, (r) => [`Stable ran: #12, #13, #15, #20 on ${r.ran}`, "Page tested: #14"], { more: [["A hook (#20)", { ...other, "canary/hooks/only.cjs": "x" }]] }],
     ["a file of the preview alone", /does not stand for #20: canary\/hooks\/only\.cjs is not the root file/, twenty, { more: [["A hook (#20)", { ...other, "canary/hooks/only.cjs": "x" }]] }],
     ["one merged after the Stable release", /does not stand for #20: it merged after the Stable release that commit belongs to/, twenty, { after: [["A shared fix (#20)", other]] }],
-    ["one that Stable took back", /does not stand for #20: Stable alone later took back a line like one it changed in skills\/hub\/SKILL\.md \(commit [0-9a-f]{10}\)\. Have the preview's own run reach/, twenty, { more: [["A shared rule (#20)", other], ["Take it back in Stable (#21)", { "skills/hub/SKILL.md": "one\n" }]] }],
-    ["one that Stable took back, of a file only like the root's", /does not stand for #20: Stable alone later took back a line like one it changed in skills\/hub\/scripts\/allow\.cjs/, twenty, { more: [["Take a line out (#20)", shared({ four: "FOUR, and more", five: "" })], ["Bring it back in Stable (#21)", { [ALLOW]: shared({ four: "FOUR, and more" })[ALLOW] }]] }],
+    ["one that Stable took back", /does not stand for #20: commit [0-9a-f]{10} took back a line like one it changed in skills\/hub\/SKILL\.md, and did not change the preview's copy the same way\. Have the preview's own run reach/, twenty, { more: [["A shared rule (#20)", other], ["Take it back in Stable (#21)", { "skills/hub/SKILL.md": "one\n" }]] }],
+    ["one that Stable took back, of a file only like the root's", /does not stand for #20: commit [0-9a-f]{10} took back a line like one it changed in skills\/hub\/scripts\/allow\.cjs,/, twenty, { more: [["Take a line out (#20)", shared({ four: "FOUR, and more", five: "" })], ["Bring it back in Stable (#21)", { [ALLOW]: shared({ four: "FOUR, and more" })[ALLOW] }]] }],
     ...[["a line that stands twice", "return;\nb\n", "return;\nb\nreturn;\n"], ["one of two such lines taken out", "return;\nb\nreturn;\n", "return;\nb\n"], ["a line that moved", "a\nb\nc\n", "b\nc\na\n"], ["two lines that changed places", "a\nb\n", "b\na\n"],
       // Here git names b as the line that moved, forward and in the later commit, and c on the way back.
       ["a line moved back past the one it had passed and one more", "a\nb\nc\n", "a\nc\nb\n", "b\na\nc\n"]].map(([what, was, is, now = was]) =>
-      [`one that Stable took back, ${what}`, /does not stand for #20: Stable alone later took back a line like one it changed in skills\/hub\/new\.md/, stands("#12, #15, #19, #20"), { more: [["Add a file (#19)", inBoth(was)], ["Change it (#20)", inBoth(is)], ["Take it back in Stable (#21)", { "skills/hub/new.md": now }]] }]),
+      [`one that Stable took back, ${what}`, /does not stand for #20: commit [0-9a-f]{10} took back a line like one it changed in skills\/hub\/new\.md,/, stands("#12, #15, #19, #20"), { more: [["Add a file (#19)", inBoth(was)], ["Change it (#20)", inBoth(is)], ["Take it back in Stable (#21)", { "skills/hub/new.md": now }]] }]),
     ["a commit that is not there", /1{40} is not found/, () => [`Stable ran: #12, #15 on ${"1".repeat(40)}`, ...rest]],
     ["a commit no Stable release ran", /is the run of no Stable release/, (r) => [`Stable ran: #12, #15 on ${r.git("rev-parse", "main~2")}`, ...rest]],
     ["no commit", /has to read "Stable ran: #<number>, #<number> on <full 40-character hash>"/, () => ["Stable ran: #12, #15", ...rest]],
@@ -1366,7 +1366,7 @@ test("the Stable run does not stand for a file mode that Stable alone took back,
   const both = (text, mode) => ({ "skills/hub/new.md": [text, mode], "canary/skills/hub/new.md": [text, mode] });
   const twenty = ["Make it a program (#20)", both("a\nb\nc\n", 0o755)], back = ["Take the mode back in Stable (#21)", { "skills/hub/new.md": ["a\nb\nC\n", 0o644] }];
   const taken = bothReleased({ more: [["Add a file (#19)", both("a\nB\nc\n")], twenty, back] });
-  fails(taken.part(...lines(taken, "#19")), /does not stand for #20: Stable alone later took back the file mode it set on skills\/hub\/new\.md\. Have/, "with a line of its own");
+  fails(taken.part(...lines(taken, "#19")), /does not stand for #20: the Stable release no longer had the file mode it set on skills\/hub\/new\.md\. Have/, "with a line of its own");
   for (const [name, own, ...more] of [["Stable set it again", ["#19"], back, ["Set it again (#22)", { "skills/hub/new.md": ["a\nb\nCC\n", 0o755] }]],
     ["both took it back", ["#19", "#21", "#22"], ["Take the mode back (#21)", both("a\nb\nC\n", 0o644)], ["The preview's own line (#22)", { "canary/skills/hub/new.md": "a\nb\nC\nd\n" }]],
     ["the preview alone took it back", ["#19", "#21"], ["Take the mode back in the preview (#21)", { "canary/skills/hub/new.md": ["a\nb\nC\n", 0o644] }]]]) {
@@ -1380,10 +1380,19 @@ test("what the check says of a change that Stable alone touched later is true wh
   const without = shared({ four: "FOUR, and more", five: "" }), again = bothReleased({ more: [["Take a line out (#20)", without],
     ["Bring it back in Stable (#21)", { [ALLOW]: shared({ four: "FOUR, and more" })[ALLOW] }], ["Take it out in Stable again (#22)", { [ALLOW]: without[ALLOW] }]] });
   const said = again.part(...lines(again)), first = again.git("log", "--format=%H", "--grep=(#21)", "main").slice(0, 10);
-  fails(said, new RegExp(`does not stand for #20: Stable alone later took back a line like one it changed in skills/hub/scripts/allow\\.cjs \\(commit ${first}\\)\\.`), "made again");
+  fails(said, new RegExp(`does not stand for #20: commit ${first} took back a line like one it changed in skills/hub/scripts/allow\\.cjs, and did not change the preview's copy the same way\\.`), "made again");
   assert.doesNotMatch(said.out, /no longer holds/);
   const mode = bothReleased({ more: [["Take a line out (#20)", without], ["Make it a program in Stable (#21)", { [ALLOW]: [without[ALLOW], 0o755] }]] });
-  fails(mode.part(...lines(mode)), /does not stand for #20: Stable alone later changed skills\/hub\/scripts\/allow\.cjs \(commit [0-9a-f]{10}\), and git shows no lines to tell whether that took its change back\./, "a mode alone");
+  fails(mode.part(...lines(mode)), /does not stand for #20: commit [0-9a-f]{10} changed skills\/hub\/scripts\/allow\.cjs and not the preview's copy the same way, and git shows no lines to tell whether that took its change back\./, "a mode alone");
+  const gone = bothReleased({ more: [["Add a file (#13)", { "skills/hub/new.md": "a\n", "canary/skills/hub/new.md": "a\n" }], ["Delete it (#20)", { "skills/hub/new.md": null, "canary/skills/hub/new.md": null }], ["Bring it back in Stable (#21)", { "skills/hub/new.md": "a\n" }]] });
+  fails(gone.part(...lines(gone)), /does not stand for #20: commit [0-9a-f]{10} brought skills\/hub\/new\.md back in Stable's copy\. Have/, "a deleted file");
+  // A mode that both copies took, of a file an experiment patches: the later commit shows no line, and is no change in Stable alone.
+  const inBoth = (files, mode) => Object.fromEntries(Object.entries(files).map(([file, text]) => [file, [text, mode]]));
+  for (const [name, twenty, mode] of [["set", without, 0o755], ["taken back", inBoth(without, 0o755), 0o644]]) {
+    const r = bothReleased({ more: [["Take a line out (#20)", twenty], ["Change the mode in both (#21)", inBoth(without, mode)]] });
+    const res = r.part(lines(r)[0], "Ran with: #13, #21", "Page tested: #14");
+    assert.strictEqual(res.code, 0, `a mode ${name} in both: ${res.out}`);
+  }
 });
 
 test("the line of the Stable run is refused without the preview's own run, and in a part that is no Canary release's", () => {
