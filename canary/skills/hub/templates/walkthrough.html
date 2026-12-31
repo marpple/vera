@@ -242,15 +242,15 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 @media (prefers-reduced-motion: reduce) { #toTop, #toTop * { transform: none !important; transition: none !important; } }
 </style>
 <style id="vw-views">
-/* The display settings, in a sheet of its own. How much moves, as on the dashboard: "off" is the page of who asked for less motion, and "mid" leaves only what is the
-   developer's turn, the sheet of an answer and the count after it. Both hold against rules of every weight, hence !important. */
+/* The display settings, in a sheet of its own. How much moves, as on the dashboard: "off" is the page of who asked for less motion, and "mid" stops the sheets'
+   animations but in the form of an answer and the count after it, the developer's turn; a short transition and a chapter they open still move. Both outweigh any rule, hence !important. */
 html[data-motion="mid"] { scroll-behavior: auto; }
 html[data-motion="mid"] *:not(#composer, #composer *) { &, &::before, &::after { animation: none !important; } }
 html[data-motion="off"] { scroll-behavior: auto; *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* The views. "m" (Regular) is the page as the sheet above lays it out: no rule of a view reaches it. In the others every part stands where it stood, its words in the dashboard's
    sizes (--f13 to --f17) and with its own room: --v is what the view makes of the height around a part. :where() gives a rule the weight of its last part alone, that of the rule
-   above that it follows, so the page's own exceptions stay exceptions. */
+   above that it follows: a heavier one of the page still wins, and a narrow one of the same weight does not, so what a narrow window needs is said again below. */
 html[data-view="s"] { --f13: 12px; --f14: 13px; --f15: 14px; --f17: 14px; --h1: 21px; --h2: 17px; --fig: 16px; --lh: 1.45; --v: .6; --pad: 13px; }
 html[data-view="r"] { --f13: 14px; --f14: 14px; --f15: 15px; --f17: 17px; --h1: 27px; --h2: 22px; --fig: 19px; --lh: 1.6; --v: 1.25; --pad: 21px; --gap: 4px; }
 html[data-view="l"] { --f13: 14px; --f14: 15px; --f15: 16px; --f17: 18px; --h1: 30px; --h2: 24px; --fig: 21px; --lh: 1.6; --v: 1.5; --pad: 24px; --gap: 4px; }
@@ -262,12 +262,13 @@ html[data-view="l"] { --f13: 14px; --f14: 15px; --f15: 16px; --f17: 18px; --h1: 
   .home, .bye strong, .tk strong, #composer .kinds button { font-size: var(--f17); }
   h1 { font-size: var(--h1); margin-bottom: calc(12px * var(--v)); } .figs span b { font-size: var(--fig); } body { line-height: var(--lh); } .cd { line-height: calc(var(--lh) + .05); }
   .about, .gt, .nt1 { padding-block: calc(12px * var(--v)); } .sec-b, .calm { padding-block: calc(14px * var(--v)); } .in, .end { padding-block: calc(11px * var(--v)); } .fcs > span, .chf, .cm, .ifc { padding-block: calc(9px * var(--v)); }
-  .stub { padding-block: calc(14px * var(--v)) calc(9px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-block: calc(12px * var(--v)); } .h, .bar { margin-block: calc(16px * var(--v)) calc(6px * var(--v)); } .lead, .areas { margin-bottom: calc(9px * var(--v)); } .pl { gap: calc(6px * var(--v)); }
+  .stub { padding-block: calc(14px * var(--v)) calc(9px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-block: calc(12px * var(--v)); } .h, .bar { margin-block: calc(16px * var(--v)) calc(6px * var(--v)); } .lead, .areas { margin-bottom: calc(9px * var(--v)); } .pl { gap: calc(6px * var(--v)); } #composer .commands :is(.x, kbd) { white-space: nowrap; }
 }
 html:is([data-view="r"], [data-view="l"]) .r > :is(u, button) { padding-right: 4px; } /* a line number of four digits keeps to its column */
 @media (max-width: 600px) { html[data-view="s"] { --h1: 19px; } html[data-view="r"] { --h1: 23px; --pad: 16px; } html[data-view="l"] { --h1: 25px; --pad: 16px; } :where(html:not([data-view="m"])) { .rail-h h2 { font-size: var(--f14); } .figs .home { font-size: var(--f15); } }
   html[data-view="l"] #reviewDock .commands button { font-size: 15px; } } /* narrow, what stands side by side in one line keeps to it */
-@media (max-width: 460px) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: 13px; } }
+@media (max-width: 460px) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: 13px; }
+  :where(html:not([data-view="m"])) #reviewDock .commands :is([data-review=proceed], [data-review=merge]) { flex: 1 1 auto; white-space: normal; text-wrap: balance; } } /* the English bar is wider than 360px on one line */
 @media (max-width: 800px) { html[data-view="l"] .rel b { font-size: 14px; } }
 @media (min-width: 601px) {
   :where(html:not([data-view="m"])) { .sec { --rail: var(--rl); } .ticket { --stub: var(--tk); } .rail-h h2 { font-size: var(--f13); } .lead b { font-size: var(--h2); } }
