@@ -161,4 +161,6 @@ async function answers(p) {
   return sent;
 }
 
-module.exports = { draw, cssRules, viewsOf, everyView, HIDES, hidesAnswer, noFolds, noViews, item, ASKS, controls, answers, DASHBOARD, DASHBOARDS, STATE, TOKEN };
+// A page's text without the marks of where it may wrap, for a test about the text; the marks are held in whole-words.test.cjs.
+const unwrapped = html => html.replace(/<wbr>|<span class="hy">([^<]*)<\/span>/g, "$1");
+module.exports = { unwrapped, draw, cssRules, viewsOf, everyView, HIDES, hidesAnswer, noFolds, noViews, item, ASKS, controls, answers, DASHBOARD, DASHBOARDS, STATE, TOKEN };

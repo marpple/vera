@@ -326,7 +326,7 @@ test("the page has six sections in both languages, and English holds no Hangul",
 
 test("codes with a slash between them are two words, and code in backticks stays as written", async () => {
   const html = await render(walk(d => { d.purpose.why = "D4/D4 and `D4/D5`"; }), { diff: DIFF, state: EN });
-  assert.match(html, /<small>D4<\/small><\/span> \/ <span class="tm tip"/); assert.ok(html.includes('<code class="q">D4/D5</code>'));
+  assert.match(html, /<small>D4<\/small><\/span> \/ <span class="tm tip"/); assert.ok(html.includes('<code class="q">D4/<wbr>D5</code>'));
 });
 
 test("a code is shown by the name its term gives, and a spec line by its title", async () => {
@@ -415,7 +415,7 @@ test("a test says that nobody broke the code only in a round that holds no injec
 });
 
 test("a decision shows the rule it follows, with a link where the rule is a file of the repo", async () => {
-  const rule = async (value, state = EN, baseSha) => /<dt>(?:Rule|따른 규칙)<\/dt><dd>(.*?)<\/dd>/.exec(sectionOf(await render(walk(d => { d.baseSha = baseSha; d.design = [{ decision: "Two", why: "One is few", rule: value }]; }), { diff: DIFF, state }), 4))?.[1];
+  const rule = async (value, state = EN, baseSha) => /<dt>(?:Rule|따른 규칙)<\/dt><dd>(.*?)<\/dd>/.exec(sectionOf(await render(walk(d => { d.baseSha = baseSha; d.design = [{ decision: "Two", why: "One is few", rule: value }]; }), { diff: DIFF, state }), 4))?.[1].replaceAll("<wbr>", "");
   const there = '<a class="mono" href="https://github.com/o/r/blob/main/docs/rules.md" target="_blank" rel="noopener">docs/rules.md</a>';
   assert.equal(await rule("docs/rules.md"), there);
   assert.equal(await rule("docs/rules.md", { ...EN, lang: "ko" }), there);
@@ -922,6 +922,9 @@ test("the first section of a round speaks of an approval to come only at a level
     assert.equal(await leadOf(level, lang, true, { walkApproved: "S9-w0" }), says[lang], `a round after the approval at ${level}, ${lang}`);
     assert.equal(await leadOf(level, lang, false, { status: "walk" }), says[lang], `a round before the approval at ${level}, ${lang}`);
   }
+  // No approval follows a round whose work ended: one that was stopped, one on hold beside its open PR, and one of a replaced worker.
+  for (const lang of ["en", "ko"]) for (const [how, o] of [["stopped", { status: "todo" }], ["on hold", { status: "todo", pr: 7 }], ["replaced", { status: "walk", walkthrough: "S9-w0", branch: "another" }]])
+    assert.equal(await leadOf("low", lang, false, o), done[lang], `${how}, ${lang}`);
 });
 
 test("a round not approved yet asks for an approval of the PR only at a level where the developer gives it", async () => {

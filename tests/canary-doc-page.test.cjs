@@ -13,7 +13,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
 const { until, atEnd } = require("./helpers.cjs");
-const { noViews } = require("./page.cjs");
+const { noViews, unwrapped } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -114,7 +114,7 @@ async function open(f, { docs = {}, state: s = { lang: "en", lanes: [] }, archiv
   vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1].split("// The page's own scrollbars")[0], ctx);
   const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
   await settle();
-  return { app, asked, files, lang: () => ctx.document.documentElement.lang, title: () => ctx.document.title, get html() { return app.innerHTML; }, again: async () => { ticks[0](); await settle(); } };
+  return { app, asked, files, lang: () => ctx.document.documentElement.lang, title: () => ctx.document.title, get html() { return unwrapped(app.innerHTML); }, again: async () => { ticks[0](); await settle(); } };
 }
 const draw = async (md, o = {}) => (await open("notes/a.md", { docs: { "notes/a.md": md }, ...o })).html;
 const PROTOCOL = "## Hub protocol (from the hub)\n\n1. ONE PR.\n2. HANDOFF.\n\n## Walkthrough template\n\n```js\nwindow.HUB_WALK = {};\n```\n";

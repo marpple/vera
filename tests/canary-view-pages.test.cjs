@@ -115,11 +115,8 @@ for (const { name, root } of copies(NAME)) for (const file of [root + WALK, root
 for (const { name, root } of copies(NAME)) {
   const file = root + WALK;
 
-  test(`${name}: in a narrow window the approval's button and the keys of an answer's form stay whole in every view but Regular, which is as before`, () => {
-    const rules = cssRules(part(read(file), "style", "vw-views")), of = (last, body) => rules.filter(r => r.selector.endsWith(last) && body.test(r.body)).map(r => [viewsOf(r).join(""), r.at.join()]);
-    assert.deepEqual(of("#reviewDock .commands :is([data-review=proceed], [data-review=merge])", /white-space: normal/), [["srl", "@media (max-width: 460px)"]], "the English bar, all three buttons in it, is wider than 360px on one line");
-    assert.deepEqual(of("#composer .commands :is(button, kbd)", /white-space: nowrap/), [["srl", ""]], "no word of a form's buttons and keys is broken");
-    assert.deepEqual([of("#composer .commands", /flex-wrap: wrap/), of("#composer .commands svg", /flex: none/)], [[["srl", ""]], [["srl", ""]]], "a button that has no room takes a second line, and its icon keeps its size");
+  test(`${name}: no view changes how the bar's buttons and the keys of an answer's form wrap: the page's own sheet keeps them whole in all four`, () => {
+    assert.deepEqual(cssRules(part(read(file), "style", "vw-views")).filter(r => /(?:#reviewDock|#composer) \.commands/.test(r.selector) && /white-space|flex/.test(r.body)).map(r => r.selector), []);
   });
 
   test(`${name}: another tab's choice takes nothing from a question that is being typed`, async () => {
