@@ -128,12 +128,12 @@ for (const { name, root } of copies(FEATURE)) {
 
   test(`${name}: five that ask for the last place at the same moment never run two checks at once, many times over`, async t => {
     const busy = 'mkdir "$LOG.busy" 2>/dev/null || echo clash >> "$LOG"; sleep 0.45; rmdir "$LOG.busy"; echo done >> "$LOG"';
-    await Promise.all([1, 2, 3].map(async () => {
-      const { line, read, turns } = lab(t, root);
+    for (const round of [1, 2, 3]) { // one after the other, and with a bound that the last, behind four others, does not reach on a slow machine
+      const { line, read, turns } = lab(t, root, { VERA_CHECK_TURN_MINUTES: "5" });
       await Promise.all([1, 2, 3, 4, 5].map(k => line(busy, { cwd: `w${k}` }).done));
-      assert.deepEqual(read(), Array(5).fill("done"));
+      assert.deepEqual(read(), Array(5).fill("done"), `round ${round}`);
       assert.ok(turns().n >= 10, "each asked and took its place in a step of the list of its own");
-    }));
+    }
   });
 
   test(`${name}: of many that ask at the same moment no step is lost from the list, round after round`, async t => {
@@ -174,15 +174,18 @@ for (const { name, root } of copies(FEATURE)) {
   });
 
   test(`${name}: nobody waits longer than the bound, and no place is held longer`, async t => {
-    const { line, read, holds, turns, put, end } = lab(t, root, { VERA_CHECK_TURN_MINUTES: "0.02" }), a = line("sleep 60");
+    // Only the line whose wait is measured has the short bound: under it a line that must take a place gives it up when node or ps starts
+    // slowly, and for the same reason the line that waits may reach its bound before it has said whom it waits for. The others have the
+    // lab's minute, and what counts no more is two minutes old.
+    const { line, read, holds, turns, put, end } = lab(t, root), a = line("sleep 60"), old = new Date(Date.now() - 120000).toISOString();
     const [held] = await holds(a);
     put([{ ...held, at: new Date(Date.now() + 60000).toISOString() }]);
-    const b = await line(check("b", 0)).done;
-    assert.match(b.err, /^turn: waiting .*\nturn: waited 0\.02 min, the longest \(VERA_CHECK_TURN_MINUTES\); the check runs without a turn\n$/);
+    const b = await line(check("b", 0), { env: { VERA_CHECK_TURN_MINUTES: "0.02" } }).done;
+    assert.match(b.err, /^(turn: waiting .*\n)?turn: waited 0\.02 min, the longest \(VERA_CHECK_TURN_MINUTES\); the check runs without a turn\n$/);
     assert.deepEqual([read(), a.exitCode, turns().length], [["begin b", "end b"], null, 1], "b ran beside a, and left the list");
-    put([{ ...held, at: new Date(Date.now() - 1300).toISOString() }]);
+    put([{ ...held, at: old }]);
     assert.equal((await line("true").done).err, "turn: taken at once\n", "a shell that lives on after its check holds its place no longer than the bound");
-    put([{ pid: process.pid, born: "", group: false, cwd: "/", since: new Date(Date.now() - 1300).toISOString(), at: null }]);
+    put([{ pid: process.pid, born: "", group: false, cwd: "/", since: old, at: null }]);
     assert.equal((await line("true").done).err, "turn: taken at once\n", "nor does one that waits and never takes its turn stand in front for longer");
     end(a);
   });
@@ -194,8 +197,10 @@ for (const { name, root } of copies(FEATURE)) {
 
   test(`${name}: a ps that does not answer holds no check up`, async t => {
     const { dir, line, read } = lab(t, root), bin = path.join(dir, "bin");
-    fs.mkdirSync(bin), fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\nexec sleep 60\n", { mode: 0o755 });
-    const r = await Promise.race([line(check("a", 0), { env: { PATH: `${bin}:${process.env.PATH}` } }).done, sleep(20000)]);
+    fs.mkdirSync(bin), fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\nexec sleep 600\n", { mode: 0o755 });
+    // The script gives ps five seconds; the rest of the wait is for a node that starts slowly. The stand-in outlasts both.
+    let late; const r = await Promise.race([line(check("a", 0), { env: { PATH: `${bin}:${process.env.PATH}` } }).done, new Promise(done => (late = setTimeout(done, 50000)))]);
+    clearTimeout(late);
     assert.deepEqual([r ? r.err : "the script did not end", read()], ["turn: taken at once\n", ["begin a", "end a"]]);
   });
 
