@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 3c0b74b..820aa29 100644
+index 3c0b74b..ba5f179 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -15,6 +15,13 @@ const VIEW = { key: "vera-view", first: { motion: "high", view: "l" }, all: { mo
@@ -46,7 +46,7 @@ index 3c0b74b..820aa29 100644
 -      view: ["보기", { s: ["한눈에", "두 단으로 나누고 항목을 한 줄씩 보여 줍니다. 한 화면에 가장 많이 보입니다."], m: ["보통", "선택지 목록 옆에 입력칸을 두고, 카드를 세로로 쌓아서 보여 줍니다."], r: ["넉넉하게", "질문을 카드 폭 전체에 쓰고, 선택지를 하나씩 버튼으로 나눠서 보여 줍니다."], l: ["큼직하게", "질문을 크게 쓰고, 큰 선택 버튼을 나란히 놓고 입력칸을 그 아래에 둡니다."] }] },
 +      view: ["보기", { s: ["한눈에", "두 단으로 나누고 항목을 한 줄씩 보여 줍니다. 한 화면에 가장 많이 보입니다."], m: ["보통", "선택지 목록 옆에 입력칸을 두고, 카드를 세로로 쌓아서 보여 줍니다."], r: ["넉넉하게", "질문을 카드 폭 전체에 쓰고, 선택지를 하나씩 버튼으로 나눠서 보여 줍니다."], l: ["큼직하게", "질문을 크게 쓰고, 큰 선택 버튼을 나란히 놓고 입력칸을 그 아래에 둡니다."] }],
 +      fold: ["구역", { open: ["모두 펼침", "모든 구역을 펼칩니다. 구역마다 왼쪽 띠를 눌러 따로 접을 수 있습니다."], shut: ["모두 접음", "할 일만 남기고 나머지 구역을 한 줄 요약으로 접습니다."] }] },
-+    folds: { shut: "접기", open: "펼치기", list: "할 일 바로가기", to: id => `${id} 할 일로 이동`, yours: "내 차례", sent: "답 보냄", run: "작업 중", wait: "대기", look: "확인 필요", unseen: "확인할 것", decided: "결정", latest: "최근", all: "전체", rows: "건" },
++    folds: { shut: "접기", open: "펼치기", list: "할 일 바로가기", to: id => `${id} 할 일로 이동`, yours: "내 차례", sent: "답 보냄", run: "작업 중", wait: "대기", look: "확인 필요", unseen: "확인할 것", decided: "결정", latest: "최근", all: "전체 기록" },
      phases: ["테스트 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
      st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
      badge: { todo: "대기", hold: "보류", active: "작업중", hub: "허브진행", review: "리뷰중", pr: "PR열림", walk: "워크스루", sent: "승인보냄", merge: "병합대기", reread: "재확인", rereview: "재리뷰", input: "입력대기", ready: "병합준비", merged: "병합됨", blocked: "막힘" }, // on a card: at most four letters
@@ -57,7 +57,7 @@ index 3c0b74b..820aa29 100644
 -      view: ["View", { s: ["At a glance", "Two columns with a line for each item: the most on one screen."], m: ["Regular", "The field stands beside the list of choices, and the cards under each other."], r: ["Roomy", "The question takes the width of the card, and each choice is a button of its own."], l: ["Large", "The question is large, with large choice buttons side by side and the field under them."] }] },
 +      view: ["View", { s: ["At a glance", "Two columns with a line for each item: the most on one screen."], m: ["Regular", "The field stands beside the list of choices, and the cards under each other."], r: ["Roomy", "The question takes the width of the card, and each choice is a button of its own."], l: ["Large", "The question is large, with large choice buttons side by side and the field under them."] }],
 +      fold: ["Sections", { open: ["Unfold all", "Shows every section in full. The strip at the left of a section folds it alone."], shut: ["Fold all", "Folds every section but the to-dos to a line that sums it up."] }] },
-+    folds: { shut: "Fold", open: "Unfold", list: "Jump to a to-do", to: id => `Go to to-do ${id}`, yours: "Your turn", sent: "Answer sent", run: "Working", wait: "Waiting", look: "To check", unseen: "Not confirmed", decided: "Decided", latest: "Latest", all: "All", rows: "entries" },
++    folds: { shut: "Fold", open: "Unfold", list: "Jump to a to-do", to: id => `Go to to-do ${id}`, yours: "Your turn", sent: "Answer sent", run: "Working", wait: "Waiting", look: "To check", unseen: "Not confirmed", decided: "Decided", latest: "Latest", all: "All entries" },
      phases: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"],
      st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
      badge: { todo: "Waiting", hold: "On hold", active: "Working", hub: "Hub goes on", review: "In review", pr: "PR open · CI", walk: "Walkthrough", sent: "Sent", merge: "Merge OK?", reread: "Read again", rereview: "Review again", input: "Needs input", ready: "Ready", merged: "Merged", blocked: "Blocked" },
@@ -75,15 +75,15 @@ index 3c0b74b..820aa29 100644
    // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
    if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
    readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
-+  // What a folded section says in the one line beside its stub: its name, and the few values that tell whether it must be opened. What waits for the developer stands first and is
++  // What a folded section says beside its stub, which names it: the few values that tell whether it must be opened, and under them a sentence. What waits for the developer stands first and is
 +  // red, so that no fold hides it: how many to-dos they have not answered and which, and how many of the hub's own decisions they have not said they saw (seenFoot).
-+  const FD = T.folds, narrow = chosen("view") === "s", most = narrow ? 8 : 12; // at a glance the line may stand in the narrower column
++  const FD = T.folds, tight = chosen("view") === "s", most = tight ? 8 : 12; // at a glance the line may stand in the narrower column
 +  const bit = (name, n, kind = "", more = "") => `<span class="fd-c${kind && " " + kind}"><span>${name}</span> <b>${n}</b>${more}</span>`, says = html => `<span class="fd-s">${html}</span>`;
-+  // An id is as long as the hub made it, so chips are counted by their width too: `most` of them, and no more than about two rows of the line in a window of 1440px (three of the narrow one).
-+  const wide = html => { const text = html.replace(/<[^>]*>/g, ""); return (html.includes("fd-p") ? 90 : 40) + 8 * Math.min(26, text.length + (text.match(/[^\x00-\xff]/g) || []).length); };
-+  const bits = (of, n = most) => { let k = 0, left = narrow ? 1050 : 1800; while (k < Math.min(n, of.length) && ((left -= wide(of[k])) >= 0 || !k)) k++; return of.slice(0, k).join("") + (of.length > k ? `<span class="fd-c">+${of.length - k}</span>` : ""); };
-+  // The first ids of those a chip counts, three at most, in so many letters; the first `k` of them whatever its length.
-+  const which = (ids, letters = 24, k = 1) => { while (k < Math.min(3, ids.length) && ids.slice(0, k + 1).join(" ").length <= letters) k++; return !ids.length || !k || narrow && ids.length > 2 ? "" : ` <small>${ids.slice(0, k).map(esc).join(" ")}${ids.length > k ? ` +${ids.length - k}` : ""}</small>`; };
++  // They stand in columns, where a chip takes one, or two for a long name (fitFolds): `room` columns of them at most, counted by the letters that fit in the narrowest, and one more for the number left out.
++  const cells = html => { const name = html.match(/<span>([^]*?)<\/span>/)[1]; return name.length + (name.match(/[^\x00-\xff]/g) || []).length > (html.includes("fd-p") ? 4 : 12) * (tight ? .75 : 1) ? 2 : 1; };
++  const bits = (of, room = most) => { let k = 0; while (k < of.length && (room -= cells(of[k])) >= 0) k++; return of.slice(0, k).join("") + (of.length > k ? `<span class="fd-c">+${of.length - k}</span>` : ""); };
++  // The first ids of those a chip counts, three at most, in so many letters; the first of them whatever its length, unless they are `spare`: then they go where the chip has no room for them, where the others get fewer (fitFolds).
++  const which = (ids, letters = 24, spare = false) => { let k = spare ? 0 : 1; while (k < Math.min(3, ids.length) && ids.slice(0, k + 1).join(" ").length <= letters) k++; return !k ? "" : ` <small${spare ? " data-spare" : ` data-ids="${esc(JSON.stringify(ids.slice(0, k)))}" data-of="${ids.length}"`}>${esc(idsOf(ids.slice(0, k), ids.length))}</small>`; };
 +  const todoId = (t, k) => t.id || String(k + 1).padStart(2, "0"), isSent = t => t.kind === T.walkAsked || !!t.act && t.act.opts.includes('<div class="sent" '); // walkAsked: sent from the walkthrough page
 +  const open = todo.map((t, k) => isSent(t) ? "" : todoId(t, k)).filter(Boolean), sentN = todo.length - open.length;
 +  const active = listed.map(r => activityOf(r.id)), runN = active.filter(a => a === "run").length, lookN = active.filter(a => a === "check").length, runs1 = listed.find(r => r.on);
@@ -92,16 +92,16 @@ index 3c0b74b..820aa29 100644
 +  const yoursAt = S.lanes.flatMap(l => l.items).filter(i => (i.status === "blocked" || bandOf(i)[0] === "you") && !out(i)).map(i => i.id), stepOf = i => i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8);
 +  const checked = own.flatMap(l => l.items), byStep = checked.length > most ? [...checked].sort((a, b) => (stepOf(a) === 8) - (stepOf(b) === 8)) : checked; // the unfinished ones first where not all of them fit
 +  const settled = decs.filter(d => d.status !== "open"), unseenN = hubDec.filter(d => seenFoot(d).includes("data-seen")).length, lastLog = S.log.length ? timed(S.log[0]) || ["", "", S.log[0]] : null;
-+  for (const [k, name, html] of [
-+    ["ask", T.todoH, todoN ? (open.length || !todo.length ? bit(FD.yours, open.length || 1, "you", which(open)) : "") + (sentN ? bit(FD.sent, sentN, "done") : "") + (todo.length ? "" : says(esc(ask))) : says((READ[S.lang] || READ.ko).none)],
-+    ["status", T.statusH, filled.map(s => bit(s.name, s.here.length, s.you ? "you" : s.k === "active" && s.here.some(i => paceOf(String(i.id)) === "run") || ["review", "pr"].includes(s.k) ? "run" : "", which(s.here.map(i => i.id), (narrow ? 36 : 105) / filled.length, 0))).join("") || says(T.noneYet)],
-+    ["agents", T.rosterH, (hubCard && closing ? `<span class="fd-s you">${HK.closing}</span>` : "") + (lookN ? bit(FD.look, lookN, "you") : "") + bit(FD.run, runN, runN ? "run" : "") + bit(FD.wait, listed.length - runN - lookN)
++  for (const [k, html] of [
++    ["ask", todoN ? (open.length || !todo.length ? bit(FD.yours, open.length || 1, "you", which(open)) : "") + (sentN ? bit(FD.sent, sentN, "done") : "") + (todo.length ? "" : says(esc(ask))) : says((READ[S.lang] || READ.ko).none)],
++    ["status", filled.map(s => bit(s.name, s.here.length, s.you ? "you" : s.k === "active" && s.here.some(i => paceOf(String(i.id)) === "run") || ["review", "pr"].includes(s.k) ? "run" : "", which(s.here.map(i => i.id), 6, true))).join("") || says(T.noneYet)],
++    ["agents", (hubCard && closing ? `<span class="fd-s you">${HK.closing}</span>` : "") + (lookN ? bit(FD.look, lookN, "you") : "") + bit(FD.run, runN, runN ? "run" : "") + bit(FD.wait, listed.length - runN - lookN)
 +      + (runs1 && !late && !stalled && !limited ? says(`<b>${esc(runs1.id)}</b> ${esc(W[runs1.id]?.say || items[runs1.id]?.title || "")}`) : HS ? says(hubIs) : "")],
-+    ["flow", T.flowH, (yoursAt.length ? bit(FD.yours, yoursAt.length, "you", which(yoursAt)) : "") + (bits(FLOW.map(l => { const n = l.items.filter(i => i.status === "merged").length; return bit(esc(l.name), `${n}/${l.items.length}`, n === l.items.length ? "done" : ""); }), 8) || says(T.noneYet))],
-+    ["check", T.checkH, bits(byStep.map(i => { const n = stepOf(i), live = ["active", "walk", "pr", "review", "ready"].includes(i.status); return bit(esc(i.id), `${n}/8`, n === 8 ? "done" : "", `<i class="fd-p" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < n ? ' class="on"' : k === n && live ? ' class="now"' : ""}></i>`).join("")}</i>`); })) || says(T.noneYet)],
-+    ["decision", T.decidedH, settled.length ? (unseenN ? bit(FD.unseen, unseenN, "you") : "") + bit(FD.decided, settled.length) + says(`${FD.latest} · ${esc(settled[settled.length - 1].text)}`) : says(T.decidedNone)],
-+    ["log", T.logH, lastLog ? says(`${lastLog[1] && `<b>${esc(lastLog[1])}</b> `}${esc(lastLog[2])}`) + bit(FD.all, S.log.length, "", ` <small>${FD.rows}</small>`) : says(T.noneYet)],
-+  ]) LINES[k] = `<b class="fd-t">${name}</b>${html}`;
++    ["flow", (yoursAt.length ? bit(FD.yours, yoursAt.length, "you", which(yoursAt)) : "") + (bits(FLOW.map(l => { const n = l.items.filter(i => i.status === "merged").length; return bit(esc(l.name), `${n}/${l.items.length}`, n === l.items.length ? "done" : ""); }), 12) || says(T.noneYet))],
++    ["check", bits(byStep.map(i => { const n = stepOf(i), live = ["active", "walk", "pr", "review", "ready"].includes(i.status); return bit(esc(i.id), `${n}/8`, n === 8 ? "done" : "", `<i class="fd-p" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < n ? ' class="on"' : k === n && live ? ' class="now"' : ""}></i>`).join("")}</i>`); })) || says(T.noneYet)],
++    ["decision", settled.length ? (unseenN ? bit(FD.unseen, unseenN, "you") : "") + bit(FD.decided, settled.length) + says(`${FD.latest} · ${esc(settled[settled.length - 1].text)}`) : says(T.decidedNone)],
++    ["log", lastLog ? bit(FD.all, S.log.length) + says(`${lastLog[1] && `<b>${esc(lastLog[1])}</b> `}${esc(lastLog[2])}`) : says(T.noneYet)],
++  ]) LINES[k] = html;
 +  // Two to-dos or more have a list on the stub of their section, a chip each: its id in the colour of its own stub, quiet once its answer is out.
 +  // Its name says the kind of the to-do as well, and a number where two would still be the same: one id can stand on several.
 +  const names = todo.map((t, k) => `${FD.to(esc(todoId(t, k)))}, ${t.waitKind || t.kind}`), nameOf = k => { const n = names.slice(0, k).filter(x => x === names[k]).length; return names[k] + (n ? ` (${n + 1})` : ""); };
@@ -119,8 +119,12 @@ index 3c0b74b..820aa29 100644
    app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
  <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
  <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
-@@ -2554,7 +2613,8 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -2552,9 +2611,12 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+   drawLevel();
+   clock();
    inPhase();
++  if (chosen("view") === "s") stack(); // the chips are measured in the page column their section stands in, and columns() then reads the heights they give
++  fitFolds();
    columns();
    moved(was);
 -  if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
@@ -129,7 +133,7 @@ index 3c0b74b..820aa29 100644
    selectBack(picked);
  }
  // At a glance, a wide page is two columns: the to-dos and the work flow at the left (data-col), the others at the right in their order. Its rows are 1px high, and each section is
-@@ -2579,16 +2639,118 @@ function columns() {
+@@ -2579,16 +2641,139 @@ function columns() {
    if (grown) grown.disconnect();
    for (const e of stack()) if (grown) grown.observe(e);
  }
@@ -142,17 +146,38 @@ index 3c0b74b..820aa29 100644
 +    const b = app.querySelector(`button[data-fold="${name}"]`), sec = b && b.closest(".sec");
 +    if (!sec || sec.classList.contains("folded") === on) continue;
 +    foldNew[""] = foldNew[on ? "" : name] = performance.now() + FOLD_GUARD_MS;
-+    const body = sec.querySelector(".sec-b"), line = sec.querySelector(".fd-l"), from = Math.max(body.offsetHeight, line ? line.offsetHeight : 0); // of one that is still moving, where it is
-+    for (const a of body.getAnimations()) a.cancel();
-+    sec.classList.toggle("folded", on); sec.classList.toggle("folding", on && !still);
++    const body = sec.querySelector(".sec-b"), stub = sec.querySelector(".rail-h"), line = sec.querySelector(".fd-l"), from = Math.max(body.offsetHeight, line ? line.offsetHeight : 0); // of one that is still moving, where it is
++    for (const a of [...body.getAnimations(), ...stub.getAnimations()]) a.cancel();
++    sec.classList.toggle("folded", on); sec.classList.remove("folding");
 +    b.setAttribute("aria-expanded", String(!on)); sec.querySelector(".fd-m").dataset.tip = on ? T.folds.open : T.folds.shut;
-+    if (on) sec.insertAdjacentHTML("beforeend", foldLine(name)); else { line.remove(); fitIds(); fitSay(); readFit(); } // what a drawing measured while it was hidden had no size
++    if (on) { sec.insertAdjacentHTML("beforeend", foldLine(name)); fitFolds(); } else { line.remove(); fitIds(); fitSay(); readFit(); } // what a drawing measured while it was hidden had no size
 +    if (still) continue;
-+    const to = on ? sec.lastElementChild : body, at = (e, high) => ({ height: `${high}px`, opacity: e, overflow: "clip" });
-+    body.animate(on ? [at(1, from), at(0, to.offsetHeight)] : [at(0, from), at(1, to.offsetHeight)], { duration: 260, easing: EASE }).onfinish = () => sec.classList.remove("folding");
-+    if (on) to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
++    // The height it ends with: of a folded one, that of its stub where the line is lower. The line has it from the first frame on, and a stub that unfolds grows along: neither steps. All hold
++    // their ends until the first is done: a browser may start one a frame late, and the page would show the end of it for that frame.
++    const to = on ? sec.lastElementChild : body, high = to.offsetHeight, height = `${high}px`, at = (e, high) => ({ height: `${high}px`, opacity: e, overflow: "clip" }), move = (e, frames, easing) => e.animate(frames, { duration: 260, easing, fill: "both" });
++    sec.classList.toggle("folding", on);
++    const moves = [move(body, on ? [at(1, from), at(0, high)] : [at(0, from), at(1, high)], EASE),
++      on ? move(to, [{ opacity: 0, height }, { opacity: 1, height, offset: .77 }, { opacity: 1, height }], "linear") : move(stub, [from, high].map(px => ({ maxHeight: `${px}px`, overflow: "clip" })), EASE)];
++    moves[0].onfinish = () => { for (const a of moves) a.cancel(); sec.classList.remove("folding"); };
 +  }
 +  litTodo();
++}
++// The columns of the folded lines are the sheet's (--fd), the same in every section. What a chip needs is measured: one that is wider than a column takes two, for itself alone, and one whose
++// ids may go (data-spare) leaves them out before it does, and where two do not hold them either. Of ids that stay (data-ids) it names fewer until two hold them, the first one always.
++const idsOf = (ids, of) => ids.join(" ") + (of > ids.length ? ` +${of - ids.length}` : "");
++function fitFolds() {
++  const lines = [...app.querySelectorAll(".fd-l > div")].map(line => ({ line, chips: [...line.querySelectorAll(".fd-c")].map(c => ({ c, ids: c.querySelector("small") })) })), wide = e => e.getBoundingClientRect().width, name = (e, k) => { const all = JSON.parse(e.dataset.ids); e.textContent = idsOf(all.slice(0, k), +e.dataset.of); return all.length; };
++  for (const { line, chips } of lines) { line.classList.add("fit"); for (const { c, ids } of chips) { c.style.gridColumn = ""; if (ids) { ids.hidden = false; if (ids.dataset.ids) name(ids); } } }
++  for (const { line, chips } of lines) {
++    const at = getComputedStyle(line), cols = at.gridTemplateColumns.split(" "), one = parseFloat(cols[0]) + .01, most = cols.length > 1 ? 2 * one + parseFloat(at.columnGap) : one; // no more: a part of a pixel too little cuts the ids
++    for (const x of chips) {
++      if (x.ids && x.ids.dataset.ids) for (let k = name(x.ids); k > 1 && wide(x.c) > most;) name(x.ids, --k);
++      const own = wide(x.c), bare = x.ids && "spare" in x.ids.dataset ? own - wide(x.ids) - 6 : own; // 6: the gap before them
++      x.cut = bare < own && own > one && (bare <= one || own > most);
++      x.two = cols.length > 1 && (x.cut ? bare : own) > one;
++    }
++  }
++  for (const { line, chips } of lines) { line.classList.remove("fit"); for (const { c, ids, two, cut } of chips) { c.style.gridColumn = two ? "span 2" : ""; if (cut) ids.hidden = true; } }
 +}
 +// A link to what a folded section holds unfolds it, before the browser looks for the place it leads to: a card of the work flow, the to-dos, the decisions.
 +function unfoldFor(hash) {
@@ -250,7 +275,7 @@ index 3c0b74b..820aa29 100644
  }
  // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
  // that would shrink below 12 px wraps instead.
-@@ -2752,7 +2914,7 @@ function fitIds() {
+@@ -2752,7 +2937,7 @@ function fitIds() {
      b.style.fontSize = "";
      if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
    }
@@ -259,7 +284,16 @@ index 3c0b74b..820aa29 100644
      Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
      const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
      if (size < full) b.style.fontSize = Math.max(12, size) + "px";
-@@ -3027,7 +3189,8 @@ async function sendAnswer(n, body, label, el, quick) {
+@@ -2765,7 +2950,7 @@ function placeMini() {
+   if (top && mini) mini.classList.toggle("on", BAR = top.getBoundingClientRect().bottom <= 0);
+ }
+ addEventListener("scroll", placeMini, { passive: true });
+-addEventListener("resize", () => { placeMini(); fitIds(); });
++addEventListener("resize", () => { placeMini(); fitIds(); fitFolds(); });
+ // The documents and the folded lists: what is open is the page's own, so it is not in state.js and ends with the tab.
+ document.addEventListener("click", e => {
+   const b = e.target && e.target.closest ? e.target.closest("button[data-open]") : null, key = b && b.dataset.open;
+@@ -3027,7 +3212,8 @@ async function sendAnswer(n, body, label, el, quick) {
    if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
    sending = null;
@@ -269,7 +303,7 @@ index 3c0b74b..820aa29 100644
    // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
    if (why === "changed") {
      lastKey = ""; movedAt = Infinity;
-@@ -3819,6 +3982,47 @@ html[data-view="s"] {
+@@ -3819,6 +4005,47 @@ html[data-view="s"] {
  }
  </style>
  <style>
@@ -285,19 +319,19 @@ index 3c0b74b..820aa29 100644
 +  font: 700 13px/1.2 var(--sans); letter-spacing: 0; white-space: nowrap; opacity: 0; visibility: hidden; }
 +.fd-b:is(:hover, :focus-visible) ~ * .fd-m { background: var(--bg); color: var(--clay); opacity: 1; &::after { opacity: 1; visibility: visible; transition: opacity 120ms 250ms, visibility 0s 250ms; } }
 +
-+/* Folded: the stub keeps its sign and its mark, and with to-dos their number. The name leads the line beside it. */
++/* Folded: the stub keeps its sign, its name, its number and its mark where they are, and ends under them. The line beside it is a grid of the same columns in every section. */
 +.sec > .sec-b, .fd-l { grid-area: 1 / 2; } .sec.folded:not(.folding) > .sec-b { display: none; }
 +.fd-l { display: grid; min-width: 0; padding: var(--cut) 0 var(--cut) var(--gap); } .sec:first-of-type > .fd-l { padding-top: 0; } .sec:last-of-type > .fd-l { padding-bottom: 0; } .folding > .fd-l { align-self: start; }
-+.fd-l > div { display: flex; flex-wrap: wrap; place-content: flex-start; align-items: center; gap: 8px 10px; min-width: 0; min-height: 44px; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(14px, var(--f14, 14px)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
-+.fd-t { flex: none; min-width: 7.6em; color: var(--text); font-weight: 700; line-height: 28px; } .fd-s { flex: 1 1 260px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { flex: 99 1 360px; white-space: normal; color: var(--bad); }
-+.fd-c { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 3px 9px; border: 1px solid var(--line); white-space: nowrap; } .fd-c > span { min-width: 0; max-width: 12em; overflow: hidden; text-overflow: ellipsis; } .fd-c b { color: var(--text); font: bold 17px/1 var(--display); letter-spacing: .01em; } .fd-c small { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-3); font-size: min(13px, var(--f13, 13px)); }
++.fd-l > div { --fd: 124px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(14px, var(--f14, 14px)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
++.fd-s { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { white-space: normal; color: var(--bad); }
++/* a chip: its name at the left end, its number at the right end in every one of them, and its ids or its bar before the number. Read out, the number comes right after the name. */
++.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 7px; border: 1px solid var(--line); white-space: nowrap; } .fd-c > :is(span, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
++.fd-c b { color: var(--text); font: bold 17px/1 var(--display); letter-spacing: .01em; } .fd-c small { color: var(--text-3); font-size: min(13px, var(--f13, 13px)); }
 +.fd-c.you { border-color: var(--bad); &, b { color: var(--bad); } } .fd-c.run { border-color: var(--clay); } .fd-c.done { &, b { color: var(--text-3); } }
-+.fd-p { display: inline-flex; gap: 2px; } .fd-p i { width: 5px; height: 9px; background: var(--line); } .fd-p .on { background: var(--clay); } .fd-p .now { background: var(--text); } .done > .fd-p .on { background: var(--text-3); }
-+.sec.folded > .rail-h { padding-bottom: 0; &::before, &::after, > i, h2::after { display: none; } }
-+.sec.folded > .rail-h h2 { flex-flow: row wrap; align-content: center; align-items: center; justify-content: center; gap: 8px 4px; width: auto; padding: calc(var(--cut) + 12px) 0 12px; font-size: 0; line-height: 0; writing-mode: horizontal-tb; > svg { width: 20px; height: 20px; margin: 0; } > .fd-m { margin: 0; } > b { order: 2; flex: 0 0 100%; margin: 0; } }
-+.sec.folded:first-of-type > .rail-h h2 { padding-top: 12px; }
-+.folded .fd-m::after { top: calc(100% + 5px); left: 50%; translate: -50% 0; padding-left: 9px; clip-path: none; } .folded h2:has(> b) .fd-m::after { top: calc(100% + 34px); } /* under the mark and the number: beside it stands the name */
-+@media (max-width: 460px) { .sec.folded > .rail-h h2 { flex-flow: column; gap: 2px; > b { flex: none; margin-top: 5px; } } .fd-l > div { padding: 8px 10px; } }
++.fd-p { display: inline-flex; gap: 1px; } .fd-p i { width: 5px; height: 9px; background: var(--line); } .fd-p .on { background: var(--clay); } .fd-p .now { background: var(--text); } .done > .fd-p .on { background: var(--text-3); }
++.sec.folded > .rail-h { padding-bottom: 0; &::before, &::after, > i, h2::after { display: none; } } .sec.folded > .rail-h h2 { padding-bottom: 5px; } .sec.folded > .rail-h .fd-m { margin-top: 2px; } .folded > .rail-h .rail-t { padding-bottom: 0; }
++@media (max-width: 460px) { .fd-l > div { padding: 8px 10px; } .fd-p i { width: 4px; } .sec.folded > .rail-h h2 { gap: 6px; font-size: 14px; } }
++html[data-view="s"] { .fd-l > div { --fd: 100px; padding-inline: 12px; } .fd-p i { width: 4px; } }
 +
 +/* The list of the to-dos goes down the section with its name. A chip has the colour of its to-do's stub, which fills it for the one in view. */
 +.rail-t { position: sticky; z-index: 1; top: 60px; padding-bottom: 6px; background: var(--rail-bg); pointer-events: none; } .rail-t h2 { position: relative; top: 0; } .folded .td-nav { display: none; }
@@ -309,7 +343,7 @@ index 3c0b74b..820aa29 100644
 +.td-nav .tn-go { --k: var(--clay); } .td-nav :is(.tn-ask, .tn-ok) { --k: var(--check); } .td-nav .tn-do { --k: var(--text-3); } .td-nav .done { --k: var(--text-3); background: var(--idle-bg); text-decoration: line-through; }
 +.td-nav button:is(:hover, [aria-current]) { background: var(--k); color: var(--on-solid); } .td-nav [aria-current] { box-shadow: 0 0 0 2px var(--bg); } .td-nav button:focus-visible { outline: 2px solid var(--bg); outline-offset: 1px; }
 +@media (max-width: 460px) { .td-nav { padding: 3px 3px 3px 2px; } .td-nav b { font-size: 14px; } }
-+@media (min-width: 1320px) { html[data-view="s"] #app > .sec[data-col="1"]:not(.sec[data-col="1"] ~ .sec) { > .fd-l { padding-top: 0; } &.folded > .rail-h h2 { padding-top: 12px; } } }
++@media (min-width: 1320px) { html[data-view="s"] #app > .sec[data-col="1"]:not(.sec[data-col="1"] ~ .sec) > .fd-l { padding-top: 0; } }
 +/* the longest name of a row in the panel */
 +#vw:lang(en) .vw-r { grid-template-columns: 56px minmax(0, 1fr); }
 +</style>
@@ -317,7 +351,7 @@ index 3c0b74b..820aa29 100644
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
-@@ -3894,18 +4098,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3894,18 +4121,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    // What a view does to the page, drawn small: two columns of lines, a list beside its field, the question over them, large cards.
    const art = { s: [[1, 1, 21, 4], [1, 7, 21, 4], [1, 13, 21, 4], [1, 19, 21, 4], [25, 1, 14, 4], [25, 7, 14, 4], [25, 13, 14, 4], [25, 19, 14, 4]], m: [[4, 1, 19, 6], [25, 1, 11, 6], [4, 9, 19, 6], [25, 9, 11, 6], [4, 17, 19, 6], [25, 17, 11, 6]],
      r: [[4, 1, 32, 3], [4, 6, 19, 2.5], [4, 10, 19, 2.5], [25, 6, 11, 6.5], [4, 15, 32, 3], [4, 20, 19, 2.5], [25, 20, 11, 5]], l: [[4, 1, 32, 5], [4, 9, 15, 7], [21, 9, 15, 7], [4, 19, 32, 5]] };
@@ -343,7 +377,7 @@ index 3c0b74b..820aa29 100644
    };
    const place = () => {
      const b = button();
-@@ -3929,8 +4135,9 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3929,8 +4158,9 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    pop.addEventListener("click", e => {
      const b = e.target.closest("button"), was = root.dataset.view, { k, v } = b?.dataset || {};
      if (!b) return;
