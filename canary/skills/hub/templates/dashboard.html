@@ -2457,7 +2457,9 @@ function render(still = false) { // still: nothing slides to its new place
     if (!S.closed && !atPrompt && (i.status === "active" || (i.status === "todo" && NEW[i.id])) && !i.hold && !i.walkPending && !i.reviewPending && paceOf(String(i.id)) !== "run") return ["wait", activityLabel(String(i.id))];
     return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]]];
   };
-  const pillsOf = i => `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${(i.risk || []).map(r => `<span class="pill watch">${esc(r)}</span>`).join("")}${i.waiting ? `<span class="pill watch">${stIcon("wait")}${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
+  // A single text stands for a list of one, as in `after`. Any other value draws nothing: an error here would take every card off the page.
+  const risksOf = i => [].concat(i.risk).filter(r => r && typeof r === "string");
+  const pillsOf = i => `${reported(i)}${ciPill(i)}${ghFacts(i).map(([tone, text]) => `<span class="pill ${tone}">${text}</span>`).join("")}${risksOf(i).map(r => `<span class="pill watch">${esc(r)}</span>`).join("")}${i.waiting ? `<span class="pill watch">${stIcon("wait")}${T.waitingPill(esc(i.waiting))}</span>` : ""}`;
   const afterOf = i => (Array.isArray(i.after) ? i.after : typeof i.after === "string" && i.after ? [i.after] : []).map(jump).join(", ");
   // A card's row in a summarized lane. Its sentence is the first of these that the item has: why it is held (unless a to-do says it), what its worker says now, what the hub wrote
   // about it, what was done so far, and what must finish first. The worker's line counts while the item is being built: after that it is the worker's last report,
