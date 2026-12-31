@@ -9,9 +9,9 @@ const { draw, item, DASHBOARDS } = require("./page.cjs");
 
 const SAYS = {
   ko: { gone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", fail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", open: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.",
-    old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기", long: "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요.", drop: "지우기", none: ["답할 것 없음", "지금 답하실 것은 없습니다"], line: "전달되지 않은 답이 있습니다." },
+    old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기", long: "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요.", drop: "지우기", how: "여기서 답하신 할 일은 더 이상 열려 있지 않습니다. 필요한 내용이면 허브 대화에서 전해 주세요.", none: ["답할 것 없음", "지금 답하실 것은 없습니다"], line: "전달되지 않은 답이 있습니다." },
   en: { gone: "This to-do just changed or was already handled. Check what the page shows now.", fail: "Could not send it. Answer in the hub chat.", open: "A question you sent from the walkthrough is still open. Approve after the hub answers it.",
-    old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer", long: "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need.", drop: "Discard", none: ["No answer due", "Nothing to answer right now"], line: "An answer did not arrive." } };
+    old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer", long: "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need.", drop: "Discard", how: "The to-do you answered here is no longer open. If the hub needs to know, say it in the hub chat.", none: ["No answer due", "Nothing to answer right now"], line: "An answer did not arrive." } };
 const WORDS = "Rename <b>it</b> first\nthen merge", HTML = "Rename &lt;b&gt;it&lt;/b&gt; first\nthen merge";
 const dec = (id, o = {}) => ({ id, status: "open", text: `Which one for ${id}?`, options: ["This", "That"], recommend: "That", ...o });
 const lanes = (...items) => [{ name: "Lane", countsAsPr: true, items }], walk = (n, o = {}) => ({ lanes: lanes(item("N1", "walk", 4, { walkthrough: `N1-w${n}`, reviewedDiff: `d${n}`, ...o })) });
@@ -252,4 +252,24 @@ for (const lang of ["ko", "en"]) test(`Canary, ${lang}: a folded to-do section s
   const a = await open(DASHBOARDS[1], lang, walk(1), READY);
   a.reply = () => no("gone"); a.type("N1", WORDS); await a.send("N1"); await a.read({}, {});
   assert.ok(a.p.run("LINES.ask").includes(SAYS[lang].line));
+});
+
+each("the row of an answer keeps its own place beside another to-do of the same item, and speaks of the answer alone", async (T, page) => {
+  const moves = [], drawn = {}, stand = p => { // the rows of the list as the page measures them: 100 px each, one under the other
+    p.app.querySelectorAll = q => q !== "ol.todo > li" ? [] : drawn[p.html()] ??= [...p.html().matchAll(/<li class="(?:tn-|lost)[^]*?<\/li>/g)].map(([html], k) => ({ dataset: {}, style: {}, classList: { add() {} }, closest: () => null, getBoundingClientRect: () => ({ left: 0, top: 100 * k }),
+      querySelector: s => s === ".stub b" ? { textContent: html.match(/<b>([^<]*)/)[1] } : s === ".sent" && html.includes('class="sent') ? { classList: { add: () => moves.push("in") } } : null, animate: f => moves.push(f[0].transform) }));
+  };
+  const next = { lanes: lanes(item("N1", "ready", 7, { pr: 7, head: "abc1234", walkthrough: "N1-w1", walkApproved: "N1-w1" })) }, needs = { needs: ["Add the secret", "Pay the bill"] }, prompt = { workers: { N1: { state: "waiting", tool: "Bash", terminal: "term_1", wait: { source: "hook" } } } };
+  for (const [was, ids, is, live] of [[walk(1), ["N1"], next, {}], [walk(1), ["N1"], { lanes: lanes(item("N1", "active", 3)) }, prompt], [needs, ["01", "02"], {}, {}]]) {
+    const a = await page(was, READY); a.reply = () => no("gone");
+    for (const id of ids) { a.type(id, WORDS); await a.send(id); }
+    await a.read(is, live); stand(a.p);
+    const lost = [...a.p.html().matchAll(/<li class="lost">[^]*?<div class="how">([^<]*)</g)].map(m => m[1]);
+    assert.deepEqual(lost, ids.map(() => T.how));
+    assert.equal(a.p.html().split(/<li class="(?:tn-|lost)/).length - 1, 2, "two rows of one name");
+    await a.read(is, live, 35000); moves.length = 0; await a.read(is, live, 65000);
+    assert.deepEqual(moves.splice(0), [], "a redraw moves none of them");
+    const spot = said => a.p.ctx.spotOf({ dataset: { drop: "walk:N1" }, matches: () => false, textContent: T.drop, closest: () => ({ id: "requests", querySelector: () => ({ textContent: "N1", childNodes: [{ textContent: said }] }) }) });
+    assert.equal(spot(T.gone), spot(""), "the keyboard stays on the button when the reason over it goes");
+  }
 });

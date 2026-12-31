@@ -1554,8 +1554,8 @@ const DREW = {}, WROTE = {}, OLD = {}, joined = (...a) => a.filter(Boolean).join
 L10N.ko.keptOld = "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다."; L10N.en.keptOld = "You wrote this before the to-do changed. It does not go with the answer you send now.";
 L10N.ko.kept = "여기에 적었지만 허브에 전달되지 않은 내용입니다."; L10N.en.kept = "You wrote this here, but it did not reach the hub.";
 L10N.ko.ansLong = "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요."; L10N.en.ansLong = "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need.";
-L10N.ko.keptDrop = "지우기"; L10N.ko.lostHow = "이 항목은 지금 답을 기다리지 않습니다. 필요한 내용이면 허브 대화에서 전해 주세요."; L10N.ko.lostNone = "답할 것 없음"; L10N.ko.lostLine = "전달되지 않은 답이 있습니다.";
-L10N.en.keptDrop = "Discard"; L10N.en.lostHow = "This does not wait for an answer now. If the hub needs to know, say it in the hub chat."; L10N.en.lostNone = "No answer due"; L10N.en.lostLine = "An answer did not arrive.";
+L10N.ko.keptDrop = "지우기"; L10N.ko.lostHow = "여기서 답하신 할 일은 더 이상 열려 있지 않습니다. 필요한 내용이면 허브 대화에서 전해 주세요."; L10N.ko.lostNone = "답할 것 없음"; L10N.ko.lostLine = "전달되지 않은 답이 있습니다.";
+L10N.en.keptDrop = "Discard"; L10N.en.lostHow = "The to-do you answered here is no longer open. If the hub needs to know, say it in the hub chat."; L10N.en.lostNone = "No answer due"; L10N.en.lostLine = "An answer did not arrive.";
 const keptBox = (says, words, does) => words ? `<div class="kept"><small>${says}</small><div class="kept-t" tabindex="0">${esc(words)}</div>${does || ""}</div>` : "";
 // A ticket without its field shows all of them, but not while the answer that holds them is out.
 const keptWords = (key, does) => sending && sending.a.key === key ? "" : keptBox(T.kept, joined(OLD[key], (DRAFT[key] || "").trim()), does);
@@ -2203,7 +2203,7 @@ function render(still = false) { // still: nothing slides to its new place
   const heldCode = d => S.lanes.flatMap(l => l.items).find(i => i.hold && d.id === "CODE-" + i.id);
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
-    ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
+    ...waiting.map(([id, w]) => ({ row: `wait:${id}:${w.terminal}`, id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
     ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ key: `need:${n.text}`, kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
     ...openDecisions.map(d => ({ key: `decision:${decRef(d)}`, id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
@@ -2232,10 +2232,11 @@ function render(still = false) { // still: nothing slides to its new place
     f.left = true; f.html = (f.long ? "" : failLine(key)) + (f.words ? keptWords(key, `<button type="button" data-drop="${esc(key)}">${T.keptDrop}</button>`) : "");
     return f.html || !delete FAIL[key];
   }).sort((a, b) => DREW[a].at - DREW[b].at);
+  const rowNames = []; // of each row of the list, its own: two can stand under one id
   const todoList = tickets => {
-    const rows = tickets.map((html, k) => [todo[k].key, html]);
+    const rows = tickets.map((html, k) => [todo[k].key || todo[k].row, html]);
     for (const key of lost) { const d = DREW[key]; rows.splice(d.at, 0, [key, `<li class="lost"><span class="stub"><b>${esc(d.id)}</b><small>${kindIcon(d.kind)}</small></span><div class="request-body"><div class="q">${d.title}</div>${FAIL[key].html}<div class="how">${T.lostHow}</div></div></li>`]); }
-    rows.forEach(([key], k) => { if (key) DREW[key].at = k; });
+    rows.forEach(([key], k) => { rowNames.push(key); if (DREW[key]) DREW[key].at = k; });
     return rows.length ? `<ol class="todo">${rows.map(x => x[1]).join("")}</ol>` : "";
   };
   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
@@ -2680,6 +2681,7 @@ ${sec("check", T.checkH, `<div class="tablewrap"><table>
   </table></div>`)}
 ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
 ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
+  app.querySelectorAll("ol.todo > li").forEach((e, k) => { e.dataset.row = rowNames[k]; });
   bulkTop();
   for (const e of app.querySelectorAll(".kept-t")) e.scrollTop = tops.get(e.textContent) || 0;
   stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
@@ -2849,6 +2851,7 @@ function spotOf(e) {
   if (e.dataset.fold) return JSON.stringify(["fold", e.dataset.fold]);
   if (e.dataset.reason) return JSON.stringify(["reason", e.dataset.reason]);
   if (e.dataset.to) return JSON.stringify(["to", e.textContent, txt(todoRow(e), ".q")]); // two to-dos can stand under one id
+  if (e.dataset.drop) return JSON.stringify(["drop", e.dataset.drop]); // also once the reason over it is gone
   const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
   // All that the to-do says above its buttons: the next change that waits under the same name is another question.
   for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts, form.say")) break; said.push(n.textContent); }
@@ -3369,7 +3372,7 @@ const pageStill = () => lessMotion() || chosen("motion") === "mid";
 const txt = (e, q) => { const x = q ? e.querySelector(q) : e; return x ? x.textContent : ""; };
 // What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section, and
 // that of a chip on the stage track inside its station while it stays there, else on the track: from one station to another it hops.
-const KEYED = [[".stage .chip", e => txt(e)], ["li.logrow", e => txt(e)], ["ol.todo > li", e => txt(e, ".stub b")], [".wn-row", e => txt(e, ".wn-id")], ["ul.decs > li", e => txt(e, ".dq")]];
+const KEYED = [[".stage .chip", e => txt(e)], ["li.logrow", e => txt(e)], ["ol.todo > li", e => e.dataset.row], [".wn-row", e => txt(e, ".wn-id")], ["ul.decs > li", e => txt(e, ".dq")]];
 const NUMS = ".figs .pct, .mini .pct, .figs span b, .stage .n, .rail-h h2 b", BARS = ".prog > span, .mprog > span";
 const numOf = e => { const t = e.firstChild; return t && t.nodeType === 3 && /^\d+(?![\d:])/.test(t.data) ? t : null; }; // a count, not the clock
 const within = (e, q) => { const r = e.getBoundingClientRect(), s = e.closest(q), o = s ? s.getBoundingClientRect() : { left: 0, top: 0 }; return [r.left - o.left, r.top - o.top]; };
@@ -3385,7 +3388,7 @@ function seen() {
     bars: all(BARS).map(e => e.style.width),
     nodes: new Map(all(".node[id]").map(e => [e.id, { kind: kindOfNode(e), tone: getComputedStyle(e).getPropertyValue("--s"), on: e.querySelectorAll(".rail i.on").length }])),
     boxes: new Map(all(".tablewrap tbody tr").map(r => [txt(r, ".pid"), [...r.querySelectorAll(".box")].map(b => b.className.split(" "))])),
-    sent: new Set([...app.querySelectorAll("ol.todo > li")].filter(e => e.querySelector(".sent")).map(e => txt(e, ".stub b"))) };
+    sent: new Set([...app.querySelectorAll("ol.todo > li")].filter(e => e.querySelector(".sent")).map(e => e.dataset.row)) };
 }
 function roll(t, from, to) {
   const rest = t.data.replace(/^\d+/, ""), t0 = performance.now();
@@ -3431,7 +3434,7 @@ function moved(was) {
     [...r.querySelectorAll(".box")].forEach((b, k) => { const had = c => (o[k] || []).includes(c), is = c => b.classList.contains(c);
       if (is("on") && !had("on")) b.classList.add("tick"); else if (is("now") && !had("now")) b.classList.add("arrive"); });
   }
-  for (const e of app.querySelectorAll("ol.todo > li")) { const s = e.querySelector(".sent"); if (s && !was.sent.has(txt(e, ".stub b"))) s.classList.add("in"); }
+  for (const e of app.querySelectorAll("ol.todo > li")) { const s = e.querySelector(".sent"); if (s && !was.sent.has(e.dataset.row)) s.classList.add("in"); }
 }
 // An answer shows as on its way while it is out. Only sendAnswer() says so, once nothing keeps it from posting.
 function onItsWay(e) {

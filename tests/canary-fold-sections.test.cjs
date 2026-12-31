@@ -65,7 +65,7 @@ function element(p, name, folded, top = 300) {
 function strip(p, n) {
   let y = 0, top = 0;
   const went = [], first = Array.from({ length: n }, (_, k) => ({ focus: o => { went.push(["focus", k, o.preventScroll]); } }));
-  const rows = first.map((e, k) => ({ getBoundingClientRect: () => ({ top: 300 + 400 * k - y, bottom: 690 + 400 * k - y, height: 390 }), querySelector: q => q === ".q" ? { textContent: `Question ${k + 1}` } : e, scrollIntoView: o => { went.push([k, o.block, o.behavior]); y = 300 + 400 * k - 72; } }));
+  const rows = first.map((e, k) => ({ dataset: {}, getBoundingClientRect: () => ({ top: 300 + 400 * k - y, bottom: 690 + 400 * k - y, height: 390 }), querySelector: q => q === ".q" ? { textContent: `Question ${k + 1}` } : e, scrollIntoView: o => { went.push([k, o.block, o.behavior]); y = 300 + 400 * k - 72; } }));
   const nav = { over: false, clientHeight: 100, scrollHeight: 27 * n, dataset: {}, matches: q => q === ":hover" && nav.over, classList: { contains: c => c === "td-nav" }, get scrollTop() { return top; }, set scrollTop(v) { top = Math.min(Math.max(v, 0), Math.max(nav.scrollHeight - nav.clientHeight, 0)); } };
   const chips = rows.map((_, k) => { const on = new Set(), e = { dataset: { to: String(k) }, textContent: `Q${k + 1}`, parentElement: nav, offsetTop: 27 * k, offsetHeight: 24, keyed: false, matches: q => q === ":focus-visible" && e.keyed, hasAttribute: a => on.has(a), setAttribute: a => on.add(a), removeAttribute: a => on.delete(a), closest: q => q === "button[data-to]" ? e : null }; return e; });
   p.app.querySelectorAll = q => q === ".td-nav button" ? chips : q.startsWith("ol.todo > li") ? rows : [];

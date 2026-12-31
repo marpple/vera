@@ -231,7 +231,7 @@ index ca5bd10..e5c6867 100644
 +    bars: all(BARS).map(e => e.style.width),
 +    nodes: new Map(all(".node[id]").map(e => [e.id, { kind: kindOfNode(e), tone: getComputedStyle(e).getPropertyValue("--s"), on: e.querySelectorAll(".rail i.on").length }])),
 +    boxes: new Map(all(".tablewrap tbody tr").map(r => [txt(r, ".pid"), [...r.querySelectorAll(".box")].map(b => b.className.split(" "))])),
-     sent: new Set([...app.querySelectorAll("ol.todo > li")].filter(e => e.querySelector(".sent")).map(e => txt(e, ".stub b"))) };
+     sent: new Set([...app.querySelectorAll("ol.todo > li")].filter(e => e.querySelector(".sent")).map(e => e.dataset.row)) };
  }
  function roll(t, from, to) {
 @@ -3121,7 +3172,7 @@ function notOnItsWay(li, key) {

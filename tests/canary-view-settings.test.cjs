@@ -298,7 +298,7 @@ for (const { name, root } of copies(NAME)) {
     for (const motion of MOTIONS) {
       const seen = new Set(), of = {};
       // One thing under each selector the page looks for: it knows where it stands and says so when it is made to move.
-      const thing = (sel, text) => ({ id: "i-N1", className: "node k-work", textContent: text, top: 0, firstChild: { nodeType: 3, data: text, isConnected: true }, style: { width: text, setProperty() {}, set transition(v) { seen.add(sel); } }, classList: { add: () => seen.add(sel), contains: () => false }, animate: () => seen.add(sel),
+      const thing = (sel, text) => ({ id: "i-N1", dataset: { row: text }, className: "node k-work", textContent: text, top: 0, firstChild: { nodeType: 3, data: text, isConnected: true }, style: { width: text, setProperty() {}, set transition(v) { seen.add(sel); } }, classList: { add: () => seen.add(sel), contains: () => false }, animate: () => seen.add(sel),
         querySelector: q => q === ".sent" ? null : { textContent: text }, querySelectorAll: () => [], closest: () => null, getBoundingClientRect() { return { left: 0, top: this.top }; } });
       for (const sel of [...LISTS, NUMS, BARS, ".node[id]"]) of[sel] = [thing(sel, "1")];
       p.app.querySelectorAll = sel => of[sel] || [];
