@@ -9,6 +9,7 @@ const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { until, atEnd } = require("./helpers.cjs");
+const { draw, DASHBOARDS } = require("./page.cjs");
 const copy = 'S=/private/tmp/review; cp -R . "$S/copy" && rm -f "$S/copy/.git"';
 const script = 'S=/tmp/check; node "$S/db-check.js"; rm -- "$S/db-check.js"';
 const runId = "run_demo", root = "/scratch/work";
@@ -217,4 +218,30 @@ test("a long command needs a matching, complete structured call and an advertise
   save();
   await until("clipped input withheld", () => read().workers.B3.prompts.some(p => p.terminal === changed.terminal && !p.command), 10000);
   assert.deepEqual(calls(), []);
+});
+
+// The sync refuses such a reason before it asks Orca anything: the option of Orca's command line would take it for a flag.
+test("a reason the sync refuses leaves the prompt open, also on the page: the words stay, and the buttons take another try", async t => {
+  const { live, calls, post } = await fixture(t);
+  const key = live.workers.B3.prompts[2].key;
+  assert.equal((await post(key, "deny", "-f is not needed here")).status, 400);
+  assert.equal((await (await post(key, "deny", "f is not needed here")).json()).status, "confirmed");
+  assert.equal(calls().length, 1);
+  for (const file of DASHBOARDS) for (const lang of ["ko", "en"]) {
+    let status = 400;
+    const p = await draw(file, { state: { ...state, lang }, live: { workers: { B3: { wait: true, waits: [{ wait: { since: 1 }, prompts: [] }] } } }, fetch: () => ({ ok: status === 200, status, json: async () => ({ status: status === 200 ? "confirmed" : undefined }) }) });
+    let focused = 0; const field = { value: "-f is\tnot needed", focus() { focused++; } }, button = { disabled: false, dataset: { key, worker: "deny" } };
+    const row = { querySelector: q => q === "[data-reason]" ? field : null, querySelectorAll: () => [button] };
+    button.closest = () => row;
+    p.app.querySelector = q => q === `[data-receipt="${key}"]` ? { closest: () => row } : null;
+    p.run("promptStatus")(key).reason = field.value;
+    await p.run("workerAction")(button, "deny");
+    const s = p.run("promptStatus")(key), sent = () => p.posts.filter(q => /worker-action$/.test(q.url)).map(q => q.body.reason);
+    assert.deepEqual([s.done, s.reason, s.message, !!button.disabled, focused], [undefined, "-f is\tnot needed", "refused", false, 1], file);
+    assert.match(p.run("WAIT")[lang].refused, lang === "ko" ? /^보내지 않았습니다\. / : /^Not sent: /);
+    field.value = "f is not needed"; status = 200;
+    await p.run("workerAction")(button, "deny");
+    assert.deepEqual([s.done, s.reason, s.message], [true, undefined, "confirmed"], file);
+    assert.deepEqual(sent(), ["-f is not needed", "f is not needed"], file);
+  }
 });

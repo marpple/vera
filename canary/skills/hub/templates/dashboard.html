@@ -1724,6 +1724,7 @@ const WAIT = {
     run: (op, p) => `${p} 스크립트를 ${op} 명령으로 실행합니다. 스크립트 내부의 변경 사항은 알 수 없습니다.`,
     working: "Orca에서 요청을 확인하고 있습니다.", confirmed: "Orca에서 결정을 확인했습니다.",
     unconfirmed: "결정이 적용됐는지 확인할 수 없습니다. 터미널에서 확인하세요.",
+    refused: "보내지 않았습니다. 사유는 “-”로 시작할 수 없습니다. 고쳐서 다시 보내세요.",
     failed: "대기 중인 터미널이나 요청을 다시 확인할 수 없습니다. 최신 상태를 확인하세요.", focused: "해당 터미널을 열었습니다."
   },
   en: {
@@ -1738,6 +1739,7 @@ const WAIT = {
     run: (op, p) => `Run ${p} with ${op}. Changes inside the script are unknown.`,
     working: "Checking with Orca…", confirmed: "Orca confirmed the decision.",
     unconfirmed: "Decision unconfirmed. Check the terminal before doing anything else.",
+    refused: "Not sent: a reason cannot begin with “-”. Change it and send it again.",
     failed: "Could not verify the waiting terminal or request. Check the latest status.", focused: "Opened the waiting terminal."
   }
 };
@@ -1813,7 +1815,7 @@ async function workerAction(button, action) {
   if (!f || button.disabled) return;
   const { key } = button.dataset, status = promptStatus(key), focus = action === "focus";
   if (status.busy || !focus && status.done) return;
-  const row = button.closest("li"), reason = !focus && row.querySelector("[data-reason]")?.value.trim(), t = WAIT[T.lang];
+  const row = button.closest("li"), reason = !focus && row.querySelector("[data-reason]")?.value.replace(/\s+/g, " ").trim(), t = WAIT[T.lang];
   const say = name => {
     status.message = name;
     const receipt = app.querySelector(`[data-receipt="${key}"]`);
@@ -1823,19 +1825,23 @@ async function workerAction(button, action) {
   status.busy = true;
   for (const b of row.querySelectorAll("[data-worker]")) b.disabled = true;
   say("working");
+  let refused = false;
   try {
     const r = await fetch(`http://127.0.0.1:${f.port}/worker-action`, { method: "POST", redirect: "error",
       body: JSON.stringify({ token: f.token, key, action, ...(!focus && { reason }) }) });
+    // Only the words were wrong (400): the sync asked Orca nothing, so the prompt is still open, and what they wrote stays to be changed.
+    refused = !focus && r.status === 400;
     const result = r.ok && (await r.json()).status;
-    say(result === "focused" || result === "confirmed" || result === "unconfirmed" ? result : "failed");
+    say(refused ? "refused" : result === "focused" || result === "confirmed" || result === "unconfirmed" ? result : "failed");
   } catch { say(focus ? "failed" : "unconfirmed"); }
   finally {
     status.busy = false;
-    if (!focus) { status.done = true; delete status.reason; }
+    if (!focus && !refused) { status.done = true; delete status.reason; }
     const current = app.querySelector(`[data-receipt="${key}"]`)?.closest("li");
     if (current) {
       for (const b of current.querySelectorAll("[data-worker]")) b.disabled = b.dataset.worker !== "focus" && status.done;
       if (status.done) current.querySelector(".requests-choice")?.remove();
+      if (refused) current.querySelector("[data-reason]")?.focus();
     }
   }
 }
