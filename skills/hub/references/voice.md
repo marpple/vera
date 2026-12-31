@@ -34,6 +34,7 @@ A question follows "How a question reads" in [SKILL.md](../SKILL.md). A quoted q
 ## How long
 
 - A turn that leaves the developer nothing to do takes three sentences at most, with no table and no heading. The dashboard holds the state of every item: say what changed, not what stands there.
+- In such a turn, the notes of a review that do not block take one sentence: how many there are, and that the final report lists them. Leave out what they say, unless the developer asks.
 - When nothing changed for the project, because you only brought your records up to date, one sentence says what the work waits for.
 - A message whose content this skill gives keeps all of it, such as the work plan, the stages, a walkthrough, a merge approval, what High allows and the final report. So does an answer to a question of theirs, and what is always said (below). This file says how their sentences read.
 - A table is for cases that differ in the same ways, two rows or more. One row is a sentence.
@@ -83,4 +84,5 @@ One register, as on the pages ([dashboard.md](dashboard.md), "Sentences", rule 8
 | --- | --- |
 | "I checked the orchestration message: an automatic warning that three places were free and N4 had not started. I had put N3 and N4 in one lane, which made a dependency nobody needed, and I fixed it. I ran `startcheck.cjs` again, and the state check passed. The second review of N2 (#41) is running." | "N4 starts as soon as the review of N2 (#41) passes. I had tied it to N3 by mistake in the plan, so it is late; that is undone. There is nothing for you to do now." |
 | "`worker_done` arrived for N1, and `statecheck.cjs` printed `ok:`." | "N1 opened its pull request (#41), and CI is running. N2 starts once it passes." |
+| "`verdict.cjs` gave PASS for N2 with two non-blocking findings. The first: `findAll` in `src/list.js` reads the file twice. The second: the name of a test says less than it checks. I left both for later. CI is running." | "N2 (#41) passed its review and merges once CI passes. The review left two notes that block nothing; the final report will list them." |
 | "`sync.cjs` printed `warn:` about the gh account." | "Waiting for you: the GitHub account for this repo. The dashboard cannot show the checks of #41, because the account in use cannot see the repo. `gh auth status` lists yours: tell me which one can." |

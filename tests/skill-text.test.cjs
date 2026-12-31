@@ -1187,6 +1187,31 @@ test("every question to the developer is short and plain, in their words", () =>
   assert.match(section(read(path.join(refDir, "approvals.md")), "When it is not installed"), /"Install Plannotator, a page where you approve or mark the lines to change\?/);
 });
 
+// SKILL.md gave the three sentences with no exception and voice.md let an answer take more, and a hub reads SKILL.md again after every
+// compaction and voice.md less often (issue #740). The to-do row named no ticket that is left out (issue #726).
+for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]]) {
+  const long = () => section(read(path.join(dir, "references", "voice.md")), "How long");
+  test(`${channel}: SKILL.md and voice.md let the same thing take more than three sentences, an answer to a question of the developer's`, () => {
+    const rule = section(read(path.join(dir, "SKILL.md")), "Language").split("\n").find((l) => l.startsWith("- **Their words, not yours**"));
+    assert.match(rule, /takes three sentences at most when it leaves them nothing to do; an answer to a question of theirs may take more\.$/);
+    assert.match(long(), /So does an answer to a question of theirs, and what is always said \(below\)\./);
+  });
+
+  test(`${channel}: a message gives the number of a review's optional notes, and the final report gives what they say`, () => {
+    assert.match(long(), /\n- In such a turn, the notes of a review that do not block take one sentence: how many there are, and that the final report lists them\. Leave out what they say, unless the developer asks\.\n/);
+    // The report does list them, so the sentence promises nothing that no step does.
+    assert.match(read(path.join(dir, "references", "cleanup.md")), /follow-ups \(the non-blocking findings in the saved verdicts under `<hub>\/reviews\/`/);
+    const examples = section(read(path.join(dir, "references", "voice.md")), "Examples").split("\n");
+    assert.ok(examples.some((l) => /non-blocking.* \| ".*two notes that block nothing; the final report will list them\./.test(l)), "no example of a message with a review's notes");
+  });
+
+  test(`${channel}: the to-do row of dashboard.md names the held item that has no ticket of its own`, () => {
+    const row = read(path.join(dir, "references", "dashboard.md")).split("\n").find((l) => l.startsWith("| **To-do list**"));
+    // The page's side of it, `ownTicket`, is drawn in tests/held-ticket.test.cjs.
+    assert.match(row.split(" | ")[1], /items in `walk`, `ready` items on `<baseBranch>` \(either, with a `hold` and in an open decision's `items`, has that decision's ticket alone\), `blocked` items;/);
+  });
+}
+
 // A hub on a product repo ended a turn with a message about itself: it opened with the automatic message that had woken it,
 // named a script of this skill as the proof that its own mistake was undone, and gave the one fact the developer needed
 // (when the held item starts) in its last paragraph. The pages, the questions and a worker's summary line each had a rule
@@ -1198,7 +1223,7 @@ test("a message to the developer is about their project, in their words, and the
   const rule = language.split("\n").find((l) => l.startsWith("- **Their words, not yours**, in all of these: "));
   assert.ok(rule, "the Language section has no rule on whose words a message holds");
   assert.match(rule, /read \[references\/voice\.md\]\(references\/voice\.md\) before your first message, on a resume too\./);
-  assert.match(rule, /A message is about their project, never your scripts, files, fields or checks, and takes three sentences at most when it leaves them nothing to do\./);
+  assert.match(rule, /A message is about their project, never your scripts, files, fields or checks, and takes three sentences at most when it leaves them nothing to do; an answer to a question of theirs may take more\./);
   assert.ok(language.indexOf(rule) > language.indexOf("- **The developer's language**"), "the rule follows the list of what the developer reads, which it speaks of");
 
   const voice = read(path.join(refDir, "voice.md"));
