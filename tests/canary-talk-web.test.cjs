@@ -62,7 +62,7 @@ behaviour(NAME, "a talk has the web only if it began with it and the variable is
   await off.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
   await on.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
   // The talks of each hub folder under a sync that is set the other way, as after a sync that was started again.
-  const moved = async (from, o) => { const h = await hub(t, { ...o, state: STATE }); fs.cpSync(path.join(from.dir, "talks"), path.join(h.dir, "talks"), { recursive: true }); return h; };
+  const moved = async (from, o) => { const h = await hub(t, { ...o, state: STATE }); fs.cpSync(path.join(from.dir, "talks"), path.join(h.dir, "talks"), { recursive: true }); fs.copyFileSync(path.join(from.top, "claude.log.sessions"), path.join(h.top, "claude.log.sessions")); return h; };
   const began = await moved(off, ON);
   const r = await began.talk({ do: "ask", ref: "K1", text: "And twenty?" });
   assert.deepEqual([began.calls()[0].v("--tools"), began.calls()[0].args.includes("--allowedTools"), began.calls()[0].args.includes("--resume"), "web" in r.lines.at(-1).brief], ["Read,Grep,Glob", false, true, false]); // its instructions hold no rule for the web

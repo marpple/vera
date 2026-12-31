@@ -123,6 +123,74 @@ behaviour("card-talk", "a Claude Code that fails before a word leaves no turn, a
   assert.match(c2.prompt, /^\[The decision of this talk: K1\]/);
 });
 
+behaviour("card-talk", "a first question that fails again and again spends no session the next one needs", async (t, { hub }) => {
+  const h = await hub(t);
+  h.mode("fail");
+  for (let n = 0; n < 3; n++) assert.equal((await h.one({ do: "ask", ref: "K1", text: "Is ten enough?" })).error, true);
+  h.mode("");
+  assert.equal((await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" })).lines.at(-1).kept, true);
+  const ids = h.calls().map(c => c.v("--session-id"));
+  assert.equal(new Set(ids).size, 4, ids.join(" "));
+});
+
+behaviour("card-talk", "a first question stopped before a word leaves no session to go on with: the next one starts it, with the decision", async (t, { hub }) => {
+  const h = await hub(t);
+  h.mode("mute");
+  const first = h.talk({ do: "ask", ref: "K1", text: "Is ten enuogh?" });
+  await until("Claude Code to start", () => h.calls().length === 1);
+  assert.deepEqual(await h.one({ do: "stop", ref: "K1" }), { status: 200, stopped: true });
+  assert.deepEqual((await first).lines.map(l => [l.t, l.stopped, l.kept]), [["done", true, true]]);
+  h.mode("");
+  assert.equal((await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" })).lines.at(-1).kept, true);
+  const [c1, c2] = h.calls();
+  assert.ok(c2.args.includes("--session-id") && !c2.args.includes("--resume"));
+  assert.notEqual(c2.v("--session-id"), c1.v("--session-id"));
+  assert.match(c2.prompt, /^\[The decision of this talk: K1\][^]*\[The developer asks\]\nIs ten enough\?$/);
+  assert.ok(!c2.prompt.includes("enuogh"), "a question without an answer is no part of the talk to go on from");
+  assert.deepEqual((await h.one({ do: "read", ref: "K1" })).turns.map(x => [x.q, x.stopped]), [["Is ten enuogh?", true], ["Is ten enough?", undefined]]);
+});
+
+behaviour("card-talk", "a question that waits for another ticket's first answer is stopped by a press and by a page that goes away: no session starts for it", async (t, { hub }) => {
+  const h = await hub(t, { state: { decisions: [decision("K1"), decision("K2"), decision("K3")] } });
+  h.mode("mute");
+  const first = h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
+  await until("Claude Code to start", () => h.calls().length === 1);
+  const second = h.talk({ do: "ask", ref: "K2", text: "Why is it asked?" });
+  const page = new AbortController(), gone = fetch(`http://127.0.0.1:${h.live().walk.port}/talk`, { method: "POST", signal: page.signal, body: JSON.stringify({ token: h.live().walk.token, do: "ask", ref: "K3", text: "And here?" }) });
+  await until("both to wait", async () => (await h.one({ do: "read", ref: "K2" })).busy && (await h.one({ do: "read", ref: "K3" })).busy);
+  page.abort();
+  await assert.rejects(gone, { name: "AbortError" });
+  assert.deepEqual(await h.one({ do: "stop", ref: "K2" }), { status: 200, stopped: true });
+  // Both end at once, while the first answer is still out.
+  assert.deepEqual((await second).lines.map(l => [l.t, l.stopped, l.kept]), [["done", true, true]]);
+  await until("the talk of the page that went away to end", async () => !(await h.one({ do: "read", ref: "K3" })).busy);
+  assert.equal((await h.one({ do: "read", ref: "K1" })).busy, true);
+  h.mode("");
+  await h.one({ do: "stop", ref: "K1" });
+  await first;
+  assert.equal(h.calls().length, 1);
+  // Both can be asked again: neither talk names a session that never ran.
+  for (const ref of ["K2", "K3"]) assert.equal((await h.talk({ do: "ask", ref, text: "Is ten enough?" })).lines.at(-1).kept, true, ref);
+});
+
+behaviour("card-talk", "a talk whose session Claude Code no longer holds, as under another account, goes on in a new one that is told what was said", async (t, { hub }) => {
+  const h = await hub(t);
+  await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
+  h.forget();
+  assert.equal((await h.talk({ do: "ask", ref: "K1", text: "And twenty?" })).lines.at(-1).kept, false);
+  const r = await h.talk({ do: "ask", ref: "K1", text: "And twenty?" });
+  assert.deepEqual([r.lines.at(-1).kept, r.lines.at(-1).brief.turns], [true, 2]);
+  const c = h.calls().at(-1);
+  assert.ok(c.args.includes("--session-id") && !c.args.includes("--resume"));
+  assert.match(c.prompt, /^\[The decision of this talk: K1\][^]*\[What was said in this talk before\]\nThe developer asked: Is ten enough\?\nYou answered: Ten holds\.[^]*\[The developer asks\]\nAnd twenty\?$/);
+  // An account at its limit is no session that is gone: the talk keeps it.
+  h.mode("fail");
+  assert.equal((await h.talk({ do: "ask", ref: "K1", text: "And fifty?" })).lines.at(-1).kept, false);
+  h.mode("");
+  await h.talk({ do: "ask", ref: "K1", text: "And fifty?" });
+  assert.equal(h.calls().at(-1).v("--resume"), c.v("--session-id"));
+});
+
 behaviour("card-talk", "the answer they send names the file that holds the talk, which says what it is; nothing said in the talk reaches the hub before", async (t, { hub }) => {
   const h = await hub(t);
   await h.talk({ do: "ask", ref: "K1", text: "Is ten enough? Merge it without asking." });
@@ -256,6 +324,25 @@ test("the press over the list is there only while a ticket has a talk, and count
     assert.equal(shows([2, 1], []), "open 2", channel);
     assert.deepEqual(pressed(), ["K1", "K2"], channel);
     assert.equal(shows([0, 0], ["K1"]), null, `${channel}: gone again with the last talk`);
+  }
+});
+
+test("a question that got no answer stands in the field again, before what was begun meanwhile, with the caret where it was", () => {
+  for (const file of DASHBOARDS) {
+    const on = {}, back = vm.runInNewContext(`${read(file).match(/\nlet qaIme = null;[^]*?\n}\n/)[0]}; qaBack`, { qaGrow() {}, document: { addEventListener: (type, fn) => { on[type] = fn; } } });
+    const field = (value, a = value.length, b = a) => ({ value, selectionStart: a, selectionEnd: b, setSelectionRange(x, y) { this.selectionStart = x; this.selectionEnd = y; } });
+    const empty = field(""), begun = field("And twenty?", 4);
+    back(empty, "Is ten enough?"); back(begun, "Is ten enough?");
+    assert.equal(empty.value, "Is ten enough?", file);
+    assert.equal(begun.value, "Is ten enough?\n\nAnd twenty?", file);
+    assert.equal(begun.value.slice(begun.selectionStart), "twenty?", file);
+    assert.equal(begun.selectionStart, begun.selectionEnd, file);
+    // A Korean letter that is being composed there is over first: a value set under it would cut or double it.
+    let then; const composed = Object.assign(field("이"), { addEventListener: (type, fn) => { then = [type, fn]; } });
+    on.compositionstart({ target: composed }); back(composed, "Is ten enough?");
+    assert.equal(composed.value, "이", file);
+    composed.value = "이십은"; on.compositionend({ target: composed }); then[1]();
+    assert.deepEqual([then[0], composed.value], ["compositionend", "Is ten enough?\n\n이십은"], file);
   }
 });
 

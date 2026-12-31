@@ -158,6 +158,34 @@ behaviour(NAME, "a session that cannot be gone on from leaves no turn, and the n
   assert.equal(w.calls().length, 2); // no session was started for the second ticket meanwhile
 });
 
+behaviour(NAME, "a first question stopped before a word still goes on from the other talk, and waits for it; a talk whose session is lost still names the other one", async (t, { hub }) => {
+  const h = await hub(t, { state: two() });
+  await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
+  h.mode("mute");
+  const stopped = h.talk({ do: "ask", ref: "K2", text: "And over the limit?" });
+  await until("the second talk to start", () => h.calls().length === 2);
+  await h.one({ do: "stop", ref: "K2" }); await stopped;
+  // While the other talk answers, its session is written: no fork of it starts, as before any question here.
+  const more = h.talk({ do: "ask", ref: "K1", text: "And twenty?" });
+  await until("the first talk to go on", () => h.calls().length === 3);
+  assert.deepEqual(await h.one({ do: "ask", ref: "K2", text: "And over the limit?" }), { status: 409, why: "busy" });
+  await h.one({ do: "stop", ref: "K1" }); await more;
+  h.mode("");
+  // The other talk lost its session meanwhile and went on in a new one: that one is gone on from, with the questions it holds now.
+  h.forget();
+  for (const kept of [false, true]) assert.equal((await h.talk({ do: "ask", ref: "K1", text: "And fifty?" })).lines.at(-1).kept, kept);
+  assert.equal((await h.talk({ do: "ask", ref: "K2", text: "And over the limit?" })).lines.at(-1).kept, true);
+  const c = h.calls().at(-1);
+  assert.deepEqual([c.v("--resume"), c.args.includes("--fork-session"), c.prompt.includes(GOES_ON)], [h.calls().at(-2).v("--session-id"), true, true]);
+  // Another account holds neither session: the talk goes on in a new one, and the file and the prompt still name the other talk.
+  h.forget();
+  for (const kept of [false, true]) assert.equal((await h.talk({ do: "ask", ref: "K2", text: "Which is easier to undo?" })).lines.at(-1).kept, kept);
+  const last = h.calls().at(-1);
+  assert.deepEqual([last.args.includes("--resume"), last.args.includes("--session-id"), last.prompt.includes(GOES_ON)], [false, true, false]);
+  assert.match(last.prompt, /\[What was said in this talk before\]\nIt went on from the talk about K1: talks\/K1\.md in the hub folder\.\n\nThe developer asked: And over the limit\?/);
+  assert.match(fs.readFileSync(path.join(h.dir, "talks", "K2.md"), "utf8"), /It goes on from the talk about K1 \(talks\/K1\.md\)/);
+});
+
 test("the page says under the ticket that its talk goes on from the other's, in both locales", () => {
   const js = PAGE.match(/\n\/\/ The talk under a decision's ticket\.[\s\S]*?\nsetInterval\(tick, POLL_MS\);/)[0];
   const ctx = { L10N: { ko: {}, en: {} }, L: { talkFrom: { K2: "K1", K3: "a b", K4: 7 } }, okId: id => /^[A-Za-z0-9_-]+$/.test(String(id || "")) };

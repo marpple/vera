@@ -2445,7 +2445,10 @@ function talkRequest(req, res) {
       // A decision that follows from another goes on from that one's talk: over the same snapshot and on the same model, so
       // that what the provider cached of it is read again. That talk's own files and session are only read.
       const parent = was ? null : talkParent(s, k);
-      if (parent && talkBusy.has(parent.ref)) return end(409, { why: "busy" });
+      // Also when its first question was stopped before a word: that talk may have gone on since, or in a new session.
+      const source = parent || (was && !was.started && was.from && was.from.sid ? was.from : null), now = source && !parent ? talkParent(s, k) : null;
+      if (now && now.ref === source.ref) Object.assign(source, { sid: now.sid, turns: now.turns.length });
+      if (source && talkBusy.has(source.ref)) return end(409, { why: "busy" });
       const t = was || { ref, of: talkOf(k), text: talkText(k), ...(talkApproves(k) ? { approval: true, file: talkFile(k) } : {}), sid: crypto.randomUUID(), snap: parent ? parent.snap : talkSnapNow(s), model: parent ? parent.model || TALK_MODEL : TALK_MODEL, ...((parent ? parent.web === true : TALK_WEB) ? { web: true } : {}),
         ...(parent ? { from: { ref: parent.ref, ...(parent.file ? { file: parent.file } : {}), sid: parent.sid, turns: parent.turns.length } } : {}), turns: [] };
       const fork = !t.started && t.from && typeof t.from.sid === "string" ? t.from : null, before = fork && rows(s.decisions).find(x => talkRef(x) === fork.ref);
@@ -2455,7 +2458,9 @@ function talkRequest(req, res) {
       // Every question is framed, so none begins with a dash: it is an argument of a command line, and must never read as one of its flags.
       // An approval's talk gets what its ticket is about, and is told once that the talk approves nothing.
       const about = t.started || !talkApproves(k) ? "" : talkAbout(s, k);
-      const prompt = t.started ? `[The developer asks]\n${text}` : `${d ? `[The decision of this talk: ${ref}]\n${d.text}\noptions: ${arr(Array.isArray(d.options) ? d.options : [d.options]).filter(o => o != null).join(" / ")}${d.recommend ? `\nthe hub recommends: ${d.recommend}` : ""}` : `[The approval of this talk: ${ref}]\n${talkText(k)}`}${talkApproves(k) ? `\n\n[This ticket asks the developer for an approval]\nNothing said in this talk approves it, refuses it, or changes what is approved: the developer approves on the ticket's own row, and only what the ticket showed. Never tell them it is approved, and never write a line with the sign \u270e that approves: one that words a change they ask for or a question to the hub is fine.${about ? `\n\n[What the approval is about]\n${about}` : ""}` : ""}${fork ? `\n\n[This talk goes on from your talk about ${fork.ref}]\nThe developer talked ${fork.ref} through with you above${before && before.status !== "open" && before.answer ? `, and then answered it: ${String(before.answer).slice(0, 400)}` : ""}. The decision of this talk follows from it. What was said there is known to both of you: do not ask them to explain it again. The hub snapshot is as old as that talk: state.js in the hub folder holds what is true now.` : ""}${note ? `\n\n[What the hub wrote down when it asked]\n${note}` : ""}\n\n[The developer asks]\n${text}`;
+      // A talk whose session is gone goes on in a new one, which knows of the earlier answers only what stands here.
+      const said = t.started ? "" : t.turns.filter(x => x.a).map(x => `The developer asked: ${x.q}\nYou answered: ${x.a}`).join("\n\n").slice(-12000);
+      const prompt = t.started ? `[The developer asks]\n${text}` : `${d ? `[The decision of this talk: ${ref}]\n${d.text}\noptions: ${arr(Array.isArray(d.options) ? d.options : [d.options]).filter(o => o != null).join(" / ")}${d.recommend ? `\nthe hub recommends: ${d.recommend}` : ""}` : `[The approval of this talk: ${ref}]\n${talkText(k)}`}${talkApproves(k) ? `\n\n[This ticket asks the developer for an approval]\nNothing said in this talk approves it, refuses it, or changes what is approved: the developer approves on the ticket's own row, and only what the ticket showed. Never tell them it is approved, and never write a line with the sign \u270e that approves: one that words a change they ask for or a question to the hub is fine.${about ? `\n\n[What the approval is about]\n${about}` : ""}` : ""}${fork ? `\n\n[This talk goes on from your talk about ${fork.ref}]\nThe developer talked ${fork.ref} through with you above${before && before.status !== "open" && before.answer ? `, and then answered it: ${String(before.answer).slice(0, 400)}` : ""}. The decision of this talk follows from it. What was said there is known to both of you: do not ask them to explain it again. The hub snapshot is as old as that talk: state.js in the hub folder holds what is true now.` : ""}${note ? `\n\n[What the hub wrote down when it asked]\n${note}` : ""}${said ? `\n\n[What was said in this talk before]\n${t.from && !fork ? `It went on from the talk about ${t.from.ref}: talks/${t.from.file || t.from.ref}.md in the hub folder.\n\n` : ""}${said}` : ""}\n\n[The developer asks]\n${text}`;
       // The two web tools go to a talk that began with their rule in its instructions, and only while the variable is set.
       const webOn = TALK_WEB && t.web === true;
       const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--model", t.model, "--system-prompt", system, "--tools", webOn ? "Read,Grep,Glob,WebSearch,WebFetch" : "Read,Grep,Glob", ...(webOn ? ["--allowedTools", "WebSearch,WebFetch"] : []),
@@ -2463,8 +2468,17 @@ function talkRequest(req, res) {
       res.writeHead(200, { ...head, "content-type": "application/x-ndjson; charset=utf-8", "x-accel-buffering": "no" });
       const out = o => { try { res.write(JSON.stringify(o) + "\n"); } catch {} };
       const turn = { q: text, a: "", at: Date.now() };
-      talkBusy.set(ref, { kill() {} }); // taken before the wait below, so a second question for it is refused
+      const first = !t.started; // no session of this talk began yet
+      // Taken before the wait below, so a second question for it is refused. Stopped, or left by its page, while it waits, it ends at once, and no session starts for it.
+      const waits = { kill() {
+        waits.left = true; talkBusy.delete(ref); t.turns.push({ ...turn, stopped: true });
+        try { talkSave(t); } catch (e) { console.error(new Date().toISOString(), "talk:", e.message); }
+        out({ t: "done", stopped: true, kept: true, brief: talkBrief(t) }); res.end();
+      } };
+      talkBusy.set(ref, waits);
+      res.on("close", () => { if (talkBusy.get(ref) === waits) waits.kill(); });
       talkGate(t.snap).then(release => {
+        if (waits.left) return release();
         let child;
         try { child = spawn("claude", args, { cwd: talkCwd(), env: talkEnv(), stdio: ["ignore", "pipe", "pipe"] }); }
         catch (e) { release(); talkBusy.delete(ref); out({ t: "done", error: true }); return res.end(); }
@@ -2490,8 +2504,12 @@ function talkRequest(req, res) {
           turn.a = turn.a.trim();
           if (child.stopped) turn.stopped = true; else if (!done || failed) { turn.error = true; console.error(new Date().toISOString(), "talk:", ref, "claude exited", code, err.trim().slice(-200)); }
           // An answer that began is kept, also one that was stopped: the session holds it too. One that never began leaves no turn, and the question stays in the field.
+          // Without a word to a first question there is no session to go on with, whatever ended it: one that failed has spent its id, and one
+          // that was stopped may not have been kept. Nor is there one that Claude Code does not know any more (another account, whose folder holds
+          // others). The next question starts one anew, and after a failure not from another talk's session, which could not be gone on from. A talk with an answer still names the one it went on from.
+          if (!turn.a && (first || turn.error && /No conversation found/i.test(err))) { t.started = false; t.sid = crypto.randomUUID(); if (turn.error && t.from) { if (t.turns.some(x => x.a)) delete t.from.sid; else delete t.from; } }
           if (turn.a || !turn.error) { t.turns.push(turn); try { talkSave(t); } catch (e) { console.error(new Date().toISOString(), "talk:", e.message); } }
-          else if (!was) { try { talkSave({ ...t, started: false, sid: crypto.randomUUID(), from: undefined }); } catch {} } // the session id is spent: a next try starts one anew, and from nothing where the other talk's session could not be gone on from
+          else if (!t.started) { try { talkSave(t); } catch {} }
           out({ t: "done", ...(turn.error ? { error: true } : {}), ...(turn.stopped ? { stopped: true } : {}), kept: !!(turn.a || !turn.error), brief: talkBrief(t) });
           res.end();
         };

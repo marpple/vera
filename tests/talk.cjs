@@ -22,18 +22,27 @@ const PAGE = read("canary/skills/hub/templates/dashboard.html");
 const decision = (id, o = {}) => ({ id, status: "open", text: `Which limit does ${id} take?`, options: ["Ten", "Twenty"], recommend: "Ten", items: ["N1"], ...o });
 
 // The stand-in for Claude Code: it writes down how it was started, then answers as `claude -p --output-format stream-json` does.
-// FAKE_CLAUDE: "fail" exits before a word, "slow" stops after its first words and waits. Given the web tools, it uses both once.
+// Its mode (hub's `mode`): "fail" exits before a word, "slow" stops after its first words and waits, "mute" waits before its first word.
+// It keeps its sessions as Claude Code does, in a file beside its log: an id is spent once its session began, also by one that failed, a
+// second start with it is refused, and so is going on from a session it does not hold. "mute" ends before its session is kept.
+// Given the web tools, it uses both once.
 const CLAUDE = `#!${process.execPath}
 const fs = require("fs"), path = require("path"), a = process.argv.slice(2), of = k => a[a.indexOf(k) + 1];
 fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args: a, cwd: process.cwd(), env: Object.keys(process.env).filter(k => /^(CLAUDE|ORCA_)/.test(k)) }) + "\\n");
 const say = o => process.stdout.write(JSON.stringify(o) + "\\n"), d = text => say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
 const mode = (() => { try { return fs.readFileSync(process.env.FAKE_CLAUDE_LOG + ".mode", "utf8").trim(); } catch { return ""; } })();
+const all = process.env.FAKE_CLAUDE_LOG + ".sessions", held = (() => { try { return fs.readFileSync(all, "utf8").split("\\n"); } catch { return []; } })();
+const refuse = why => { process.stderr.write(why + "\\n"); process.exit(1); };
+if (a.includes("--resume") && !held.includes(of("--resume"))) refuse("No conversation found with session ID: " + of("--resume"));
+if (a.includes("--session-id") && held.includes(of("--session-id"))) refuse("Error: Session ID " + of("--session-id") + " is already in use.");
+if (mode === "mute") { setTimeout(() => {}, 60000); return; }
+if (a.includes("--session-id")) fs.appendFileSync(all, of("--session-id") + "\\n");
 if (mode === "fail") { process.stderr.write("not logged in\\n"); process.exit(1); }
 d("Ten holds. ");
 say({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: path.join(a[a.indexOf("--add-dir") + 2], "src", "limit.js") } }] } });
 if (String(of("--tools")).includes("WebSearch")) { say({ type: "assistant", message: { content: [{ type: "tool_use", name: "WebSearch", input: { query: "page size limit documentation" } }, { type: "tool_use", name: "WebFetch", input: { url: "https://example.com/docs/paging", prompt: "the limit" } }] } }); }
 if (mode === "slow") setTimeout(() => {}, 60000);
-else { d("\`src/limit.js\` caps a page at ten.\\n\\u270e Keep ten, and log a page that asks for more."); say({ type: "result", session_id: of("--session-id") || of("--resume"), duration_ms: 5, is_error: false, result: "x" }); }
+else { d("\`src/limit.js\` caps a page at ten.\\n\\u270e Keep ten, and log a page that asks for more."); say({ type: "result", session_id: of(a.includes("--session-id") ? "--session-id" : "--resume"), duration_ms: 5, is_error: false, result: "x" }); }
 `;
 
 // A hub folder with the sync of one copy running, a repository folder beside it, and `claude` on the PATH unless told otherwise.
@@ -76,7 +85,7 @@ async function hub(sync, t, { state = {}, claude = true, env = {} } = {}) {
   const calls = () => { try { return fs.readFileSync(log, "utf8").trim().split("\n").map(l => { const c = JSON.parse(l), v = k => c.args[c.args.indexOf(k) + 1]; return { ...c, v, prompt: c.args[1] }; }); } catch { return []; } };
   const feedback = () => JSON.parse(execFileSync(process.execPath, [path.join(dir, "sync.cjs"), "--feedback"], { encoding: "utf8", env: run }));
   const answer = body => post("/answer", { shownHash: shownNow(dir, body), ...body });
-  return { top, dir, repo, live, talk, one, calls, feedback, answer, write, first, mode: m => fs.writeFileSync(log + ".mode", m) };
+  return { top, dir, repo, live, talk, one, calls, feedback, answer, write, first, mode: m => fs.writeFileSync(log + ".mode", m), forget: () => fs.rmSync(log + ".sessions") };
 }
 
 // One copy's page over one state.js and one live.js, in a stand-in window (`page.cjs`): enough to see what it asks the sync for its talks.
