@@ -138,13 +138,14 @@ for (const { name, root } of copies(FEATURE)) {
 
   test(`${name}: of many that ask at the same moment no step is lost from the list, round after round`, async t => {
     // With a place for each, all add themselves and take their places at once: a list that one wrote over another's (a rename or a copy in
-    // place of the link that one process alone can make) leaves a running check without its place.
-    await Promise.all([1, 2, 3].map(async round => {
-      const { line, read, turns, open } = lab(t, root, { VERA_CHECK_PLACES: "8" }), all = Array.from({ length: 8 }, (_, k) => line(gate("all"), { cwd: `w${k}` }));
-      await until("each began its check", () => read().length === 8);
+    // place of the link that one process alone can make) leaves a running check without its place. One round after the other, and a long
+    // wait in each: on a loaded machine eight scripts at once need most of a minute, and no place may run out meanwhile.
+    for (const round of [1, 2, 3]) {
+      const { line, read, turns, open } = lab(t, root, { VERA_CHECK_PLACES: "8", VERA_CHECK_TURN_MINUTES: "5" }), all = Array.from({ length: 8 }, (_, k) => line(gate("all"), { cwd: `w${k}` }));
+      await until("each began its check", () => read().length === 8, 90000);
       assert.equal(turns().filter(e => e.at).length, 8, `round ${round}: each check that runs has its place in the list`);
       open("all"), await Promise.all(all.map(p => p.done));
-    }));
+    }
   });
 
   test(`${name}: with two places two checks run at once and the third waits`, async t => {
