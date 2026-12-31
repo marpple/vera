@@ -70,7 +70,7 @@ behaviour("card-talk", "a question starts a read-only Claude Code of its own, ou
 
 // HIGH-TOLD records that the developer was told what High allows (SKILL.md): it has the form of an answered decision, and is none.
 behaviour("card-talk", "what the talk knows as already answered leaves out the record that the developer was told what High allows", async (t, { hub }) => {
-  const told = { id: "HIGH-TOLD", told: 2, status: "answered", by: "hub", text: "Told the developer what High allows", answer: "Workers run without a prompt" };
+  const told = { id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "Workers run without a prompt" };
   const system = async decisions => {
     const h = await hub(t, { state: { autonomy: "high", decisions } });
     await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });

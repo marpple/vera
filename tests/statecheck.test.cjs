@@ -620,6 +620,8 @@ test("the hub fixes and runs again on refused:, goes on after warn:, and copies 
   assert.ok(para.includes("Act on the first line `statecheck.cjs` prints, even when the same command wrote the file."), para);
   assert.ok(para.includes("`refused:`: fix what each `problem:` line names and run it again; never go on from a refused file."), para);
   assert.ok(para.includes("A `warn:` line is no reason to stop or to ask the developer: fix it if it is your slip, and go on."), para);
+  // One line is no slip and is owed to the developer (#773).
+  assert.ok(para.includes("One about `HIGH-TOLD` is a message you owe the developer, at `high` too."), para);
   assert.ok(para.includes("When `state.js` is gone, or a `problem:` line is back on the run right after your fix, copy one back by [dashboard.md](references/dashboard.md), \"state.good.js\"."), para);
   assert.ok(para.includes("A `refused:` with no `problem:` line, or no first line, is not about `state.js`: fix the command, or log it, tell the developer at the next checkpoint, and go on."), para);
   // --gone is named for one case only, in one place.
@@ -704,3 +706,38 @@ test("a ghUser is a warning a resume prints again: the hub's own commands do not
   }
   assert.deepStrictEqual(checks(state({ ...small(), ghUser: "" })), [0, ok]);
 });
+
+// #773: a hub that resumed or compacted with an older record passed over the sentence of SKILL.md that asks for what is new,
+// and one added `told` without a word to the developer. The check that every hub runs says it, with the words, until the record is right.
+for (const [channel, root] of [["Stable", HUB], ["Canary", path.join(HUB, "..", "..", "canary", "skills", "hub")]]) {
+  const skill = fs.readFileSync(path.join(root, "SKILL.md"), "utf8"), now = Number((skill.match(/`told` is the number of the text above, now (\d+)\./) || [])[1]);
+  const ok = "ok: 1 item in 1 lane, 1 worker row, 1 decision", record = told => ({ id: "HIGH-TOLD", ...(told === undefined ? {} : { told }), status: "answered", by: "hub", text: "Told the developer what High allows", answer: "x" });
+  const high = (told, more = {}) => state({ ...small(), runId: "run_1", autonomy: "high", decisions: [record(told)], ...more });
+  const run = (dir, args = []) => node(path.join(root, "scripts", "statecheck.cjs"), dir, ...args).stdout.split("\n").filter(Boolean);
+
+  test(`${channel}: at high, an older record of what High allows warns with what is new, on every run until the record holds the present number`, () => {
+    const dir = hub(high()), first = run(dir), line = first[1] || "";
+    assert.strictEqual(first[0], ok);
+    assert.match(line, /^warn: HIGH-TOLD: /, "an older record says nothing");
+    // The number is the one of SKILL.md, whose text a test of skill-text.test.cjs holds to it.
+    assert.ok(line.includes(`now ${now})`) && line.includes(`told: ${now} `), line);
+    // What #763 added, in words the hub can send, before the whole.
+    const news = line.indexOf("It begins with what is new, in their language: \"Since I last told you what the level high allows, it allows more."), whole = line.indexOf("Then it says the whole (SKILL.md, \"Telling the developer what High allows\")");
+    assert.ok(news > 0 && whole > news, line);
+    const said = line.slice(news, whole);
+    assert.ok(said.includes("An `rm` has an allow rule of its own, so in auto mode it runs without Claude Code's classifier."), said);
+    assert.ok(said.includes("When only the whole of a worker's refused line matched a rule, I let the worker run a harmless `rm` by myself."), said);
+    assert.ok(line.includes("`told` without that message tells them nothing"), "a hub added the number and told nobody");
+    // Again after a compaction, where the hub passes no --resume and the copy of the run already had the record.
+    assert.deepStrictEqual([run(dir), run(dir), run(dir, ["--resume"])], [first, first, first]);
+    put(dir, high(now));
+    assert.deepStrictEqual([run(dir), run(dir, ["--resume"])], [[ok], [ok]], "the present number still warns");
+  });
+
+  test(`${channel}: what High allows warns for no record, for no newer one, at no other level, and in no closed hub`, () => {
+    const none = run(hub(state({ ...small(), autonomy: "high" })));
+    assert.deepStrictEqual(none, ["ok: 1 item in 1 lane, 1 worker row, 0 decisions"], "a hub that starts at high has not told yet");
+    for (const src of [high(now + 1), high(undefined, { autonomy: "medium" }), high(undefined, { autonomy: undefined }), high(undefined, { closed: true })]) assert.deepStrictEqual(run(hub(src)), [ok]);
+    for (const old of [1, null, "x"]) assert.match(run(hub(high(old)))[1] || "", /^warn: HIGH-TOLD: /, JSON.stringify(old));
+  });
+}

@@ -53,7 +53,7 @@ function blockOf(hub, resumed) {
   return [
     `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`,
     `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
-    `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs and archive.cjs yourself (this hook runs neither), read ${path.join(hub, "state.js")} and ${path.join(hub, "spec.md")}, then the inbox reconcile and protocolhash.cjs.`,
+    `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs, archive.cjs and statecheck.cjs yourself (this hook runs none of them), read ${path.join(hub, "state.js")} and ${path.join(hub, "spec.md")}, then the inbox reconcile and protocolhash.cjs.`,
     "If this session is not the hub (another session in the same folder), ignore this."
   ].join("\n") + "\n";
 }

@@ -480,19 +480,21 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: the text about High has one number, in its record's form too, and the hub can say what each number added`, () => {
     assert.ok(number >= 2, "no number for the text the developer is told");
     assert.strictEqual(Number((record.match(/`\{ id: "HIGH-TOLD", told: (\d+), /) || [])[1]), number, "the record's form holds another number");
-    for (let n = 2; n <= number; n++) assert.match(record, new RegExp(`New in ${n}: [^.]{20,}\\.`), `nothing says what ${n} added`);
-    assert.match(record, /New in 2: an `rm` has an allow rule of its own, and you by yourself let a worker run a harmless one that only the whole line got refused\./, "what #763 added");
+    // The script holds what each number added, and says it to a hub with an older record (tests/statecheck.test.cjs).
+    const news = (read(path.join(dir, "scripts", "statecheck.cjs")).match(/\nconst HIGH_NEWS = \{\n([\s\S]*?)\n\};/) || [])[1] || "";
+    assert.deepStrictEqual([...news.matchAll(/^ {2}(\d+): "[^"\n]{20,}",?$/gm)].map((m) => Number(m[1])), Array.from({ length: number - 1 }, (_, i) => i + 2), "statecheck.cjs does not say what each number added");
+    assert.match(record, /`statecheck\.cjs` holds what each number added\./);
   });
 
   test(`${channel}: what the developer is told about High does not change without a new number`, () => {
     const now = require("node:crypto").createHash("sha256").update(line("**Telling the developer what High allows.**")).digest("hex").slice(0, 16);
     assert.strictEqual(Math.max(...Object.keys(HEARD)), number, "HEARD has no line for the number in SKILL.md, or an older one");
-    assert.strictEqual(now, HEARD[number], `the paragraph "Telling the developer what High allows" changed. When it now allows or refuses something else, a hub that told the older text has to tell again: give "The record of it" the next number, in its form too, with a "New in" sentence, and add a line to HEARD with ${now}. Only when the same facts stand in other words, write ${now} at ${number}.`);
+    assert.strictEqual(now, HEARD[number], `the paragraph "Telling the developer what High allows" changed. When it now allows or refuses something else, a hub that told the older text has to tell again: give "The record of it" the next number, in its form too, say what is new at that number in HIGH_NEWS of scripts/statecheck.cjs, and add a line to HEARD with ${now}. Only when the same facts stand in other words, write ${now} at ${number}.`);
   });
 
   test(`${channel}: a resume at high tells again for a record that is missing, has no number or a lower one, and for no other`, () => {
     assert.match(bullet, /At `high`, with no `HIGH-TOLD` decision in `state\.js`, or one whose `told` is missing or under the number in "The record of it", tell the developer what High allows and record it so, before the next bullet rewrites any worker's rules\./);
-    assert.match(bullet, /With an older record, first say what is new in each number since \(no `told`: from 2\)\./);
+    assert.match(bullet, /With an older record, begin as the `warn: HIGH-TOLD` line of `statecheck\.cjs` says\./);
     assert.match(bullet, /With that number or a higher one, say nothing\.$/);
     assert.match(record, /a later telling replaces it/, "the older record would stay beside the new one, and the next resume would tell again");
   });
@@ -500,6 +502,8 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   // The hub reads the newer SKILL.md after a compaction, and may never be resumed: this is where it hears of a change that left the protocol as it was.
   test(`${channel}: a compaction under an unchanged protocol skips the rest of step 1, but not what High allows`, () => {
     assert.match(line("**After a compaction.**"), /does not exist, skip the rest of step 1 \(templates, [^)]*and protocol bullets\), but not its bullet "What High allows"\. Otherwise the skill changed/);
+    // The line of statecheck.cjs reaches the hub here only when it runs the script; the hook lists the same steps.
+    assert.match(line("**After a compaction.**"), /then read `state\.js` and `spec\.md` in the hub folder next and run `statecheck\.cjs <hub>`\./);
   });
 
   // state.js exists from step 5 on, without the record, so a compaction or a resume before the plan message tells by the bullet above.
@@ -2200,7 +2204,7 @@ test("a new hub at high records HIGH-TOLD only in the turn whose message says wh
   assert.doesNotMatch(tell, /a new hub adds it when it builds `state\.js`/);
   assert.match(skill, /Record it only in the turn whose message says all of this, never in an earlier one: not when you build `state\.js` \(\[references\/start\.md\]\(references\/start\.md\), step 5\), and not for the level question, whose option text is only a summary\./);
   const mistakes = skill.slice(skill.indexOf("## Common mistakes"));
-  assert.match(mistakes, /\n\| Recording `HIGH-TOLD` before a message said what High allows, or taking the level question's option text for that message \| Say all of "Telling the developer what High allows" in the message that shows the plan or confirms the change, and record it in that turn: a resume and a compaction trust the record and do not tell again \|\n/);
+  assert.match(mistakes, /\n\| Recording `HIGH-TOLD`, or adding `told` to it, before a message said what High allows, or taking the level question's option text for that message \| Say all of "Telling the developer what High allows" in the message that shows the plan or confirms the change, and record it in that turn: a record with the present number is trusted, and nobody tells again \|\n/);
   const start = read(path.join(refDir, "start.md"));
   const at = start.split("\n").find((l) => l.startsWith("**At `medium` and `high`**")) || "";
   assert.ok(at.includes("show the plan in the message that ends the turn in which you started the workers. At `high`, that message first says what High allows, and you add `HIGH-TOLD` to `state.js` in that turn, not in step 5."),

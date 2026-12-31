@@ -42,7 +42,7 @@ const logOf = dir => { const ctx = { window: {} }; vm.runInNewContext(fs.readFil
 const block = h => [
   `Vera hub: a compaction just ran, and this folder has an open hub: ${h}`,
   `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
-  `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs and archive.cjs yourself (this hook runs neither), read ${h}/state.js and ${h}/spec.md, then the inbox reconcile and protocolhash.cjs.`,
+  `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs, archive.cjs and statecheck.cjs yourself (this hook runs none of them), read ${h}/state.js and ${h}/spec.md, then the inbox reconcile and protocolhash.cjs.`,
   "If this session is not the hub (another session in the same folder), ignore this.",
   ""
 ].join("\n");
@@ -202,7 +202,7 @@ for (const [disk, typed] of [["NFC", "NFD"], ["NFD", "NFC"]]) {
 test("the message tells the hub to run trimlog.cjs and archive.cjs itself, and says nothing ran", () => {
   const { blockOf } = require(SCRIPT);
   const text = blockOf(path.join(os.tmpdir(), "some-hub"));
-  assert.match(text, /run trimlog\.cjs and archive\.cjs yourself \(this hook runs neither\)/);
+  assert.match(text, /run trimlog\.cjs, archive\.cjs and statecheck\.cjs yourself \(this hook runs none of them\)/);
   assert.ok(text.indexOf('"Are you still the hub?"') < text.indexOf("trimlog.cjs"), "the hub checks that it is the hub before it writes state.js");
   assert.ok(!text.includes("already ran"));
 });
