@@ -127,6 +127,7 @@ ol.todo .stub small:has(.si) { display: block; margin-top: 9px; line-height: 0; 
 .ask > b { display: block; margin: -20px -20px 16px; padding: 14px 23px; background: var(--clay-strong); color: var(--on-solid); font-size: 17px; font-weight: 800; }
 /* the developer's to-do list: one row per thing only they can do */
 ol.todo { list-style: none; padding: 0; margin: 12px 0 0; counter-reset: todo; }
+.as-file { margin: 0; padding: 10px 14px; font-size: 14px; color: var(--text-2); }
 ol.todo .how { font-size: 14px; color: var(--text-2); margin-top: 5px; }
 ol.todo .opts { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 7px; }
 .opt { border: 1.5px solid var(--line); border-radius: var(--r-ctl); padding: 3px 12px; font-size: 14px; font-weight: 600; background: var(--card); }
@@ -1465,7 +1466,10 @@ const kindIcon = kind => kindKey(kind) ? stIcon(kindKey(kind), kind) : kind;
 const badge = (kind, label) => `<div class="st"><span class="sk">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>${label}`}</span></div>`;
 // live.js answers: the sync takes the developer's answers to the to-dos (sync.cjs, POST /answer) and lists the ones the hub
 // has not handled. Null when no sync offers it: the rows then read as they do without it.
-const answerAt = () => { const f = L && L.walk; return f && Array.isArray(L.answers) && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
+// The sync of a Claude app hub takes a request from its own address alone (sync.cjs, the origin), so the hub's page opened as a file sends none. An Orca hub's pages are files.
+const asFile = () => !!S && S.runtime === "claude-app" && globalThis.location?.protocol === "file:";
+L10N.ko.asFile = "파일로 연 페이지여서 여기서는 아무것도 보내지 않습니다. 허브가 알려 준 주소로 열거나 허브 대화에서 말해 주세요."; L10N.en.asFile = "This page was opened as a file, so nothing is sent from here. Open it by the hub's link, or say it in the hub chat.";
+const answerAt = () => { const f = !asFile() && L && L.walk; return f && Array.isArray(L.answers) && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
 // A decision the page may answer: the hub keeps a stop-list step for the chat (chat).
 // A change that waits for its commit has buttons once the hub wrote its number (unit), which a click carries (sync.cjs, sameChange).
 const clickable = d => !d.chat && !!decRef(d) && (!isCode(d) || !!d.unit);
@@ -1914,7 +1918,9 @@ let lvOpen = false, lvSel = "", lvConfirm = false, lvBusy = false, lvFail = "", 
 const lvClose = () => { lvOpen = lvConfirm = false; lvSel = lvFail = ""; };
 const lvShown = () => S && LV.includes(S.autonomy) ? S.autonomy : "low";
 // A sync that takes answers runs, as for the to-dos' own buttons.
-const lvCan = () => { const m = L ? mins(L.at) : null; return !!S && !!answerAt() && !liveMissing && !stateBroken && !S.closed && !(m !== null && m >= SYNC_STALE_MIN); };
+const syncOn = () => { const m = L ? mins(L.at) : null; return !!S && !liveMissing && !stateBroken && !S.closed && !(m !== null && m >= SYNC_STALE_MIN); }, lvCan = () => syncOn() && !!answerAt();
+// A page opened as a file beside a sync that runs: it says why it sends nothing (T.asFile), and still shows an answer that is out. Without the sync its address is dead, and the page has other words for that.
+const besideSync = () => asFile() && syncOn() && Array.isArray(L.answers);
 function levelHtml() {
   const shown = lvShown(), can = lvCan(), at = LV.indexOf(shown), name = l => T.levelName[l], now = Date.now();
   if (lvGone && now - lvGone.at > LV_SENT_MS) lvGone = null;
@@ -1940,7 +1946,7 @@ function levelHtml() {
   const sum = t ? [toHub.length ? T.lvToHub(toHub.join(", ")) : "", toMe.length ? T.lvToMe(toMe.join(", ")) : "", T.lvPerm[ti] !== T.lvPerm[at] ? T.lvPermTo(T.lvPerm[ti]) : ""].filter(Boolean).join(" · ") : "";
   // A request that is out can be taken back here until the hub read it.
   const note = req ? `<span class="lv-note"><i></i><span>${out && out.late ? T.ansLate : T.lvSent(name(req))}</span>${can ? `<button type="button" class="lv-btn" data-lv="undo"${lvBusy ? " disabled" : ""}>${T.lvUndo}</button>` : ""}</span>${fail}` : "";
-  const foot = req ? "" : !can ? `<span class="lv-foot">${T.lvChat}</span>`
+  const foot = req ? "" : !can ? `<span class="lv-foot">${besideSync() ? T.asFile : T.lvChat}</span>`
     : `<span class="lv-act"><span class="lv-sum">${sum || T.lvPick}</span><button type="button" class="lv-btn lv-go" data-lv="apply"${t && !lvBusy ? "" : " disabled"}>${t ? T.lvGo(name(t)) : T.lvGoNone}</button></span>${fail}`;
   return `<span class="lv" id="lv">${chip}<span class="lv-pop" id="lv-pop" role="group" aria-label="${T.lvHead}">${head}${note}<span class="lv-leg" aria-hidden="true"><span class="me"><em>${LV_ME}</em>${T.lvMe}</span><i></i><span class="hub">${T.lvHub}<em>${LV_HUB}</em></span></span><span class="lv-t" style="grid-template-rows:repeat(${R}, auto)">${bands}<span class="lv-h" style="grid-row:1;grid-column:1"></span>${heads}${rows}${perm}</span>${foot}</span></span>`;
 }
@@ -2001,9 +2007,10 @@ async function sendLevel(ref, cancel) {
 const seenAt = {}, SEEN = /^CUT-\d+$/;
 let seenBusy = false, seenFail = "";
 function seenFoot(d) {
-  if (!SEEN.test(d.id) || d.verdict === "base" || d.seen || !lvCan()) return "";
+  if (!SEEN.test(d.id) || d.verdict === "base" || d.seen || !lvCan() && !besideSync()) return "";
   const out = L.answers.find(a => a && a.kind === "seen" && a.ref === d.id);
   if (out || Date.now() - (seenAt[d.id] || 0) < LV_SENT_MS) return `<div class="ds" role="status">${out && out.late ? T.ansLate : T.seenSent}</div>`;
+  if (!lvCan()) return "";
   return `<div class="ds"><button type="button" class="lv-btn" data-seen="${esc(d.id)}">${T.seenGo}</button></div>${seenFail === d.id ? `<div class="said fail" role="alert">${T.ansFail}</div>` : ""}`;
 }
 async function sendSeen(ref) {
@@ -2120,7 +2127,7 @@ function render() {
   const canAnswer = !!answerAt() && !stale && !liveMissing && !stateBroken && !S.closed;
   ACTS = [];
   const answerOf = (kind, ref, { buttons = [], say = "", extra = {}, bulk = null }) => {
-    if (!canAnswer) return null;
+    if (!canAnswer && !besideSync()) return null;
     if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
     // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
     // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
@@ -2136,6 +2143,7 @@ function render() {
     const sent = live || mine;
     if (live && (live.text || "") === (DRAFT[key] || "").trim()) { delete DRAFT[key]; delete FAIL[key]; } // the sync holds these words, though its reply did not come through
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
+    if (!canAnswer) return null;
     if (DRAFT[key] && WROTE[key] && WROTE[key] !== JSON.stringify(extra)) { OLD[key] = joined(OLD[key], DRAFT[key].trim()); delete DRAFT[key]; }
     const n = ACTS.push({ kind, ref, key, buttons, extra, bulk }) - 1, off = shut() ? " disabled" : "";
     return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : b.unsure ? "unsure" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
@@ -2191,7 +2199,7 @@ function render() {
       let own = name; for (let n = 2; rowNames.includes(own); n++) own = `${name}#${n}`; // the same task twice, or two prompts whose terminal nobody knows
       rowNames.push(own);
     });
-    return rows.length ? `<ol class="todo">${rows.map(x => x[1]).join("")}</ol>` : "";
+    return (besideSync() ? `<p class="as-file">${T.asFile}</p>` : "") + (rows.length ? `<ol class="todo">${rows.map(x => x[1]).join("")}</ol>` : "");
   };
   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
   // Only live waits supply prompt tickets. A missing or failed Orca reading cannot settle a reminder.

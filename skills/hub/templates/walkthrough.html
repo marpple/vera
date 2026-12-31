@@ -1498,7 +1498,8 @@ async function tick() {
   if (live) prs = live.prs || {}; // one that cannot be read now keeps the last answer, or the line under the title would change back for a moment
   const key = JSON.stringify([D, EARLIER, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, me()?.branch, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new
   if (dock && ID_RE.test(id)) {
-    bridge = live?.walk;
+    // The sync of a Claude app hub takes a request from its own address alone, so this page opened as a file sends none (as asFile on the dashboard).
+    bridge = raw?.runtime === "claude-app" && location.protocol === "file:" ? null : live?.walk;
     const next = Array.isArray(live?.answers) ? live.answers : null;
     // The buttons also hang on the item (a hold set or lifted, a new head) and on what GitHub says about its PR.
     const pr = prOf(me()), drawn = JSON.stringify([next, me(), pr && [pr.state, pr.merge, pr.ci]]);
