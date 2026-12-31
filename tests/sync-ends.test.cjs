@@ -170,6 +170,7 @@ for (const signal of ["SIGTERM", "SIGKILL"]) test(`${signal} to a run of this fi
       await until("the run to exit", () => r.gone() && !endAll(r.at, r.pids).length);
     }
   });
+  await held(); // the test below watches a run of this one
   for (const r of runs) {
     await until("the run to start its syncs", () => { if (r.gone()) assert.fail("the run ended by itself"); r.at = r.top(); r.pids = r.at ? recorded(r.at) : {}; return running(r.at, r.pids).length === ALL.length + 1; });
     r.kid.kill(signal);
