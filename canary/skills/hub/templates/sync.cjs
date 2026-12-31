@@ -2713,6 +2713,8 @@ function writeLive(live) {
     // While the hub waits at its close: the report it takes the decisions for. A page can offer an answer for that one alone, and none with a sync that does not write this.
     // One of the two files cut off in the middle of a write changes nothing of it.
     try { const t = todoFor(readState(), "close", "close"); if (t) live.asked = closeAsked(t.d); else delete live.asked; } catch { if (lastLive?.asked) live.asked = lastLive.asked; }
+    // Once the hub has them: what became of each question, with the link of an issue it filed, for a page that was built before.
+    try { if (readState().closing?.left === 0) live.became = rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).map(({ n, title, issue, answer }) => ({ n, title, issue, answer })); else delete live.became; } catch { if (lastLive?.became) live.became = lastLive.became; }
     lastLive = live;
   }
   // A move that waits, also in the first cycle, before the page server listens: a page must not read a sync that starts again as a
@@ -2774,7 +2776,9 @@ async function syncOnce(withGh) {
   prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
-  if (ps && S.runId && (runShow || hubHandle)) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
+  // A hub that waits for the decisions at its close left nothing undone. Once its session is gone, as hubState() noted in an earlier cycle and this one's ps still says, nobody takes the answer: from then on the wait itself is overdue.
+  const alone = S.closing?.left > 0 && wakes.gone && !rows(result(ps).worktrees).some(w => rows(w.agents).some(x => x.address === hubHandle || wakes.pane && x.paneKey === wakes.pane && !x.parentPaneKey)) ? [{ key: "left " + wakes.gone, at: wakes.gone, due: wakes.gone + LATE_MS, from: wakes.gone, what: "", say: UNCLOSED[S.lang] || UNCLOSED.ko }] : [];
+  if (ps && S.runId && (runShow || hubHandle)) [hubSession, toWake] = hubState(ps, hubHandle, [...undone(S, hub, discovered), ...alone].sort((a, b) => a.from - b.from), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
   else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";
