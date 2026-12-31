@@ -45,6 +45,7 @@
    In waiting, "prompt" says that the session stands at a prompt that only its terminal answers, its own or a subagent's: since is when that came up,
    null where Orca does not say, and prompt its kind. No text of the prompt is here. Such a hub is never late and gets no wake, which it could not read.
    state.js has a hubSession of its own: the hub's session id on the Claude app.
+   live.js turns names each item whose full check waits for its turn on this machine: { <item>: { since, ahead } } (turnsOf); no key while none waits.
    The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
    page, a state.js lookAgain ({ at: <local time>, why }) whose time came, a place under workerCap that an item in todo could
    take, or the close of a hub whose every item is merged. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place and the close), 5 minutes
@@ -585,6 +586,34 @@ async function syncWorkers(S, ps, discovered, errors) {
     out[w.item] = entry;
   }));
   return out;
+}
+
+// The full checks of a machine take turns (scripts/checkturn.cjs: its head says what the list holds and who counts as gone). Here it is only read: of each
+// live worker whose full check waits, found by its folder, since when and how many are before it. The list is the user's, so an entry of nobody here is
+// counted and never named, and no folder or process id goes to live.js. ps starts only while a worker here waits. Whatever fails, nothing is said of a turn.
+const TURN_MAX_MS = (Number(process.env.VERA_CHECK_TURN_MINUTES) > 0 ? Number(process.env.VERA_CHECK_TURN_MINUTES) : 30) * 60000;
+async function turnsOf(S, discovered) {
+  try {
+    const dir = path.join(path.dirname(cacheDir()), "vera-check-turns"), real = p => { try { return fs.realpathSync.native(p); } catch { return p; } };
+    const newest = Math.max(...fs.readdirSync(dir).map(f => Number((/^turns\.(\d+)\.json$/.exec(f) || [])[1] || 0)));
+    const list = rows(JSON.parse(fs.readFileSync(path.join(dir, `turns.${newest}.json`), "utf8"))).filter(e => Number.isInteger(e.pid) && e.pid > 0 && typeof e.cwd === "string");
+    if (list.every(e => e.at)) return {};
+    // The innermost worktree first: one may lie inside another.
+    const own = [...arr(S.workers).filter(w => w.tone !== "done").map(w => [w.item, w.path]), ...Object.entries(discovered).map(([item, d]) => [item, d.path])]
+      .filter(([, p]) => p).map(([item, p]) => [item, real(p)]).sort((a, b) => b[1].length - a[1].length);
+    const itemOf = e => { const cwd = real(e.cwd); return (own.find(([, p]) => cwd === p || cwd.startsWith(p + path.sep)) || [])[0]; };
+    const waits = list.filter(e => !e.at).map(e => [e, itemOf(e)]).filter(([, item]) => item);
+    if (!waits.length) return {};
+    const ahead = list.slice(0, list.indexOf(waits.at(-1)[0]) + 1), env = { ...process.env, LC_ALL: "C", TZ: "UTC" }; // up to the last of ours
+    // One process each: asked for several, ps of macOS reads every process of the machine, which takes ten times as long. Exit 1: no such process.
+    const bornOf = pid => new Promise((ok, fail) => execFile("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 5000, env }, (err, out) => err && err.code !== 1 ? fail(err) : ok([pid, out.trim()])));
+    const born = new Map(await Promise.all([...new Set(ahead.map(e => e.pid))].map(bornOf)));
+    // As `alive` there: its process, or of a place what is left of its group, and neither for longer than the bound.
+    const counts = e => Date.now() - Date.parse(e.at || e.since) < TURN_MAX_MS && (born.get(e.pid) ? !e.born || born.get(e.pid) === e.born : Boolean(e.at && e.group && alive(-e.pid)));
+    const line = ahead.filter(counts), turns = {};
+    for (const [e, item] of waits) if (line.indexOf(e) > 0 && !turns[item]) turns[item] = { since: e.since, ahead: line.indexOf(e) }; // with none before it, its turn comes now
+    return Object.keys(turns).length ? { turns } : {};
+  } catch { return {}; }
 }
 
 // What is the hub's to do and it has not done, by `from`: { key, at: since when it is the hub's, due: when its first wake
@@ -2637,7 +2666,8 @@ async function syncOnce(withGh) {
     const { workers, vera, lost } = syncAppWorkers(S, errors);
     for (const l of lost) console.error(new Date().toISOString(), l);
     prev = { workers, prs, discovered: {}, hub: appPending(S, vera), walkAsked: walkAsked(S), walkReady: walksReady(S) };
-    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, errors: [...errors, ...ghErrors] });
+    const turns = await turnsOf(S, {});
+    writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...turns, errors: [...errors, ...ghErrors] });
     return S;
   }
   const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
@@ -2663,7 +2693,8 @@ async function syncOnce(withGh) {
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
   else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";
-  writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, errors: [...errors, ...ghErrors] });
+  const turns = await turnsOf(S, discovered); // last, and not in prev: a turn that came is not shown again by a cycle that could not read
+  writeLive({ at: new Date().toISOString(), stateAt: stateAt(), cycleMs: Date.now() - started, ...prev, ...focus, ...turns, errors: [...errors, ...ghErrors] });
   return S;
 }
 

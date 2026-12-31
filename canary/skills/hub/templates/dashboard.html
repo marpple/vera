@@ -1270,6 +1270,7 @@ const L10N = {
     activity: { check: "세션 확인", unknown: "활동 미확인", idle: "유휴", wait: "대기 중" },
     counts: (run, wait, check, unknown) => [`${run}명 작업 중`, wait && `${wait}명 대기`, check && `${check}명 확인 필요`, unknown && `${unknown}명 미확인`].filter(Boolean).join(" · "),
     stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
+    turn: (at, n) => `${at}부터 전체 검사 차례를 기다리는 중 · 앞에 ${n}건`,
     ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
     pushedAfter: "승인 뒤 커밋 추가됨", ciNone: "CI 결과 아직 없음", mergePushed: "승인한 뒤에 커밋이 더 올라왔습니다. 허브가 그 커밋을 아직 확인하지 않았습니다.", mergeRunning: "CI가 아직 끝나지 않았습니다.",
     ghMerged: "GitHub에서 이미 병합됨", ghClosed: "GitHub에서 닫힘", ghBehind: "기준 브랜치보다 뒤처짐", ghConflict: "충돌 있음", ghChanges: "GitHub에서 변경 요청",
@@ -1362,6 +1363,7 @@ const L10N = {
     activity: { check: "Check session", unknown: "Activity unknown", idle: "Idle", wait: "Waiting" },
     counts: (run, wait, check, unknown) => [`${run} working`, wait && `${wait} waiting`, check && `${check} to check`, unknown && `${unknown} unknown`].filter(Boolean).join(" · "),
     stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
+    turn: (at, n) => `Full check waiting for its turn since ${at}, behind ${n} ${n === 1 ? "other" : "others"}`,
     ciPass: "CI passed", ciFail: n => `CI failed: ${n}`, ciPending: (p, t) => `CI running ${p}/${t}`, ciRead: (ci, a) => `${ci} · read ${a}`,
     pushedAfter: "Commits after the approval", ciNone: "No CI result yet", mergePushed: "Commits were pushed after the approval: the hub has not checked them yet.", mergeRunning: "CI has not finished yet.",
     ghMerged: "Already merged on GitHub", ghClosed: "Closed on GitHub", ghBehind: "Behind its base", ghConflict: "Has conflicts", ghChanges: "Changes requested on GitHub",
@@ -2217,10 +2219,17 @@ function render(still = false) { // still: nothing slides to its new place
   const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
   // Orca did not answer the last orca worktree ps: the entries are what it said before (sync.cjs). What the workers do now is not known.
   const psOld = !!(L && L.workersStale), isWorking = w => !!w && w.state === "working" && !psOld;
+  // The full check in an item's worktree that waits for its turn on this machine, whoever started it (live.js turns), in words, or "": also once the turn came,
+  // when the sync leaves it out, once the sync stopped, and at a prompt, which comes first.
+  const turnOf = id => {
+    const t = L && !stale && !liveMissing && !S.closed && items[id]?.status !== "merged" && !W[id]?.wait && L.turns && Object.hasOwn(L.turns, id) && L.turns[id] || {}, at = new Date(t.since || NaN);
+    return Number.isInteger(t.ahead) && t.ahead > 0 && !isNaN(at) ? T.turn(`${two(at.getHours())}:${two(at.getMinutes())}`, t.ahead) : "";
+  };
   // What a live worker entry says beyond its last sentence: [tone, text], or null when nothing stands out.
   const signal = (w, item) => {
     if (w.wait) return ["bad", waitLabel(w)];
     if (stale || psOld || syncM === null) return null; // the age below would be the sync's, not the worker's
+    if (item && turnOf(item.id)) return null; // it is neither slow nor stopped
     if (item && (item.hold || item.waiting)) return null; // the hub marked a legitimate wait; node() shows it
     if (item && HI[item.id] && HI[item.id].last && HI[item.id].last.type !== "status") return null; // it reported; the hub has not read it yet
     const m = mins(w.at);
@@ -2243,7 +2252,7 @@ function render(still = false) { // still: nothing slides to its new place
   const atWork = id => {
     const { i, sw, w, inReview } = agentOf(id);
     if ((i && i.status === "merged") || (sw && sw.tone === "done" && !inReview) || !(i || fresh(id))) return false; // a row without its item is stale
-    return !!(fresh(id) || (sw && (sw.tone === "active" || activityOf(id) === "check")) || inReview || (w && (w.wait || isWorking(w))));
+    return !!(fresh(id) || (sw && (sw.tone === "active" || activityOf(id) === "check")) || inReview || (w && (w.wait || isWorking(w))) || turnOf(id));
   };
   // What a worker does, one reading per render for its row, its card and the totals: "prompt", "run", "wait" (a result will wake it),
   // "idle", "check" (it stopped and nothing says why), "unknown", or "rest". A worker that waits for the hub's answer or watches CI
@@ -2253,6 +2262,7 @@ function render(still = false) { // still: nothing slides to its new place
     const { w } = agentOf(id), i = items[id] || {}, on = !stale && syncM !== null, p = prOf(i), last = on && HI[id] && HI[id].last ? HI[id].last.type : "";
     if (w && w.wait) return "prompt";
     if (S.closed || i.hold || i.status === "blocked" || i.status === "merged") return "rest";
+    if (turnOf(id)) return "wait"; // inside a command too
     if (i.askId || ["ask", "question"].includes(last) || (on && p && !oldPr(p) && p.ci === "pending")) return "wait";
     if (on && isWorking(w)) return "run";
     if (i.waiting || ["review", "walk", "pr", "ready"].includes(i.status) || (last && last !== "status") || (on && !psOld && w && w.background)) return "wait";
@@ -2299,9 +2309,10 @@ function render(still = false) { // still: nothing slides to its new place
     const { i, sw, w, inReview } = agentOf(id);
     const started = fresh(id) && (!i || i.status === "todo"); // found running before the hub recorded it
     const sig = w ? signal(w, started ? { ...i, id, status: "active" } : i) : null;
+    const turn = turnOf(id);
     const tone = sig ? sig[0] : inReview || activityOf(id) === "check" ? "watch" : "clay";
-    const detail = sig && sig[0] === "bad" ? sig[1] : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
-    const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
+    const detail = sig && sig[0] === "bad" ? sig[1] : turn ? turn : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
+    const age = sig && sig[0] === "watch" ? sig[1] : w && !turn ? ago(w.at) : "";
     return rowOf(id, sw, tone, rowText(id, detail, tone), age);
   }).sort((a, b) => rank(a) - rank(b));
   // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
@@ -2312,7 +2323,8 @@ function render(still = false) { // still: nothing slides to its new place
   });
   const listed = [...nowRows, ...restRows];
   const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${workerCounts(listed)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
-  const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${ago(w.at)}</div></div>`;
+  const turnPill = id => turnOf(id) && `<span class="pill idle">${stIcon("wait")}${esc(turnOf(id))}</span>`;
+  const nowLine = (w, item) => !w ? turnPill(item.id) && `<div class="now">${turnPill(item.id)}</div>` : `<div class="now">${liveSignal(w, item)}${turnPill(item.id)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${ago(w.at)}</div></div>`;
   const reported = i => {
     const h = HI[i.id], bits = [];
     if (NEW[i.id] && ["todo", "blocked"].includes(i.status)) bits.push(`<span class="pill clay">${stIcon("mail")}${T.startedPending}</span>`);
@@ -2336,7 +2348,7 @@ function render(still = false) { // still: nothing slides to its new place
   // and the hub's words say where the item stands.
   const brief = i => {
     const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
-    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
+    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : turnOf(i.id) ? esc(turnOf(i.id)) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
     const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
     return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
   };

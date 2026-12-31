@@ -253,7 +253,7 @@ for (const { name, root } of copies(FEATURE)) {
 test("Stable names no turn and ships no script for one, until the feature is promoted", () => {
   const all = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? all(path.join(dir, e.name)) : [path.join(dir, e.name)]);
   const naming = root => all(path.join(ROOT, root, "skills/hub")).filter(f => /checkturn|<turn line>|"The full check"/.test(fs.readFileSync(f, "utf8")) || f.endsWith("checkturn.cjs")).map(f => path.relative(path.join(ROOT, root, "skills/hub"), f)).sort();
-  const files = ["SKILL.md", "references/allow-list.md", "references/review.md", "references/reviewer.md", "references/worker-spec.md", "scripts/allow.cjs", "scripts/checkturn.cjs"];
+  const files = ["SKILL.md", "references/allow-list.md", "references/review.md", "references/reviewer.md", "references/worker-spec.md", "scripts/allow.cjs", "scripts/checkturn.cjs", "templates/sync.cjs"];
   assert.deepEqual(naming("canary/"), files);
   assert.deepEqual(naming(""), stableHas(FEATURE) ? files : []);
   // One folder for both channels: the packager gives the preview a cache folder of its own, and the places are not in it.
@@ -262,6 +262,7 @@ test("Stable names no turn and ships no script for one, until the feature is pro
 
 whileExperiment(FEATURE, "the experiment's patch changes those files alone, and the preview's guide says what it does", () => {
   const patch = fs.readFileSync(path.join(ROOT, "tools/canary", `${FEATURE}.patch`), "utf8");
-  assert.equal(patch.match(/^diff --git /gm).length, 7);
+  // Those above, and what the dashboard shows of a turn (canary-turn-shown.test.cjs): the page and its reference.
+  assert.equal(patch.match(/^diff --git /gm).length, 10);
   assert.match(fs.readFileSync(path.join(ROOT, "canary/README.md"), "utf8"), /^`check-turns` lets the full checks of workers and reviewers take turns on one machine\./m);
 });
