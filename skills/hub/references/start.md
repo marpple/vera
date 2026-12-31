@@ -109,7 +109,7 @@ When the line of `ceiling.cjs` says that the memory or the other hubs set the ce
 
 - **Approved** (an explicit answer about the plan: "start", "go ahead", or the same intent in any language): set `PLAN` to `answered` with their words, and do step 6. An approval that changes only the order or the number of workers (`workerCap`, with `workerCapBy: "developer"`) is an approval of the plan with that change: make it, say so, and start. Once answered, set the `items` of `PLAN` to `[]`.
 - **A change** to the items themselves, even with "start" beside it: plan again by [splitting.md](splitting.md), write the new plan and the new `items` of `PLAN` into `state.js`, and show the whole plan again.
-- **Anything else.** Silence, a skipped or unclear answer, a question, and an answer to something else are not an approval. Answer the question, and say that the plan still waits.
+- **Anything else.** Silence, a skipped or unclear answer, a question, and an answer to something else are not an approval. Neither are words that only end a wait they asked for, "go ahead" included ([walkthrough.md](walkthrough.md), "A lifted hold"). Answer the question, and say that the plan still waits.
 
 After a resume or a compaction with `PLAN` still open, show the plan again and wait. An approval that only your summary holds is not one. At `low`, no `PLAN` decision and no row in `workers` means step 5 was cut short: add it and show the plan. Otherwise a missing `PLAN` means there is nothing to approve. Items added or cut again later in the run need no new approval: [staging.md](staging.md), "Stage review", says what to check first and how the developer learns of it.
 
