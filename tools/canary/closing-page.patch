@@ -18,6 +18,32 @@ index 0000000..be5e439
 +<main id="app"></main>
 +</body>
 +</html>
+diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
+index 93b3957..4f8c1c4 100644
+--- a/skills/hub/references/cleanup.md
++++ b/skills/hub/references/cleanup.md
+@@ -46,14 +46,19 @@ When the last item merged, or when the developer closes the hub early (park or d
+    - Read `<hub>/log.md` together with `log` for this, when the file exists (a hub whose log never passed 30 lines has none): the choices off the baseline, the comments that asked for later work, the reasons for decisions you took alone, and the leftover patches are recorded only in the log, and `trimlog.cjs` moves its older lines there.
+    - `items` are the merged pull requests. `noCi` names each one no CI ran for ([no-ci.md](no-ci.md)), and `care` says how you checked it instead.
+    - `followUps` starts with an entry for each finding nobody fixed and each later work a walkthrough names, all under `records`. Join in one entry (`of`) those that say the same or that one small change settles, never two kinds. `title` says what is wrong or would be better, `text` what it does to whom and what the fix takes. Add an entry of your own, with `"of": []` and `"group": "put"`, for each deferred contract step and each later work the developer asked for.
+-   - An item's follow-ups come in four groups, in this order: what may be wrong in what merged (a finding tagged `[non-blocking:unconfirmed]` or `[non-blocking:late]`); what was wrong before this work (`existing`); what would make it better (`hardening`, `tests`, `structure`, and a finding whose tag names no kind or another word); and what was put off (deferred contract steps, and the later work the developer asked for). The kind is the reviewer's word for why the finding did not block ([reviewer.md](reviewer.md), "What blocks"), and the script goes by it. The report calls one of the first group a bug only where you set `seen` to true: it was seen to happen, by the reviewer, a worker or you.
++   - An item's follow-ups come in four groups, in this order: what may be wrong in what merged (a finding tagged `[non-blocking:unconfirmed]` or `[non-blocking:late]`); what was wrong before this work (`existing`); what would make it better (`hardening`, `tests`, `structure`, and a finding whose tag names no kind or another word); and what was put off (deferred contract steps, and the later work the developer asked for). The kind is the reviewer's word for why the finding did not block ([reviewer.md](reviewer.md), "What blocks"), and the script goes by it. The report calls one of the first group a bug only where its `mark` is `seen`.
++   - Each follow-up also holds what the developer needs to decide on it, in words that need nothing else of this run: `when` it is a problem, what happens to whom if they `leave` it, the `size` of the fix, and the `evidence`, which is where you know it from. `mark` says how sure that is: `seen` (the reviewer, a worker or you reproduced it), `calc` (calculated), `none` (not confirmed) or `fact`. `undo` is true where what they decide is hard to undo, such as a deletion.
++   - `options` holds four standard answers: file it as an issue, fix it right away, do not do it, decide later. Where they do not fit, write your own in their place, and make `title` the question they answer: two or more, each with a `name`, a `text` of one line that says what choosing it sets off, and `does`, which is `work`, `none` or `later`; one of them is `later`. `recommend` repeats the `name` of one option, and `why` gives the reason. They stay in `report.json`: ask the developer nothing but step 5's question.
+    - A `look:` line names a finding of which nobody knows whether it is still there. Read its place in what merged before you write a word about it (`git -C <repo path> show origin/<baseBranch>:<file>`, after a `git fetch`).
+    - A record nothing is left of goes to `settled`, with `why`: fixed since, verified since, or not true. Say it only of what you read or saw.
+    - `lead` says in one or two sentences what became of the feature. In a stage in which you kept or moved work alone it starts with that ([staging.md](staging.md), "Stage review").
+-   - `care` starts with what the walkthroughs say nobody verified. Add what else the developer would miss, and in the last stage each criterion no stage met ([staging.md](staging.md), "Closing a stage").
++   - `care` starts with what the walkthroughs say nobody verified, each with a `title` that says it in one sentence. Add what else the developer would miss, and in the last stage each criterion no stage met ([staging.md](staging.md), "Closing a stage").
+    - `specChanges` names each line of the spec the developer changed during the run, with what it said before ([spec-change.md](spec-change.md)).
+    - `alone` holds each decision you took alone ([SKILL.md](../SKILL.md), "Decisions you take alone"), with its reason: at `high` these include each merge with `--admin`, each merged PR that changed what guards the run or the repo, each merge before a required step or with a line `unknown`, and each finding overruled after it blocked twice. The script lists them from `state.js` and `archive.js`, and you add each `why`. The findings you overruled stand there too, with the reason the item's `overruled` holds: they are no work that is left. One that is missing there was never recorded: record it in `state.js` first.
+    - `offBaseline` names each worker you started off the baseline model or effort, with its reason ([worker-model.md](worker-model.md)). `kept` names each kept branch, and each patch and bundle in `<hub>/handoff/` by its file name, with what it is: a leftover, or work that a later pull request took in. `next` is only for a stage hub. These lists, `noCi` and `specChanges` hold plain sentences.
++   - `checks` names each check of the whole that ran at the end, such as the suite on the base branch: `title`, what came out as `text`, and `ok`, false for one that failed. Do not run a check only to fill the list.
++   - `stalls` names what stood still, by the times of the log: the `item`, or "" for the whole run, `title` for what stopped, `text` for why and how it went on, and `minutes`, which the words do not repeat. Leave out one whose length no record says.
++   - `span` holds in local time when the run `began` (`orca orchestration run-show --id <runId> --full --json`, or the oldest line of the log where you know its day) and when the last pull request `merged` (`gh pr view <n> --json mergedAt`), or "" where no record says it.
+    - The hub folder and the dashboard tab stay as the record. The report is saved before `closed: true` (step 2), so that a session that ends in between leaves an open hub, which a new session finishes, and never a closed one with no report. Once step 3 is done, give the same report in the chat.
+    - The last sentence of the report says that the hub is closed and that this session may be closed. In the chat, when a question of step 5 or 6 follows the report, say it after the answer to the last one.
+ 5. **Where the follow-ups go.** The script numbers the follow-ups through the whole report. When it lists one, end the report in the chat with one question ([SKILL.md](../SKILL.md), "How a question reads"): which of them to file as issues in the repo. Their numbers, all of them, and none are each an answer.
 diff --git a/skills/hub/scripts/pages.cjs b/skills/hub/scripts/pages.cjs
 new file mode 100644
 index 0000000..989e49f
@@ -88,3 +114,246 @@ index 71b2c69..efa9c13 100644
  const MB = 1024 * 1024;
  const WORK = /\.(patch|bundle)$/i;
  // A name as a file system that ignores case and Unicode form holds it.
+diff --git a/skills/hub/scripts/report.cjs b/skills/hub/scripts/report.cjs
+index 96937d2..3641e86 100644
+--- a/skills/hub/scripts/report.cjs
++++ b/skills/hub/scripts/report.cjs
+@@ -7,10 +7,18 @@
+ // report.json is the one source of the report. Each run takes the facts anew and keeps every word of the hub. The hub writes:
+ //   lead         text: what became of the feature, one or two sentences
+ //   noCi         [id]     the merged items no CI ran for
+-//   care         [{ of, text }]   what the developer should know: what nobody verified, and anything else they would miss
+-//   followUps    [{ of, group, seen, title, text, issue }]   what is left to do. of: the records it stands for, [] for one the hub adds.
++//   care         [{ of, title, text }]   what the developer should know: what nobody verified, and anything else they would miss
++//   followUps    [{ of, group, title, text, when, leave, size, evidence, mark, undo, options, recommend, why, issue }]   what is left to do. of: the
++//                records it stands for, [] for one the hub adds.
+ //                group: "bug" | "old" (it was there before) | "more" (would make it better) | "put" (put off). The kind the reviewer gave
+-//                decides it; the hub writes it where no reviewer named one. seen, for a bug: true only when it was seen to happen.
++//                decides it; the hub writes it where no reviewer named one.
++//                when: when it is a problem. leave: what happens if it is left. size: how large the fix is. evidence: where the hub knows it from
++//                mark: "seen" (it was reproduced) | "calc" (calculated) | "none" (not confirmed) | "fact". It alone says whether a bug is only
++//                suspected. An older report says seen, true or false, in its place: that stays until the mark is there, and is never read
++//                undo: true when what is decided is hard to undo
++//                options: [{ name, text, does }], the answers to choose from. text: what choosing it sets off. does: "work" | "none" | "later"
++//                The script writes four standard ones where the hub wrote none; the hub's own are two or more, with names that differ and one
++//                that does "later", and they stay. recommend: the name of one of them. why: the reason
+ //                issue: the link, once it is filed
+ //   settled      [{ of, why }]    records nothing is left of: fixed since, verified since, or not true
+ //   alone        the script fills it with the decisions the hub took alone and the findings it set aside ("<item> overruled.<i>", with the reason
+@@ -18,10 +26,14 @@
+ //   specChanges  [text]   each line of the spec the developer changed, with what it said before
+ //   offBaseline  [text]   each worker started off the baseline model or effort, with the reason
+ //   kept         [text]   each kept branch, and each patch and bundle in handoff/, by its file name
++//   checks       [{ title, text, ok }]   what was checked at the end of the run, what came out, and whether it passed
++//   stalls       [{ item, title, text, minutes }]   what stood still during the run and for how long. item: its id, or "" for the whole run
++//   span         { began, merged }   when the run began and the last pull request merged, as "YYYY-MM-DD HH:MM", "" when no record says it
+ //   next         text: in a stage hub, the stages that can start now, and what the others wait for
+ //   deleted      [text]   what the developer had deleted of the folder after the close
+ // A list that is null was not answered yet; [] says there is nothing.
+-// The script writes, and takes anew each time: feature, items, records and each entry's n, text of a decision and answer. A record is one of
++// The script writes, and takes anew each time: feature, items, records, each entry's n, text of a decision and answer, and
++// ask, true on a follow-up that is hard to undo or not confirmed: the developer judges it themselves. A record is one of
+ //   "<item> r<round>.<i>"     a finding that did not block, and that nobody fixed or set aside (reviews/<item>.findings.json, or the saved verdicts)
+ //   "<item> later.<i>"        later work the last walkthrough names
+ //   "<item> unverified.<i>"   what the last walkthrough says nobody verified
+@@ -40,7 +52,10 @@ const { savedRounds } = require("./findings.cjs");
+ const GROUPS = ["bug", "old", "more", "put"];
+ const GROUP_OF = { unconfirmed: "bug", late: "bug", existing: "old" }; // every other kind, and none, would make it better
+ const LISTS = ["noCi", "specChanges", "offBaseline", "kept"];
+-const ENTRIES = { followUps: ["title", "text", "issue"], care: ["text"], settled: ["why"], alone: ["why"] }; // lists of objects, and the texts in each
++const ENTRIES = { followUps: ["title", "text", "when", "leave", "size", "evidence", "recommend", "why", "issue"], care: ["title", "text"], settled: ["why"], alone: ["why"], checks: ["title", "text"], stalls: ["item", "title", "text"] }; // lists of objects, and the texts in each
++const MARKS = ["seen", "calc", "none", "fact"], DOES = ["work", "none", "later"];
++const option = (name, text, does) => ({ name, text, does });
++const SPAN = { began: "when the run began", merged: "when the last pull request merged" }, TIME = /^(\d{4}-\d\d-\d\d \d\d:\d\d)?$/;
+ const FACTS = ["feature", "items", "other", "notes", "records"];
+ const WORDS = {
+   en: {
+@@ -49,8 +64,12 @@ const WORDS = {
+     left: "What is left", none: "Nothing is left to do.", groups: { seen: "Bugs", bug: "Suspected bugs, not confirmed", old: "Problems from before this work", more: "What would make it better", put: "Put off" },
+     count: (all, done) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block. ${done === all ? all === 1 ? "It needs nothing more" : "None of them needs anything more" : `${done} of them ${done === 1 ? "needs" : "need"} nothing more`}.`,
+     aside: (item, what) => `The review of ${item} said: "${what}". The hub set it aside:`,
++    checks: "What was checked at the end", passed: ok => ok ? "passed" : "failed", stalls: "What stood still", still: "Nothing stood still.", long: (h, m) => [h && `${h} h`, m && `${m} min`],
++    span: (began, merged) => began ? `The run began at ${began}${merged ? `, and the last merge was at ${merged}` : ""}.` : `The last merge was at ${merged}.`,
+     specChanges: "What you changed on the way", alone: "What the hub decided alone", offBaseline: "Workers started on another model or effort", kept: "What was kept", next: "The next stages", deleted: "What was deleted from this folder",
+     end: "The hub is closed, and you can close this session.",
++    options: [option("File it as an issue", "A new session files the issue in the repo. It fixes nothing.", "work"), option("Fix it right away", "A new session fixes it in a small pull request, which goes through the review and your merge approval again.", "work"),
++      option("Do not do it", "It stays in this report alone.", "none"), option("Decide later", "It goes into the hand-over as open, and the hub closes.", "later")],
+   },
+   ko: {
+     title: f => `${f}: 최종 보고서`, merged: "병합한 PR", table: ["항목", "PR", "병합 커밋", "달라진 점", "리뷰", "워크스루"], rounds: n => `${n}회`, noCi: "CI 없음",
+@@ -58,16 +77,35 @@ const WORDS = {
+     left: "남은 일", none: "남은 일이 없습니다.", groups: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
+     count: (all, done) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, ${done === all ? "모두" : `그중 ${done}건은`} 더 할 일이 없습니다.`,
+     aside: (item, what) => `${item} 리뷰의 지적을 받아들이지 않았습니다: "${what}".`,
++    checks: "마지막에 확인한 것", passed: ok => ok ? "통과" : "실패", stalls: "멈춘 일", still: "멈춘 일은 없습니다.", long: (h, m) => [h && `${h}시간`, m && `${m}분`],
++    span: (began, merged) => [began && `${began}에 시작${merged ? "해" : "했습니다."}`, merged && `${merged}에 마지막으로 병합했습니다.`].filter(Boolean).join(" "),
+     specChanges: "진행 중에 바꾸신 약속", alone: "허브가 혼자 정한 것", offBaseline: "다른 모델이나 노력 수준으로 시작한 작업자", kept: "남겨 둔 것", next: "다음 단계", deleted: "이 폴더에서 지운 것",
+     end: "허브를 닫았습니다. 이 세션은 닫으셔도 됩니다.",
++    options: [option("이슈로 등록", "새 세션이 저장소에 이슈를 만듭니다. 고치지는 않습니다.", "work"), option("바로 고치기", "새 세션이 작은 PR로 고칩니다. 검토와 병합 승인을 다시 거칩니다.", "work"),
++      option("하지 않음", "이 보고서에만 남깁니다.", "none"), option("나중에 정함", "인계 문서에 미결로 넘기고 허브는 닫습니다.", "later")],
+   },
+ };
+ 
++const wordsOf = lang => WORDS[lang === "en" ? "en" : "ko"];
++// The options of an entry are the hub's own unless they read, name for name and text for text, like the standard ones of either language.
++const reads = options => JSON.stringify(options.map(o => [o.name, o.text, o.does]));
++const own = e => list(e.options).length > 0 && !Object.values(WORDS).some(w => reads(w.options) === reads(e.options));
+ const cannot = why => { console.log(`cannot report: ${String(why).replace(/\s*\n\s*/g, " ")}`); process.exit(2); };
+ const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+ const list = v => Array.isArray(v) ? v : [];
+ const texts = v => (Array.isArray(v) ? v : v ? [v] : []).map(x => typeof x === "string" ? x : isObj(x) ? said(x.what) ? x.what : JSON.stringify(x) : String(x)).filter(said); // an older record can hold one text for a list
+ const said = v => typeof v === "string" && v.trim() !== "";
++const flag = v => typeof v === "boolean";
++// What an entry has to hold: how a `missing:` line asks for the field, and when it is there. In this order the lines come.
++const NEEDS = {
++  followUps: {
++    when: ['write "when", when it is a problem,', said], leave: ['write "leave", what happens if it is left,', said], size: ['write "size", how large the fix is,', said], evidence: ['write "evidence", where you know it from,', said],
++    mark: ['set "mark" to seen (it was reproduced), calc (calculated), none (not confirmed) or fact', v => MARKS.includes(v)], undo: ['set "undo", true when what is decided is hard to undo, else false,', flag],
++    recommend: ['set "recommend" to the name of one of its options,', said], why: ['write "why" you recommend it,', said],
++  },
++  checks: { title: ['write "title", what was checked,', said], text: ['write "text", what came out,', said], ok: ['set "ok", true when it passed, else false,', flag] },
++  stalls: { item: ['set "item" to its id, or "" for the whole run,', v => typeof v === "string"], title: ['write "title", what stood still,', said], text: ['write "text", why and how it went on,', said], minutes: ['set "minutes", for how long,', v => v > 0] },
++};
+ 
+ function load(file, global, mayBeMissing) {
+   let text;
+@@ -147,10 +185,11 @@ function facts(hub) {
+ 
+ // What in report.json has another form than the head of this file says, or null. The hub wrote it, so it is said and never dropped.
+ function misshaped(r) {
+-  const known = ["lead", "next", "deleted", ...LISTS, ...Object.keys(ENTRIES), ...FACTS], text = v => v === undefined || v === null || typeof v === "string";
++  const known = ["lead", "next", "deleted", "span", ...LISTS, ...Object.keys(ENTRIES), ...FACTS], text = v => v === undefined || v === null || typeof v === "string";
+   for (const key of Object.keys(r)) if (!known.includes(key)) return `it knows no "${key}"`;
+   for (const key of ["lead", "next"]) if (!text(r[key])) return `"${key}" has to be a text`;
+   for (const key of [...LISTS, "deleted"]) if (r[key] !== undefined && r[key] !== null && !(Array.isArray(r[key]) && r[key].every(x => typeof x === "string"))) return `"${key}" has to be a list of texts`;
++  if (r.span !== undefined && r.span !== null && !(isObj(r.span) && Object.keys(SPAN).every(k => text(r.span[k]) && TIME.test(r.span[k] || "")))) return '"span" has to be { began, merged }, each a time as "YYYY-MM-DD HH:MM" or ""';
+   for (const [key, fields] of Object.entries(ENTRIES)) {
+     if (r[key] === undefined || r[key] === null) continue;
+     if (!Array.isArray(r[key]) || !r[key].every(isObj)) return `"${key}" has to be a list of { } entries`;
+@@ -158,7 +197,11 @@ function misshaped(r) {
+       for (const f of fields) if (!text(e[f])) return `${key} ${i + 1}: "${f}" has to be a text`;
+       if (key !== "alone" && e.of !== undefined && !(Array.isArray(e.of) && e.of.every(id => typeof id === "string"))) return `${key} ${i + 1}: "of" has to be a list of records, such as ["N1 r1.1"]`;
+       if (key === "followUps" && e.group && !GROUPS.includes(e.group)) return `${key} ${i + 1}: "group" is one of ${GROUPS.join(", ")}`;
+-      if (key === "followUps" && ![undefined, null, true, false].includes(e.seen)) return `${key} ${i + 1}: "seen" is true or false`;
++      if (key === "followUps" && ![undefined, null, "", ...MARKS].includes(e.mark)) return `${key} ${i + 1}: "mark" is one of ${MARKS.join(", ")}`;
++      if (key === "followUps" && ![undefined, null].includes(e.options) && !(Array.isArray(e.options) && e.options.every(o => isObj(o) && text(o.name) && text(o.text) && [undefined, null, "", ...DOES].includes(o.does)))) return `${key} ${i + 1}: "options" has to be a list of { name, text, does }, where "does" is one of ${DOES.join(", ")}`;
++      for (const f of key === "followUps" ? ["undo", "seen"] : []) if (![undefined, null, true, false].includes(e[f])) return `${key} ${i + 1}: "${f}" is true or false`;
++      if (key === "checks" && ![undefined, null, true, false].includes(e.ok)) return `${key} ${i + 1}: "ok" is true or false`;
++      if (key === "stalls" && ![undefined, null].includes(e.minutes) && !(Number.isInteger(e.minutes) && e.minutes > 0)) return `${key} ${i + 1}: "minutes" is a whole number above 0`;
+     }
+   }
+   return null;
+@@ -167,9 +210,10 @@ function misshaped(r) {
+ // The hub's words on this run's facts, and what is still missing.
+ function merge(old, now) {
+   const missing = [], miss = (where, what) => missing.push(`missing: ${where}: ${what}`), taken = new Map();
++  const needs = (key, entries, name) => { for (const [field, [how, there]] of Object.entries(NEEDS[key])) { const without = entries.filter(e => !there(e[field])); if (without.length) miss(key, `${how} for ${without.map(e => name(e, entries.indexOf(e))).join("; ")}`); } };
+   // The entries with words take their records first. One the script made and nobody wrote in gives way: the hub joined or settled its records.
+   const take = (key, blank) => list(old[key]).map((e, i) => ({ key, e, where: `${key} ${i + 1}`, of: list(e.of), blank: blank(e) }));
+-  const mine = { settled: take("settled", () => false), care: take("care", e => !said(e.text)), followUps: take("followUps", e => !said(e.title) && !said(e.text)) };
++  const mine = { settled: take("settled", () => false), care: take("care", e => !said(e.title) && !said(e.text)), followUps: take("followUps", e => !ENTRIES.followUps.some(f => said(e[f])) && !e.mark && !flag(e.undo) && !flag(e.seen) && !own(e)) };
+   // A number can come to name another record, when a file is repaired or a list gets shorter. The words were about the old one.
+   const was = isObj(old.records) ? old.records : {}, same = id => now.records[id] && (!was[id] || was[id].what === now.records[id].what);
+   for (const x of Object.values(mine).flat().filter(x => !x.blank)) x.of = x.of.map(id => {
+@@ -184,28 +228,33 @@ function merge(old, now) {
+     for (const id of x.of) taken.set(id, x.where);
+   }
+   const [settled, care, followUps] = [mine.settled, mine.care, mine.followUps].map(xs => xs.filter(x => !x.gone).map(x => ({ ...x.e, of: x.of })));
+-  for (const id of Object.keys(now.records)) if (!taken.has(id)) (/ (unverified\.|w)\d+$/.test(id) ? care.push({ of: [id], text: "" }) : followUps.push({ of: [id], title: "", text: "" }));
++  for (const id of Object.keys(now.records)) if (!taken.has(id)) (/ (unverified\.|w)\d+$/.test(id) ? care.push({ of: [id], title: "", text: "" }) : followUps.push({ of: [id], title: "", text: "" }));
+ 
+-  const wordless = { care: [], followUps: [], settled: [], group: [], seen: [] }, name = e => e.of.join(" + ") || "one of your own";
++  const wordless = { care: [], followUps: [], settled: [], group: [] }, name = e => e.of.join(" + ") || (said(e.title) ? `"${flat(e.title)}"` : "one of your own");
+   for (const e of settled) if (!said(e.why)) wordless.settled.push(name(e));
+-  for (const e of care) if (!said(e.text)) wordless.care.push(name(e));
++  for (const e of care) if (!said(e.title) || !said(e.text)) wordless.care.push(name(e));
+   const shown = followUps.map(e => {
+     const named = [...new Set(e.of.map(id => (now.records[id] || {}).group).filter(Boolean))];
+     if (named.length > 1) miss(name(e), `they are of different kinds (${named.join(", ")}); give each kind an entry of its own`);
+     const group = named[0] || (GROUPS.includes(e.group) ? e.group : "");
+     if (!group && !named.length) wordless.group.push(name(e));
+-    if (group === "bug" && typeof e.seen !== "boolean") wordless.seen.push(name(e));
+     if (!said(e.title) || !said(e.text)) wordless.followUps.push(name(e));
+-    const { n, seen, title = "", text = "", issue = "", ...rest } = e;
+-    return { ...rest, group, ...(group === "bug" ? { seen: typeof seen === "boolean" ? seen : null } : {}), title, text, issue };
++    // An older report says "seen" where this one says "mark". It stays until the mark is there, and is never read.
++    const { n, ask, seen, title = "", text = "", when = "", leave = "", size = "", evidence = "", mark = "", undo = null, options, recommend = "", why = "", issue = "", ...rest } = e;
++    return { ...rest, group, ...(!mark && flag(seen) ? { seen } : {}), title, text, when, leave, size, evidence, mark, undo, ask: undo === true || mark === "none", options: own(e) ? options : wordsOf(now.state.lang).options, recommend, why, issue };
+   });
+   if (wordless.followUps.length) miss("followUps", `write "title" and "text" for ${wordless.followUps.join("; ")}`);
+   if (wordless.group.length) miss("followUps", `set "group" to bug, old, more or put, since no reviewer named the kind of ${wordless.group.join("; ")}`);
+-  if (wordless.seen.length) miss("followUps", `set "seen", true only for a bug that was seen to happen, else false: ${wordless.seen.join("; ")}`);
+-  if (wordless.care.length) miss("care", `write "text", or move it to "settled" when it was verified since: ${wordless.care.join("; ")}`);
++  needs("followUps", shown, name);
++  for (const e of shown) {
++    const names = e.options.map(o => o.name), lacks = [names.length < 2 && "at least two", !e.options.every(o => said(o.name) && said(o.text) && o.does) && 'a "name", a "text" and a "does" in each', new Set(names).size < names.length && "names that differ", !e.options.some(o => o.does === "later") && 'one that "does" later'].filter(Boolean);
++    if (lacks.length) miss(name(e), `"options" of its own need ${lacks.join(", ")}`);
++    if (said(e.recommend) && !names.includes(e.recommend)) miss(name(e), `"recommend" is "${flat(e.recommend)}", and its options are ${names.map(n => `"${n}"`).join(", ")}`);
++  }
++  if (wordless.care.length) miss("care", `write "title" and "text", or move it to "settled" when it was verified since: ${wordless.care.join("; ")}`);
+   if (wordless.settled.length) miss("settled", `write "why" nothing is left of ${wordless.settled.join("; ")}`);
+   // The possible bugs first, and of those the ones that happened.
+-  const rank = e => (GROUPS.indexOf(e.group) + 1 || 9) * 2 - (e.seen === true ? 1 : 0);
++  const rank = e => (GROUPS.indexOf(e.group) + 1 || 9) * 2 - (e.mark === "seen" ? 1 : 0);
+   const sorted = shown.map((e, i) => [e, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([e], i) => ({ n: i + 1, ...e }));
+ 
+   // A decision is known by its id and its words: the id alone can be missing, or stand twice.
+@@ -221,6 +270,16 @@ function merge(old, now) {
+     out[key] = old[key] ? old[key].filter(said) : null;
+     if (!out[key]) miss(key, "write the list, or [] when there is nothing");
+   }
++  for (const key of ["checks", "stalls"]) {
++    out[key] = old[key] || null;
++    if (!out[key]) miss(key, "write the list, or [] when there is nothing"); else needs(key, out[key], (e, i) => said(e.title) ? `"${flat(e.title)}"` : `entry ${i + 1}`);
++  }
++  const nowhere = list(out.stalls).filter(e => said(e.item) && ![...now.items, ...now.other].some(i => i.id === e.item));
++  if (nowhere.length) miss("stalls", `no item is called ${nowhere.map(e => e.item).join(", ")}`);
++  // Where no pull request merged, there is no time of the last one.
++  const { began = null, merged = null } = old.span || {};
++  out.span = { ...old.span, began, merged: merged ?? (now.items.some(i => i.pr) ? null : "") };
++  for (const [key, what] of Object.entries(SPAN)) if (out.span[key] === null) miss("span", `write "${key}", ${what}, as "YYYY-MM-DD HH:MM", or "" when no record says it`);
+   const strange = list(out.noCi).filter(id => !now.items.some(i => i.id === id));
+   if (strange.length) miss("noCi", `no merged item is called ${strange.join(", ")}`);
+   // The whole name: one can end like another.
+@@ -238,7 +297,7 @@ const flat = s => String(s).replace(/\s*\n\s*/g, " ").trim();
+ 
+ // The walkthroughs are linked as files: the page of the report can come from a server that ends with the hub.
+ function markdown(r, lang, files) {
+-  const w = WORDS[lang === "en" ? "en" : "ko"], md = [`# ${w.title(flat(r.feature))}`, r.lead.trim()];
++  const w = wordsOf(lang), md = [`# ${w.title(flat(r.feature))}`, r.lead.trim()];
+   const section = (title, lines) => { if (lines.length) md.push(`## ${title}`, lines.join("\n")); };
+   const link = i => i.pr ? i.prUrl ? `[#${i.pr}](${i.prUrl})` : `#${i.pr}` : "";
+   if (r.items.length) {
+@@ -248,23 +307,29 @@ function markdown(r, lang, files) {
+   }
+   section(w.checked, r.items.filter(i => i.checked).map(i => `- ${i.id}: ${flat(i.checked)}`));
+   section(w.after, r.items.flatMap(i => i.after.map(a => `- ${i.id}: ${flat(a)}`)));
++  // A title is closed by its own full stop, or by a colon.
++  const headed = e => `${flat(e.title)}${/[.!?。]$/.test(flat(e.title)) ? "" : ":"} ${flat(e.text)}`;
++  section(w.checks, r.checks.map(c => `- ${headed({ title: c.title, text: `${w.passed(c.ok)}. ${c.text}` })}`));
+   section(w.other, r.other.map(i => `- ${i.id}: ${flat(i.title)}${i.pr ? ` (${link(i)})` : ""}${said(i.ext) ? `. ${flat(i.ext)}` : ""}${i.notes ? ` ${w.held(i.notes)}` : ""}`));
+   const about = e => [...new Set(e.of.map(id => r.records[id].item))].join(", ");
+-  section(w.care, r.care.map(e => `- ${about(e) ? `${about(e)}: ` : ""}${flat(e.text)}`));
++  section(w.care, r.care.map(e => `- ${about(e) ? `${about(e)}: ` : ""}${headed(e)}`));
+   md.push(`## ${w.left}`);
+   if (r.notes.raised) md.push(w.count(r.notes.raised, r.notes.done + r.settled.flatMap(e => e.of).filter(id => / r\d+\.\d+$/.test(id)).length));
+   if (!r.followUps.length) md.push(w.none);
+   for (const g of ["seen", ...GROUPS]) {
+-    const mine = r.followUps.filter(e => g === "seen" ? e.group === "bug" && e.seen : e.group === g && !(g === "bug" && e.seen));
++    const mine = r.followUps.filter(e => g === "seen" ? e.group === "bug" && e.mark === g : e.group === g && !(g === "bug" && e.mark === "seen"));
+     if (!mine.length) continue;
+     md.push(`**${w.groups[g]}**`, mine.map(e => {
+       const places = [...new Set(e.of.map(id => r.records[id].place).filter(Boolean))].map(p => `\`${p}\``);
+       const where = [about(e), ...places].filter(Boolean).join(", ");
+-      return `${e.n}. ${flat(e.title)}${/[.!?。]$/.test(flat(e.title)) ? "" : ":"} ${flat(e.text)}${where ? ` (${where})` : ""}${said(e.issue) ? ` → ${e.issue.trim()}` : ""}`;
++      return `${e.n}. ${headed(e)}${where ? ` (${where})` : ""}${said(e.issue) ? ` → ${e.issue.trim()}` : ""}`;
+     }).join("\n"));
+   }
+   section(w.specChanges, r.specChanges.map(l => `- ${flat(l)}`));
+   section(w.alone, r.alone.map(d => `- ${[...(/ overruled\.\d+$/.test(d.id) ? [w.aside(d.id.split(" ")[0], flat(d.text))] : [d.text, d.answer]), d.why].filter(said).map(flat).join(" ")}`));
++  const { began, merged } = r.span, long = s => w.long(Math.floor(s.minutes / 60), s.minutes % 60).filter(Boolean).join(" ");
++  const stalls = r.stalls.map(s => `- ${said(s.item) ? `${s.item} (${long(s)})` : long(s)}: ${headed(s)}`);
++  section(w.stalls, began || merged ? [w.span(began, merged), "", ...(stalls.length ? stalls : [w.still])] : stalls);
+   section(w.offBaseline, r.offBaseline.map(l => `- ${flat(l)}`));
+   section(w.kept, r.kept.map(l => `- ${flat(l)}`));
+   if (said(r.next)) md.push(`## ${w.next}`, r.next.trim());

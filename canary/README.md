@@ -8,6 +8,8 @@ A public, opt-in preview for testing features before they reach Stable. [The pro
 
 `closing-page` is the base of a page on which a hub is closed. It is not to be seen yet: the page is empty, and no step of a hub writes it so far. The script `pages.cjs` puts `closing.html` together in the hub folder from a small template of its own and from the dashboard of the same version: every style sheet, the signs, and the script that puts the choices of `view-settings` on the page before it is drawn. So it builds on `view-settings`, and the page cannot drift from the dashboard. When the dashboard lacks one of these parts, or holds one twice, the script names it and writes nothing.
 
+What that page will show is asked of the hub already. When it closes, its final report is written only once `report.json` holds, for each thing that is left, when it is a problem, what happens if it is left, how large the fix is and where the hub knows it from; how sure that is, which alone decides whether the report calls it a bug or a suspected one; the answers to choose from, four standard ones or the hub's own; and which one the hub recommends, and why. What is hard to undo or was not confirmed is marked as the developer's own to judge. `report.md` gets a title for each thing to know, what was checked at the end of the run, what stood still and for how long, and when the run began and the last pull request merged. The answers and the recommendation are not in it: they are for the page, and no step asks for them so far.
+
 Installing or updating `vera@mco` does not enable this plugin. Use a new session and a separate worktree.
 Never run both channels on the same feature. Canary is not an access-controlled beta.
 
