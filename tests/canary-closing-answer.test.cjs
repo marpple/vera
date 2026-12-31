@@ -21,7 +21,7 @@ async function hub(t, root, { sync = true, ...top } = {}) {
   for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\necho '{}'\n`, { mode: 0o755 });
   const read = name => JSON.parse(fs.readFileSync(at(name), "utf8")), js = (name, global) => { try { const c = { window: {} }; vm.runInNewContext(fs.readFileSync(at(name), "utf8"), c); return JSON.parse(JSON.stringify(c.window[global])); } catch { return null; } };
   const write = more => fs.writeFileSync(at("state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", title: "F", lanes: [{ name: "L", countsAsPr: true, items: [{ id: "N1", title: "T", status: "merged", pr: 4 }] }], workers: [], decisions: [], needs: [], log: [], closing: { left: 2 }, ...top, ...more })};\n`);
-  const run = (file, ...args) => spawnSync(process.execPath, [file === "sync.cjs" ? at(file) : path.join(ROOT, root, "skills/hub/scripts", file), ...args], { encoding: "utf8", env, timeout: 30000 }).stdout.trim();
+  const start = (input, file, ...args) => spawnSync(process.execPath, [file === "sync.cjs" ? at(file) : path.join(ROOT, root, "skills/hub/scripts", file), ...args], { encoding: "utf8", env, input, timeout: 30000 }).stdout.trim(), run = (...args) => start("", ...args);
   write();
   fs.writeFileSync(at("report.json"), JSON.stringify(REPORT));
   const build = (...args) => run("report.cjs", at(), ...args), asked = () => require(path.join(ROOT, root, "skills/hub/scripts/asked.cjs")).asked(read("report.json")), live = () => js("live.js", "HUB_LIVE");
@@ -34,7 +34,7 @@ async function hub(t, root, { sync = true, ...top } = {}) {
   }
   const post = async (more = {}) => { const { port, token } = live().walk, r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", body: JSON.stringify({ token, kind: "close", ref: "close", ...("shownHash" in more ? {} : { shownHash: asked() }), answers: BOTH, ...more }) }); return [r.status, (await r.json()).why]; };
   const next = async () => { const { at } = live(); await until("the sync's next cycle", () => live()?.at > at); return live(); };
-  return { at, run, read, write, build, asked, live, next, post, edit: change => { const r = read("report.json"); change(r); fs.writeFileSync(at("report.json"), JSON.stringify(r)); }, feedback: () => JSON.parse(run("sync.cjs", "--feedback")), saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")).filter(f => f.endsWith(".json")) : [], calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "" };
+  return { at, run, chat: input => start(input, "report.cjs", at(), "--answers", "-"), read, write, build, asked, live, next, post, edit: change => { const r = read("report.json"); change(r); fs.writeFileSync(at("report.json"), JSON.stringify(r)); }, feedback: () => JSON.parse(run("sync.cjs", "--feedback")), saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")).filter(f => f.endsWith(".json")) : [], calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "" };
 }
 
 for (const { name, root } of copies(NAME)) {
@@ -102,15 +102,28 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: an answer of the chat goes into the report by the same script, one that nobody gave stays open, and one that does not fit is refused whole`, async t => {
-    const h = await hub(t, root, { sync: false }), take = (...of) => h.build("--answers", JSON.stringify(of)), answers = () => h.read("report.json").followUps.map(e => e.answer), one = { n: 1, title: "First", option: FIX, by: "recommended" }, options = `its options are "${FIX}", "${LATER}"`;
+    const h = await hub(t, root, { sync: false }), take = (...of) => h.chat(JSON.stringify(of)), answers = () => h.read("report.json").followUps.map(e => e.answer), one = { n: 1, title: "First", option: FIX, by: "recommended" }, options = `its options are "${FIX}", "${LATER}"`;
     for (const [of, line] of [[[], "--answers names no follow-up"], [[{ ...one, n: 4 }], "--answers, 4: no follow-up without an issue has this number"], [[{ ...one, n: 3 }], "--answers, 3: no follow-up without an issue has this number"], [[one, one], "--answers, 1: it stands there twice"], [[one, { ...one, n: 2, title: "Second", option: "Yes" }], `--answers, 2: "option" is "Yes", and ${options}`],
       [[one, { ...one, n: 2 }], '--answers, 2: "title" is "First", and the follow-up with this number is "Second"'], [[{ ...one, title: undefined }], '--answers, 1: "title" is "", and the follow-up with this number is "First"'],
       [[{ ...one, by: "hub" }], '--answers, 1: "by" is "self", or "recommended" with the option that "recommend" names'], [[{ ...one, option: LATER }], '--answers, 1: "by" is "self", or "recommended" with the option that "recommend" names'], [[{ ...one, note: 1 }], '--answers, 1: "note" holds their own words, or ""']]) assert.deepEqual([take(...of), answers()], [`cannot report: ${line}`, [undefined, undefined, undefined]]);
-    assert.match(h.build("--answers", "[{n:1}]"), /^cannot report: --answers is no JSON/);
+    for (const cut of ["", "[", '[{ "n": 1, "title": "Fir', "[{n:1}]"]) assert.match(h.chat(cut), /^cannot report: what came on standard input is no JSON \(/, cut);
+    for (const none of ["{}", "null", '"First"']) assert.equal(h.chat(none), "cannot report: --answers names no follow-up", none);
+    assert.deepEqual([h.build("--answers", JSON.stringify([one])), answers()], ["cannot report: usage: report.cjs <hub folder> [--answers <id> | --answers -]", [undefined, undefined, undefined]], "one way for the chat, and no shell in it");
     assert.deepEqual([take({ ...one, note: WORDS }), answers()], [OK, [{ option: FIX, by: "recommended", note: WORDS }, undefined, undefined]]);
     assert.deepEqual([take({ n: 2, title: " Second\n", option: LATER, by: "self" }), answers()[0].note, answers()[1]], [OK, WORDS, { option: LATER, by: "self", note: "" }], "a later answer leaves the earlier one");
     // What stands in report.json is held against the same form on every run, since a hub writes links and corrections there by hand.
     for (const [answer, line] of [[{ option: "Yes", by: "self", note: "" }, `missing: "First": "answer" is "Yes", and ${options}`], ...["Fix it", { option: FIX }, { option: FIX, by: "hub", note: "" }].map(a => [a, 'cannot report: report.json: followUps 1: "answer" has to be { option, by, note }, where "by" is self or recommended; correct it, your words are in it'])]) { h.edit(r => { r.followUps[0].answer = answer; }); assert.equal(h.build(), line); }
+  });
+
+  test(`${name}: what the developer typed in the chat comes back from the report letter for letter, by the command of the step in a real shell`, async t => {
+    const h = await hub(t, root, { sync: false }), note = "Don't touch `list`, \"40~45\" files in $HOME\\new are fine.\nEOF\n$(exit 1) isn't 'one' \\";
+    const shown = fs.readFileSync(path.join(ROOT, root, "skills/hub/references/cleanup.md"), "utf8").match(/\n( +)```sh\n(\1node <skill folder>\/scripts\/report\.cjs <hub> --answers - [\s\S]*?)\n\1```/);
+    assert.ok(shown, "step 5 shows the command with the JSON on standard input");
+    const [, indent, block] = shown, [command, example, ...end] = block.split("\n").map(l => l.slice(indent.length));
+    assert.deepEqual([Object.keys(JSON.parse(example)[0]), end], [["n", "title", "option", "by", "note"], ["EOF"]], "one line of JSON, as the script takes it");
+    const typed = [command.replace("node <skill folder>", () => `"${process.execPath}" "${path.join(ROOT, root, "skills/hub")}"`).replace("<hub>", () => `"${h.at()}"`), JSON.stringify([{ n: 2, title: "Second", option: FIX, by: "self", note }]), ...end].join("\n");
+    assert.equal(spawnSync("sh", ["-c", typed], { encoding: "utf8", timeout: 30000 }).stdout.trim(), OK);
+    assert.deepEqual(h.read("report.json").followUps[1].answer, { option: FIX, by: "self", note });
   });
 
   test(`${name}: the standard options say what holds at this close, and a report from before still counts as having them`, async t => {

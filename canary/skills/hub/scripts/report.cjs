@@ -2,7 +2,7 @@
 "use strict";
 // Builds a hub's final report from its own records (cleanup.md, "Closing the hub", step 4). The facts come from the records, the words for
 // the developer from the hub, and no report is written while a record stands nowhere or an entry has no words.
-//   node <this skill's folder>/scripts/report.cjs <hub folder> [--answers <id or JSON>]
+//   node <this skill's folder>/scripts/report.cjs <hub folder> [--answers <id> | --answers -]
 // --answers writes the developer's decisions at the close into report.json first (decide(), below).
 // It reads state.js, archive.js, live.js, reviews/, walkthroughs/ and the names in handoff/, and writes report.json and report.md, no other file.
 // report.json is the one source of the report. Each run takes the facts anew and keeps every word of the hub. The hub writes:
@@ -360,19 +360,20 @@ function write(file, text) {
 }
 
 // The developer's decisions, each written under its follow-up, or none of them when one does not fit. `given` is the id of an answer that the sync saved, whose
-// file has another end once the hub closed or marked it, or the answers of the chat as JSON: [{ n, title, option, by, note }], for those they decided and no other.
+// file has another end once the hub closed or marked it, or "-" for the answers of the chat: [{ n, title, option, by, note }]
+// as JSON on standard input, for those they decided and no other. Never as an argument: a hub that had to quote it for a shell reworded what they had typed.
 // The title is held against the report: a wrong number would settle another follow-up. A page's answers are held by the hash of what it showed.
 function decide(hub, given, report) {
-  const chat = given.trim().startsWith("[");
+  const chat = given === "-";
   let answers = null;
-  if (chat) { try { answers = JSON.parse(given); } catch (e) { cannot(`--answers is no JSON (${e.message})`); } }
+  if (chat) { try { answers = JSON.parse(fs.readFileSync(0, "utf8")); } catch (e) { cannot(`what came on standard input is no JSON (${e.message})`); } }
   else {
     const file = /^[a-f0-9-]{36}$/.test(given) && ["", ".gone", ".done"].map(end => path.join(hub, "answers", `${given}${end}.json`)).find(f => fs.existsSync(f)), saved = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
     if (saved.kind !== "close") cannot(`no answers of the close are saved as ${given}`);
     if (saved.shownHash !== asked(report)) cannot("the answers are about another report than this one: tell the developer and ask again");
     answers = saved.answers;
   }
-  if (!answers.length) cannot("--answers names no follow-up");
+  if (!list(answers).length) cannot("--answers names no follow-up");
   const done = new Set();
   for (const a of answers) {
     const { n, title = "", option, by, note = "" } = isObj(a) ? a : {}, e = report.followUps.find(e => e.n === n && !said(e.issue)), names = list(e?.options).map(o => o.name);
@@ -387,7 +388,7 @@ function decide(hub, given, report) {
 
 function main() {
   const [dir, flag, id, ...more] = process.argv.slice(2);
-  if (!dir || dir.startsWith("--") || more.length || (flag !== undefined && !(flag === "--answers" && id))) cannot("usage: report.cjs <hub folder> [--answers <id or JSON>]");
+  if (!dir || dir.startsWith("--") || more.length || (flag !== undefined && !(flag === "--answers" && id && !id.startsWith("[")))) cannot("usage: report.cjs <hub folder> [--answers <id> | --answers -]");
   const hub = path.resolve(dir), file = path.join(hub, "report.json"), now = facts(hub);
   let old = {};
   if (fs.existsSync(file)) {
