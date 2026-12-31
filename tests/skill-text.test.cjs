@@ -1072,6 +1072,31 @@ test("no question call at the start holds two subjects, and the next subject wai
   assert.doesNotMatch(step3Text(), /questions per|fit in one call|go together|question of this step you have not asked yet/, "step 3 still lets two subjects share a call");
 });
 
+// Two gaps #753 left in step 3. Each test reads the step as both channels ship it.
+const START_COPIES = [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]].map(([channel, dir]) => {
+  const start = read(path.join(dir, "references", "start.md"));
+  const step3 = start.slice(start.indexOf("3. **Confirm the spec"), start.indexOf("4. **Plan items**"));
+  const rule = (name) => step3.split("\n").find((l) => l.startsWith(`   - **${name}**`)) || "";
+  return { channel, step3, rule };
+});
+
+for (const c of START_COPIES) {
+  test(`${c.channel}: after notes on the spec, the questions of its subject not asked yet are still asked (#770)`, () => {
+    const row = c.step3.split("\n").find((l) => l.startsWith("   | `annotated` |"));
+    assert.match(row, /Ask again only that question and what the change left open, with any question of this subject you have not asked yet: the next subject waits until the spec is confirmed \|$/);
+  });
+
+  test(`${c.channel}: a subject with more questions than AskUserQuestion takes goes on in another call (#771)`, () => {
+    const more = c.rule("More questions than one call takes.");
+    assert.match(more, /AskUserQuestion takes at most four questions in a call\. A subject with more goes on in another call, with the same subject and the same place in the count/);
+    assert.match(more, /The spec's summary goes in the first/);
+    // The number is that tool's: Codex asks one question in a prompt, and a message with no tool holds the whole subject.
+    assert.match(more, /The number is that tool's alone: the last rule of this list says how the others ask\./);
+    const rules = c.step3.slice(0, c.step3.indexOf("**Subject 1:")).trimEnd().split("\n");
+    assert.match(rules[rules.length - 1], /^ {3}- \*\*The same in every client\.\*\* Codex asks each question in a prompt of its own/);
+  });
+}
+
 test("each question at the start names its subject and its place, and what is answered is not asked again", () => {
   const place = ruleOf("Say where they are.");
   assert.match(place, /Each question opens with its subject and its place among the subjects you ask, in the developer's language: "What a merge does \(2 of 4\): /);
@@ -1403,7 +1428,7 @@ test("what the developer must read is in the question itself or in a message tha
   assert.match(step3, /show the two constraint lines with the document each came from in the question itself/);
   assert.match(skill.split("\n").find((l) => l.startsWith("| `question` from a worker |")), /ask the developer \(background, in the question itself,/);
   // The page can come back annotated before the later subjects were ever asked: those still follow, and not in this call.
-  assert.match(step3, /\| `annotated` \|[^\n]*Ask the summary question again with what changed, in a few lines, at the top of the question itself\. Ask again only that question and what the change left open: the next subject waits until the spec is confirmed \|/);
+  assert.match(step3, /\| `annotated` \|[^\n]*Ask the summary question again with what changed, in a few lines, at the top of the question itself\. Ask again only that question and what the change left open, with any question of this subject you have not asked yet: the next subject waits until the spec is confirmed \|/);
 });
 
 // very-low: the developer reads each change before the worker commits it (issue #81). The level is `low` plus that one
