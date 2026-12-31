@@ -12,7 +12,7 @@
 //   <!--DATA-->       { lang, repo, report } as JSON: the language and the repo of state.js, and the whole of <hub folder>/report.json (report.cjs)
 // Exit 0: "ok: <page>.html".
 // Exit 2: "cannot build: <reason>"; no file changed. Each part that is missing, or there more often than it should be, is named, and so is a place,
-//   and what a report.json that report.cjs did not end with "ok:" still lacks.
+//   and each field that the hub has still to write in report.json. Whether what it wrote still fits its records is for report.cjs to say.
 const fs = require("node:fs");
 const path = require("node:path");
 const { run, writeTemp, rename } = require("./statefile.cjs");
@@ -25,8 +25,13 @@ const PARTS = {
   ICONS: { what: "the svg si-set", is: /^<svg id="si-set"/ },
   MARK: { what: "the strip of its channel", is: /^<div id="v[cs]"/ },
 };
-// What every page needs of report.json: these lists, and in each thing that is left all that a decision shows.
-const LISTS = ["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"], CELLS = ["title", "text", "when", "leave", "size", "evidence", "mark", "options", "recommend", "why"];
+// What report.cjs asks the hub for, and so what a finished report.json holds: the lead, the time of the run, these lists, and in each entry these fields.
+const said = v => typeof v === "string" && v.trim() !== "", words = (...of) => Object.fromEntries(of.map(k => [k, said])), one = (...of) => v => of.includes(v);
+const LISTS = {
+  items: {}, other: {}, care: words("title", "text"), settled: words("why"), alone: words("why"), noCi: {}, specChanges: {}, offBaseline: {}, kept: {},
+  followUps: { ...words("title", "text"), group: one("bug", "old", "more", "put"), ...words("when", "leave", "size", "evidence"), mark: one("seen", "calc", "none", "fact"), undo: one(true, false), options: v => Array.isArray(v) && v.length > 1 && new Set(v.map(o => o.name)).size === v.length && v.every(o => said(o.name) && said(o.text) && o.does) && v.some(o => o.does === "later"), recommend: (v, e) => (e.options || []).some(o => o.name === v), why: said },
+  checks: { ...words("title", "text"), ok: one(true, false) }, stalls: { item: v => typeof v === "string", ...words("title", "text"), minutes: v => v > 0 },
+};
 // Whole blocks, so that a tag that only stands in a comment or in a script's text is none.
 const BLOCK = /<!--[\s\S]*?-->|<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>|<div id="v[cs]">[\s\S]*?<\/div>/g;
 
@@ -38,10 +43,13 @@ function data(hub) {
   let report;
   try { report = JSON.parse(fs.readFileSync(path.join(hub, "report.json"), "utf8")); }
   catch (e) { cannot(e.code === "ENOENT" ? "report.json is not there: run report.cjs first" : `report.json cannot be read (${e.message})`); }
-  const open = LISTS.filter(k => !Array.isArray((report || {})[k]));
-  for (const e of open.length ? [] : report.followUps) { const none = CELLS.filter(k => !e[k]); if (none.length) open.push(`${none.join(", ")} of follow-up ${e.n}`); }
+  const { lang, repo, project } = run(fs.readFileSync(path.join(hub, "state.js"), "utf8")).HUB_STATE || {}, r = report || {}, timed = typeof r.span?.began === "string" && (typeof r.span.merged === "string" || ![].concat(r.items || []).some(i => i.pr));
+  const open = [!said(r.lead) && "lead", !timed && "span", project && typeof r.next !== "string" && "next"].filter(Boolean);
+  for (const [key, fields] of Object.entries(LISTS)) {
+    if (!Array.isArray(r[key])) open.push(key);
+    else r[key].forEach((e, i) => { const none = Object.keys(fields).filter(f => !fields[f](e[f], e)); if (none.length) open.push(`${none.join(", ")} of ${key} ${i + 1}`); });
+  }
   if (open.length) cannot(`report.json is not finished (${open.join(", ")}): run report.cjs until it prints ok:`);
-  const { lang, repo } = run(fs.readFileSync(path.join(hub, "state.js"), "utf8")).HUB_STATE || {};
   return JSON.stringify({ lang: lang === "en" ? "en" : "ko", repo: repo || "", report }).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 

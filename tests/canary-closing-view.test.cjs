@@ -22,11 +22,11 @@ const WORDS = { lead: "It merged. lead1", noCi: ["N2"], care: [{ of: ["N1 unveri
 const EMPTY = { followUps: [], care: [], alone: [], checks: [], stalls: [], settled: [], specChanges: [], offBaseline: [], kept: [], deleted: [], next: null, other: [], noCi: [], notes: { raised: 0, done: 0 } };
 
 // The page of a closed hub. change() has the finished report.json before the page is built. html: what the page drew; md: its report.md; built: the file.
-async function closing(t, root, { lang = "ko", change = () => {}, ...o } = {}) {
+async function closing(t, root, { lang = "ko", project = "", change = () => {}, ...o } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "closing-view-"))), at = name => path.join(dir, name), item = (id, more) => ({ id, title: `Title ${id}`, status: "merged", pr: 41, prUrl: "https://github.com/acme/app/pull/41", mergeSha: "abcdef1234567", ...more });
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of ["reviews", "walkthroughs"]) fs.mkdirSync(at(name));
-  fs.writeFileSync(at("state.js"), js("HUB_STATE", { title: "feature1", repo: "acme/app", lang, decisions: [{ id: "D1", by: "hub", status: "answered", text: "alone1", answer: "alone2" }],
+  fs.writeFileSync(at("state.js"), js("HUB_STATE", { title: "feature1", repo: "acme/app", lang, project, decisions: [{ id: "D1", by: "hub", status: "answered", text: "alone1", answer: "alone2" }],
     lanes: [{ items: [item("N1", { done: "done1", reviewRound: 1, walkthrough: "N1-w1", overruled: ["aside1 — aside2"], sinceWalk: ["after1"] }), item("N2", { pr: 42, prUrl: "" }), item("N3", { status: "todo", pr: null, title: "other1", ext: "other2" })] }] }));
   fs.writeFileSync(at("walkthroughs/N1-w1.js"), js("HUB_WALK", { verify: { summary: "checked1" }, unverified: ["Nobody tried it."] }));
   fs.writeFileSync(at("reviews/N1.findings.json"), JSON.stringify({ item: "N1", rounds: 1, findings: [["r1.1", "tests", "settled2"], ["r1.2", "late", "aside1"], ["r1.3", "unconfirmed", "x"]].map(([id, kind, what]) => ({ id, kind, what, file: "src/a.js", line: 12, why: "", suggests: "", outcome: "left" })) }));
@@ -39,7 +39,8 @@ async function closing(t, root, { lang = "ko", change = () => {}, ...o } = {}) {
   run("pages.cjs", "closing");
   const built = fs.readFileSync(at("closing.html"), "utf8"), data = (built.match(/<script type="application\/json" id="report">([\s\S]*?)<\/script>/) || ["", "null"])[1], tabs = { innerHTML: "" };
   const p = !built.includes("<script>") ? { html: () => "" } : await draw(path.relative(ROOT, at("closing.html")), { parts: { report: { textContent: data }, tabs }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1], ...o });
-  return { p, built, report, data: JSON.parse(data), tabs: () => tabs.innerHTML, html: p.html(), md: fs.readFileSync(at("report.md"), "utf8") };
+  const exit = (script, data, ...args) => { fs.writeFileSync(at("report.json"), JSON.stringify(data)); return spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts", script), dir, ...args], { timeout: 20000 }).status; };
+  return { p, built, exit, report, data: JSON.parse(data), tabs: () => tabs.innerHTML, html: p.html(), md: fs.readFileSync(at("report.md"), "utf8") };
 }
 const text = html => html.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const parts = html => Object.fromEntries(html.split(/(?=<section )/).slice(1).map(s => [s.match(/id="(\w+)"/)[1], s]));
@@ -49,9 +50,9 @@ const tickets = html => (parts(html).dec || "").split('<div class="lane-t').slic
 
 const SAID = {
   ko: { names: ["결정", "주의", "결과", "허브의 결정", "멈춘 일"], groups: ["직접 판단하실 것", "추천대로 해도 되는 것"], kinds: { A: "버그", B: "버그 의심", C: "버그 의심", D: "기존 문제", E: "보강할 것", F: "미뤄 둔 일" }, cells: ["언제 문제가 되나", "그대로 두면", "고치는 크기", "근거"], marks: { seen: "재현함", calc: "계산한 값", none: "확인 못 함", fact: "확인한 사실" }, tag: "허브 권장", why: "추천 이유", chat: "채팅에서", bugs: ["버그", "버그 의심"],
-    run: ["마지막 병합 14:20 · 6시간 12분 진행", "마지막 병합 14:20"], empty: ["남은 일이 없습니다.", "따로 알아 두실 것은 없습니다.", "마지막에 따로 확인한 것은 없습니다.", "허브가 혼자 정한 것은 없습니다.", "멈춘 일은 없습니다."], tabs: ["시작", "개발", "마무리"], all: "모두 병합", ci: ["병합", "CI 없음", "노랑은 CI 없이 병합한 PR입니다"] },
+    run: ["마지막 병합 14:20 · 6시간 12분 진행", "마지막 병합 14:20"], empty: ["남은 일이 없습니다.", "따로 알아 두실 것은 없습니다.", "마지막에 따로 확인한 것은 없습니다.", "허브가 혼자 정한 것은 없습니다.", "멈춘 일은 없습니다."], tabs: ["시작", "개발", "마무리"], all: "모두 병합", ci: ["병합", "CI 없음", "노랑은 CI 없이 병합한 PR입니다"], loose: "병합했지만" },
   en: { names: ["Decisions", "To know", "Results", "The hub's decisions", "Stalls"], groups: ["Yours to judge", "Fine as recommended"], kinds: { A: "Bug", B: "Suspected bug", C: "Suspected bug", D: "Older problem", E: "To improve", F: "Put off" }, cells: ["When it is a problem", "If it is left", "Size of the fix", "Evidence"], marks: { seen: "Reproduced", calc: "Calculated", none: "Not confirmed", fact: "Fact" }, tag: "Recommended", why: "Why", chat: "in the chat", bugs: ["Bugs", "Suspected bugs, not confirmed"],
-    run: ["Last merge 14:20 · ran 6 h 12 min", "Last merge 14:20"], empty: ["Nothing is left to do.", "There is nothing else to know.", "Nothing more was checked at the end.", "The hub decided nothing alone.", "Nothing stood still."], tabs: ["Start", "Development", "Close"], all: "All merged", ci: ["Merged", "No CI", "Yellow is a pull request merged without CI"] },
+    run: ["Last merge 14:20 · ran 6 h 12 min", "Last merge 14:20"], empty: ["Nothing is left to do.", "There is nothing else to know.", "Nothing more was checked at the end.", "The hub decided nothing alone.", "Nothing stood still."], tabs: ["Start", "Development", "Close"], all: "All merged", ci: ["Merged", "No CI", "Yellow is a pull request merged without CI"], loose: "Some of what merged" },
 };
 
 for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
@@ -82,6 +83,10 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     }
   });
 
+  it("the words over what to know speak of merged work only where an entry stands for a check that a merged item lacks", async t => {
+    for (const [change, there] of [[() => {}, true], [r => { r.care.shift(); }, false], [r => { r.items = []; }, false]]) assert.equal(parts((await closing(t, root, { lang, change })).html).care.includes(S.loose), there, String(change));
+  });
+
   it("a decision stands in the group its `ask` says, by the number of the report, with its name, four cells, mark, reason and options", async t => {
     const { html, report } = await closing(t, root, { lang }), all = tickets(html);
     assert.deepEqual(all.map(d => [d.band, d.n]), [...report.followUps.filter(e => e.ask).map(e => [S.groups[0], String(e.n)]), ...report.followUps.filter(e => !e.ask).map(e => [S.groups[1], String(e.n)])]);
@@ -110,7 +115,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
 
   it("the head says what merged and for how long the run went, and leaves out a time nobody knows", async t => {
     for (const [span, run] of [[WORDS.span, S.run[0]], [{ began: "", merged: "2026-11-08 14:20" }, S.run[1]], [{ began: "2026-11-08 15:00", merged: "2026-11-08 14:20" }, S.run[1]], [{ began: "2026-11-08 08:08", merged: null }, ""], [{ began: "2026-11-08 08:08", merged: "" }, ""], [{ began: "", merged: "" }, ""]]) {
-      const { html } = await closing(t, root, { lang, change: r => { r.span = span; } }), head = html.split("<section")[0];
+      const { html } = await closing(t, root, { lang, change: r => { r.span = span; if (span.merged === null) for (const i of r.items) i.pr = null; } }), head = html.split("<section")[0];
       assert.equal(text((head.match(/<div class="pulse">(.*?)<\/div>/) || ["", ""])[1]), run, JSON.stringify(span));
       assert.ok(!head.includes('class="pulse"') === !run, "no empty line");
       assert.equal((html.match(/class="stall"/g) || []).length, run === S.run[0] ? 2 : 0, "a share only of a time that is known");
@@ -143,6 +148,13 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(c.built.split("</script").length, plain.built.split("</script").length, "and it ends no script");
     assert.doesNotMatch(c.html + c.tabs(), /<img|<\/script|<b>`|href="(?!https:|#|[\w.\/-]+(?:\?w=[^"<>]*)?")|javascript:[^<]*"/);
     assert.ok(text(c.html).includes("</script><img src=x onerror=alert(1)><!--SHEETS-->"), "it is read as it was written");
+  });
+
+  test(`${name}: the page is built only from what report.cjs calls finished: it is refused for each thing that script still asks for`, async t => {
+    const { report, exit } = await closing(t, root, { project: "p" }), asked = ["title", "text", "group", "when", "leave", "size", "evidence", "mark", "undo", "recommend", "why", "ok", "item", "minutes"], mine = key => Math.max(0, report[key].findIndex(e => !e.of?.length));
+    const holes = [...["lead", "span", "next", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k]), ...["care", "followUps", "settled", "checks", "stalls"].flatMap(k => asked.filter(f => f in report[k][mine(k)]).map(f => [k, f])), ["alone", "why"], ["followUps", "recommend", "No such option"], ...[[OWN[0]], [OWN[0], OWN[0], OWN[1]], [OWN[0], { ...OWN[1], does: "none" }]].map(ways => ["followUps", "options", ways])];
+    for (const [key, field, value] of holes) { const r = structuredClone(report), at = field ? r[key][mine(key)] : r; at[field || key] = value; assert.deepEqual([exit("pages.cjs", r, "closing"), exit("report.cjs", r)], [2, 1], `${key} ${field || ""} ${JSON.stringify(value)}`); }
+    assert.deepEqual([exit("pages.cjs", report, "closing"), exit("report.cjs", report)], [0, 0]);
   });
 
   test(`${name}: one ticket is open at a time, and its question closes it again`, async t => {

@@ -17,7 +17,7 @@ const NAME = "closing-page", ROOT = path.join(__dirname, ".."), PARTS = [DASHBOA
 const read = file => fs.readFileSync(path.join(ROOT, file), "utf8");
 const count = (text, part) => text.split(part).length - 1;
 // The least a finished report.json holds, and what a hub folder of these cases holds beside the page.
-const REPORT = JSON.stringify({ feature: "F", ...Object.fromEntries(["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k, []])) }), KEPT = ["report.json", "state.js"];
+const REPORT = JSON.stringify({ feature: "F", lead: "L", span: { began: "", merged: null }, ...Object.fromEntries(["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k, []])) }), KEPT = ["report.json", "state.js"];
 const sheets = html => html.match(/<style>[\s\S]*?<\/style>/g);
 
 function temp(t) {
@@ -80,8 +80,8 @@ for (const { name, root } of copies(NAME)) {
     assert.ok(flat(c.page()).includes(notice), "the whole notice, as the dashboard has it");
   });
 
-  for (const [what, text, said] of [["no report.json", null, /report\.json is not there: run report\.cjs first/], ["a report.json that is cut off", '{"feature": "F", "items": [', /report\.json cannot be read \(.+\)/], ["a report.json that is no object", "[]", /report\.json is not finished \(items, .+\): run report\.cjs until it prints ok:/],
-    ["a report.json that waits for the hub's words", REPORT.replace('"checks":[]', '"checks":null'), /report\.json is not finished \(checks\): .+/], ["a follow-up without all its cells", REPORT.replace('"followUps":[]', '"followUps":[{"n":3,"title":"T","text":"x","when":"w","size":"s","evidence":"e","why":"y","recommend":"R"}]'), /report\.json is not finished \(leave, mark, options of follow-up 3\): .+/],
+  for (const [what, text, said] of [["no report.json", null, /report\.json is not there: run report\.cjs first/], ["a report.json that is cut off", '{"feature": "F", "items": [', /report\.json cannot be read \(.+\)/], ["a report.json that is no object", "[]", /report\.json is not finished \(lead, span, items, .+\): run report\.cjs until it prints ok:/],
+    ["a report.json that waits for the hub's words", REPORT.replace('"checks":[]', '"checks":null'), /report\.json is not finished \(checks\): .+/], ["a follow-up without all its cells", REPORT.replace('"followUps":[]', '"followUps":[{"n":3,"title":"T","text":"x","when":"w","size":"s","evidence":"e","why":"y","recommend":"R"}]'), /report\.json is not finished \(group, leave, mark, undo, options, recommend of followUps 1\): .+/],
   ]) test(`${name}: with ${what} the script says so, and the page that is there stays`, t => {
     const c = closing(t, root), file = path.join(c.hub, "report.json"), before = "the page of an earlier run\n";
     fs.writeFileSync(path.join(c.hub, "closing.html"), before);

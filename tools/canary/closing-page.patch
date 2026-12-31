@@ -1,9 +1,9 @@
 diff --git a/skills/hub/pages/closing.html b/skills/hub/pages/closing.html
 new file mode 100644
-index 0000000..efe9659
+index 0000000..c38fa8c
 --- /dev/null
 +++ b/skills/hub/pages/closing.html
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,156 @@
 +<!doctype html>
 +<html lang="en" data-phase="close">
 +<head>
@@ -19,7 +19,7 @@ index 0000000..efe9659
 +main a, #app .filed a { color: var(--ph); text-underline-offset: 3px; } main .node .links a:is(:hover, :focus-visible) { color: var(--ph); }
 +/* the three stages, and the mark of a preview at their right */
 +.ph { display: flex; align-items: flex-end; max-width: 1200px; margin: 0 auto; padding: 10px 20px 0; } html[data-view="s"] .ph { max-width: 1760px; padding-top: 6px; } html[data-view="l"] .ph { max-width: 1280px; }
-+.ph ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph #vc { height: 34px; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc i { display: none; }
++.ph ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph #vc { height: 34px; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc i { display: none; } html[data-view="s"] .ph #vc { height: 28px; }
 +.ph li > * { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border-right: 1px dashed var(--perf); background: var(--card); color: var(--text-3); font: 700 14px/1 var(--sans); text-decoration: none; white-space: nowrap; } html[data-view="s"] .ph li > * { height: 28px; padding-inline: 12px; font-size: 13px; } html[data-view="l"] .ph li > * { height: 40px; font-size: 16px; }
 +.ph li > *::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; } .ph a { color: var(--text-2); } .ph a::before { background: currentColor; } .ph a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; } .ph small { font: 600 12px/1 var(--sans); opacity: .75; }
 +.ph .on > * { background: var(--ph); color: var(--on-solid); font-weight: 800; } .ph .on > *::before { border-radius: 0; background: currentColor; }
@@ -112,6 +112,7 @@ index 0000000..efe9659
 +// How long the run took, where both ends are known. A stall's share is drawn against it, and against nothing else.
 +const { began, merged } = R.span || {}, ms = s => Date.parse(String(s).replace(" ", "T")), took = began && merged ? Math.max(0, Math.round((ms(merged) - ms(began)) / 60000)) : 0;
 +const mine = [R.followUps.filter(e => e.ask), R.followUps.filter(e => !e.ask)], left = R.followUps.filter(e => !e.issue).length, first = mine.flat()[0], list = (all, [name, small]) => all.length ? `${band(name, small)}<ol class="todo todo">${all.map(e => ticket(e, e === first)).join("")}</ol>` : "";
++const loose = R.care.flatMap(e => e.of || []).some(id => / unverified\.\d+$/.test(id) && R.items.some(i => i.id === record(id)?.item)); // something that merged was not fully checked
 +const bar = n => { const part = Math.min(100, Math.round(n / took * 100)); return `<div class="stall" role="img" aria-label="${T.share(part)}"><i style="width: ${part}%"></i></div>`; }, done = R.notes?.done + R.settled.flatMap(e => e.of || []).filter(id => / r\d+\.\d+$/.test(id)).length;
 +const settled = R.settled.length || R.notes?.raised ? band(T.settled, R.notes?.raised ? T.count(R.notes.raised, done) : "") + rows(R.settled.map(e => [items(e).map(fits).join("") || whole, (e.of || []).map(id => rich(record(id)?.what)).filter(Boolean).join("<br>"), [rich(e.why)]])) : "";
 +const more = Object.entries(T.lists).map(([k, name]) => [name, [].concat(R[k] || []).filter(Boolean)]).filter(([, all]) => all.length), count = R.settled.length + more.reduce((n, [, all]) => n + all.length, 0), total = R.items.length + R.other.length;
@@ -119,7 +120,7 @@ index 0000000..efe9659
 +app.innerHTML = `<header class="top"><div class="ticket">${R.items.length && !R.other.length ? `<div class="mark">${merged ? `<small>${esc(merged.slice(0, 10))}</small>` : ""}${T.all}</div>` : ""}<div class="figs"><b class="word">${T.tabs[2]}</b><div><span>${T.merged} <b>${R.items.length}<i>/${total}</i></b></span><span>${T.left} <b>${left}</b></span></div></div>
 +<div class="about">${merged ? `<div class="pulse"><span class="sync"><span>${[T.last(esc(merged.slice(11))), took && T.ran(long(took))].filter(Boolean).join(" · ")}</span></span></div>` : ""}<div class="identity">${repo ? `<b>${esc(repo)}</b>` : ""}${esc(R.feature)}</div><p class="lead-s">${rich(R.lead)}</p>${left ? `<a class="next" href="#dec"><span>${T.next}</span><b>${left}</b></a>` : ""}</div></div><div class="prog" aria-hidden="true"><span class="prog-done" style="width: ${total ? R.items.length / total * 100 : 0}%"></span></div></header>
 +<div class="duo"><div class="L">${sec("dec", left, R.followUps.length ? `${left ? `<p class="none">${T.chat}</p>` : ""}${list(mine[0], T.ask)}${list(mine[1], T.rec)}` : none("dec"))}</div><div class="R">
-+${sec("care", R.care.length, R.care.length ? band(...T.care) + rows(R.care.map(e => [items(e).map(fits).join("") || whole, rich(e.title), [rich(e.text)]]), "w") : none("care"))}
++${sec("care", R.care.length, R.care.length ? band(T.care[0], loose ? T.care[1] : "") + rows(R.care.map(e => [items(e).map(fits).join("") || whole, rich(e.title), [rich(e.text)]]), "w") : none("care"))}
 +${sec("res", R.items.length, `${R.items.length ? `${band(T.res, R.noCi.length ? T.noCi : "")}<div class="cards">${R.items.map(card).join("")}</div>` : none("res")}${R.other.length ? band(T.other) + rows(R.other.map(i => [fits(i.id), rich(i.title), [i.pr && link(i.prUrl, `#${i.pr}`), rich(i.ext), i.notes && T.held(i.notes)]])) : ""}${R.checks.length ? band(T.checks) + R.checks.map(c => rows([[T.ok[+!c.ok], rich(c.title), [rich(c.text)]]], c.ok ? "g" : "b")).join("") : none("checks")}`)}
 +${sec("alone", R.alone.length, R.alone.length ? band(...T.alone) + rows(R.alone.map((d, i) => [i + 1, / overruled\.\d+$/.test(d.id) ? `${T.aside(esc(d.id.split(" ")[0]))} ${rich(d.text)}` : rich(d.text), [rich(d.answer), rich(d.why)]])) : none("alone"))}
 +${sec("stall", R.stalls.length, R.stalls.length ? band(T.stall[0], took ? T.stall[1] : "", [began && T.began(esc(began)), merged && T.last(esc(merged))].filter(Boolean).join(" · ")) + rows(R.stalls.map(s => [s.item ? fits(s.item) : whole, `${rich(s.title)}<span class="long">${long(s.minutes)}</span>`, [rich(s.text)], took ? bar(s.minutes) : ""])) : none("stall"))}
@@ -203,10 +204,10 @@ index 93b3957..238d3ba 100644
  A hub that was closed by an older version has a `report.md` and no `report.json`. Leave its report as it was written, and add a link or a deleted entry to it by hand.
 diff --git a/skills/hub/scripts/pages.cjs b/skills/hub/scripts/pages.cjs
 new file mode 100644
-index 0000000..6a23e54
+index 0000000..e92e5f3
 --- /dev/null
 +++ b/skills/hub/scripts/pages.cjs
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,77 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Puts a page of the hub folder together from a small template of its own and the parts of the dashboard it looks like, so that the two cannot
@@ -221,7 +222,7 @@ index 0000000..6a23e54
 +//   <!--DATA-->       { lang, repo, report } as JSON: the language and the repo of state.js, and the whole of <hub folder>/report.json (report.cjs)
 +// Exit 0: "ok: <page>.html".
 +// Exit 2: "cannot build: <reason>"; no file changed. Each part that is missing, or there more often than it should be, is named, and so is a place,
-+//   and what a report.json that report.cjs did not end with "ok:" still lacks.
++//   and each field that the hub has still to write in report.json. Whether what it wrote still fits its records is for report.cjs to say.
 +const fs = require("node:fs");
 +const path = require("node:path");
 +const { run, writeTemp, rename } = require("./statefile.cjs");
@@ -234,8 +235,13 @@ index 0000000..6a23e54
 +  ICONS: { what: "the svg si-set", is: /^<svg id="si-set"/ },
 +  MARK: { what: "the strip of its channel", is: /^<div id="v[cs]"/ },
 +};
-+// What every page needs of report.json: these lists, and in each thing that is left all that a decision shows.
-+const LISTS = ["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"], CELLS = ["title", "text", "when", "leave", "size", "evidence", "mark", "options", "recommend", "why"];
++// What report.cjs asks the hub for, and so what a finished report.json holds: the lead, the time of the run, these lists, and in each entry these fields.
++const said = v => typeof v === "string" && v.trim() !== "", words = (...of) => Object.fromEntries(of.map(k => [k, said])), one = (...of) => v => of.includes(v);
++const LISTS = {
++  items: {}, other: {}, care: words("title", "text"), settled: words("why"), alone: words("why"), noCi: {}, specChanges: {}, offBaseline: {}, kept: {},
++  followUps: { ...words("title", "text"), group: one("bug", "old", "more", "put"), ...words("when", "leave", "size", "evidence"), mark: one("seen", "calc", "none", "fact"), undo: one(true, false), options: v => Array.isArray(v) && v.length > 1 && new Set(v.map(o => o.name)).size === v.length && v.every(o => said(o.name) && said(o.text) && o.does) && v.some(o => o.does === "later"), recommend: (v, e) => (e.options || []).some(o => o.name === v), why: said },
++  checks: { ...words("title", "text"), ok: one(true, false) }, stalls: { item: v => typeof v === "string", ...words("title", "text"), minutes: v => v > 0 },
++};
 +// Whole blocks, so that a tag that only stands in a comment or in a script's text is none.
 +const BLOCK = /<!--[\s\S]*?-->|<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>|<div id="v[cs]">[\s\S]*?<\/div>/g;
 +
@@ -247,10 +253,13 @@ index 0000000..6a23e54
 +  let report;
 +  try { report = JSON.parse(fs.readFileSync(path.join(hub, "report.json"), "utf8")); }
 +  catch (e) { cannot(e.code === "ENOENT" ? "report.json is not there: run report.cjs first" : `report.json cannot be read (${e.message})`); }
-+  const open = LISTS.filter(k => !Array.isArray((report || {})[k]));
-+  for (const e of open.length ? [] : report.followUps) { const none = CELLS.filter(k => !e[k]); if (none.length) open.push(`${none.join(", ")} of follow-up ${e.n}`); }
++  const { lang, repo, project } = run(fs.readFileSync(path.join(hub, "state.js"), "utf8")).HUB_STATE || {}, r = report || {}, timed = typeof r.span?.began === "string" && (typeof r.span.merged === "string" || ![].concat(r.items || []).some(i => i.pr));
++  const open = [!said(r.lead) && "lead", !timed && "span", project && typeof r.next !== "string" && "next"].filter(Boolean);
++  for (const [key, fields] of Object.entries(LISTS)) {
++    if (!Array.isArray(r[key])) open.push(key);
++    else r[key].forEach((e, i) => { const none = Object.keys(fields).filter(f => !fields[f](e[f], e)); if (none.length) open.push(`${none.join(", ")} of ${key} ${i + 1}`); });
++  }
 +  if (open.length) cannot(`report.json is not finished (${open.join(", ")}): run report.cjs until it prints ok:`);
-+  const { lang, repo } = run(fs.readFileSync(path.join(hub, "state.js"), "utf8")).HUB_STATE || {};
 +  return JSON.stringify({ lang: lang === "en" ? "en" : "ko", repo: repo || "", report }).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 +}
 +
