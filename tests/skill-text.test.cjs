@@ -285,6 +285,8 @@ test("a developer who chooses high is told once what it lets the hub and its wor
     // #143: allow-list.md says the hub tells the developer that a refused command spelled another way runs.
     "they are refused `gh pr merge`, a push to `<baseBranch>`, `main`, or `master`, and a plain force push, by the text of the command only, so one inside a wrapper or a script, or spelled another way (a longer flag bundle, a quoted ref), runs;",
     "a worker asks you before a step of the stop list;",
+    // #758: the hub answers a mistaken refusal without asking, so the developer is told that it does.
+    "after a mistaken refusal you by yourself let a worker run a harmless `rm`, one command at a time;",
     "you merge every PR whose verification, review, and preflight pass, one that changes CI or the repo's rules included, with `--admin` when the only rule it does not meet is a required review (which passes over a required CODEOWNERS review and the required reviewers too), and before a step the repo requires that you cannot do yourself;",
     "you answer product decisions by your recommendation and overrule a finding that is not severe after it blocked twice; the final report lists each of these; you still stop for the three steps of the stop list.",
     // Every level lets an rm run outside the worktree, refuses a few literal targets, and Claude Code's own rm checks still ask.
@@ -418,8 +420,8 @@ test("protocol rule 13 tells a worker at high what runs and what is refused, and
   for (const part of ["What still asks a Claude Code worker at `high`: the developer's own ask rules (below); an edit of a protected path such as `.git` or `.claude`; an `rm` of a critical path (the root, the home folder, the working folder),",
     'a command Claude Code flags "Dangerous rm operation not ruled out", which "You can\'t approve … with a `Bash` or `Bash(*)` allow rule" (code.claude.com/docs/en/permission-modes);',
     "an MCP tool, which no rule allows for every server; and a network prompt of a sandbox.",
-    'In auto mode the allow rules of `high` do not decide: "On entering auto mode, broad allow rules that grant arbitrary code execution are dropped, including: Blanket `Bash(*)`"',
-    "so Claude Code's classifier decides each command, and the deny rules still refuse. On the Claude app a worker inherits the hub's mode ([claude-app.md](claude-app.md))"])
+    'In auto mode the allow rules of `high` do not decide, except for `rm`: "On entering auto mode, broad allow rules that grant arbitrary code execution are dropped, including: Blanket `Bash(*)`"',
+    "so Claude Code's classifier decides each other command, and the deny rules still refuse. On the Claude app a worker inherits the hub's mode ([claude-app.md](claude-app.md))"])
     assert.ok(allow.includes(part), `allow-list.md does not say: ${part}`);
   assert.match(allow, /a refused command inside a wrapper \(`env X=y gh pr merge`, `sh -c "…"`, a script\), or spelled another way \([^)]*\), runs without a prompt, where at `medium` it asks/);
 });
@@ -2092,14 +2094,15 @@ test("a hub never runs again a command its own session refused, at any level", (
   // answer passes a deny rule.
   for (const part of ["A No in which the developer says what to do instead is their instruction: do that, and block nothing for it; a check's own suggestion is not one.",
     "A command a sandbox stopped, which the runtime lets you ask to run outside it, is not refused until that request is.",
-    "When the command serves an item that has not merged, set that item `blocked`; otherwise (a step of the start, a rename, a deploy step or the cleanup after a merge) leave the step undone, and log it when `state.js` exists.",
+    // #758: one reply is no reason to block, and a hub that read only this file has to know it.
+    "When the command serves an item that has not merged, set that item `blocked` (one exception, your refused reply to a worker's `REFUSED:`: the item goes on where it can, [allow-list.md](references/allow-list.md), \"Without the line\"); otherwise (a step of the start, a rename, a deploy step or the cleanup after a merge) leave the step undone, and log it when `state.js` exists.",
     "Either way tell the developer, at `high` too, the command and the reason the check gave: an answer that names the command lets you run it once, or they run it themselves; a deny rule holds whatever they answer, so say that they change the rule or run the command themselves."])
     assert.ok(prec.includes(part), `Precedence does not say: ${part}`);
-  assert.match(skill.slice(skill.indexOf("## Common mistakes")), /\n\| Running a command again, or another form of it, after your own session's permission check refused it \| The refusal holds at every level: set the unmerged item it serves `blocked`, or leave any other step undone, and tell the developer the command and the reason \("Precedence"\) \|\n/);
+  assert.match(skill.slice(skill.indexOf("## Common mistakes")), /\n\| Running a command again, or another form of it, after your own session's permission check refused it \| The refusal holds at every level: set the unmerged item it serves `blocked`, or leave any other step undone, and tell the developer the command and the reason \("Precedence", one exception\) \|\n/);
   assert.ok(read(path.join(refDir, "merging.md")).includes('or the merge with `--admin` fails (the account cannot bypass) or your own session refuses it ([SKILL.md](../SKILL.md), "Precedence"), set the item `blocked` and report it with the reason.'),
     "merging.md does not block an --admin merge the hub's session refused");
   // #143: the README said nothing of it, so a developer could not know why a high hub waits.
-  assert.ok(read(path.join(root, "README.md")).includes("A command that the hub's own session refuses (a deny rule of yours, auto mode's classifier, a prompt you answer No without saying what to do instead) stays refused at every level: the hub does not try it another way, what the command was for waits, and the hub tells you the command and the reason; a deny rule holds until you change it or run the command yourself."),
+  assert.ok(read(path.join(root, "README.md")).includes("A command that the hub's own session refuses (a deny rule of yours, auto mode's classifier, a prompt you answer No without saying what to do instead) stays refused at every level: the hub does not try it another way, what the command was for waits (only a worker's refused `rm` that its item can do without is left undone, and the item goes on), and the hub tells you the command and the reason; a deny rule holds until you change it or run the command yourself."),
     "the README does not say that a refusal by the hub's own session holds");
 });
 

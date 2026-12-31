@@ -6,7 +6,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { execFile, spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "allow.cjs");
 const CHANNELS = { Stable: SCRIPT, Canary: path.join(__dirname, "..", "canary", "skills", "hub", "scripts", "allow.cjs") };
@@ -30,7 +30,7 @@ function lab(script = SCRIPT) {
     return { code: r.status, out: r.stdout + r.stderr };
   };
   const git = (...args) => spawnSync("git", ["-C", wt, ...args], { env, encoding: "utf8" }).stdout;
-  return { root, wt, run, git, file: path.join(wt, ".claude", "settings.local.json") };
+  return { root, wt, env, run, git, file: path.join(wt, ".claude", "settings.local.json") };
 }
 
 // Every file under dir with its bytes, skipping git's own object store and index.
@@ -254,6 +254,8 @@ test("high allows every command and edit, an rm outside the worktree included, a
   assert.deepStrictEqual(p.ask, [], "high asks about something: a prompt waits for a developer who is not there");
   for (const tool of ["Bash", "Edit", "Write", "Read", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"])
     assert.ok(p.allow.includes(tool), `high does not allow every use of ${tool}`);
+  // Without it Claude Code refuses a harmless rm for a dot that another command of its line passes (#758). It allows no command that Bash does not.
+  assert.deepStrictEqual(p.allow.filter((r) => r.startsWith("Bash")), ["Bash", "Bash(rm *)"], "high allows rm by name beside Bash, as every other level does");
   assert.doesNotMatch(JSON.stringify(p), /\(\*\)/, "a (*) rule keeps a file tool inside the working directories");
   const denied = (cmd) => p.deny.some((r) => matches(r, cmd));
   const allowed = (cmd) => p.allow.some((r) => matches(r, cmd)) && !denied(cmd);
@@ -982,7 +984,7 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
     for (const base of ["develop", "a b"]) assert.deepStrictEqual(bytesIn(written("medium", base)), bytesIn(written("medium")), base);
     // Canary's experiments change its rules; Stable's change only with a change to high itself.
     const sha = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex");
-    if (channel === "Stable") assert.deepStrictEqual(plain.map(sha), ["2373e9c56fcd84281808bb5f4c49ea76a03f605dd280a8521b8da2448d19679b",
+    if (channel === "Stable") assert.deepStrictEqual(plain.map(sha), ["def5e37c570026392217645dd490af313c2cf2a13201edf814ff19847c926db6",
       "89d1d9eb6d723d0712c749e611f14dfb3e78e78629a1d269fe2c785976f29d53"], "the rules of high changed");
   });
 
@@ -1056,3 +1058,191 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
     assert.strictEqual(l.run("check", l.wt).code, 0);
   });
 }
+
+// ---- explain: what a refused line was refused for (#758)
+// A harmless rm was refused for a dot that a later command of its line passed, and the item waited hours for the developer. The hub asks
+// `explain` and answers the worker itself only on the first of its three answers, so whatever is not certain has to get one of the others.
+const WHOLE = "only the whole line matched", PROTECTED = "the rm itself is protected", UNKNOWN = "cannot tell";
+const CODE = { [WHOLE]: 0, [PROTECTED]: 1, [UNKNOWN]: 2 };
+const TAIL = '; body=$(echo hi . there) && echo "$body" . origin/main'; // the end of the line of #758, which a rule against `rm x . y` matches
+const FOLDERS = "rm -r a/__pycache__ b/__pycache__";
+
+function explainLab({ level = "high", script = SCRIPT, linked = false } = {}) {
+  const l = lab(script);
+  if (linked) {
+    l.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x");
+    l.git("worktree", "add", "-q", path.join(l.root, "linked"));
+  }
+  const wt = linked ? path.join(l.root, "linked") : l.wt;
+  if (level) assert.strictEqual(l.run("write", wt, level).code, 0);
+  const put = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value)); };
+  let n = 0;
+  const explain = (line) => { // each line in a file of its own, so that the cases of a test run beside each other
+    const file = path.join(l.root, `line-${n++}.txt`);
+    put(file, line + "\n");
+    return new Promise((done) => execFile(process.execPath, [script, "explain", wt, file], { env: l.env }, (e, out, err) => done({ code: e ? e.code : 0, out: out + err })));
+  };
+  const is = async (answer, line, says = "") => {
+    const r = await explain(line);
+    assert.ok(r.out.startsWith(`${answer}: `) && r.code === CODE[answer] && r.out.includes(says) && r.out.trim().split("\n").length === 1, `${JSON.stringify(line)}: not "${answer}", ${says}: ${r.code} ${r.out}`);
+  };
+  return { ...l, wt, put, explain, is };
+}
+const each = (list, fn) => Promise.all(Array.from({ length: 6 }, async () => { while (list.length) await fn(list.shift()); })); // six at a time
+
+for (const level of ["very-low", "low", "medium", "high"]) test(`explain gives each line of the table of #758 its answer at ${level}`, async () => {
+  const l = explainLab({ level });
+  for (const rest of ["; echo x . y", "; echo $HOME . y", " && echo x . y", "\necho one\necho x . y", TAIL]) await l.is(WHOLE, FOLDERS + rest, `Bash(rm * . *). Alone, "${FOLDERS}" matches none`);
+  await l.is(PROTECTED, "rm nofile . nofile2", '"rm nofile . nofile2" alone matches Bash(rm * . *)');
+  await l.is(UNKNOWN, FOLDERS, "no rule that allow.cjs wrote matches the whole line");
+});
+
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain calls every protected target protected, in each form, alone and beside other commands`, async () => {
+  const l = explainLab({ script }), cases = [];
+  for (const target of ["/", "~", "~/", ".", "./", "..", "../", ".git", ".git/", "./.git", "./.git/", ".git/hooks", "./.git/hooks", '"."', "'..'", '".git"'])
+    for (const rm of [`rm ${target}`, `rm -rf ${target} src`, `rm -r src -- ${target}`]) for (const line of [rm, rm + TAIL, `rm -r a; ${rm}${TAIL}`]) cases.push(line);
+  // A redirection with & ends no command: what follows it is still a target of the rm.
+  for (const target of [".", "..", ".git"]) for (const to of ["&>/dev/null", "&> log", "&>>log"]) cases.push(`rm -r a ${to} ${target}${TAIL}`, `rm -r a; rm -r b ${to} ${target}${TAIL}`);
+  // A backslash at the end of a comment joins no line: the rm below it is a command.
+  for (const rm of ["rm -rf . y", "rm -rf $HOME . y"]) cases.push(`rm -r a; echo hi # foo\\\n${rm}${TAIL}`);
+  await each(cases, (line) => l.is(PROTECTED, line));
+});
+
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain never gives the first answer for an rm it cannot read, or one whose target may be protected in another form`, async () => {
+  const l = explainLab({ script }), cases = [];
+  fs.symlinkSync(".git", path.join(l.wt, "link"));
+  // What it does read: quotes with plain text, options, a path in the worktree, and beside the rm the few commands that run nothing else.
+  await l.is(WHOLE, `rm -rf -- 'a b' "c" ./d ${l.wt}/e 2>/dev/null${TAIL}`);
+  for (const rm of ["rm a", "rm -r -f a b", "rm -dfiRrv a", "rm -- a", "rm '-r' a"]) await l.is(WHOLE, rm + TAIL);
+  for (const rest of ['x="a b"; echo "$x" $x c=$x . y', "ls a 2>&1 | head -n 3 | tail -1 | wc -l; cat . y", "printf '%s' $x . y", "x=$(basename $(dirname $y)); mkdir b; touch b/c && pwd || true; false . y"]) await l.is(WHOLE, `rm -r a; ${rest}`);
+  for (const [says, ...rms] of [
+    ["cannot be read", 'rm -r "$DIR"', "rm -r $DIR/x", "rm -r ${DIR}", "rm -r a/*", "rm -r a?", "rm -r [ab]", "rm -r {a,.}", "rm -r a(.)", "rm -r ~/x", "rm -r ~me", "rm -r $(cat list)", "rm -r `cat list`",
+      "rm -r a\\ b", "rm -r a \\\n .x", 'rm -r "a\\"b"', "rm -r 'a", "rm -r a > b", "rm -r a #x", "rm -r =ls", "rm -rf"],
+    ["cannot be read", "bash -c 'rm -rf .'", "sudo rm -rf .", "/bin/rm -rf .", "\\rm -rf .", "r\\m -rf .", "X=1 rm -r a", "{ rm -r a; }", "find a | xargs rm", "for f in a; do rm $f; done", "cat <<X\nit's\nX\nrm -r x '.'"],
+    // A character outside the forms it reads can move the end of a command: a redirection with &, a backslash before a new line, a comment.
+    ["cannot be read", ...["$DIR", "b/*", "/etc"].flatMap((t) => [`rm -r a &>/dev/null ${t}`, `rm -r a &> log ${t}`, `rm -r a &>>log ${t}`]), "echo hi # foo\\\nrm -rf $HOME y",
+      "echo b\\\\\nrm -r c; sudo rm -rf .", "bash -c '# foo\\\nrm -rf .'", "RM -rf .", "x=r; y=m; $x$y -rf .", "x=1 $y -rf .", "rm -r a$(echo b) c", "echo b)", "echo $(rm -r c", ...["&", "<", ">", "(", "`", "#", "\\", "'", '"', "\r", "\u00a0", "$'x'", "$(("].flatMap((c) => [`rm -r a ${c} b`, `echo a${c}b`])],
+    ["not plainly", "rm -r a/..", "rm -r a/../..", "rm -rf //", `rm -r ${l.wt}`, `rm -r ${l.root}`, "rm -r /tmp/x", `rm -r ${l.wt}/.git`, "rm -r .GIT", "rm -r sub/.git", "rm -r .claude", "rm -r link/", "rm -r link/hooks", 'rm -r ""'],
+    // The rm of macOS ends its options at the first path: what follows is a path, whatever it starts with. Before it, only known options are read.
+    ["cannot be read", "rm -r b; mkdir -- -x; rm -r a -x/../.git", "rm -r a -x/../..", "rm -r a -x", "rm -r a -f b", "rm -r a -- b", "rm -r -- -x", "rm -r -- -x/../.git", "rm -r -- -- b", "rm - a", "rm -rfx a", "rm -P a", "rm -x/../.git a", "rm --recursive a", "rm --no-preserve-root a", "rm -r --", "rm '-r' a '-x'"],
+    // Any command but the few that run nothing else: it could move, push or delete, or run another rm.
+    ["cannot be read", "cd .git && rm -r hooks", "pushd ..; rm -r x", "git push origin main", "gh pr merge 3", "git -C x push", "find . -delete", "git clean -fdx .", "git checkout .", "rmdir x", "unlink x", "node x.cjs", "sh x.sh"],
+    // A name that a value makes, wherever it stands: after an assignment, a redirection, or a word that runs the next one.
+    ["cannot be read", ...['Z="a b" ', "2>&1 ", "time ", "command ", "if true; then ", "eval ", "exec ", "! ", "builtin ", "nohup ", "env ", "X=1 time ", ">/dev/null time ", "echo x | xargs ", "echo $(", "Z=$("].map((p) => `x=r; y=m; ${p}$x$y -rf .git${p.endsWith("$(") ? ")" : ""}`),
+      'x=r; y=m; bash -c "$x$y -rf .git"', "time $CLEAN .git", '"$CLEAN" .git', "$(echo r)m -rf .git", "$(echo $CLEAN) .git", "ec$x hi", "echo$x hi", "ls$(echo b) c", "ECHO hi", "/bin/echo hi"],
+    // What a listed command could be made to run, and a value that is not the whole of an assignment.
+    ["cannot be read", "PATH=.; ls", "path=.; ls", "printf -v PATH .; ls", "printf $x .; ls", "printf -v 'x[$(echo b)]' c", "x=a$y", "x=1 y=2", "x=1 echo hi", "2>&1"],
+  ]) for (const rm of rms) for (const line of [`rm -r a; ${rm}${TAIL}`, `${rm}${TAIL}`]) cases.push([line, says]);
+  await each(cases, async ([line, says]) => {
+    if (line.startsWith("rm -r a; ")) return l.is(UNKNOWN, line, says);
+    const r = await l.explain(line);
+    assert.ok(!r.out.startsWith(WHOLE) && r.code !== 0, `${JSON.stringify(line)}: ${r.out}`);
+  });
+});
+
+test("explain never explains away a rule of the developer's own, wherever it stands", async () => {
+  const l = explainLab({ linked: true }), line = FOLDERS + TAIL;
+  const own = path.join(l.wt, ".claude", "settings.local.json"), mine = fs.readFileSync(own, "utf8");
+  const user = path.join(l.root, "cfg", "settings.json");
+  for (const file of [user, path.join(l.root, "home", ".claude", "settings.json"), path.join(l.wt, ".claude", "settings.json"), path.join(l.root, "wt", ".claude", "settings.local.json")]) {
+    l.put(file, { permissions: { deny: ["Bash(rm -r a*)"] } });
+    await l.is(UNKNOWN, line, "Bash(rm -r a*)");
+    l.put(file, "{ not json");
+    await l.is(UNKNOWN, line, "cannot be read");
+    fs.rmSync(file);
+    fs.mkdirSync(file); // there, and not to be read
+    await l.is(UNKNOWN, line, "cannot be read");
+    fs.rmdirSync(file);
+    await l.is(WHOLE, line);
+  }
+  for (const kind of ["deny", "ask"]) for (const rule of ["Bash", "*", "Bash(*)", "Bash(rm:*)", "Bash(rm * . *)", "Bash(echo hi *)", "Bash(* origin/main)", "Edit", "Edit(a/**)", "Edit(/a/__pycache__/keep)", "Read(**/__pycache__/**)", "Edit([ab]/**)", " Bash (rm *)", "bash(rm *)", "edit(a/**)"]) {
+    l.put(user, { permissions: { [kind]: [rule] } });
+    await l.is(UNKNOWN, line, rule);
+  }
+  l.put(user, { permissions: { deny: ["Bash(npm publish *)", "Bash(echoes *)", "Read(./.env)", "Edit(~/.ssh/**)", "WebFetch"], allow: ["Bash(rm *)"] } });
+  await l.is(WHOLE, line);
+  const s = JSON.parse(mine); // the worktree's own file: a rule beside the ones write recorded is the developer's
+  s.permissions.deny.push("Bash(rm -r b*)", "Bash(* b/__pycache__*)");
+  l.put(own, s);
+  await l.is(UNKNOWN, line, "Bash(* b/__pycache__*)");
+});
+
+test("explain cannot tell without the record of write, its rules or a readable line", async () => {
+  const l = explainLab({ level: null }), line = FOLDERS + TAIL;
+  await l.is(UNKNOWN, line, "no record");
+  assert.strictEqual(l.run("write", l.wt, "low").code, 0);
+  await l.is(WHOLE, line);
+  for (const empty of ["", "echo x . y"]) await l.is(UNKNOWN, empty, "no rm");
+  const passed = l.run("explain", l.wt, line); // the line itself as the argument is what a rule would refuse
+  assert.ok(passed.out.startsWith(`${UNKNOWN}: no file holds the line`) && passed.code === 2, passed.out);
+  assert.strictEqual(l.run("explain", l.wt).code, 2);
+  l.put(l.file, { permissions: { deny: [] } });
+  await l.is(UNKNOWN, line, "no rule that allow.cjs wrote");
+  l.put(path.join(l.wt, ".git", "vera-hub-allow.json"), "{ not json");
+  await l.is(UNKNOWN, line, "no record");
+});
+
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain starts no process with a part of the line, and writes nothing`, () => {
+  const l = explainLab({ script }), log = path.join(l.root, "started.txt"), spy = path.join(l.root, "spy.cjs");
+  fs.writeFileSync(spy, `const cp = require("node:child_process"), { appendFileSync } = require("node:fs");
+for (const f of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) { const was = cp[f]; cp[f] = (...a) => { appendFileSync(${JSON.stringify(log)}, JSON.stringify([f, ...a]) + "\\n"); return was(...a); }; }`);
+  const line = `${FOLDERS}; x=$(touch ZEBRA . ) && echo $(touch ZEBRA) . "$x"`, file = path.join(l.root, "line.txt");
+  fs.mkdirSync(path.join(l.wt, "a", "__pycache__"), { recursive: true });
+  fs.writeFileSync(path.join(l.wt, "a", "__pycache__", "x"), "");
+  fs.writeFileSync(file, line);
+  const before = snapshot(l.root);
+  const r = spawnSync(process.execPath, ["--require", spy, script, "explain", l.wt, file], { cwd: l.wt, encoding: "utf8",
+    env: { ...process.env, HOME: path.join(l.root, "home"), CLAUDE_CONFIG_DIR: path.join(l.root, "cfg") } });
+  assert.ok(r.stdout.startsWith(`${WHOLE}: `), r.stdout + r.stderr);
+  const started = fs.readFileSync(log, "utf8").trim().split("\n").map((s) => JSON.parse(s));
+  fs.rmSync(log);
+  assert.deepStrictEqual(snapshot(l.root), before);
+  for (const [how, program, args] of started) assert.ok(how === "spawnSync" && program === "git" && args[2] === "rev-parse", JSON.stringify([how, program, args]));
+  assert.ok(!/ZEBRA|__pycache__|touch/.test(JSON.stringify(started)));
+});
+
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the protocol keeps an rm alone, passes no dot as a worktree, and a refused line stops an item only where it cannot go on without it`, () => {
+  const text = (...p) => fs.readFileSync(path.join(path.dirname(script), "..", ...p), "utf8");
+  const spec = text("references", "worker-spec.md"), rule13 = spec.slice(spec.indexOf("\n13. AUTONOMY: "), spec.indexOf("\n14. "));
+  // No command that a reference hands a worker passes `.` as its worktree: walkcheck.cjs and diffhash.cjs are the two that take one.
+  const handed = ["worker-spec.md", "upgrade.md"].flatMap((f) => [...text("references", f).matchAll(/`(node <hub>\/(?:walkcheck|diffhash)\.cjs [^`]+)`/g)].map((m) => m[1]));
+  assert.deepStrictEqual(handed, ["node <hub>/walkcheck.cjs <that file> <your worktree's absolute path> origin/<base>", "node <hub>/diffhash.cjs <your worktree's absolute path> origin/<base> HEAD",
+    "node <hub>/diffhash.cjs --v1 <the worker's worktree, its absolute path> origin/<base> HEAD"]);
+  for (const f of fs.readdirSync(path.join(path.dirname(script), "..", "references"))) assert.doesNotMatch(text("references", f), /\.cjs [^`\n]*(?<= )\.(?= )[^`\n]*`/, f);
+  for (const part of ["An `rm` is a command of its own: no other command on its line, and each path written out, with no variable, glob or `~`.",
+    "your worktree's absolute path, never `.`, also where an earlier copy of this protocol or a message says `.`.",
+    "When Claude Code refuses a command, do not run it again, whole, in parts or in another form: `orca orchestration ask --question '<item-id>: REFUSED: <the whole line, word for word>; <the refusal, word for word>'`, in single quotes",
+    "Stop on an uncertain target, a higher rule, a refusal or the stop list."]) assert.ok(rule13.includes(part), part);
+  // What the hub does on each of the three answers, and what it never asks the script about.
+  const allow = text("references", "allow-list.md"), part = allow.slice(allow.indexOf("**A refused line.**"));
+  assert.match(text("SKILL.md").split("\n").find((l) => l.startsWith("| `question` from a worker")), /`REFUSED:`[^|]*\[allow-list\.md\]\(references\/allow-list\.md\), "A refused line"/);
+  assert.match(part, /never for a line with `gh pr merge`, a push, or anything the stop list names/);
+  assert.match(part, /with your file tool, never through a shell command[^\n]*`node <this skill's folder>\/scripts\/allow\.cjs explain <its path> <file>`/);
+  assert.match(part, new RegExp(`\\n- \`${WHOLE}:\`: at every level, \`reply\` [^\\n]*one by one[^\\n]*the \`rm\` alone, with literal paths inside its worktree`));
+  assert.match(part, new RegExp(`\\n- \`${PROTECTED}:\`, \`${UNKNOWN}:\`, or anything else: the refusal holds[^\\n]*never reply that the worker may run it because of this script`));
+  // What High allows says that the final report lists this reply; the report takes the decisions the hub recorded as its own, and only one that went out.
+  assert.match(part, new RegExp(`\\n- \`${WHOLE}:\`:[^\\n]*At \`high\`, once it is sent, record it as a decision you took alone \\(\\[SKILL\\.md\\]\\(\\.\\./SKILL\\.md\\), "Decisions you take alone"\\), so that the final report lists it`));
+  assert.match(text("SKILL.md"), /\n\*\*Decisions you take alone\*\* \(High\): record [^\n]*list them in the final report/);
+  // A deny rule holds whatever the developer answers, so an option to allow would promise what cannot happen.
+  assert.match(part, /\n- It cannot:[^\n]*When a deny rule of the developer's refused the reply, offer no option to allow it, since it holds whatever they answer[^\n]*"Precedence"[^\n]*which rule it is[^\n]*change it, or give the worker the answer themselves/);
+  // A refused reply is not sent again and stops no record; the item goes on without the line where it can, and only else does the developer decide.
+  assert.match(part, /\n\*\*Your reply\.\*\* Write `state\.js` first, and send the reply as a command of its own[^\n]*stops no record[^\n]*When your own session refuses the reply that lets the commands run, do not send it again in any form/);
+  assert.match(part, /\n- The item can go on without the line when nothing in its scope, tests or commits needs the deletion, and what the line deletes is the worker's own and git does not track it[^\n]*A tracked file[^\n]*takes the other branch/);
+  // At very-low the worker commits with `git add -A` (rule 14) and the tree the developer read is built the same way, so an unignored leftover would go in.
+  assert.match(part, /\n- The item can go on without the line[^\n]*At `very-low` git has to ignore it too[^\n]*`git add -A`[^\n]*change to `very-low`/);
+  assert.match(spec, /`git add -A && git write-tree` must print `<tree>`/);
+  // Going on hides nothing: the developer still hears what the hub's own session refused.
+  assert.match(part, /\n- The item can go on without the line[^\n]*tell the developer at the next checkpoint what it refused and why/);
+  assert.match(part, /\n- The item can go on without the line[^\n]*`reply` that the worker leaves the whole line undone[^\n]*out of its commits[^\n]*Log it[^\n]*what is left over[^\n]*block nothing[^\n]*allows nothing/);
+  assert.match(part, /\n- It cannot: an `open` decision[^\n]*the developer's to answer at every level, `high` included[^\n]*the line, what the script said, and the reason the check gave[^\n]*allow the commands one by one, or leave the line undone[^\n]*lets you send that reply once/);
+  assert.match(part, /\n- It cannot:[^\n]*When the refusal of the line itself holds, there is nothing to allow: the developer runs the line themselves or names another way/);
+  // The worker does not stand still meanwhile, and runs nothing of the line.
+  assert.match(rule13, /\n   When Claude Code refuses a command[^\n]*Until the reply, run nothing of that line and go on with every part of the task that needs none of it[^\n]*start the wait once nothing else is left[^\n]*leave the line undone[^\n]*out of your commits/);
+  assert.match(part, /only for Claude Code's rules[^\n]*Codex/);
+  assert.match(allow, /\*\*What a rule is compared with\.\*\*[^\n]*Claude Code 2\.1\.358[^\n]*default, auto and bypassPermissions mode[^\n]*With `Bash\(rm \*\)` beside it[^\n]*that line runs[^\n]*each protected target[^\n]*stays refused[^\n]*refused with both/);
+  assert.match(allow, /by its bare name \(`Bash`, [^)]*\)[^\n]*and `Bash\(rm \*\)` beside them/);
+  // In auto mode a narrow rule stands before the classifier, which the blanket Bash does not: no text may call the rule free of effect there.
+  assert.match(allow, /\`Bash\(rm \*\)\` beside them, which allows nothing more outside auto mode[^\n]*/);
+  assert.match(allow, /In auto mode the allow rules of \`high\` do not decide, except for \`rm\`:[^\n]*an \`rm\` that no deny rule and no critical path check stops can run without its judgement/);
+  assert.match(rule13, /Claude Code can compare a refusal with the whole line too/);
+});
