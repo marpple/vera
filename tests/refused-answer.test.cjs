@@ -5,7 +5,7 @@
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { draw, item, DASHBOARDS } = require("./page.cjs");
+const { draw, item, ASKS, DASHBOARDS } = require("./page.cjs");
 
 const SAYS = {
   ko: { gone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", fail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", open: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.",
@@ -212,7 +212,8 @@ each("a to-do that leaves the list with an answer that did not arrive leaves a r
       const a = await page(was, live), title = a.title(id);
       a.reply = reply; a.type(id, WORDS); if (id !== "N3") a.pick(id, 0); await a.send(id);
       assert.deepEqual([a.reasons(id), a.field(id)], [[says], WORDS], id);
-      for (const [ms, reasons] of [[0, [says]], [40000, [says]], [15000, []], [600000, []]]) {
+      for (const [ms, reasons] of [[0, [says]], [40000, [says]], [15000, []], [30000, []]]) {
+        if (ms === 30000) await a.p.tick(600000); // ten minutes at once, then every 5 s again
         await a.read(gone, live, ms);
         assert.deepEqual([a.reasons(id), a.kept(id), a.title(id), a.count()], [reasons, [T.kept, HTML, T.drop], title, "0"], `${id}, ${says}, ${ms} ms on`);
         assert.doesNotMatch(a.row(id), /data-ans|<textarea|data-put/, "nothing there answers");
@@ -254,16 +255,21 @@ for (const lang of ["ko", "en"]) test(`Canary, ${lang}: a folded to-do section s
   assert.ok(a.p.run("LINES.ask").includes(SAYS[lang].line));
 });
 
+// The rows of the list as the page measures them: 100 px each, one under the other. Gives the names the page knows them by.
+function stand(p, moves) {
+  const drawn = {}, rows = () => drawn[p.html()] ??= [...p.html().matchAll(/<li class="(?:tn-|lost)[^]*?<\/li>/g)].map(([html], k) => ({ dataset: {}, style: {}, classList: { add() {} }, closest: () => null, getBoundingClientRect: () => ({ left: 0, top: 100 * k }),
+    querySelector: s => s === ".stub b" ? { textContent: html.match(/<b>([^<]*)/)[1] } : s === ".sent" && html.includes('class="sent') ? { classList: { add: () => moves.push("in") } } : null, animate: f => moves.push(f[0].transform) }));
+  p.app.querySelectorAll = q => q === "ol.todo > li" ? rows() : [];
+  return () => rows().map(e => e.dataset.row);
+}
+
 each("the row of an answer keeps its own place beside another to-do of the same item, and speaks of the answer alone", async (T, page) => {
-  const moves = [], drawn = {}, stand = p => { // the rows of the list as the page measures them: 100 px each, one under the other
-    p.app.querySelectorAll = q => q !== "ol.todo > li" ? [] : drawn[p.html()] ??= [...p.html().matchAll(/<li class="(?:tn-|lost)[^]*?<\/li>/g)].map(([html], k) => ({ dataset: {}, style: {}, classList: { add() {} }, closest: () => null, getBoundingClientRect: () => ({ left: 0, top: 100 * k }),
-      querySelector: s => s === ".stub b" ? { textContent: html.match(/<b>([^<]*)/)[1] } : s === ".sent" && html.includes('class="sent') ? { classList: { add: () => moves.push("in") } } : null, animate: f => moves.push(f[0].transform) }));
-  };
+  const moves = [];
   const next = { lanes: lanes(item("N1", "ready", 7, { pr: 7, head: "abc1234", walkthrough: "N1-w1", walkApproved: "N1-w1" })) }, needs = { needs: ["Add the secret", "Pay the bill"] }, prompt = { workers: { N1: { state: "waiting", tool: "Bash", terminal: "term_1", wait: { source: "hook" } } } };
   for (const [was, ids, is, live] of [[walk(1), ["N1"], next, {}], [walk(1), ["N1"], { lanes: lanes(item("N1", "active", 3)) }, prompt], [needs, ["01", "02"], {}, {}]]) {
     const a = await page(was, READY); a.reply = () => no("gone");
     for (const id of ids) { a.type(id, WORDS); await a.send(id); }
-    await a.read(is, live); stand(a.p);
+    await a.read(is, live); stand(a.p, moves);
     const lost = [...a.p.html().matchAll(/<li class="lost">[^]*?<div class="how">([^<]*)</g)].map(m => m[1]);
     assert.deepEqual(lost, ids.map(() => T.how));
     assert.equal(a.p.html().split(/<li class="(?:tn-|lost)/).length - 1, 2, "two rows of one name");
@@ -272,4 +278,20 @@ each("the row of an answer keeps its own place beside another to-do of the same 
     const spot = said => a.p.ctx.spotOf({ dataset: { drop: "walk:N1" }, matches: () => false, textContent: T.drop, closest: () => ({ id: "requests", querySelector: () => ({ textContent: "N1", childNodes: [{ textContent: said }] }) }) });
     assert.equal(spot(T.gone), spot(""), "the keyboard stays on the button when the reason over it goes");
   }
+});
+
+each("every row the list can hold has a name of its own, which a prompt keeps when its details arrive, and none moves at a redraw", async (T, page) => {
+  const wait = (terminal, ready) => ({ terminal, wait: { since: 1 }, ...(ready && { prompts: [{ terminal: terminal || "", key: String(terminal || 0).slice(-1).repeat(32), permission: true, actions: ["allow", "deny"] }] }) }), at = (ready, ...terms) => ({ state: "waiting", waits: terms.map(t => wait(t, ready)) });
+  const two = ready => ({ workers: { N5: at(ready, "term_5"), N6: at(ready, "term_6") } }), one = ready => ({ workers: { N5: at(ready, "term_5", "term_6") } }), bare = ready => ({ workers: { N5: at(ready, null, null) } });
+  const hub = (state, cause) => ({ hubSession: { state, cause, since: "2026-12-31T08:50:00Z", wakes: { count: 0, at: null } } }), prompted = hub("waiting", "prompt"), stalled = hub("stalled"), old = { at: "2026-12-31T08:00:00Z" }, item5 = { lanes: lanes(item("N5", "active", 2), item("N6", "active", 2)) };
+  const all = { ...ASKS.state, needs: ["Add the secret", "Add the secret"] }, a = await page({}, {}), moves = [], names = stand(a.p, moves);
+  for (const [is, n, before, live = before] of [[item5, 2, two(), two(true)], [item5, 2, one(), one(true)], [item5, 2, bare(), bare(true)], [item5, 2, { ...prompted, workers: { N5: at(true, "term_5") } }], [{ ask: "Approve N3 first" }, 2, prompted], [{ ask: "Approve N3 first" }, 2, stalled], [{ ask: "Approve N3 first" }, 2, old], [null, 2, {}],
+    [all, 10, { ...ASKS.live, ...stalled }], [all, 10, { ...ASKS.live, ...prompted }]]) { // null: no state.js to read
+    const read = async live => { a.p.set({ state: is, live }); for (let k = 0; k < 7; k++) await a.p.tick(); };
+    await read(before); const was = names();
+    await read(live); moves.length = 0; await read(live);
+    const now = names();
+    assert.deepEqual([now.length, new Set(now).size, now.filter(x => !x || /undefined|null/.test(x)), now, moves], [n, n, [], was, []]);
+  }
+  for (const terms of [["term_5", "term_6"], ["term_6"]]) { await a.read(item5, { workers: { N5: at(true, ...terms) } }); assert.deepEqual(names(), terms.map(t => `wait:N5:${t}`), "the second keeps its name once the first is answered"); }
 });

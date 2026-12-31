@@ -1725,7 +1725,7 @@ function promptRow(id, p, enabled) {
   const controls = !buttons ? "" : `<div class="requests-choice"><input type="text" autocomplete="off" required maxlength="500" data-reason="${key}" aria-label="${t.reasonLabel}" placeholder="${t.reasonLabel}" value="${esc(status.reason)}">${buttons}</div>`;
   const reply = status.message || (p.attempted && "unconfirmed") || (!key && "failed");
   const help = !p.permission || reply ? "" : actions.length ? t.help + (actions.length < 2 ? ` ${t.partial}` : "") : t.terminal;
-  return { id, waitKind: kind, kind: trigger, text, note: `<div class="prompt-info">${why}${details}${controls}<div role="status" data-receipt="${esc(key)}">${reply ? t[reply] : ""}</div></div>`,
+  return { id, terminal: p.terminal, waitKind: kind, kind: trigger, text, note: `<div class="prompt-info">${why}${details}${controls}<div role="status" data-receipt="${esc(key)}">${reply ? t[reply] : ""}</div></div>`,
     how: `${help} <code>${target}</code>` };
 }
 function promptStatus(key) {
@@ -2203,7 +2203,7 @@ function render(still = false) { // still: nothing slides to its new place
   const heldCode = d => S.lanes.flatMap(l => l.items).find(i => i.hold && d.id === "CODE-" + i.id);
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
-    ...waiting.map(([id, w]) => ({ row: `wait:${id}:${w.terminal}`, id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
+    ...waiting.map(([id, w]) => ({ id, terminal: w.terminal, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
     ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ key: `need:${n.text}`, kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
     ...openDecisions.map(d => ({ key: `decision:${decRef(d)}`, id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
@@ -2232,11 +2232,16 @@ function render(still = false) { // still: nothing slides to its new place
     f.left = true; f.html = (f.long ? "" : failLine(key)) + (f.words ? keptWords(key, `<button type="button" data-drop="${esc(key)}">${T.keptDrop}</button>`) : "");
     return f.html || !delete FAIL[key];
   }).sort((a, b) => DREW[a].at - DREW[b].at);
-  const rowNames = []; // of each row of the list, its own: two can stand under one id
+  // The name a redraw finds a row by, made here for whatever put the row there: two can stand under one id. A prompt goes by its terminal, before and after its details arrive.
+  const rowNames = [], rowName = t => t.key || ("terminal" in t ? `wait:${t.id}:${t.terminal || ""}` : `page:${t.id || "ask"}`);
   const todoList = tickets => {
-    const rows = tickets.map((html, k) => [todo[k].key || todo[k].row, html]);
+    const rows = tickets.map((html, k) => [rowName(todo[k]), html]);
     for (const key of lost) { const d = DREW[key]; rows.splice(d.at, 0, [key, `<li class="lost"><span class="stub"><b>${esc(d.id)}</b><small>${kindIcon(d.kind)}</small></span><div class="request-body"><div class="q">${d.title}</div>${FAIL[key].html}<div class="how">${T.lostHow}</div></div></li>`]); }
-    rows.forEach(([key], k) => { rowNames.push(key); if (DREW[key]) DREW[key].at = k; });
+    rows.forEach(([name], k) => {
+      if (DREW[name]) DREW[name].at = k;
+      let own = name; for (let n = 2; rowNames.includes(own); n++) own = `${name}#${n}`; // the same task twice, or two prompts whose terminal nobody knows
+      rowNames.push(own);
+    });
     return rows.length ? `<ol class="todo">${rows.map(x => x[1]).join("")}</ol>` : "";
   };
   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
