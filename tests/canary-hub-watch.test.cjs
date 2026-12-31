@@ -1277,7 +1277,7 @@ test("a hub that is not closed 10 minutes after its last item merged is woken fo
   const shut = await undone(t, IDLE, closing());
   await shut.see(5);
   shut.write(closing({ closed: true }));
-  shut.clock(at(60));
+  await shut.to(60); // apply the closed state and the new time between the same two cycles
   await shut.ended();
   assert.strictEqual(shut.wakes().length, 0, "closed");
 });
