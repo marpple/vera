@@ -308,4 +308,14 @@ function asPreview(name) {
   return fs.readFileSync(path.join(withExperiments, "skills/hub", name), "utf8");
 }
 
-module.exports = { unchannel, asPreview, sleep, until, atEnd, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab };
+// A tag that moved on origin, in a clone that fetches every tag: git then refuses the tag, and every plain fetch exits 1.
+function movedTag(h, git) {
+  const { spawnSync } = require("node:child_process"), assert = require("node:assert");
+  git(h.origin, "tag", "nightly", "main");
+  git(h.wt, "config", "remote.origin.tagOpt", "--tags");
+  spawnSync("git", ["fetch", "-q", "origin"], { cwd: h.wt }); // another ref may fail already
+  git(h.origin, "tag", "-f", "nightly", git(h.origin, "commit-tree", "-m", "later", "main^{tree}"));
+  assert.strictEqual(spawnSync("git", ["fetch", "-q", "origin"], { cwd: h.wt }).status, 1);
+}
+
+module.exports = { movedTag, unchannel, asPreview, sleep, until, atEnd, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab };

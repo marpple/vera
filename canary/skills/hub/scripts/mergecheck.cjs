@@ -32,7 +32,8 @@
 // It runs no merge, and writes no file in the hub folder: state.js and every file of the hub but the object store of
 //   codereview.cjs (code-review/<id>/objects) stay as they were. That store is the cache of git objects that codereview.cjs
 //   check, which this runs at very-low, creates and adds to, as at every check the hub runs. In the repo path it runs
-//   `git fetch origin`, which in a clone that does not fetch every branch (--single-branch, --depth) names the item's and its base.
+//   `git fetch origin`, which in a clone that does not fetch every branch (--single-branch, --depth) names the item's and its base,
+//   and which runs again for those two alone when it exits 1: what it could not fetch besides them says nothing about the item.
 // Cheapest first, and the refusals of one step end the run there: state.js alone, which asks neither git nor gh; then
 // `git fetch origin` in the repo path, and S; then one `gh pr view`; then this skill's own templates/diffhash.cjs at S (never
 // the hub folder's copy); then `git merge-tree --write-tree`, which needs git 2.38 or newer; at very-low `codereview.cjs check`
@@ -95,7 +96,7 @@ function ask(what, cmd, a, codes = [0], cwd) {
   const r = spawnSync(cmd, a, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: (account.env && (cmd === "gh" || (cmd === "git" && a.includes("fetch")))) ? account.env : plain });
   const why = () => r.error.code === "ETIMEDOUT" ? `no answer within ${TIMEOUT_MS} ms` : r.error.message;
   if (r.error || !codes.includes(r.status)) {
-    let said = r.error ? why() : (r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`;
+    let said = r.error ? why() : (r.stderr || r.stdout).trim().split(/\n(?! )/)[0] || `exit ${r.status}`; // a line that starts with a space goes on with the one before
     if (account.token) said = said.split(account.token).join("***");
     // The account in use may not read the repo: say how to see the accounts, and where this hub names its own.
     const denied = cmd === "gh" && !r.error && !/rate limit/i.test(r.stderr || "") && /Could not resolve to a Repository|HTTP 40[13]|Bad credentials|SAML|Resource not accessible|Resource protected by organization/.test(r.stderr || "");
@@ -138,7 +139,11 @@ useAccount(state.ghUser, repo);
 // this reads are named in full. In any other clone they are not: a branch that GitHub deleted after the merge would end the fetch.
 const specs = git("git config remote.origin.fetch", ["config", "--get-all", "remote.origin.fetch"], [0, 1]).out.split("\n");
 const whole = specs.includes("+refs/heads/*:refs/remotes/origin/*") && !specs.some(s => s.startsWith("^")); // ^<ref> leaves one out
-git("git fetch origin", ["fetch", "--quiet", "origin", ...(whole ? [] : [it.branch, it.base].map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`))]);
+const two = [it.branch, it.base].map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`);
+// Exit 1: a ref could not be written, such as origin/a/b while origin/a is still here of a branch deleted on GitHub or a tag that
+// moved, or a submodule could not be fetched. That fails in every run until somebody repairs it, which is not this script's to do:
+// the two refs it reads may be fine, and are asked for alone.
+if (!whole || git("git fetch origin", ["fetch", "--quiet", "origin"], [0, 1]).code === 1) git("git fetch origin", ["fetch", "--quiet", "--no-tags", "origin", ...two]);
 const S = git(`git rev-parse origin/${it.branch}`, ["rev-parse", "--verify", "--quiet", `origin/${it.branch}^{commit}`]).out;
 
 // 3. GitHub: the same pull request, at the same commit, with no check that failed or still runs.

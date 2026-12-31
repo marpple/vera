@@ -219,11 +219,12 @@ if (state.ghUser !== undefined && state.ghUser !== null && state.ghUser !== "") 
   if (!account.token) cannot(r.error && r.error.code === "ENOENT" ? "gh is not installed" : `the gh account ${user} (ghUser in state.js) gave no token on ${host}: gh auth login, or name one that gh auth status lists`);
   account.env = { ...bare, [host === "github.com" || host.endsWith(".ghe.com") ? "GH_TOKEN" : "GH_ENTERPRISE_TOKEN"]: account.token };
 }
-// Runs a command and gives what it printed. Any exit code but 0 is `cannot check:`.
-function ask(what, cmd, a, cwd) {
+// Runs a command and gives what it printed. Any exit code but 0 is `cannot check:`, except the one the caller names: null then.
+function ask(what, cmd, a, cwd, other) {
   const r = spawnSync(cmd, a, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS, killSignal: "SIGKILL", env: (account.env && (cmd === "gh" || a.includes("fetch"))) ? account.env : plain });
+  if (!r.error && other && r.status === other) return null;
   if (r.error || r.status !== 0) {
-    let said = r.error ? (r.error.code === "ETIMEDOUT" ? `no answer within ${TIMEOUT_MS} ms` : r.error.message) : (r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`;
+    let said = r.error ? (r.error.code === "ETIMEDOUT" ? `no answer within ${TIMEOUT_MS} ms` : r.error.message) : (r.stderr || r.stdout).trim().split(/\n(?! )/)[0] || `exit ${r.status}`; // a line that starts with a space goes on with the one before
     if (account.token) said = said.split(account.token).join("***");
     cannot(`${what} failed: ${said}`);
   }
@@ -245,11 +246,14 @@ if (reviewed && S.startsWith(reviewed)) stack("the head the reviewer passed");
 // 4. The head moved: only the hash of its changed lines, the one a merge compares, tells a rebase from new lines.
 if (state.hashForm !== 2) cannot("the hashes are in the old form: resume first");
 const base = typeof dep.base === "string" && dep.base || main;
-const git = (what, a) => ask(what, "git", ["-c", "core.quotePath=false", "-C", repoPath, ...a]);
+const git = (what, a, other) => ask(what, "git", ["-c", "core.quotePath=false", "-C", repoPath, ...a], undefined, other);
 // A clone that does not fetch every branch gets no origin/<branch> of another: there the refs this reads are named in full.
 const specs = spawnSync("git", ["-C", repoPath, "config", "--get-all", "remote.origin.fetch"], { encoding: "utf8", env: plain }).stdout.split("\n");
 const whole = specs.includes("+refs/heads/*:refs/remotes/origin/*") && !specs.some(s => s.startsWith("^"));
-git("git fetch origin", ["fetch", "--quiet", "origin", ...(whole ? [] : [dep.branch, base].map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`))]);
+const two = [dep.branch, base].map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`);
+// Exit 1: a ref could not be written, such as origin/a/b beside a stale origin/a, or a submodule could not be fetched. The two this
+// reads may be fine: as in mergecheck.cjs.
+if (!whole || git("git fetch origin", ["fetch", "--quiet", "origin"], 1) === null) git("git fetch origin", ["fetch", "--quiet", "--no-tags", "origin", ...two]);
 const at = git(`git rev-parse origin/${dep.branch}`, ["rev-parse", "--verify", "--quiet", `origin/${dep.branch}^{commit}`]);
 if (at !== S) cannot(`GitHub's head of #${dep.pr} is ${S}, and origin/${dep.branch} is ${at}: run this again once they agree`);
 const hash = ask("diffhash.cjs", process.execPath, [DIFFHASH, repoPath, `origin/${base}`, S]);

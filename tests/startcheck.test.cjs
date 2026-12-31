@@ -25,6 +25,7 @@ const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 for (const k of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST"]) delete env[k];
+const { movedTag } = require("./helpers.cjs");
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env, encoding: "utf8" }).trim();
 // `gh` logs its arguments, and the token it was asked with, and answers `pr view` from $GH_ANSWER and `auth token` with a made-up one.
 // Every `ok:` ends with how long it holds the place.
@@ -151,6 +152,29 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     h.state({}, {}, [{ name: "Find", countsAsPr: true, items: [{ id: "S1", status: "todo", after: ["D7"] }] }]);
     assert.deepStrictEqual([h.run().code, h.run().lines], [2, ["cannot check: S1 comes after D7, which state.js does not hold"]]);
     for (const args of [[], [h.hub, "S1"], [h.hub, "S1", h.wt, "more"], ["--all"]]) assert.strictEqual(spawnSync(process.execPath, [STARTCHECK, ...args], { encoding: "utf8" }).status, 2);
+  });
+
+  test(`${channel}: a stale origin/<branch> of another branch does not stop the check, and one in the way of the PR's own says how to prune it`, t => {
+    const h = setup(t);
+    h.commit(h.origin, "other.js", "const b = 1;\n");
+    git(h.wt, "fetch", "-q", "origin");
+    git(h.wt, "rebase", "-q", "origin/main");
+    h.push();
+    const head = git(h.wt, "rev-parse", "HEAD");
+    git(h.origin, "branch", "team", "main");
+    git(h.wt, "fetch", "-q", "origin");
+    git(h.origin, "branch", "-D", "team");
+    git(h.origin, "branch", "team/a", "main");
+    assert.notStrictEqual(spawnSync("git", ["fetch", "-q", "origin"], { cwd: h.wt, env }).status, 0, "the plain fetch fails");
+    assert.strictEqual(h.run().code, 0, h.run().out);
+    movedTag(h, git);
+    assert.strictEqual(h.run().code, 0, h.run().out);
+    git(h.origin, "branch", "-m", "docs/d1", "team/b");
+    h.state({ branch: "team/b" });
+    h.gh({ headRefName: "team/b", headRefOid: head });
+    const r = h.run();
+    assert.strictEqual(r.code, 2);
+    assert.match(r.out, /^cannot check: git fetch origin failed: .*git remote prune origin.*\n$/);
   });
 
   test(`${channel}: what state.js alone decides asks GitHub nothing`, t => {
