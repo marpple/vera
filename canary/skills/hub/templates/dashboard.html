@@ -643,6 +643,12 @@ ol.todo form.say textarea { font-weight: 400; background: var(--field); } ol.tod
 ol.todo form.say textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 2px var(--clay); }
 ol.todo form.say button.opt, ol.todo form.say button.opt:hover { background: var(--clay); border-color: var(--ink); color: var(--ink); }
 ol.todo form.say button.opt:hover { opacity: .85; }
+/* Words that are in no field: what stands over them says why. About as high as the field at most, then they scroll: the half line at the end says that there is more. */
+ol.todo .kept { display: grid; gap: 6px; justify-items: start; padding: 8px 12px; border: 1.5px dashed var(--edge); border-radius: var(--r-ctl); font-size: 14px; line-height: 1.5; color: var(--ink); }
+ol.todo .kept small { font-size: 13px; font-weight: 700; }
+ol.todo .kept-t { width: 100%; max-height: 10.5lh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+ol.todo .kept button { font: 700 13px/1.5 var(--sans); padding: 2px 10px; border: 1px solid currentColor; border-radius: var(--r-ctl); background: none; color: var(--ink); cursor: pointer; }
+ol.todo .kept button:is(:hover, :focus-visible) { background: var(--hover); }
 ol.todo .how { font-size: 13px; line-height: 1.5; color: var(--mute); }
 ol.todo .how .tail { display: block; margin-top: 2px; font-weight: 600; color: var(--ink); }
 /* An answer that is out: the card is a ticket that was punched. Its stub leaves the tone of what waits for the developer for the one of the hub at work, with a mark
@@ -1539,6 +1545,14 @@ let ACTS = [], sending = null, lastInput = 0, movedAt = 0; // sending: the answe
 // Until a second after it no control takes an answer, and each is drawn so: the second click of a double click would answer a row nobody has read yet.
 const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
+// By the same key: what the to-do was when that text was written (extra), and the words written before it changed. Those stand beside the field and never in
+// it, so no answer takes them along unseen. They go when a press puts them into the field, or with the next answer that is in: not with a redraw or a time.
+const WROTE = {}, OLD = {}, joined = (...a) => a.filter(Boolean).join("\n");
+L10N.ko.keptOld = "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다."; L10N.en.keptOld = "You wrote this before the to-do changed. It does not go with the answer you send now.";
+L10N.ko.kept = "여기에 적었지만 허브에 전달되지 않은 내용입니다."; L10N.en.kept = "You wrote this here, but it did not reach the hub.";
+const keptBox = (says, words, put) => words ? `<div class="kept"><small>${says}</small><div class="kept-t" tabindex="0">${esc(words)}</div>${put ? `<button type="button" data-put>${T.qaPutGo}</button>` : ""}</div>` : "";
+// A ticket without its field shows all of them, but not while the answer that holds them is out.
+const keptWords = key => sending && sending.a.key === key ? "" : keptBox(T.kept, joined(OLD[key], (DRAFT[key] || "").trim()));
 // The row they chose and have not sent, by the same key: its place, and what it answers (extra). A row that shows something else since then is chosen anew.
 const PICK = {}, pickOf = a => PICK[a.key] && PICK[a.key].of === JSON.stringify(a.extra) ? PICK[a.key].k : -1;
 L10N.ko.ansPick = "답을 고르거나 적으면 보낼 수 있습니다"; L10N.en.ansPick = "Choose or write an answer to send";
@@ -1587,7 +1601,7 @@ function bulkHtml() {
   if (!answerAt()) return "";
   const all = bulkOf(), off = shut() ? " disabled" : "";
   if (BULK && !BULK.busy && !all.some(x => pickOf(x.a) >= 0)) BULK = null;
-  if (!BULK) { const open = all.filter(x => pickOf(x.a) < 0 && !(DRAFT[x.a.key] || "").trim()); return open.length < 2 ? "" : `<div class="bk-lead"><span>${T.bkLead(open.length)}</span><button type="button" class="bk-go" data-bk="apply"${off}>${T.bkAll}</button></div>`; }
+  if (!BULK) { const open = all.filter(x => pickOf(x.a) < 0 && !OLD[x.a.key] && !(DRAFT[x.a.key] || "").trim()); return open.length < 2 ? "" : `<div class="bk-lead"><span>${T.bkLead(open.length)}</span><button type="button" class="bk-go" data-bk="apply"${off}>${T.bkAll}</button></div>`; }
   const rows = all.filter(x => pickOf(x.a) >= 0), on = rows.filter(x => !BULK.off[x.a.key]), busy = BULK.busy, dis = busy || off ? " disabled" : "";
   return `<div class="bk-h"><b>${T.bkHead(on.length)}</b><span>${T.bkHint}</span></div><ul class="bk-l" tabindex="0" aria-label="${T.bkList}">${rows.map(({ a, n, rec }) => { const k = pickOf(a), o = a.buttons[k];
     return `<li><label><input type="checkbox" data-bk-row="${n}"${BULK.off[a.key] ? "" : " checked"}${dis}>${a.bulk.id ? `<b>${esc(a.bulk.id)}</b>` : ""}<span>${esc(a.bulk.q)}</span></label><div><span>${esc(o.name || o.label)}</span><i class="tag${k === rec ? "" : " own"}">${k === rec ? T.recTag : T.bkOwn}</i></div></li>`; }).join("")}</ul>`
@@ -1629,7 +1643,7 @@ document.addEventListener("click", e => {
   const forms = () => { for (const f of app.querySelectorAll("form.say")) showPick(f); };
   if (b.dataset.bk === "apply") {
     BULK = { set: {}, off: {}, top: 0, busy: null };
-    for (const { a, rec } of bulkOf()) if (pickOf(a) < 0 && !(DRAFT[a.key] || "").trim()) { PICK[a.key] = { k: rec, of: JSON.stringify(a.extra) }; BULK.set[a.key] = rec; }
+    for (const { a, rec } of bulkOf()) if (pickOf(a) < 0 && !OLD[a.key] && !(DRAFT[a.key] || "").trim()) { PICK[a.key] = { k: rec, of: JSON.stringify(a.extra) }; BULK.set[a.key] = rec; }
     forms(); bulkDraw('[data-bk="send"]');
   } else if (b.dataset.bk === "cancel") {
     // What the press chose and they left as it was is chosen no more; a row they chose themselves stays chosen.
@@ -1643,7 +1657,11 @@ document.addEventListener("change", e => {
   if (b.checked) delete BULK.off[a.key]; else BULK.off[a.key] = true;
   bulkDraw(`input[data-bk-row="${b.dataset.bkRow}"]`);
 });
-const failLine = key => `<div class="sent fail" role="alert">${FAIL[key].text}</div>`;
+// Why an answer was refused, for a minute from the first time the page is on the screen with it.
+const failLine = key => {
+  const f = FAIL[key]; if (f && document.visibilityState !== "hidden") f.seen ||= Date.now();
+  return f && !(Date.now() - f.seen >= 60000) ? `<div class="sent fail" role="alert">${f.text}</div>` : "";
+};
 const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
 const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
@@ -2164,11 +2182,12 @@ function render(still = false) { // still: nothing slides to its new place
     const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
     const live = saidWith(kind, buttons, note || L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)));
     const sent = live || mine;
+    if (live && live.text === (DRAFT[key] || "").trim()) delete DRAFT[key]; // the sync holds these words, though its reply did not come through
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
+    if (DRAFT[key] && WROTE[key] && WROTE[key] !== JSON.stringify(extra)) { OLD[key] = joined(OLD[key], DRAFT[key].trim()); delete DRAFT[key]; }
     const n = ACTS.push({ kind, ref, key, buttons, extra, bulk }) - 1, off = shut() ? " disabled" : "";
     return { opts: buttons.map((b, k) => `<button type="button" class="opt ${b.rec ? "rec" : b.unsure ? "unsure" : ""}" data-ans="${n}" data-opt="${k}"${off}>${b.html}</button>`).join(""),
-      more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : "")
-        + (FAIL[key] && Date.now() - FAIL[key].at < 60000 ? failLine(key) : ""), how: "" };
+      more: (say ? `<form class="say" data-ans="${n}"><textarea name="t" rows="2" maxlength="2000" autocomplete="off" placeholder="${esc(say)} (${SEND_KEY})" aria-label="${esc(say)}">${esc(DRAFT[key] || "")}</textarea><button class="opt"${off} aria-label="${T.ansSend}" title="${T.ansSend} (${SEND_KEY})"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button></form>` : ""), how: "" };
   };
   // What the card of an answer that is out shows on its stub: a clock when the hub was not told yet, a question mark when the answer asks it to explain, where the page has that button.
   const answer = (...a) => { const r = answerOf(...a), head = '<div class="sent" role="status">', as = r && r.opts.startsWith(head) && (r.how === T.ansLate ? "late" : T.ansExplain && [" · ", "</div>"].some(end => r.opts.startsWith(head + T.ansSent(T.ansExplain, "") + end)) ? "ask" : "");
@@ -2179,16 +2198,18 @@ function render(still = false) { // still: nothing slides to its new place
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
     ...waiting.map(([id, w]) => ({ id, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
-    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
-    ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
+    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ key: `need:${n.text}`, kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
+    ...openDecisions.map(d => ({ key: `decision:${decRef(d)}`, id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
       act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, bulk: firstOnly(d) ? null : { id: okId(d.id) ? String(d.id) : "", q: String(d.text || "") }, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${chosen("view") === "s" ? T.view.unsure : T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
-    ...walks.filter(ownTicket).map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
-    ...approvals.filter(ownTicket).map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
-    ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
+    ...walks.filter(ownTicket).map(i => ({ key: `walk:${i.id}`, id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
+    ...approvals.filter(ownTicket).map(i => ({ key: `merge:${i.id}`, id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
+    ...blockedAll.map(i => ({ key: `blocked:${i.id}`, id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
-  for (const x of todo) oneSend(x.act);
+  const tops = new Map([...app.querySelectorAll(".kept-t")].map(e => [e.textContent, e.scrollTop]));
+  // Why an answer was refused and the words it left, on each ticket: with its controls, and without them. A ticket that shows an answer as sent says no reason.
+  for (const x of todo) { oneSend(x.act); if (x.key) x.left = (x.act && !x.act.more ? "" : failLine(x.key)) + (/<form/.test(x.act && x.act.more) ? keptBox(T.keptOld, OLD[x.key], true) : keptWords(x.key)); }
   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
   // Only live waits supply prompt tickets. A missing or failed Orca reading cannot settle a reminder.
   const waitsCleared = L?.workers && !liveMissing && syncM !== null && !stale && !waiting.length
@@ -2608,7 +2629,7 @@ function render(still = false) { // still: nothing slides to its new place
   const names = todo.map((t, k) => `${FD.to(esc(todoId(t, k)))}, ${t.waitKind || t.kind}`), nameOf = k => { const n = names.slice(0, k).filter(x => x === names[k]).length; return names[k] + (n ? ` (${n + 1})` : ""); };
   const jumps = todo.length > 1 ? `<nav class="td-nav" aria-label="${FD.list}">${todo.map((t, k) => `<button type="button" class="tn-${toneOf(t)}${isSent(t) ? " done" : ""}" data-to="${k}" aria-label="${nameOf(k)}${isSent(t) ? `, ${FD.sent}` : ""}"><b>${esc(todoId(t, k))}</b></button>`).join("")}</nav>` : "";
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `${bulkBand()}<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`, jumps)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `${bulkBand()}<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}${t.left || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`, jumps)
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
     : sec("ask", `${T.todoH}<b>0</b>`, noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
@@ -2632,6 +2653,7 @@ ${sec("check", T.checkH, `<div class="tablewrap"><table>
 ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
 ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
   bulkTop();
+  for (const e of app.querySelectorAll(".kept-t")) e.scrollTop = tops.get(e.textContent) || 0;
   stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
   placeMini();
   fitIds();
@@ -3228,7 +3250,7 @@ async function sendAnswer(n, body, label, el, quick) {
   if (!f || !a || sending) return;
   sending = { a, body };
   onItsWay(el);
-  const from = performance.now();
+  const from = performance.now(), old = OLD[a.key] || "";
   delete FAIL[a.key];
   let why = "";
   try {
@@ -3237,9 +3259,9 @@ async function sendAnswer(n, body, label, el, quick) {
       body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...body }) });
     if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
     // "sent": the hub already holds an answer to this to-do (from another tab). The row shows that one; a text typed here stays.
-    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if ((DRAFT[a.key] || "").trim() === (body.text || "")) delete DRAFT[a.key]; delete PICK[a.key]; } // words they began since then stay
-    else if (why !== "sent") FAIL[a.key] = { at: Date.now(), text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
-  } catch { FAIL[a.key] = { at: Date.now(), text: T.ansFail }; }
+    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if ((DRAFT[a.key] || "").trim() === (body.text || "")) delete DRAFT[a.key]; if ([old, joined(old, body.text)].includes(OLD[a.key])) delete OLD[a.key]; delete PICK[a.key]; } // words they began since then stay
+    else if (why !== "sent") FAIL[a.key] = { text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
+  } catch { FAIL[a.key] = { text: T.ansFail }; }
   if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
   const { li } = sending;
   sending = null;
@@ -3281,7 +3303,16 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
   const form = e.target && e.target.closest ? e.target.closest("form.say[data-ans]") : null, a = form && ACTS[form.dataset.ans];
   if (!a) return;
   lastInput = Date.now();
-  if (type === "input") { DRAFT[a.key] = form.elements.t.value; fitSay(); showPick(form); }
+  if (type === "input") wrote(a, form);
+});
+function wrote(a, form) { DRAFT[a.key] = form.elements.t.value; WROTE[a.key] = JSON.stringify(a.extra); fitSay(); showPick(form); }
+// The words from before the to-do changed, into its field after what is there: from here on they are part of this answer.
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("button[data-put]") : null, li = b && b.closest("li"), form = li && li.querySelector("form.say"), a = form && ACTS[form.dataset.ans];
+  if (!a || !OLD[a.key]) return;
+  const t = form.elements.t;
+  t.value = joined(t.value.trim(), OLD[a.key]); delete OLD[a.key]; b.closest(".kept").remove();
+  lastInput = Date.now(); wrote(a, form); t.focus({ preventScroll: true });
 });
 // A redraw makes every element anew, and a new element starts its animation from the first frame: an icon that loops
 // would jump back with each reading. Each animation starts at the page's own zero instead, so it goes on where it was.
