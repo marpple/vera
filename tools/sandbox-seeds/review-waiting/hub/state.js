@@ -96,7 +96,7 @@ window.HUB_STATE = {
       "id": "S2",
       "status": "answered",
       "text": "Where are approvals given?",
-      "answer": "Every approval in the chat, and Plannotator is not installed"
+      "answer": "Every approval on the dashboard page or in the chat, and Plannotator is not installed"
     },
     {
       "id": "S3",

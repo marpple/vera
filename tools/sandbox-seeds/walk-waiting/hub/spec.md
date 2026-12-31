@@ -47,7 +47,7 @@ Confirmed by the developer in the chat before the start ("the spec is as I just 
 
 ## Standing choices
 - S1: Autonomy level: low.
-- S2: Every approval is given in the chat. Plannotator is not to be installed; do not ask again.
+- S2: Every approval is given on the dashboard page or in the chat. Plannotator is not to be installed; do not ask again.
 - S3: The hub stays in this session; no handover.
 - S4: Worker agent: claude, with Claude Haiku at low effort. Reviewer: Claude Haiku at low effort.
 - S5: PR assignee: devmarpple. Reviewer: a fresh code-review subagent. English throughout, pull requests included.

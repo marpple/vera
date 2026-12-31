@@ -97,7 +97,7 @@ test("main keeps one running and the newest waiting run of ci, and a new push to
   assert.strictEqual(new Set([push("a1"), pull(7, "a1"), pull(8, "a1")].map((event) => value("group", event))).size, 3, "main and each pull request have a group of their own");
   const agents = read("AGENTS.md");
   for (const needle of ["**`main` has at most one running and one waiting run of `ci`.**", "A run that started goes on to its end", "A release needs a green run of the newest `main` on Node 26",
-    "**A red `main` can stand for several merges.**", "`gh run list --workflow ci --branch main`", "`git log --oneline <green>..<red>`"])
+    "**A red `main` can stand for several merges.**", "`gh run list --workflow ci --branch main --json conclusion,headSha,displayTitle`", "`git log --oneline <green>..<red>`"])
     assert.ok(agents.includes(needle), `AGENTS.md does not say: ${needle}`);
   for (const rel of ["CONTRIBUTING.md", ".github/AGENTS.md"])
     assert.ok(read(rel).includes("of the runs that wait on `main` only the newest stays"), `${rel} does not say which run waits on main`);
@@ -278,14 +278,15 @@ test("the rule documents say when a change to the hub needs a sandbox run before
     // What each line must name.
     "the pull requests since the last Canary release that the run of a Stable release stands for, and the commit that run names on its own `Ran on:` line", "never in place of it",
     "Every pull request since the last Canary release then stands once, on this line, on `Ran with:` when the preview's own run reached it, on `Each ran:` or on `Page tested:`; the check fails and names each one that stands nowhere.",
-    "every Canary file it changed repeats the root file it also changed", "it changed neither the profile nor a patch", "it merged before that Stable release", "the check does not see whether a Stable hub ran there",
+    "every Canary file it changed repeats the root file it also changed", "it changed neither the profile, a patch nor the packager", "also behind the marks of a list, a quote, bold or code", "it merged before that Stable release", "the check does not see whether a Stable hub ran there",
+    "After a `Ran on:` line come the hub's steps and what it printed", "A part whose line stands in place of a run has no such steps to tell.", "A clean rebase keeps the changes of the two commits equal",
     "names the commit of this pull request that the copy under test held", "each pull request names its own commit", "Push that commit before you name it", "The check asks for a run of a release, a promotion, a new Canary experiment that is not only seen, and a change to a file on its always risky list: there, where the table asks for a run, it fails until the part names a commit whose changes under `skills/` and `hooks/` are the pull request's own.",
     "It passes any other change, also one to one of the five points, and its author and reviewer read it against them;", "so only a change made after the run needs a new run",
     "A release names its head, or a commit whose files in that channel are its head's except for the version", "A commit that differs in any other line is refused.",
     "laid onto that commit, the pull request's change alters nothing", "That the rest of the commit belongs to the pull requests named, the check takes from the line", "A defect goes to the pull request it belongs to before any of them merges", "A release has no such line: it names a run of its own files.",
     "For a new Canary experiment that is only seen the check fails until the part names a run or holds this line, which then says why none of the five points applies and what the release's run has to look at.", "Beside a `Ran on:` line the run decides.",
     "every pull request since the last release of that channel that ran before its merge", "names, in a release, the pull requests that a page test showed, apart from the ones that ran",
-    "every pull request that changed the lines an experiment's patch adds or removes since the patch was added", "It refuses the line for one that its own rule did not hold for a run of the preview before its merge", "so such a promotion runs, also where that pull request did name a run",
+    "every pull request that changed the lines an experiment's patch adds or removes since the patch was added", "Its own rule holds a new experiment that is more than seen, and a change to a file that is always risky, for a run of the preview before the merge. It refuses the line for any other:", "so such a promotion runs, also where that pull request did name a run",
     "only when `templates/dashboard.html` is all the pull request changes of that channel, it adds no experiment, and the named test changed with it and draws the page with `tests/page.cjs`", "such a pull request writes no `Run at release:` line"])
     assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
   // AGENTS.md is in none of these lists for a line: it names the lines in its table alone, and the tests above hold both.
@@ -299,7 +300,7 @@ test("the rule documents say when a change to the hub needs a sandbox run before
   for (const text of [section, github, template, read("README.md"), read("canary/README.md")]) assert.match(text, /Each ran: <?#/, "missing the line of a release that needs no run of its own");
   for (const text of [contributing, section, github, template, channels]) assert.match(text, /Ran with: <?#/, "missing the line of a run that several pull requests share");
   for (const text of [contributing, section, github, template, channels, read("canary/README.md")]) assert.match(text, /Experiments ran: <?#/, "missing the line of a promotion that needs no run of its own");
-  for (const text of [section, github, template]) assert.match(text, /Stable ran: <?#/, "missing the line of a Canary release that names the Stable run");
+  for (const text of [section, github, template, read("canary/README.md")]) assert.match(text, /Stable ran: <?#/, "missing the line of a Canary release that names the Stable run");
   assert.ok(channels.includes("A Canary release may leave to the Stable release's run the pull requests whose files both copies share"), "docs/maintaining-channels.md does not say what a Canary release's run may leave out");
   for (const text of [contributing, section, github, template]) assert.match(text, /Page test: <?`?tests\//, "missing the line of a change that the page's script decides alone");
   for (const text of [contributing, channels]) assert.ok(text.includes("tests/AGENTS.md#the-lines-of-the-part"), "a pointer does not lead to what a line must name");
