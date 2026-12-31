@@ -1,12 +1,12 @@
 "use strict";
-// closing-page: how the developer's decisions at the close reach the report. A case makes a hub folder that waits at its close, runs the packaged sync over it, sends what a page
-// that takes the answers sends, and has the copy's own report.cjs take them, from the saved file or as the hub gives those of the chat. No page sends one yet.
+// closing-page: the developer decides what is left on the closing page. A case makes a hub folder that waits at its close, runs the packaged sync over it, and follows an answer from the
+// press on the built page, or from the chat, to report.json. How the page looks and moves is seen in a browser; what it shows is in canary-closing-view.test.cjs.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm");
 const { spawn, spawnSync } = require("node:child_process");
-const { until, atEnd } = require("./helpers.cjs"), { copies } = require("./channel.cjs");
+const { draw, TOKEN } = require("./page.cjs"), { until, atEnd } = require("./helpers.cjs"), { copies } = require("./channel.cjs");
 
 const NAME = "closing-page", ROOT = path.join(__dirname, ".."), FIX = "Fix it <now>", LATER = "Decide later", WORDS = 'Only <b>"after"</b> May\nand \'not\' ~~before~~ & then';
 const left = (title, more) => ({ of: [], group: "put", mark: "fact", undo: false, title, text: "x", when: "x", leave: "x", size: "x", evidence: "x", why: "x", recommend: FIX, options: [{ name: FIX, text: "x", does: "work" }, { name: LATER, text: "x", does: "later" }], ...more });
@@ -15,7 +15,7 @@ const OK = "ok: report.md: 1 merged, 3 left to do", said = (...of) => of.map(([n
 
 // A hub folder that waits for two decisions, a third being an issue already. `sync`: its sync runs, with an `orca` that only notes what it was asked.
 async function hub(t, root, { sync = true, ...top } = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "closing-answer-"))), at = (...p) => path.join(dir, "hub", ...p), bin = path.join(dir, "bin"), calls = path.join(dir, "calls"), env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "60", VERA_UPDATE_CHECK: "0" };
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "closing-answer-"))), at = (...p) => path.join(dir, "hub", ...p), bin = path.join(dir, "bin"), calls = path.join(dir, "calls"), env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "60", VERA_UPDATE_CHECK: "0", VERA_TRANSCRIPTS: path.join(dir, "transcripts") };
   atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   for (const d of [at(), bin]) fs.mkdirSync(d);
   for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\necho '{}'\n`, { mode: 0o755 });
@@ -35,6 +35,20 @@ async function hub(t, root, { sync = true, ...top } = {}) {
   const post = async (more = {}) => { const { port, token } = live().walk, r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", body: JSON.stringify({ token, kind: "close", ref: "close", ...("shownHash" in more ? {} : { shownHash: asked() }), answers: BOTH, ...more }) }); return [r.status, (await r.json()).why]; };
   const next = async () => { const { at } = live(); await until("the sync's next cycle", () => live()?.at > at); return live(); };
   return { at, run, chat: input => start(input, "report.cjs", at(), "--answers", "-"), read, write, build, asked, live, next, post, edit: change => { const r = read("report.json"); change(r); fs.writeFileSync(at("report.json"), JSON.stringify(r)); }, feedback: () => JSON.parse(run("sync.cjs", "--feedback")), saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")).filter(f => f.endsWith(".json")) : [], calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "" };
+}
+
+// The built page as a browser has it over the hub's files, with nothing moving. `live` null: no sync. A press is refused by the helper where the page draws no such control.
+async function open(h, { state = {}, live = {}, stored = {}, reply = () => [201, {}] } = {}) {
+  assert.equal(h.run("pages.cjs", h.at(), "closing"), "ok: closing.html");
+  const data = fs.readFileSync(h.at("closing.html"), "utf8").match(/id="report">([\s\S]*?)<\/script>/)[1], tabs = { innerHTML: "" }, p = await draw(path.relative(ROOT, h.at("closing.html")), { calm: true, stored, state: { closing: { left: 2 }, ...state }, live: live && { asked: h.asked(), ...live }, parts: { tabs, report: { textContent: data } }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1], fetch: async (url, o) => { const [status, body] = await reply(url, o); return { ok: status < 300, status, json: async () => body }; } });
+  Object.assign(p.ctx, { scrollY: 0, scrollTo() {} });
+  const text = x => x.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[^\S\n]+/g, " ").trim(), dec = () => p.html().match(/<section class="sec" id="dec"[\s\S]*?<\/section>/)[0];
+  const li = n => dec().split(/(?=<li class="tn-ask)/).find(x => x.includes(`data-n="${n}"`)) || "", part = (n, re) => (li(n).match(re) || ["", ""])[1];
+  const press = (n, what, k) => { assert.ok((n ? li(n) : p.html()).includes(`data-do="${what}"${k === undefined ? "" : ` data-k="${k}"`}`), `the page draws ${what} ${k ?? ""} ${n || ""}`); p.press({ "[data-do]": { dataset: { do: what, k }, classList: { add() {} } }, ...(n ? { ".dz": { dataset: { n: String(n) } } } : {}) }); return p.settle(); };
+  return { p, press, dec, li, line: () => text((dec().match(/<p class="none how"[^>]*>([\s\S]*?)<\/p>/) || ["", ""])[1]), alert: () => text((p.html().match(/role="alert">([\s\S]*?)<\/p>/) || ["", ""])[1]), button: () => { const m = p.html().match(/<button [^>]*class="big"([^>]*)>([\s\S]*?)<\/button>/); return m && [text(m[2]), !m[1].includes("disabled")]; },
+    type: (n, value) => { for (const l of p.listeners.filter(l => l.type === "input")) l.fn({ target: { value, closest: q => q === ".dz" ? { dataset: { n: String(n) } } : q === "[data-own]" ? {} : null } }); },
+    // Of each question: "open", what was decided with the words, or "".
+    now: () => [1, 2].map(n => /^<li class="[^"]*\bopen\b/.test(li(n)) ? "open" : text(part(n, /<div class="got">([\s\S]*?)<\/div>/))), words: n => text(part(n, /<textarea[^>]*>([\s\S]*?)<\/textarea>/)) };
 }
 
 for (const { name, root } of copies(NAME)) {
@@ -134,5 +148,95 @@ for (const { name, root } of copies(NAME)) {
       h.edit(r => { const o = r.followUps[0].options; [o[0].text, o[3].text] = before; }); h.build();
       assert.deepEqual(texts(), now, `${lang}: the former words are no words of the hub's own`);
     }
+  });
+
+  test(`${name}: an answer is given, changed and sent: nothing leaves the page before its own button, which waits for every question, and one press sends all of them once`, async t => {
+    const h = await hub(t, root, { sync: false }), at = await open(h), sends = () => at.p.posts.map(x => x.body);
+    assert.deepEqual([at.now(), at.button()], [["open", ""], ["2 decisions are left", false]]);
+    assert.deepEqual([...at.li(1).matchAll(/class="on-l">(.*?)<\/span>/g)].map(m => m[1]), ['Fix it &lt;now&gt;<i class="tag">Recommended</i>', LATER], "the mark stands right after the name");
+    assert.doesNotMatch(at.li(3), /data-do=|textarea/, "one that is an issue is no question");
+    at.type(1, WORDS);
+    await at.press(1, "pick", 0);
+    assert.deepEqual([at.now(), at.button()], [[`${FIX} as recommended ${WORDS} Change the answer`, "open"], ["1 decision is left", false]]);
+    at.p.press({ "[data-do]": { dataset: { do: "send" } } });
+    await at.press(2, "pick", 1);
+    assert.deepEqual([at.now()[1], at.button(), sends()], [`${LATER} recommended: ${FIX} Change the answer`, ["Send the answers and close the hub", true], []]);
+    await at.press(1, "redo");
+    assert.deepEqual([at.now()[0], at.button(), at.words(1)], ["open", ["1 decision is left", false], WORDS], "changing one takes it back, and its words stay");
+    at.p.press({ "[data-do]": { dataset: { do: "send" } } });
+    await at.p.settle();
+    assert.deepEqual(sends(), [], "no send while one question is open");
+    await at.press(1, "pick", 1);
+    await Promise.all([at.press(0, "send"), at.p.press({ "[data-do]": { dataset: { do: "send" } } })]);
+    assert.deepEqual(sends(), [{ token: TOKEN, kind: "close", ref: "close", shownHash: h.asked(), answers: said([1, LATER, WORDS], [2, LATER]) }]);
+    assert.deepEqual([at.button(), at.now().map(x => x.startsWith(LATER)), /data-do=|<textarea/.test(at.p.html())], [null, [true, true], false], "it takes nothing more, and shows what was sent");
+    assert.match(at.line(), /^Your answers are with the hub/);
+    assert.match(at.p.html(), /class="next"><span>All decided\.<\/span>/, "the line in the header stays, so that nothing under it moves");
+    assert.ok(!at.p.html().includes("<b>\"after"), "the words are text");
+    // A hub that did more work first and waits again asks anew, also in a page that sent once.
+    for (const closing of [undefined, { left: 2 }]) { at.p.set({ state: { closing } }); await at.p.tick(); }
+    assert.deepEqual(at.button(), ["Send the answers and close the hub", true]);
+  });
+
+  for (const [lang, own] of [["en", /^[\x20-\x7e]+$/], ["ko", /[가-힣]/]]) test(`${name}, ${lang}: a send that is refused is said in a sentence of its own, and the answers stay`, async t => {
+    const h = await hub(t, root, { sync: false, lang }), seen = new Set();
+    for (const [status, why] of [[409, "sent"], [409, "closed"], [409, "gone"], [409, "changed"], [400, "old"], [409, "missing"], [409, "option"], [409, "words"], [403, "restarted"], [500, undefined], [403, undefined]]) {
+      const at = await open(h, { reply: () => { if (why === "restarted") at.p.set({ live: { asked: h.asked(), walk: { port: 4321, token: "cd".repeat(16) } } }); return [status, { why }]; } }), older = ["changed", "old"].includes(why);
+      await at.press(1, "pick", 0); await at.press(2, "pick", 1); await at.press(0, "send");
+      assert.match(at.alert(), own, `${status} ${why}`);
+      // Of a token that is refused and is still the sync's own, only the general one is true: to press again would never help.
+      if (status === 403 && !why) assert.equal(at.alert(), [...seen].at(-1));
+      else assert.ok(at.alert().length > 20 && !seen.has(at.alert()), `${status} ${why}: ${at.alert()}`);
+      seen.add(at.alert());
+      assert.deepEqual([JSON.parse(Object.values(at.p.stored)[0]).said[1].option, at.dec().includes('data-do="load"'), at.button()?.[1]], [FIX, older, older ? undefined : true], "an older page offers the new one, and every other can send again");
+    }
+  });
+
+  test(`${name}: a reload keeps the draft for the same report, words without an option included, and drops it for another`, async t => {
+    const h = await hub(t, root, { sync: false }), stored = {}, at = await open(h, { stored });
+    at.type(2, WORDS);
+    await at.press(1, "pick", 0);
+    const again = await open(h, { stored });
+    assert.deepEqual([again.now(), again.words(2)], [at.now(), WORDS]);
+    h.edit(r => { r.followUps[1].leave = "y"; });
+    const other = await open(h, { stored });
+    assert.deepEqual([other.now(), other.words(2)], [["open", ""], ""]);
+  });
+
+  test(`${name}: where the page takes no answer it is to read, says why in one line, and shows no draft as decided`, async t => {
+    const h = await hub(t, root, { sync: false }), stored = {}, first = await open(h, { stored }), out = { id: "a", kind: "close", ref: "close", answers: BOTH };
+    assert.match(first.line(), /^Decide them one at a time\. .*files? the issues.*new session/);
+    await first.press(1, "pick", 0);
+    for (const [why, o, line, now] of [["no sync", { live: null }, /takes no answer.*in the hub chat/], ["a sync that stopped", { live: { at: new Date(Date.now() - 180000).toISOString() } }, /takes no answer.*in the hub chat/], ["an older sync", { live: { asked: undefined } }, /takes no answer.*in the hub chat/], ["another report", { live: { asked: "0" } }, /newer page/],
+      ["sent from another page", { live: { answers: [out] } }, /^Your answers are with the hub/, [FIX, LATER]], ["taken by the hub", { state: { closing: { left: 0 } } }, /^The hub has your answers/], ["closed", { state: { closed: true } }, /^The hub is closed/], ["no close yet", { state: { closing: undefined } }, /^This page is to read only/]]) {
+      const at = await open(h, { stored, ...o });
+      assert.match(at.line(), line, why);
+      assert.deepEqual([at.button(), /data-do="(?!load)|<textarea/.test(at.p.html()), at.p.html().includes('data-do="load"'), at.p.posts], [null, false, why === "another report", []], why);
+      assert.deepEqual(at.now().map((x, i) => now ? x.startsWith(now[i]) : x), now ? [true, true] : ["open", ""], why);
+    }
+    // It follows the hub while it is open, and a text that is being typed is left alone until then.
+    assert.deepEqual([first.button() !== null, (first.p.app.innerHTML += " ", await first.p.tick(), first.p.html().endsWith(" "))], [true, true], "no redraw without a reason");
+    first.p.set({ state: { closing: { left: 2 }, closed: true } });
+    await first.p.tick();
+    assert.deepEqual([first.button(), first.now()], [null, ["", "open"]]);
+    first.p.set({ state: null, live: null });
+    await first.p.tick();
+    assert.match(first.line(), /^The hub is closed/, "also once the server of a Claude app hub has ended");
+  });
+
+  // An Orca page is a file, whose origin is "null"; the Claude app's comes from the sync's own server, and the sync takes no other origin there.
+  for (const [runtime, origin] of [["orca", () => "null"], ["claude-app", url => new URL(url).origin]]) test(`${name}, ${runtime}: from the press to the closed hub: the sync saves the page's send, and the page that is built again shows what was decided`, async t => {
+    const h = await hub(t, root, { runtime }), live = await until("the sync to take the close", () => h.live().asked && h.live()), at = await open(h, { live, reply: async (url, o) => { const r = await fetch(url, { ...o, headers: { origin: origin(url) } }); return [r.status, await r.json()]; } });
+    at.type(1, WORDS);
+    await at.press(1, "pick", 0); await at.press(2, "pick", 1); await at.press(0, "send");
+    const [a] = await until("the answer to be saved", () => h.saved().length && h.feedback());
+    assert.deepEqual(a.answers, BOTH);
+    assert.equal(h.build("--answers", a.id), OK);
+    h.write({ closing: { left: 0 } });
+    assert.match(h.run("sync.cjs", "--answered", a.id), /^answered /);
+    h.edit(r => { r.followUps[0].issue = "https://example.com/issues/10"; }); h.build(); h.write({ closing: { left: 0 }, closed: true });
+    const end = await open(h, { state: { closing: { left: 0 }, closed: true }, live: null });
+    assert.deepEqual([end.now(), /issues\/10/.test(end.li(1)), /href="[^"]*after/.test(end.li(1))], [[`${FIX} as recommended ${WORDS}`, `${LATER} recommended: ${FIX}`], true, false]);
+    assert.match(end.p.html(), /To decide <b[^>]*>0<\/b>/);
   });
 }

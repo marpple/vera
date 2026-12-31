@@ -50,9 +50,9 @@ const tickets = html => (parts(html).dec || "").split('<div class="lane-t').slic
 
 const SAID = {
   ko: { names: ["결정", "주의", "결과", "허브의 결정", "멈춘 일"], groups: ["직접 판단하실 것", "추천대로 해도 되는 것"], kinds: { A: "버그", B: "버그 의심", C: "버그 의심", D: "기존 문제", E: "보강할 것", F: "미뤄 둔 일" }, cells: ["언제 문제가 되나", "그대로 두면", "고치는 크기", "근거"], marks: { seen: "재현함", calc: "계산한 값", none: "확인 못 함", fact: "확인한 사실" }, tag: "허브 권장", why: "추천 이유", chat: "채팅에서", bugs: ["버그", "버그 의심"],
-    run: ["마지막 병합 14:20 · 6시간 12분 진행", "마지막 병합 14:20"], empty: ["남은 일이 없습니다.", "따로 알아 두실 것은 없습니다.", "마지막에 따로 확인한 것은 없습니다.", "허브가 혼자 정한 것은 없습니다.", "멈춘 일은 없습니다."], tabs: ["시작", "개발", "마무리"], all: "모두 병합", ci: ["병합", "CI 없음", "노랑은 CI 없이 병합한 PR입니다"], loose: "병합했지만" },
+    run: ["마지막 병합 14:20 · 6시간 12분 진행", "마지막 병합 14:20"], empty: ["남은 일이 없습니다.", "따로 알아 두실 것은 없습니다.", "마지막에 따로 확인한 것은 없습니다.", "허브가 혼자 정한 것은 없습니다.", "멈춘 일은 없습니다."], tabs: ["시작", "개발", "마무리"], all: "모두 병합", ci: ["병합", "CI 없음", "노랑은 CI 없이 병합한 PR입니다"], loose: "병합했지만", count: /지적이 (\d+)건 나왔고, 그중 (\d+)건은 더 할 일이 없습니다. 진행 중에 끝난 (\d+)건은 아래에 없습니다/ },
   en: { names: ["Decisions", "To know", "Results", "The hub's decisions", "Stalls"], groups: ["Yours to judge", "Fine as recommended"], kinds: { A: "Bug", B: "Suspected bug", C: "Suspected bug", D: "Older problem", E: "To improve", F: "Put off" }, cells: ["When it is a problem", "If it is left", "Size of the fix", "Evidence"], marks: { seen: "Reproduced", calc: "Calculated", none: "Not confirmed", fact: "Fact" }, tag: "Recommended", why: "Why", chat: "in the chat", bugs: ["Bugs", "Suspected bugs, not confirmed"],
-    run: ["Last merge 14:20 · ran 6 h 12 min", "Last merge 14:20"], empty: ["Nothing is left to do.", "There is nothing else to know.", "Nothing more was checked at the end.", "The hub decided nothing alone.", "Nothing stood still."], tabs: ["Start", "Development", "Close"], all: "All merged", ci: ["Merged", "No CI", "Yellow is a pull request merged without CI"], loose: "Some of what merged" },
+    run: ["Last merge 14:20 · ran 6 h 12 min", "Last merge 14:20"], empty: ["Nothing is left to do.", "There is nothing else to know.", "Nothing more was checked at the end.", "The hub decided nothing alone.", "Nothing stood still."], tabs: ["Start", "Development", "Close"], all: "All merged", ci: ["Merged", "No CI", "Yellow is a pull request merged without CI"], loose: "Some of what merged", count: /left (\d+) notes that did not block, and (\d+) of them need nothing more. (\d+) settled during the run are not listed/ },
 };
 
 for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
@@ -123,7 +123,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     }
     const { html } = await closing(t, root, { lang }), whole = await closing(t, root, { lang, change: r => { r.other = []; } });
     assert.match(text(html), /feature1/);
-    assert.match(html.split("<section")[0], /<b>2<i>\/3<\/i><\/b>.*<b>5<\/b>/, "two of three merged, and the one that became an issue is decided");
+    assert.match(html.split("<section")[0], /<b>2<i>\/3<\/i><\/b>.*<b data-c="left">5<\/b>/, "two of three merged, and the one that became an issue is decided");
     assert.deepEqual([html, whole.html].map(h => h.includes(S.all)), [false, true], "the stamp only when all merged");
   });
 
@@ -132,6 +132,19 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     assert.deepEqual(Object.keys(all), ["dec", "care", "res", "alone", "stall"], "the five parts and no other");
     assert.deepEqual(Object.keys(all).map(k => [...all[k].matchAll(/<p class="none">(.*?)<\/p>/g)].map(m => m[1])), S.empty.map(s => [s]));
     assert.deepEqual([tickets(html).length, text(html).includes(S.chat), html.includes('class="next"')], [0, false, false]);
+  });
+
+  it("when the run began stands there also where nothing stood still, and no line for a run of which no time is known", async t => {
+    for (const [span, said] of [[WORDS.span, ["2026-11-08 08:08", "2026-11-08 14:20"]], [{ began: "2026-11-08 08:08", merged: "" }, ["2026-11-08 08:08"]], [{ began: "", merged: "" }, []]]) {
+      const { stall } = parts((await closing(t, root, { lang, change: r => Object.assign(r, { stalls: [], span }) })).html);
+      assert.deepEqual([stall.match(/\d{4}-\d\d-\d\d \d\d:\d\d/g) || [], stall.includes("lane-t"), text(stall).includes(S.empty[4])], [said, said.length > 0, true], JSON.stringify(span));
+    }
+  });
+
+  it("each finding nothing is left of has a row of its own, also where one entry joins several, and the count says which it leaves out", async t => {
+    const { rest } = parts((await closing(t, root, { lang, change: r => { r.settled = [{ of: ["N1 r1.1", "N1 r1.3"], why: "settled1" }, { of: [], why: "settled9" }]; r.notes = { raised: 5, done: 2 }; } })).html), rows = rest.split('<div class="rw ').slice(1).map(text);
+    assert.deepEqual(rows.map(r => [r.includes("settled2"), /\bx\b/.test(r), r.match(/settled[19]/)[0]]), [[true, false, "settled1"], [false, true, "settled1"], [false, false, "settled9"]]);
+    assert.deepEqual([text(rest).match(S.count)?.slice(1), rest.match(/<h2>.*?<b[^>]*>(\d+)</)[1]], [["5", "4", "2"], "8"], "four of five: two rows of a review and two that have none, and the rail counts the rows");
   });
 
   it("57 follow-ups all stand there, one of them open", async t => {
@@ -158,17 +171,12 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: one ticket is open at a time, and its question closes it again`, async t => {
-    const { p } = await closing(t, root, { calm: true }), all = [0, 1, 2].map(i => { const on = new Set(i ? [] : ["open"]), q = { setAttribute: (k, v) => { li[k] = String(v); } }, li = { classList: { contains: c => on.has(c), toggle: (c, v) => v ? on.add(c) : on.delete(c) }, querySelector: () => q, getBoundingClientRect: () => ({ top: 0, bottom: 9 }), open: () => on.has("open") }; return li; });
-    assert.ok(p.ctx, "the page has a script of its own");
+    const { p, report } = await closing(t, root, { calm: true }), order = [...report.followUps.filter(e => e.ask), ...report.followUps.filter(e => !e.ask)].map(e => e.n), first = order[0], [a, b] = [order[1], order[2]];
     Object.assign(p.ctx, { scrollY: 0, scrollTo() {} });
-    p.ctx.document.querySelector = s => s === ".dz.open" ? all.find(e => e.open()) || null : null;
-    const press = (i, part) => { p.press({ ".dz": all[i], [part]: {} }); return all.map(e => e.open()); };
-    assert.deepEqual(press(1, ".request-body"), [false, true, false]);
-    assert.deepEqual([all[0]["aria-expanded"], all[1]["aria-expanded"]], ["false", "true"]);
-    assert.deepEqual(press(1, ".request-body"), [false, true, false], "a press on what is open leaves it");
-    assert.deepEqual(press(2, "a"), [false, true, false], "and so does one on a link");
-    assert.deepEqual(press(1, ".ask-q"), [false, false, false]);
-    assert.deepEqual(press(0, ".ask-q"), [true, false, false]);
+    const press = (n, part) => { p.press({ ".dz": { dataset: { n: String(n) } }, [part]: {} }); return tickets(p.html()).filter(d => d.open).map(d => Number(d.n)); };
+    assert.deepEqual([press(a, ".request-body"), (p.html().match(/aria-expanded="true"/g) || []).length], [[a], 1]);
+    assert.deepEqual([press(a, ".request-body"), press(b, "a")], [[a], [a]], "a press on what is open leaves it, and so does one on a link");
+    assert.deepEqual([press(a, ".ask-q"), press(first, ".ask-q")], [[], [first]]);
   });
 
   test(`${name}: the page follows a choice of view and motion made in another tab, and moves by the dashboard's curve and lengths`, async t => {
