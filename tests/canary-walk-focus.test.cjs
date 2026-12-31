@@ -41,8 +41,8 @@ const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r =>
 
 // The page in a window that holds what it writes: its sections, its dock and the form of an answer. chapters: the ones read before.
 // level: the autonomy level the sync answers with, or null where no sync runs and the page has no dock. diff: the round's diff file.
-// ready, mail: whether the sync offers the approval, and what it says still waits for the hub. tops: where the head of each section stands in the window.
-async function open(data, { lang = "en", page = PAGE, chapters = [], level = "low", diff = DIFF, ready = true, mail = [], tops = null } = {}) {
+// pr: the number of the item's pull request when one is open already. ready, mail: whether the sync offers the approval, and what it says still waits for the hub. tops: where the head of each section stands in the window.
+async function open(data, { lang = "en", page = PAGE, chapters = [], level = "low", diff = DIFF, ready = true, mail = [], tops = null, pr } = {}) {
   const on = {}, win = {}, sent = [], scrolled = [], listen = (type, fn) => (on[type] ||= []).push(fn), kept = { "vera-read-/hub/walkthrough.html#S9-w1": JSON.stringify(chapters) };
   const has = (html, q) => {
     const m = /^(?:\[([\w-]+)(?:=(\w+))?\]|#(\w+)|\.(\w+)|(\w+))$/.exec(q);
@@ -57,7 +57,7 @@ async function open(data, { lang = "en", page = PAGE, chapters = [], level = "lo
     Object.defineProperty(b, "innerHTML", { get: () => html, set: v => { html = v; parts = {}; } }); return b; };
   const app = box(), dock = box(), composer = box(), secs = {};
   app.querySelector = () => null;
-  const item = { id: "S9", title: "Sum", status: "walk", phases: 4, base: "main", walkthrough: "S9-w1", reviewedDiff: "aa", head: "abc1234", pr: 7 };
+  const item = { id: "S9", title: "Sum", status: "walk", phases: 4, base: "main", walkthrough: "S9-w1", reviewedDiff: "aa", head: "abc1234", pr };
   const files = { "state.js": ["HUB_STATE", { v: 2, title: "F", repo: "o/r", lang, autonomy: "low", lanes: [{ name: "L", countsAsPr: true, items: [item] }], workers: [], decisions: [], log: [] }],
     "walkthroughs/S9-w1.js": ["HUB_WALK", data], "walkthroughs/S9-w1.diff.js": ["HUB_DIFF", diff], "live.js": ["HUB_LIVE", { ...(level ? { walk: { port: 1, token: "t" } } : {}), answers: [], prs: {} }] };
   const document = { title: "", activeElement: null, documentElement: { style: {}, scrollHeight: 9000 }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: listen,
@@ -643,7 +643,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: the approval is a ticket that na
   await page.send();
   assert.deepEqual(page.sent, [{ ...WHOLE, action: "proceed", text: S.confirm.join(" ") }], "what the ticket shows is what the approval carries");
   // The merge names its pull request too, and what follows it is one sentence.
-  const merge = await (await open(walk(), { lang })).ask("merge");
+  const merge = await (await open(walk(), { lang, pr: 7 })).ask("merge");
   assert.ok(merge.includes(`<dt>PR</dt><dd>#7</dd><dt>${S.facts[1]}</dt>`) && !merge.includes("<ol>"));
   assert.deepEqual(told(merge), S.merge);
   // A file that only lost lines, and one that says no number.

@@ -343,7 +343,8 @@ const L10N = {
     askWhole: "이 PR에 대해 질문하기",
     leads: ["승인하기 전에 직접 판단해야 하는 내용만 모았습니다.", "약속마다 그것을 증명하는 테스트를 붙였습니다. 줄을 누르면 자세한 내용이 열립니다.", "노란 선을 따라 위에서 아래로 실행됩니다. 단계를 누르면 해설의 해당 코드로 이동합니다.", "한 번에 한 장씩 읽습니다. 줄 번호를 누르면 그 줄에 대해 질문할 수 있습니다.", "코드를 쓰지 않은 독립 리뷰어의 지적과 처리 결과입니다.", "이 페이지나 허브 대화에서 주고받은 질문과 답이 여기에 쌓입니다."],
     toc: ["먼저 볼 것", "약속", "흐름", "해설", "리뷰", "질의응답"],
-    readAsk: "읽어 보고 승인해 주세요. 승인하면 허브가 PR을 엽니다.",
+    readAsk: "읽어 보고 승인해 주세요. 승인하면 허브가 PR을 엽니다.", readAskPr: pr => `읽어 보고 워크스루를 승인해 주세요. 이미 열려 있는 ${pr}의 병합 승인은 따로 묻습니다.`,
+    actionsPr: { proceed: "워크스루 승인", confirm: "이 회차를 승인합니다. PR은 이미 열려 있어 작업자가 아직 올리지 않은 커밋만 올립니다. 병합 승인은 따로 묻습니다." },
     leadDone: "이 PR을 읽을 때 주의할 내용입니다.",
     rail: ["먼저<br>볼 것", "약속과<br>증거", "실행<br>흐름", "코드<br>해설", "리뷰와<br>위험", "질의<br>응답"],
     why: "왜",
@@ -531,7 +532,8 @@ const L10N = {
     askWhole: "Ask about this PR",
     leads: ["Only what you must judge yourself before you approve.", "Under each promise, the tests that prove it. Click a line for the details.", "The yellow line runs from top to bottom. Click a step to see its code in the guide.", "One chapter at a time. Click a line number to ask about that line.", "Findings of a reviewer who did not write this code, and what became of them.", "Questions from this page or the hub chat, and their answers, collect here."],
     toc: ["Look first", "Promises", "Flow", "Guide", "Review", "Q&A"],
-    readAsk: "Read it, then approve. The hub opens the PR once you do.",
+    readAsk: "Read it, then approve. The hub opens the PR once you do.", readAskPr: pr => `Read it, then approve the walkthrough. ${pr} is open already, and its merge is asked for separately.`,
+    actionsPr: { proceed: "Approve the walkthrough", confirm: "Approve this round. The PR is open already: the worker pushes what it has not pushed yet. The merge is asked separately." },
     leadDone: "What to keep in mind about this PR.",
     rail: ["Look<br>first", "Proof", "Flow", "Guide", "Review", "Q&A"],
     why: "Why",
@@ -864,7 +866,7 @@ function banner() {
   if (D.afterApproval) return merged ? line(`${T.afterMerged} ${prLink(i)} ${T.mergedDot}`) : S?.autonomy === "high" ? line(`${T.afterOpenHigh} ${prLink(i)}`) : line(`${T.owner(esc(D.owner))}${T.afterOpen} ${prLink(i)}`, true);
   if (merged) return line(`${prLink(i)} ${T.mergedDot}`); // merged on GitHub while its round waited
   if (hubApproves()) return line(open ? `${T.hubReviewPr} ${prLink(i)}` : gone + T.hubReview);
-  if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${open ? T.prOpen(prLink(i)) : gone + (inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet)}`, true);
+  if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${open ? (inbox?.ready ? T.readAskPr : T.prOpen)(prLink(i)) : gone + (inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet)}`, true);
   // Not approved and not waiting for the developer. A PR can be open before that (walkthrough.md, "An open PR without an approved walkthrough"),
   // and the round the hub asks about can be a later one than this page's: the sentence names neither a PR to open nor a round.
   return line(open ? `${T.pendingPr} ${T.prOpen(prLink(i))}` : gone + T.pending);
@@ -1186,11 +1188,13 @@ async function request(action, target = {}, text = "") {
   if (!response.ok) throw Error((await response.json().catch(() => ({}))).why || response.status);
   return response.json();
 }
+// What the answers are called: with the PR open already an approval opens none, and says what it sets off in its place.
+const acts = () => me()?.pr ? { ...T.actions, ...T.actionsPr } : T.actions;
 function updateDock() {
   if (!dock) return;
   dock.hidden = !inbox;
   if (!inbox) return foot();
-  const t = T.actions;
+  const t = acts();
   const btn = a => '<button data-review="'+a+'">'+t[a]+'</button>';
   const enabled = ["very-low","low","medium"].includes(inbox.level);
   // The merge approval of this item, when this page shows its latest round and the sync takes answers (as the dashboard's Merge button).
@@ -1232,7 +1236,7 @@ if (dock && composer && typeof ResizeObserver === "function") for (const e of [d
 const kept = new Map(); // the words of each form that was closed before it was sent, and the section chosen for them, by what the form is about
 async function act(b, a, target) {
     if (!inbox && a !== "copy") return;
-    const t = T.actions, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, draft, near, ...to } = target, label = to.label, key = JSON.stringify(target); // draft: the words the form opens with; near: the form may be about the section in view; key: what the form is about, a note's own words included, since two notes may stand on one line
+    const t = acts(), pr = me()?.pr, status = b.closest(".nb")?.querySelector("[role=status]") || dock.querySelector("[role=status]"), { about, draft, near, ...to } = target, label = to.label, key = JSON.stringify(target); // draft: the words the form opens with; near: the form may be about the section in view; key: what the form is about, a note's own words included, since two notes may stand on one line
     let aim = about; // the place that is sent before the words: a note's, or the section the developer chose
     const room = () => 2000 - (aim ? String(aim).length + 1 : 0); // what the sync takes, less that place
     if (a === "open" || a === "copy") {
@@ -1310,7 +1314,7 @@ async function act(b, a, target) {
           updateDock();
           return;
         }
-        await request(a, a === "proceed" ? {} : to, !plain && aim ? aim + "\n" + text : text);
+        await request(a, a === "proceed" ? { pr } : to, !plain && aim ? aim + "\n" + text : text);
         if (plain) { if (here()) bye(T.approved); refreshMail(); return; }
         kept.delete(key);
         if (here()) shut(true);

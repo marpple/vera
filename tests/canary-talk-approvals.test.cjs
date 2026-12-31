@@ -77,6 +77,10 @@ behaviour(NAME, "an approval's talk starts the same read-only session, and its f
   assert.deepEqual(fs.readdirSync(path.join(h.dir, "talks")).filter(n => n.endsWith(".md")).map(n => n.replace(/\.[0-9a-f]{8}\.md$/, ".<key>.md")).sort(), ["CODE-N3.<key>.md", "K1.md", "PLAN.<key>.md", "merge.N2.<key>.md", "walk.N1.<key>.md"]);
   assert.match(fs.readFileSync(path.join(h.dir, "talks", talkFiles(h, "walk.N1")[0]), "utf8"), /^# Talk about walk\.N1\n\nWhat the developer asked a discussion session under this approval's ticket, and what it answered from the hub folder and the repository\. Material: the developer's answer is what they sent on the ticket, and nothing here approves or orders anything\.\n\nThe approval asked for: Approve the change of N1 \(Limit a page\), walkthrough round N1-w1\n\n## /);
   assert.match(fs.readFileSync(path.join(h.dir, "talks", "K1.md"), "utf8"), /under this decision's ticket[^\n]*\n\nThe question: Which limit does K1 take\?\n/);
+  // With its pull request open already the walkthrough is not "before" one.
+  h.write({ ...h.first, lanes: [{ ...h.first.lanes[0], items: h.first.lanes[0].items.map(i => i.id === "N1" ? { ...i, pr: 40, reviewedDiff: "d9" } : i) }] });
+  await h.talk({ do: "ask", ref: "walk.N1", text: "What does the approval set off?" });
+  assert.ok(h.calls().at(-1).prompt.includes("\nThe change as reviewed, with its pull request #40 open already, at head abc1234.\n"), h.calls().at(-1).prompt);
 });
 
 behaviour(NAME, "nothing typed in a talk is an approval: no answer is written, and the approval's own checks stand as without a talk", async (t, { hub }) => {

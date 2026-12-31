@@ -12,6 +12,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 const { sleep, until, atEnd, wholeFetch, fakeOrca, fakeGh, shownNow } = require("./helpers.cjs");
+const { draw } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const HUB = path.join(ROOT, process.env.VERA_TEST_HUB || "skills/hub");
@@ -957,6 +958,99 @@ test("a walkthrough is approved from the dashboard only at low, for the reviewed
   assert.strictEqual((await h.post({ kind: "walk", ref: "N1", round: "N1-w1" })).status, 409, "on hold: only the chat lifts it");
   h.write(state({ items: [walk], top: { autonomy: "medium" } }));
   assert.deepStrictEqual(h.feedback(), [], "at medium the hub carries the walkthrough on");
+});
+
+// An item whose pull request was open before its walkthrough was approved: it had no button, and the hub's message sent the developer to one (#748).
+const PASSED = [{ verdict: "PASS", head: "d4e5f6a" }], opened = (id, o = {}) => item(id, { status: "walk", phases: 4, walkthrough: `${id}-w1`, reviewedDiff: "0f1e2d3c", reviewHead: "d4e5f6a", head: "aaaaaaa", pr: 41, prUrl: "https://github.com/acme/app/pull/41", ...o });
+const saveRound = (h, id, n = 1, review = PASSED) => { fs.mkdirSync(path.join(h.dir, "walkthroughs"), { recursive: true }); fs.writeFileSync(path.join(h.dir, "walkthroughs", `${id}-w${n}.js`), `window.HUB_WALK = ${JSON.stringify({ item: id, round: n, head: "d4e5f6a", base: "main", title: "T", qa: [], review })};\n`); };
+const TOP = { repo: "acme/app", lang: "en", title: "T", owner: "D", updatedAt: "2026-12-24 10:00" };
+const WITH_PR = { en: { button: "Approve the walkthrough", old: "Approve · open the PR", how: "The PR is open already. After your approval the worker pushes what it has not pushed yet, and the merge is asked for separately.", chat: "The PR is open already. Read the walkthrough, then approve or ask in the hub chat.",
+    confirm: ["Approve this round.", "The PR is open already: the worker pushes what it has not pushed yet.", "The merge is asked separately."], banner: "Read it, then approve the walkthrough. PR #41 is open already, and its merge is asked for separately." },
+  ko: { button: "워크스루 승인", old: "승인 · PR 열기", how: "PR은 이미 열려 있습니다. 승인하면 작업자가 아직 올리지 않은 커밋을 올리고, 병합 승인은 나중에 따로 묻습니다.", chat: "PR은 이미 열려 있습니다. 워크스루를 읽고 허브 대화에서 승인하거나 질문하세요.",
+    confirm: ["이 회차를 승인합니다.", "PR은 이미 열려 있어 작업자가 아직 올리지 않은 커밋만 올립니다.", "병합 승인은 따로 묻습니다."], banner: "읽어 보고 워크스루를 승인해 주세요. 이미 열려 있는 PR #41의 병합 승인은 따로 묻습니다." } };
+
+test("the walkthrough of an open pull request takes an approval for its reviewed round alone, which names the pull request and is no merge", async t => {
+  const items = [opened("N1"), opened("N2"), opened("N3", { reviewHead: "bbbbbbb" }), opened("N4", { walkApproved: "N4-w1", walkDiff: "0f1e2d3c" }), opened("N5", { hold: "until Friday" }), opened("N6", { reviewPending: true }), opened("N7", { status: "ready", phases: 7, walkApproved: "N7-w1" }), opened("N8", { walkPending: true })];
+  const h = await hub(t, state({ items, top: TOP })), at = o => h.write(state({ items: [opened("N1", o)], top: TOP })), yes = { kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c", pr: 41 };
+  const says = async b => { const r = await h.post(b); return r.body.why ? [r.status, r.body.why] : [r.status]; };
+  for (const { id } of items) saveRound(h, id, 1, id === "N2" ? [...PASSED, { verdict: "CHANGES", head: "d4e5f6a" }] : PASSED);
+  await until("live.js to name the rounds", () => h.live()?.walkReady?.length);
+  assert.deepStrictEqual(h.live().walkReady, ["N1", "N8"], "each reviewed round that waits, the one of an upgraded hub included");
+  for (const [id, why, what] of [["N2", "changed", "the reviewer asked for changes"], ["N3", "changed", "not reviewed at this head"], ["N4", "changed", "approved already"], ["N5", "gone", "on hold"], ["N6", "changed", "its review is still owed"], ["N7", "gone", "it waits for its merge alone"]])
+    assert.deepStrictEqual(await says({ ...yes, ref: id, round: id + "-w1" }), [409, why], what);
+  assert.deepStrictEqual(await says({ kind: "merge", ref: "N1", head: "aaaaaaa" }), [409, "gone"], "no merge is asked for yet");
+  for (const [o, what] of [[{ round: "N1-w0" }, "another round"], [{ diff: "ffff" }, "other lines"], [{ pr: undefined }, "a page that offered to open the pull request"], [{ pr: 40 }, "another pull request"]]) assert.deepStrictEqual(await says({ ...yes, ...o }), [409, "changed"], what);
+  assert.deepStrictEqual(h.feedback(), [], "none of these is an answer");
+  assert.deepStrictEqual(await says(yes), [201]);
+  assert.deepStrictEqual(h.feedback().map(a => [a.kind, a.ref, a.round, a.head, a.diff, a.pr, a.stale]), [["walk", "N1", "N1-w1", "d4e5f6a", "0f1e2d3c", 41, undefined]]);
+  assert.deepStrictEqual(await h.walk({ action: "proceed", round: "N1-w1", head: "d4e5f6a", diff: "0f1e2d3c", pr: 41, text: "Yes" }).then(r => [r.status, r.body.why]), [409, "approved"], "one approval for a round, from either page");
+  for (const [o, why] of [[{ walkthrough: "N1-w2" }, /round/], [{ reviewedDiff: "ffff" }, /reviewed code/], [{ pr: 43 }, /pull request/]]) { at(o); assert.match(h.feedback()[0].stale || "", why); }
+  for (const autonomy of ["medium", "high"]) {
+    h.write(state({ items: [opened("N1")], top: { ...TOP, autonomy } }));
+    await until(`no round to approve at ${autonomy}`, () => h.live()?.walkReady?.length === 0);
+    assert.deepStrictEqual(await says(yes), [409, "gone"], autonomy);
+    at(); await until("the round to be back", () => h.live()?.walkReady?.length);
+  }
+});
+
+test("a walkthrough whose pull request GitHub reports as closed or merged takes no approval by a button", async t => {
+  const h = await hub(t, state({ items: [opened("N1"), opened("N2", { pr: 42 }), opened("N3", { pr: 43 })], top: TOP })), gh = fakeGh(path.join(h.dir, "..", "bin"));
+  for (const id of ["N1", "N2", "N3"]) saveRound(h, id);
+  for (const [n, st] of [[41, "OPEN"], [42, "CLOSED"], [43, "MERGED"]]) gh("acme/app", n, { state: st });
+  await until("GitHub's answers", () => Object.keys(h.live()?.prs || {}).length === 3 && h.live().walkReady?.length === 1);
+  assert.deepStrictEqual(h.live().walkReady, ["N1"]);
+  for (const [id, pr] of [["N2", 42], ["N3", 43]]) assert.strictEqual((await h.post({ kind: "walk", ref: id, round: id + "-w1", diff: "0f1e2d3c", pr })).status, 409, id);
+});
+
+for (const lang of ["en", "ko"]) test(`${lang}: the ticket and the walkthrough page of an open pull request offer the same approval, which says what it sets off`, async t => {
+  const T = WITH_PR[lang], top = { ...TOP, lang }, at = o => state({ items: [opened("N1", o)], top }), h = await hub(t, at());
+  saveRound(h, "N1"); saveRound(h, "N1", 2);
+  await until("live.js to name the round", () => h.live()?.walkReady?.length);
+  const page = await openPage(h, "dashboard.html"), walk = await openPage(h, "walkthrough.html", "?w=N1-w1"), plain = s => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  assert.ok(page.row("N1").includes(`data-opt="0" aria-pressed="false">${T.button}</button>`) && page.row("N1").includes(T.how), page.row("N1"));
+  assert.ok(!page.row("N1").includes(T.old) && !page.row("N1").includes(T.chat));
+  // The round or the reviewed lines change between the page and the press.
+  for (const o of [{ walkthrough: "N1-w2" }, { reviewedDiff: "ffff" }]) { h.write(at(o)); await page.click("N1"); assert.deepStrictEqual(h.feedback(), [], JSON.stringify(o)); page.ctx.performance = { now: () => performance.now() + 5000 }; await page.cycle(at()); }
+  assert.ok(walk.parts.reviewDock.innerHTML.includes(`<button data-review="proceed">${T.button}</button>`), walk.parts.reviewDock.innerHTML);
+  assert.ok(plain(walk.parts.app.innerHTML).includes(T.banner), "the page's own line");
+  walk.ask("proceed");
+  assert.ok(T.confirm.every(s => walk.parts.composer.innerHTML.includes(s)) && !walk.parts.composer.innerHTML.includes(T.old), walk.parts.composer.innerHTML);
+  await walk.submit();
+  assert.deepStrictEqual(h.feedback().map(m => [m.action, m.round, m.diff, m.pr, m.text]), [["proceed", "N1-w1", "0f1e2d3c", 41, T.confirm.join(" ")]]);
+  await until("the ticket to hear of it", () => h.live()?.walkAsked?.N1);
+  await page.cycle();
+  assert.doesNotMatch(page.row("N1"), /data-ans=/, "sent from the walkthrough page: the ticket asks nothing more");
+});
+
+for (const lang of ["en", "ko"]) test(`${lang}: a press on the ticket of an open pull request sends the approval of its walkthrough`, async () => {
+  const T = WITH_PR[lang], draws = async (o = {}, s = {}, live = { walkReady: ["N1"] }) => draw(path.relative(ROOT, path.join(HUB, "templates", "dashboard.html")), { state: { lang, lanes: [{ name: "Lane", countsAsPr: true, items: [opened("N1", o)] }], ...s }, live });
+  const ticket = p => (p.html().match(/<ol class="todo">([\s\S]*?)<\/ol>/) || ["", ""])[1], buttons = p => [...ticket(p).matchAll(/data-opt="\d"[^>]*>(?:<span>)?([^<]*)/g)].map(m => m[1]);
+  for (const autonomy of ["low", "very-low"]) {
+    const [open, none] = [await draws({}, { autonomy }), await draws({ pr: undefined, prUrl: undefined }, { autonomy })];
+    assert.deepStrictEqual([buttons(open)[0], buttons(none)[0]], [T.button, T.old], autonomy);
+    assert.deepStrictEqual(buttons(open).slice(1), buttons(none).slice(1), "the same two beside it");
+    assert.ok(!ticket(none).includes(T.how));
+    open.press({ "button[data-ans][data-opt]": { dataset: { ans: "0", opt: "0" }, closest: () => null } });
+    open.listener("submit", "form.say[data-ans]")({ preventDefault() {}, target: { closest: q => q === "form.say[data-ans]" ? { dataset: { ans: "0" }, elements: { t: { value: "" } }, querySelector: () => null, closest: () => null } : null } });
+    await open.settle();
+    assert.deepStrictEqual(open.posts.filter(x => /\/answer$/.test(x.url)).map(({ body: { token, ...b } }) => b), [{ kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c", pr: 41 }]);
+  }
+  for (const autonomy of ["medium", "high"]) assert.strictEqual(ticket(await draws({}, { autonomy })), "", `${autonomy}: no to-do`);
+  for (const [p, says, what] of [[await draws({}, {}, { walkReady: [] }), T.chat, "a round the sync would refuse"], [await draws({ hold: "until Friday" }), "until Friday", "on hold: the ticket stays, and says so"]]) { assert.deepStrictEqual(buttons(p), [], what); assert.ok(ticket(p).includes(says) && !ticket(p).includes(T.how), what); }
+  assert.match(buttons(await draws({ status: "ready", phases: 7, walkApproved: "N1-w1" })).join(), /^(Merge N1|N1 병합),/, "its one approval is the merge");
+});
+
+test("the hub sends the developer only to a place that takes the answer, and follows an approval with a pull request as one", () => {
+  const skill = read("SKILL.md"), walk = read("references", "walkthrough.md"), part = (from, to) => walk.slice(walk.indexOf(from), walk.indexOf(to, walk.indexOf(from) + 5));
+  assert.match(skill, /^\*\*Where they answer\.\*\* Name a button only when the ticket has it at that moment, and for a worker's permission prompt that worker's terminal\. Else name the chat, or no place: \[references\/walkthrough\.md\]\(references\/walkthrough\.md\), "Where you send the developer"\.$/m);
+  assert.doesNotMatch(skill, /waits on a prompt; the dashboard lists it too/);
+  const where = part("## Where you send the developer", "\n## ");
+  for (const re of [/\| A worker's permission prompt \| That worker's terminal/, /\| A walkthrough [^|]*\| [^|]*with its pull request open or not/, /\| A decision \| [^|]*with \`chat\`, the chat alone/, /\| A merge \| [^|]*closed, conflicting, or failing/, /\| An item on hold \| The chat alone[^|]*stays in the list and says that it is on hold: never say that it was taken off/]) assert.match(where, re);
+  assert.match(walk, /with its pull request open already, the first choice is \*\*Approve the walkthrough\*\*/);
+  assert.match(part("| `walk` |", "\n"), /With `pr`, that pull request is open already: do what "Approved" says for an open one\. It is never the approval of its merge/);
+  assert.match(part("- A `proceed`", "\n"), /It approves this round, never a merge/);
+  assert.match(part("- **Check it against the state now.**", "\n"), /its `pr` is the item's, or both have none/);
+  for (const words of ["Approve the walkthrough", "Approve · open the PR"]) assert.ok(read("templates", "dashboard.html").includes(`"${words}"`) && read("templates", "walkthrough.html").includes(`"${words}"`), "the label the text names is the page's");
 });
 
 // A cycle reads state.js at its start and then waits for orca, and wakeHub() reads it before it sends the hub a message: what either
