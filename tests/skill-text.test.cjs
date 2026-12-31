@@ -1492,6 +1492,7 @@ test("step 3 opens the spec in Plannotator through specreview.cjs and reads it o
   assert.match(block, /`decided:`[^\n]*run `read`/);
   assert.match(block, /When the developer answers, run `node <this skill's folder>\/scripts\/specreview\.cjs read <hub>` before anything else/);
   assert.match(block, /\| `approved` \| The spec is confirmed\. Lines after `feedback:` are the developer's words/);
+  assert.match(block, /Write every answer you hold into `spec\.md` before `start`[^\n]*after a change they asked for run `start` again, but leave the page open while they ask to wait\./);
   assert.match(block, /\| `annotated` \| Apply each note after `feedback:` to `spec\.md`[^\n]*run `start` again for the next round/);
   assert.match(block, /\| `dismissed` or `none` \| The page gave no answer: the developer's chat answer to the summary question decides, as without Plannotator/);
   // A page with no decision stays open (the developer may still be writing notes), so the hub ends it itself.
@@ -1534,6 +1535,7 @@ test("what the developer must read is in the question itself or in a message tha
   assert.match(step3, /Keep the summary in the question, so a developer can also answer from the chat alone\./);
   assert.match(step3, /show the two constraint lines with the document each came from in the question itself/);
   assert.match(skill.split("\n").find((l) => l.startsWith("| `question` from a worker |")), /ask the developer \(background, in the question itself,/);
+  assert.match(step3, /\| `changed` \| They approved, but `spec\.md` is not the text the page opened with, so nothing is approved\.[^\n]*run `start` again, say why, and ask the summary question again\./);
   // The page can come back annotated before the later subjects were ever asked: those still follow, and not in this call.
   assert.match(step3, /\| `annotated` \|[^\n]*Ask the summary question again with what changed, in a few lines, at the top of the question itself\. Ask again only that question and what the change left open, with any question of this subject you have not asked yet: the next subject waits until the spec is confirmed \|/);
 });
