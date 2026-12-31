@@ -1546,7 +1546,8 @@ let ACTS = [], sending = null, lastInput = 0, movedAt = 0; // sending: the answe
 const shut = () => !!movedAt && performance.now() - movedAt < 1000;
 const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this page, why a send failed, a text not sent yet
 // By the same key: what the to-do was when that text was written (extra), and the words written before it changed. Those stand beside the field and never in
-// it, so no answer takes them along unseen. They go when a press puts them into the field, or with the next answer that is in: not with a redraw or a time.
+// it, so no answer takes them along unseen. They go when a press puts them into the field, or with an answer whose row settles
+// the to-do: not with "not yet", "not sure" or a typed question, which leave it open, and not with a redraw or a time.
 const WROTE = {}, OLD = {}, joined = (...a) => a.filter(Boolean).join("\n");
 L10N.ko.keptOld = "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다."; L10N.en.keptOld = "You wrote this before the to-do changed. It does not go with the answer you send now.";
 L10N.ko.kept = "여기에 적었지만 허브에 전달되지 않은 내용입니다."; L10N.en.kept = "You wrote this here, but it did not reach the hub.";
@@ -3259,7 +3260,9 @@ async function sendAnswer(n, body, label, el, quick) {
       body: JSON.stringify({ token: f.token, kind: a.kind, ref: a.ref, ...a.extra, ...body }) });
     if (r.status !== 201) { try { why = (await r.json()).why; } catch {} }
     // "sent": the hub already holds an answer to this to-do (from another tab). The row shows that one; a text typed here stays.
-    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if ((DRAFT[a.key] || "").trim() === (body.text || "")) delete DRAFT[a.key]; if ([old, joined(old, body.text)].includes(OLD[a.key])) delete OLD[a.key]; delete PICK[a.key]; } // words they began since then stay
+    if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if ((DRAFT[a.key] || "").trim() === (body.text || "")) delete DRAFT[a.key]; delete PICK[a.key]; // words they began since then stay
+      const settles = !body.explain && (body.kind || a.extra.kind) !== "note" && (body.option ?? body.kind) !== undefined;
+      if ([old, joined(old, body.text)].includes(OLD[a.key])) OLD[a.key] = settles ? "" : old; }
     else if (why !== "sent") FAIL[a.key] = { text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
   } catch { FAIL[a.key] = { text: T.ansFail }; }
   if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));

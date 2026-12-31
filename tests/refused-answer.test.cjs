@@ -31,7 +31,7 @@ async function open(file, lang, state, live, o) {
     type: (id, value) => { const f = form(id); f.elements.t.value = value; typed[id] = { on: p.html(), value }; p.listener("input", "form.say[data-ans]")({ type: "input", ...near("form.say[data-ans]", f) }); },
     send: async id => { submit(form(id)); await p.settle(); },
     keys: async id => { const f = form(id); f.requestSubmit = () => submit(f); p.listener("keydown", "form.say, .opts")({ key: "Enter", metaKey: true, ...near("form.say, .opts > button[data-opt]", { closest: () => ({ querySelector: () => f }) }) }); await p.settle(); },
-    put: id => { const f = form(id), li = { querySelector: () => f }; p.press({ "button[data-put]": { closest: q => q === "li" ? li : { remove() {} } } }); return f.elements.t.value; },
+    put: id => { const f = form(id), li = { querySelector: q => q === "form.say" ? f : q === ".request-body" ? { lastElementChild: { insertAdjacentHTML: (_, html) => { at.said = html; } } } : null }; p.press({ "button[data-put]": { closest: q => q === "li" ? li : { remove() {} } } }); return f.elements.t.value; },
     read: async (s, l, ms) => { p.set({ state: { lang, ...s }, live: l }); await p.tick(); if (ms) { p.set({}); for (let k = 0; k < ms / 5000; k++) await p.tick(); } } });
 }
 const each = (name, fn) => { for (const file of DASHBOARDS) for (const lang of ["ko", "en"]) test(`${file.startsWith("canary") ? "Canary" : "Stable"}, ${lang}: ${name}`, () => fn(SAYS[lang], (...a) => open(file, lang, ...a))); };
@@ -96,6 +96,30 @@ each("a press puts the old words into the field, after what is there, and they g
   assert.deepEqual([a.field("N1"), a.kept("N1")], [`Good now\n${WORDS}`, []]);
   a.pick("N1", 0); await a.send("N1");
   assert.deepEqual(a.posts().map(b => [b.round, b.text]), [["N1-w2", `Good now\n${WORDS}`]]);
+});
+
+each("an answer that leaves the to-do open leaves the old words beside it: not yet, not sure, and a question", async (T, page) => {
+  for (const [k, more] of [[1, ""], [2, ""], [1, "Not this way"], [null, "Why so?"]]) {
+    const a = await page(walk(1), READY), why = `row ${k}, ${more || "nothing typed"}`;
+    a.type("N1", WORDS); await a.read(walk(2), READY);
+    if (more) a.type("N1", more);
+    if (k !== null) a.pick("N1", k);
+    await a.send("N1");
+    assert.deepEqual(a.posts().map(b => [b.kind, b.text]), [["note", more || undefined]], why);
+    a.p.run("for (const k in SENT) delete SENT[k]"); await a.read(walk(2), READY); // the hub handled it, and the same round waits again
+    assert.deepEqual([a.field("N1"), a.kept("N1")], ["", [T.old, HTML, T.put]], why);
+  }
+  const d = { decisions: [dec("K1")] }, b = await page(d, {});
+  b.type("K1", WORDS); await b.read({ decisions: [dec("K1", { text: "Another one?" })] }, {});
+  b.pick("K1", 2); await b.send("K1");
+  assert.equal(b.posts()[0].explain, true);
+  b.p.run("for (const k in SENT) delete SENT[k]"); await b.read({ decisions: [dec("K1", { text: "Another one?" })] }, {});
+  assert.deepEqual(b.kept("K1"), [T.old, HTML, T.put], "a decision they are not sure about");
+  // The to-do changes while such an answer is out: only the words that went with it are over.
+  const c = await page(walk(1), READY); let take; c.reply = () => new Promise(r => { take = r; });
+  c.type("N1", "One"); await c.read(walk(2), READY); c.type("N1", "Two"); c.pick("N1", 1); await c.send("N1");
+  await c.read(walk(3), READY); take(TAKEN); await c.p.settle(); await c.read(walk(3), READY);
+  assert.deepEqual(c.kept("N1"), [T.old, "One", T.put]);
 });
 
 each("words nobody sent are kept through two changes, and those begun while an answer is out are not lost with it", async (T, page) => {
