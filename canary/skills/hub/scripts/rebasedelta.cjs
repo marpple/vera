@@ -76,7 +76,10 @@ if (args.length !== 5 || args.some(a => !a)) fail("usage: node rebasedelta.cjs <
 const [dir, base, head, previous, passed] = args;
 // Every command runs at the top of the work tree, once that is known: git merge-tree names files from the folder it runs in.
 let top = dir;
-const git = (opts, ...a) => execFileSync("git", ["-c", "core.quotePath=false", "-C", top, ...a], { maxBuffer: 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], ...opts });
+// GIT_DIFF_OPTS would win over the lines of context asked for, and diff.suppressBlankEmpty would print an empty unchanged line with
+// nothing before it: templates/diffhash.cjs takes both away, so the hash is the same only without them here too.
+const git = (opts, ...a) => execFileSync("git", ["-c", "core.quotePath=false", "-c", "diff.suppressBlankEmpty=false", "-C", top, ...a],
+  { maxBuffer: 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_DIFF_OPTS: "" }, ...opts });
 const ok = (...a) => { try { return git({}, ...a).toString().trim(); } catch { return null; } };
 const why = e => String(e.stderr || e.message || "").trim().split("\n")[0] || "no message";
 
@@ -170,10 +173,9 @@ function hunks(then, now, name, context) {
   // git can read a name otherwise than it printed it (macOS: one stored decomposed): it then shows nothing for a file that differs,
   // and a comparison that went on would leave the file out without a word.
   if (!printed) fail(`git shows no diff between ${short(then)} and ${short(now)} for a file that differs there (${JSON.stringify(name).slice(0, 60)})`);
-  // Every line but the piece after the last line break. With diff.suppressBlankEmpty git prints an empty unchanged line with nothing
-  // before it: it is read as the space and the nothing it stands for.
-  for (const raw of printed.split("\n").slice(0, -1)) {
-    const text = raw || " ", at = HUNK.exec(text), count = k => at[k] === undefined ? 1 : Number(at[k]);
+  // Every line but the piece after the last line break.
+  for (const text of printed.split("\n").slice(0, -1)) {
+    const at = HUNK.exec(text), count = k => at[k] === undefined ? 1 : Number(at[k]);
     if (at) all.push(hunk = { then: old = Number(at[1]), thenCount: count(2), now: line = Number(at[3]), nowCount: count(4), lines: [], rows: [] });
     else if (hunk) {
       hunk.lines.push(text);

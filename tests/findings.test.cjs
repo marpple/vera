@@ -222,6 +222,9 @@ test("no setting of the developer's git changes what it reads", t => {
   const plain = it.note().out;
   assert.match(plain, /2 left, 0 fixed, 0 the same as another, 1 to look at/);
   for (const name of Object.keys(GIT_SETTINGS)) { it.use(name); assert.strictEqual(it.note().out, plain, name); }
+  t.after(() => delete process.env.GIT_DIFF_OPTS);
+  process.env.GIT_DIFF_OPTS = "-u9";
+  assert.strictEqual(it.note().out, plain, "GIT_DIFF_OPTS");
 });
 
 test("it refuses, with the reason, and leaves the record as it was", t => {

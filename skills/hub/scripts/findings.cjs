@@ -107,7 +107,7 @@ const count = (record, outcome) => record.findings.filter(f => f.outcome === out
 
 function note(hub, item, worktree) {
   const git = (...args) => {
-    try { return execFileSync("git", ["-C", worktree, "--literal-pathspecs", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 }); }
+    try { return execFileSync("git", ["-C", worktree, "--literal-pathspecs", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_DIFF_OPTS: "" } }); }
     catch { return null; }
   };
   const [top, head] = (git("rev-parse", "--show-toplevel", "HEAD^{commit}") || "").split("\n");

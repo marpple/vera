@@ -19,7 +19,7 @@
    two forms never give the same hash for one diff: the new one hashes a "vera diffhash 2" first line.
    The flags past the pipeline's own only pin what default config already gives, so diff.submodule, diff.algorithm,
    diff.relative, diff.orderFile, diff.context, diff.interHunkContext, diff.indentHeuristic, diff.ignoreSubmodules,
-   and textconv attributes cannot change the hash.
+   diff.suppressBlankEmpty, textconv attributes, and GIT_DIFF_OPTS in the environment cannot change the hash.
    DIFFHASH_MAX_BUFFER (bytes, default 256 MiB) caps the diff it reads. */
 "use strict";
 const crypto = require("crypto");
@@ -37,7 +37,10 @@ const v1 = args[0] === "--v1";
 if (v1) args.shift();
 if (args.length !== 3 || args.some(a => !a)) fail("usage: node diffhash.cjs [--v1] <dir> origin/<base> <head>");
 const [dir, base, head] = args;
-const git = (opts, ...a) => execFileSync("git", ["-c", "core.quotePath=false", "-C", dir, ...a], { maxBuffer: 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], ...opts });
+// GIT_DIFF_OPTS would win over --unified=1: with -u0 a line moved past its neighbours keeps the hash, and with -u3 a clean rebase
+// changes it. With diff.suppressBlankEmpty an empty neighbour has no " " before it and drops out of the kept lines.
+const git = (opts, ...a) => execFileSync("git", ["-c", "core.quotePath=false", "-c", "diff.suppressBlankEmpty=false", "-C", dir, ...a],
+  { maxBuffer: 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_DIFF_OPTS: "" }, ...opts });
 const ok = (...a) => { try { return git({}, ...a).toString().trim(); } catch { return null; } };
 
 if (ok("rev-parse", "--is-inside-work-tree") !== "true") fail(`${dir} is not a git work tree`);
