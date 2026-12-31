@@ -26,6 +26,7 @@ function given(skill) {
     status: three[0], leftover: three.find((c) => c.includes("--cached --binary")), older: three.find((c) => c.startsWith("mv ")),
     inside: three.find((c) => c.includes("/scripts/nested.cjs ")),
     loose: three.find((c) => c.includes(" rev-list ")), keep: three.find((c) => c.includes(" branch ")),
+    stashed: three.find((c) => c.includes("/autostash")), merging: three.find((c) => c.endsWith(" MERGE_AUTOSTASH")), unstash: three.find((c) => c.includes("-autostash-<n>")),
   };
 }
 const { text, ...cmd } = given("skills/hub");
@@ -205,6 +206,10 @@ function stepThree(lab, dir, skill) {
   if (!inside || inside.code !== 0 || inside.out !== "" || /^.M /m.test(run(c.status).out)) return "stop";
   for (let n = 1, loose; c.loose && ((loose = run(c.loose)).code !== 0 || loose.out !== ""); n++)
     if (loose.code !== 0 || run(c.keep.replace("<commit>", loose.out.split("\n")[0]).replace("<n>", n)).code !== 0) return "stop";
+  // The hub reads the files the first command names, those of them that are there, and takes what the second one prints.
+  const files = c.stashed ? run(c.stashed).out.split("\n").filter((f) => f && fs.existsSync(f)) : [];
+  const aside = [...files.map((f) => fs.readFileSync(f, "utf8")), c.merging ? run(c.merging).out : ""].map((s) => s.trim()).filter(Boolean);
+  for (const commit of aside) if (run(c.unstash.replace("<commit>", commit)).code !== 0) return "stop";
   return dirty ? "go on, with --force" : "go on";
 }
 const CHANNELS = ["skills/hub", "canary/skills/hub"];
@@ -241,6 +246,35 @@ for (const skill of CHANNELS) {
       lab.sh("git checkout -q --detach && git commit -q --allow-empty -m later");
       assert.strictEqual(stepThree(lab, lab.wt, skill), "stop", "a name that is taken is refused");
       assert.strictEqual(lab.sh("git rev-parse feat-a-detached-1").out.trim(), head, "and keeps its commits");
+    });
+
+  // With rebase.autoStash (or merge.autoStash) git sets the uncommitted work aside in a commit that only a file in the git folder of
+  // the worktree names: no status, patch, ref or stash list shows it, and removing the worktree deletes that file.
+  for (const [how, start] of [["a rebase", "git -c rebase.autoStash=true rebase main"], ["a rebase of the apply backend", "git -c rebase.autoStash=true rebase --apply main"], ["a merge", "git -c merge.autoStash=true merge main"]])
+    test(`the cleanup of a worktree ${how} stopped keeps the work git had set aside (${skill})`, (t) => {
+      const lab = gitLab(t), dir = linked(lab), change = (word, where) => { lab.write({ "app.txt": `${word}\n` }, where); lab.sh(`git commit -qam ${word}`, where); };
+      change("feature", dir);
+      change("main", lab.wt);
+      lab.write({ "other.txt": "not committed\n" }, dir);
+      assert.notStrictEqual(lab.sh(start, dir).code, 0, "it stops at the conflict");
+      assert.strictEqual(fs.readFileSync(path.join(dir, "other.txt"), "utf8"), "other\n", "git set the work aside");
+      assert.strictEqual(stepThree(lab, dir, skill), "go on, with --force");
+      assert.strictEqual(lab.sh(`git worktree remove --force ${dir}`).code, 0);
+      lab.sh("git branch -D feat-a"); // step 5 for a merged pull request
+      assert.strictEqual(lab.sh("git show feat-a-autostash-1:other.txt").out, "not committed\n");
+      // As the text says, for the developer who wants it back.
+      assert.strictEqual(lab.sh(given(skill).text.cleanup.match(/`(git stash apply [^`]+)`/)[1].replace("<branch>", "feat-a").replace("<n>", "1")).code, 0);
+      assert.strictEqual(fs.readFileSync(path.join(lab.wt, "other.txt"), "utf8"), "not committed\n");
+      // A name that is taken is refused, and keeps its commit.
+      const kept = lab.sh("git rev-parse feat-a-autostash-1").out;
+      lab.sh("git checkout -q . && git worktree prune");
+      const again = path.join(lab.root, "linked");
+      lab.sh(`git worktree add -q -b feat-a ${again} main~1`);
+      change("again", again);
+      lab.write({ "other.txt": "later\n" }, again);
+      assert.notStrictEqual(lab.sh(start, again).code, 0);
+      assert.strictEqual(stepThree(lab, again, skill), "stop");
+      assert.strictEqual(lab.sh("git rev-parse feat-a-autostash-1").out, kept);
     });
 
   test(`the cleanup of a rebase that keeps merges keeps the side branch it already rebased (${skill})`, (t) => {
