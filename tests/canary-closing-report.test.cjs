@@ -29,7 +29,7 @@ function hub(t, root, state = {}) {
   put("state.js", js("HUB_STATE", { title: "Night", lang: "en", lanes: [{ name: "Base", items: [item, { id: "N2", title: "Send a mail", status: "todo" }] }], decisions: [], log: [], ...state }));
   put("reviews/N1.findings.json", JSON.stringify({ item: "N1", rounds: 1, findings: [finding("r1.1", "unconfirmed"), finding("r1.2", "tests"), finding("r1.3", "late")] }));
   put("walkthroughs/N1-w1.js", js("HUB_WALK", { unverified: ["Nobody tried Safari."], followups: [] }));
-  const run = (from = root) => { const r = spawnSync(process.execPath, [path.join(ROOT, from, "skills/hub/scripts/report.cjs"), dir], { encoding: "utf8" }); assert.equal(r.stderr, ""); return { status: r.status, lines: r.stdout.trimEnd().split("\n") }; };
+  const run = (from = root) => { const r = spawnSync(process.execPath, [path.join(ROOT, from, "skills/hub/scripts/report.cjs"), dir], { encoding: "utf8", env: { ...process.env, TZ: "Asia/Seoul" } }); assert.equal(r.stderr, ""); return { status: r.status, lines: r.stdout.trimEnd().split("\n") }; };
   const json = () => JSON.parse(fs.readFileSync(path.join(dir, "report.json"), "utf8"));
   const say = change => { const r = json(); change(r); put("report.json", JSON.stringify(r)); };
   const md = () => fs.existsSync(path.join(dir, "report.md")) ? fs.readFileSync(path.join(dir, "report.md"), "utf8") : "";
@@ -187,6 +187,26 @@ for (const { name, root } of copies(NAME)) {
     h.put("state.js", js("HUB_STATE", { title: "Night", lang: "en", lanes: [] }));
     h.say(r => { delete r.span; });
     assert.ok(h.run().lines.some(l => l.includes('"began"')) && !h.run().lines.some(l => l.includes('"merged"')));
+  });
+
+  test(`${name}: the run began when the dashboard says it did, and the hub is asked only where no record holds it`, t => {
+    const h = hub(t, root);
+    h.put("live.js", js("HUB_LIVE", { startedAt: "2026-11-08T00:05:30.000Z" }));
+    h.run();
+    h.say(r => { r.span = { merged: "" }; });
+    assert.ok(!about(h, "began").length, "it is not asked for");
+    assert.equal(h.json().span.began, "2026-11-08 09:05", "in local time");
+    h.fill();
+    assert.equal(h.run().status, 0);
+    assert.ok(h.md().includes("The run began at 2026-11-08 09:05."), "the record wins over another time in report.json, so the report and the dashboard name one");
+    // Without a time in it, or with a file that cannot be read, the hub's own time stands, and is asked for where there is none.
+    for (const live of [js("HUB_LIVE", {}), js("HUB_LIVE", { startedAt: "1970-01-01T00:00:00.000Z" }), "window.HUB_LIVE = {"]) {
+      h.put("live.js", live);
+      h.fill();
+      assert.deepEqual([h.run().status, h.json().span.began], [0, "2026-11-08 09:00"], live);
+      h.say(r => { delete r.span.began; });
+      assert.equal(about(h, "began").length, 1, live);
+    }
   });
 
   test(`${name}: a value of another form in a new field is refused by its entry, and nothing is written`, t => {

@@ -3,7 +3,7 @@
 // Builds a hub's final report from its own records (cleanup.md, "Closing the hub", step 4). The facts come from the records, the words for
 // the developer from the hub, and no report is written while a record stands nowhere or an entry has no words.
 //   node <this skill's folder>/scripts/report.cjs <hub folder>
-// It reads state.js, archive.js, reviews/, walkthroughs/ and the names in handoff/, and writes report.json and report.md, no other file.
+// It reads state.js, archive.js, live.js, reviews/, walkthroughs/ and the names in handoff/, and writes report.json and report.md, no other file.
 // report.json is the one source of the report. Each run takes the facts anew and keeps every word of the hub. The hub writes:
 //   lead         text: what became of the feature, one or two sentences
 //   noCi         [id]     the merged items no CI ran for
@@ -28,7 +28,8 @@
 //   kept         [text]   each kept branch, and each patch and bundle in handoff/, by its file name
 //   checks       [{ title, text, ok }]   what was checked at the end of the run, what came out, and whether it passed
 //   stalls       [{ item, title, text, minutes }]   what stood still during the run and for how long. item: its id, or "" for the whole run
-//   span         { began, merged }   when the run began and the last pull request merged, as "YYYY-MM-DD HH:MM", "" when no record says it
+//   span         { began, merged }   when the run began and the last pull request merged, as "YYYY-MM-DD HH:MM", "" when no record says it. The
+//                script takes began from live.js, where the dashboard has it from; the hub writes it only where it is not there
 //   next         text: in a stage hub, the stages that can start now, and what the others wait for
 //   deleted      [text]   what the developer had deleted of the folder after the close
 // A list that is null was not answered yet; [] says there is nothing.
@@ -179,8 +180,12 @@ function facts(hub) {
   // A run of archive.cjs that was cut short leaves a decision in both files.
   const alone = new Map([...list(archive.decisions), ...list(state.decisions)].filter(d => isObj(d) && d.by === "hub" && d.status === "answered" && d.id !== "HIGH-TOLD")
     .map(d => ({ id: String(d.id || ""), text: String(d.text || ""), answer: String(d.answer || "") })).map(d => [JSON.stringify(d), d]));
+  // When the hub's folder was made, which the dashboard shows as the start of the run. No close waits for a file of the sync.
+  let live = {};
+  try { live = run(fs.readFileSync(path.join(hub, "live.js"), "utf8")).HUB_LIVE || {}; } catch {}
+  const at = Date.parse(live.startedAt), began = at > 0 ? new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", " ") : null;
   const left = names(path.join(hub, "handoff")).filter(n => /\.(patch|bundle)$/i.test(n)).sort();
-  return { state, items, other, records, raised, done, alone: [...alone.values(), ...aside], left };
+  return { state, items, other, records, raised, done, alone: [...alone.values(), ...aside], left, began };
 }
 
 // What in report.json has another form than the head of this file says, or null. The hub wrote it, so it is said and never dropped.
@@ -278,7 +283,7 @@ function merge(old, now) {
   if (nowhere.length) miss("stalls", `no item is called ${nowhere.map(e => e.item).join(", ")}`);
   // Where no pull request merged, there is no time of the last one.
   const { began = null, merged = null } = old.span || {};
-  out.span = { ...old.span, began, merged: merged ?? (now.items.some(i => i.pr) ? null : "") };
+  out.span = { ...old.span, began: now.began ?? began, merged: merged ?? (now.items.some(i => i.pr) ? null : "") };
   for (const [key, what] of Object.entries(SPAN)) if (out.span[key] === null) miss("span", `write "${key}", ${what}, as "YYYY-MM-DD HH:MM", or "" when no record says it`);
   const strange = list(out.noCi).filter(id => !now.items.some(i => i.id === id));
   if (strange.length) miss("noCi", `no merged item is called ${strange.join(", ")}`);

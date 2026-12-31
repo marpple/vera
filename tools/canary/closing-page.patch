@@ -19,7 +19,7 @@ index 0000000..be5e439
 +</body>
 +</html>
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
-index 93b3957..4f8c1c4 100644
+index 93b3957..c342337 100644
 --- a/skills/hub/references/cleanup.md
 +++ b/skills/hub/references/cleanup.md
 @@ -46,14 +46,19 @@ When the last item merged, or when the developer closes the hub early (park or d
@@ -40,7 +40,7 @@ index 93b3957..4f8c1c4 100644
     - `offBaseline` names each worker you started off the baseline model or effort, with its reason ([worker-model.md](worker-model.md)). `kept` names each kept branch, and each patch and bundle in `<hub>/handoff/` by its file name, with what it is: a leftover, or work that a later pull request took in. `next` is only for a stage hub. These lists, `noCi` and `specChanges` hold plain sentences.
 +   - `checks` names each check of the whole that ran at the end, such as the suite on the base branch: `title`, what came out as `text`, and `ok`, false for one that failed. Do not run a check only to fill the list.
 +   - `stalls` names what stood still, by the times of the log: the `item`, or "" for the whole run, `title` for what stopped, `text` for why and how it went on, and `minutes`, which the words do not repeat. Leave out one whose length no record says.
-+   - `span` holds in local time when the run `began` (`orca orchestration run-show --id <runId> --full --json`, or the oldest line of the log where you know its day) and when the last pull request `merged` (`gh pr view <n> --json mergedAt`), or "" where no record says it.
++   - `span` holds when the run `began`, which the script writes and asks for only where the hub folder does not record it, and when the last pull request `merged` (`gh pr view <n> --json mergedAt`), both in local time, or "" where no record says it.
     - The hub folder and the dashboard tab stay as the record. The report is saved before `closed: true` (step 2), so that a session that ends in between leaves an open hub, which a new session finishes, and never a closed one with no report. Once step 3 is done, give the same report in the chat.
     - The last sentence of the report says that the hub is closed and that this session may be closed. In the chat, when a question of step 5 or 6 follows the report, say it after the answer to the last one.
  5. **Where the follow-ups go.** The script numbers the follow-ups through the whole report. When it lists one, end the report in the chat with one question ([SKILL.md](../SKILL.md), "How a question reads"): which of them to file as issues in the repo. Their numbers, all of them, and none are each an answer.
@@ -115,10 +115,15 @@ index 71b2c69..efa9c13 100644
  const WORK = /\.(patch|bundle)$/i;
  // A name as a file system that ignores case and Unicode form holds it.
 diff --git a/skills/hub/scripts/report.cjs b/skills/hub/scripts/report.cjs
-index 96937d2..3641e86 100644
+index 96937d2..f28f478 100644
 --- a/skills/hub/scripts/report.cjs
 +++ b/skills/hub/scripts/report.cjs
-@@ -7,10 +7,18 @@
+@@ -3,14 +3,22 @@
+ // Builds a hub's final report from its own records (cleanup.md, "Closing the hub", step 4). The facts come from the records, the words for
+ // the developer from the hub, and no report is written while a record stands nowhere or an entry has no words.
+ //   node <this skill's folder>/scripts/report.cjs <hub folder>
+-// It reads state.js, archive.js, reviews/, walkthroughs/ and the names in handoff/, and writes report.json and report.md, no other file.
++// It reads state.js, archive.js, live.js, reviews/, walkthroughs/ and the names in handoff/, and writes report.json and report.md, no other file.
  // report.json is the one source of the report. Each run takes the facts anew and keeps every word of the hub. The hub writes:
  //   lead         text: what became of the feature, one or two sentences
  //   noCi         [id]     the merged items no CI ran for
@@ -140,13 +145,14 @@ index 96937d2..3641e86 100644
  //                issue: the link, once it is filed
  //   settled      [{ of, why }]    records nothing is left of: fixed since, verified since, or not true
  //   alone        the script fills it with the decisions the hub took alone and the findings it set aside ("<item> overruled.<i>", with the reason
-@@ -18,10 +26,14 @@
+@@ -18,10 +26,15 @@
  //   specChanges  [text]   each line of the spec the developer changed, with what it said before
  //   offBaseline  [text]   each worker started off the baseline model or effort, with the reason
  //   kept         [text]   each kept branch, and each patch and bundle in handoff/, by its file name
 +//   checks       [{ title, text, ok }]   what was checked at the end of the run, what came out, and whether it passed
 +//   stalls       [{ item, title, text, minutes }]   what stood still during the run and for how long. item: its id, or "" for the whole run
-+//   span         { began, merged }   when the run began and the last pull request merged, as "YYYY-MM-DD HH:MM", "" when no record says it
++//   span         { began, merged }   when the run began and the last pull request merged, as "YYYY-MM-DD HH:MM", "" when no record says it. The
++//                script takes began from live.js, where the dashboard has it from; the hub writes it only where it is not there
  //   next         text: in a stage hub, the stages that can start now, and what the others wait for
  //   deleted      [text]   what the developer had deleted of the folder after the close
  // A list that is null was not answered yet; [] says there is nothing.
@@ -156,7 +162,7 @@ index 96937d2..3641e86 100644
  //   "<item> r<round>.<i>"     a finding that did not block, and that nobody fixed or set aside (reviews/<item>.findings.json, or the saved verdicts)
  //   "<item> later.<i>"        later work the last walkthrough names
  //   "<item> unverified.<i>"   what the last walkthrough says nobody verified
-@@ -40,7 +52,10 @@ const { savedRounds } = require("./findings.cjs");
+@@ -40,7 +53,10 @@ const { savedRounds } = require("./findings.cjs");
  const GROUPS = ["bug", "old", "more", "put"];
  const GROUP_OF = { unconfirmed: "bug", late: "bug", existing: "old" }; // every other kind, and none, would make it better
  const LISTS = ["noCi", "specChanges", "offBaseline", "kept"];
@@ -168,7 +174,7 @@ index 96937d2..3641e86 100644
  const FACTS = ["feature", "items", "other", "notes", "records"];
  const WORDS = {
    en: {
-@@ -49,8 +64,12 @@ const WORDS = {
+@@ -49,8 +65,12 @@ const WORDS = {
      left: "What is left", none: "Nothing is left to do.", groups: { seen: "Bugs", bug: "Suspected bugs, not confirmed", old: "Problems from before this work", more: "What would make it better", put: "Put off" },
      count: (all, done) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block. ${done === all ? all === 1 ? "It needs nothing more" : "None of them needs anything more" : `${done} of them ${done === 1 ? "needs" : "need"} nothing more`}.`,
      aside: (item, what) => `The review of ${item} said: "${what}". The hub set it aside:`,
@@ -181,7 +187,7 @@ index 96937d2..3641e86 100644
    },
    ko: {
      title: f => `${f}: 최종 보고서`, merged: "병합한 PR", table: ["항목", "PR", "병합 커밋", "달라진 점", "리뷰", "워크스루"], rounds: n => `${n}회`, noCi: "CI 없음",
-@@ -58,16 +77,35 @@ const WORDS = {
+@@ -58,16 +78,35 @@ const WORDS = {
      left: "남은 일", none: "남은 일이 없습니다.", groups: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
      count: (all, done) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, ${done === all ? "모두" : `그중 ${done}건은`} 더 할 일이 없습니다.`,
      aside: (item, what) => `${item} 리뷰의 지적을 받아들이지 않았습니다: "${what}".`,
@@ -217,7 +223,18 @@ index 96937d2..3641e86 100644
  
  function load(file, global, mayBeMissing) {
    let text;
-@@ -147,10 +185,11 @@ function facts(hub) {
+@@ -141,16 +180,21 @@ function facts(hub) {
+   // A run of archive.cjs that was cut short leaves a decision in both files.
+   const alone = new Map([...list(archive.decisions), ...list(state.decisions)].filter(d => isObj(d) && d.by === "hub" && d.status === "answered" && d.id !== "HIGH-TOLD")
+     .map(d => ({ id: String(d.id || ""), text: String(d.text || ""), answer: String(d.answer || "") })).map(d => [JSON.stringify(d), d]));
++  // When the hub's folder was made, which the dashboard shows as the start of the run. No close waits for a file of the sync.
++  let live = {};
++  try { live = run(fs.readFileSync(path.join(hub, "live.js"), "utf8")).HUB_LIVE || {}; } catch {}
++  const at = Date.parse(live.startedAt), began = at > 0 ? new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", " ") : null;
+   const left = names(path.join(hub, "handoff")).filter(n => /\.(patch|bundle)$/i.test(n)).sort();
+-  return { state, items, other, records, raised, done, alone: [...alone.values(), ...aside], left };
++  return { state, items, other, records, raised, done, alone: [...alone.values(), ...aside], left, began };
+ }
  
  // What in report.json has another form than the head of this file says, or null. The hub wrote it, so it is said and never dropped.
  function misshaped(r) {
@@ -230,7 +247,7 @@ index 96937d2..3641e86 100644
    for (const [key, fields] of Object.entries(ENTRIES)) {
      if (r[key] === undefined || r[key] === null) continue;
      if (!Array.isArray(r[key]) || !r[key].every(isObj)) return `"${key}" has to be a list of { } entries`;
-@@ -158,7 +197,11 @@ function misshaped(r) {
+@@ -158,7 +202,11 @@ function misshaped(r) {
        for (const f of fields) if (!text(e[f])) return `${key} ${i + 1}: "${f}" has to be a text`;
        if (key !== "alone" && e.of !== undefined && !(Array.isArray(e.of) && e.of.every(id => typeof id === "string"))) return `${key} ${i + 1}: "of" has to be a list of records, such as ["N1 r1.1"]`;
        if (key === "followUps" && e.group && !GROUPS.includes(e.group)) return `${key} ${i + 1}: "group" is one of ${GROUPS.join(", ")}`;
@@ -243,7 +260,7 @@ index 96937d2..3641e86 100644
      }
    }
    return null;
-@@ -167,9 +210,10 @@ function misshaped(r) {
+@@ -167,9 +215,10 @@ function misshaped(r) {
  // The hub's words on this run's facts, and what is still missing.
  function merge(old, now) {
    const missing = [], miss = (where, what) => missing.push(`missing: ${where}: ${what}`), taken = new Map();
@@ -255,7 +272,7 @@ index 96937d2..3641e86 100644
    // A number can come to name another record, when a file is repaired or a list gets shorter. The words were about the old one.
    const was = isObj(old.records) ? old.records : {}, same = id => now.records[id] && (!was[id] || was[id].what === now.records[id].what);
    for (const x of Object.values(mine).flat().filter(x => !x.blank)) x.of = x.of.map(id => {
-@@ -184,28 +228,33 @@ function merge(old, now) {
+@@ -184,28 +233,33 @@ function merge(old, now) {
      for (const id of x.of) taken.set(id, x.where);
    }
    const [settled, care, followUps] = [mine.settled, mine.care, mine.followUps].map(xs => xs.filter(x => !x.gone).map(x => ({ ...x.e, of: x.of })));
@@ -298,7 +315,7 @@ index 96937d2..3641e86 100644
    const sorted = shown.map((e, i) => [e, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([e], i) => ({ n: i + 1, ...e }));
  
    // A decision is known by its id and its words: the id alone can be missing, or stand twice.
-@@ -221,6 +270,16 @@ function merge(old, now) {
+@@ -221,6 +275,16 @@ function merge(old, now) {
      out[key] = old[key] ? old[key].filter(said) : null;
      if (!out[key]) miss(key, "write the list, or [] when there is nothing");
    }
@@ -310,12 +327,12 @@ index 96937d2..3641e86 100644
 +  if (nowhere.length) miss("stalls", `no item is called ${nowhere.map(e => e.item).join(", ")}`);
 +  // Where no pull request merged, there is no time of the last one.
 +  const { began = null, merged = null } = old.span || {};
-+  out.span = { ...old.span, began, merged: merged ?? (now.items.some(i => i.pr) ? null : "") };
++  out.span = { ...old.span, began: now.began ?? began, merged: merged ?? (now.items.some(i => i.pr) ? null : "") };
 +  for (const [key, what] of Object.entries(SPAN)) if (out.span[key] === null) miss("span", `write "${key}", ${what}, as "YYYY-MM-DD HH:MM", or "" when no record says it`);
    const strange = list(out.noCi).filter(id => !now.items.some(i => i.id === id));
    if (strange.length) miss("noCi", `no merged item is called ${strange.join(", ")}`);
    // The whole name: one can end like another.
-@@ -238,7 +297,7 @@ const flat = s => String(s).replace(/\s*\n\s*/g, " ").trim();
+@@ -238,7 +302,7 @@ const flat = s => String(s).replace(/\s*\n\s*/g, " ").trim();
  
  // The walkthroughs are linked as files: the page of the report can come from a server that ends with the hub.
  function markdown(r, lang, files) {
@@ -324,7 +341,7 @@ index 96937d2..3641e86 100644
    const section = (title, lines) => { if (lines.length) md.push(`## ${title}`, lines.join("\n")); };
    const link = i => i.pr ? i.prUrl ? `[#${i.pr}](${i.prUrl})` : `#${i.pr}` : "";
    if (r.items.length) {
-@@ -248,23 +307,29 @@ function markdown(r, lang, files) {
+@@ -248,23 +312,29 @@ function markdown(r, lang, files) {
    }
    section(w.checked, r.items.filter(i => i.checked).map(i => `- ${i.id}: ${flat(i.checked)}`));
    section(w.after, r.items.flatMap(i => i.after.map(a => `- ${i.id}: ${flat(a)}`)));
