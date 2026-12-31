@@ -210,6 +210,18 @@ for (const { name, root } of copies(FEATURE)) for (const lang of ["ko", "en"]) {
       assert.equal((await page(file, { lang, turns })).html, none, JSON.stringify(turns));
   });
 
+  // A worker's own words show only while it is at work, and one that waits for its turn is not: the line of the turn stands alone, once, with no empty line in its place.
+  test(`${name}, ${lang}: while the turn waits, its line stands alone in place of the worker's words or of what ended its turn, and they are back after it`, async () => {
+    const said = "The last sentence.", cut = lang === "ko" ? "오류로 멈췄습니다" : "Stopped by an error", times = (text, of) => text.split(of).length - 1;
+    for (const [worker, shown] of [[{ at: ago(1), say: said }, said], [{ at: ago(1), say: null }, ""], [{ at: ago(1), state: "done", say: said, stop: "error" }, cut]]) for (const sum of [false, true]) {
+      const label = JSON.stringify({ worker, sum }), p = await page(file, { lang, sum, worker }), after = await page(file, { lang, sum, worker, turns: null });
+      const [place, then] = [p, after].map(x => sum ? x.short : x.card);
+      for (const text of [p.row, place]) assert.deepEqual([times(text, say(2)), times(text, said), times(text, cut), /▸|· *$/.test(text)], [1, 0, 0, false], `${label}: ${text}`);
+      assert.doesNotMatch(p.html, /<div>\s*(▸\s*)?<\/div>/, label);
+      for (const text of [after.row, then]) assert.deepEqual([times(text, say(2)), !shown || times(text, shown) === 1], [0, true], `${label}, after it: ${text}`);
+    }
+  });
+
   test(`${name}, ${lang}: a prompt, a review and a stopped sync keep what is true of them`, async () => {
     const wait = { wait: { source: "hook", since: 1 }, waits: [{ wait: { source: "hook", since: 1 }, terminal: "term_1" }] };
     assert.ok(!(await page(file, { lang, worker: wait })).row.includes(say(2)), "the prompt is what the developer has to see");
