@@ -38,17 +38,27 @@ async function hub(t, root, { sync = true, ...top } = {}) {
 }
 
 // The built page as a browser has it over the hub's files, with nothing moving. `live` null: no sync. A press is refused by the helper where the page draws no such control.
-async function open(h, { state = {}, live = {}, stored = {}, reply = () => [201, {}] } = {}) {
+async function open(h, { state = {}, live = {}, stored = {}, calm = true, reply = () => [201, {}] } = {}) {
   assert.equal(h.run("pages.cjs", h.at(), "closing"), "ok: closing.html");
-  const data = fs.readFileSync(h.at("closing.html"), "utf8").match(/id="report">([\s\S]*?)<\/script>/)[1], tabs = { innerHTML: "" }, p = await draw(path.relative(ROOT, h.at("closing.html")), { calm: true, stored, state: { closing: { left: 2 }, ...state }, live: live && { asked: h.asked(), ...live }, parts: { tabs, report: { textContent: data } }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1], fetch: async (url, o) => { const [status, body] = await reply(url, o); return { ok: status < 300, status, json: async () => body }; } });
+  const data = fs.readFileSync(h.at("closing.html"), "utf8").match(/id="report">([\s\S]*?)<\/script>/)[1], tabs = { innerHTML: "" }, p = await draw(path.relative(ROOT, h.at("closing.html")), { calm, stored, state: { closing: { left: 2 }, ...state }, live: live && { asked: h.asked(), ...live }, parts: { tabs, report: { textContent: data } }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1], fetch: async (url, o) => { const [status, body] = await reply(url, o); return { ok: status < 300, status, json: async () => body }; } });
   Object.assign(p.ctx, { scrollY: 0, scrollTo() {} });
   const text = x => x.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[^\S\n]+/g, " ").trim(), dec = () => p.html().match(/<section class="sec" id="dec"[\s\S]*?<\/section>/)[0];
   const li = n => dec().split(/(?=<li class="tn-ask)/).find(x => x.includes(`data-n="${n}"`)) || "", part = (n, re) => (li(n).match(re) || ["", ""])[1];
-  const press = (n, what, k) => { assert.ok((n ? li(n) : p.html()).includes(`data-do="${what}"${k === undefined ? "" : ` data-k="${k}"`}`), `the page draws ${what} ${k ?? ""} ${n || ""}`); p.press({ "[data-do]": { dataset: { do: what, k }, classList: { add() {} } }, ...(n ? { ".dz": { dataset: { n: String(n) } } } : {}) }); return p.settle(); };
-  return { p, press, dec, li, line: () => text((dec().match(/<p class="none how"[^>]*>([\s\S]*?)<\/p>/) || ["", ""])[1]), alert: () => text((p.html().match(/role="alert">([\s\S]*?)<\/p>/) || ["", ""])[1]), button: () => { const m = p.html().match(/<button [^>]*class="big"([^>]*)>([\s\S]*?)<\/button>/); return m && [text(m[2]), !m[1].includes("disabled")]; },
+  const near = (n, what, k) => ({ "button, a": {}, "[data-do]": { dataset: { do: what, k }, classList: { add() {} } }, ".dz": n && { dataset: { n: String(n) } } });
+  const press = (n, what, k) => { assert.ok((n ? li(n) : p.html()).includes(`data-do="${what}"${k === undefined ? "" : ` data-k="${k}"`}`), `the page draws ${what} ${k ?? ""} ${n || ""}`); p.press(near(n, what, k)); return p.settle(); };
+  return { p, press, near, dec, li, line: () => text((dec().match(/<p class="none how"[^>]*>([\s\S]*?)<\/p>/) || ["", ""])[1]), alert: () => text((p.html().match(/role="alert">([\s\S]*?)<\/p>/) || ["", ""])[1]), button: () => { const m = p.html().match(/<button [^>]*class="big"([^>]*)>([\s\S]*?)<\/button>/); return m && [text(m[2]), !m[1].includes("disabled")]; },
     type: (n, value) => { for (const l of p.listeners.filter(l => l.type === "input")) l.fn({ target: { value, closest: q => q === ".dz" ? { dataset: { n: String(n) } } : q === "[data-own]" ? {} : null } }); },
     // Of each question: "open", what was decided with the words, or "".
     now: () => [1, 2].map(n => /^<li class="[^"]*\bopen\b/.test(li(n)) ? "open" : text(part(n, /<div class="got">([\s\S]*?)<\/div>/))), words: n => text(part(n, /<textarea[^>]*>([\s\S]*?)<\/textarea>/)) };
+}
+
+// A press as a browser hands it on, which began at `from` and ended at `to`: a mouse or a finger goes down and clicks, a key clicks the button it goes down on unless that is prevented. Whether it reached the page.
+const HOW = { "a mouse or a finger": ["pointerdown", { detail: 1 }], "Enter": ["keydown", { key: "Enter" }], "Space": ["keydown", { key: " " }] }, HELD = ["keydown", { key: "Enter", repeat: true }];
+async function tap(p, [down, more], near, from, to = from, meanwhile) {
+  let no = false; const fire = (type, timeStamp, what) => { let stopped = false; for (const l of [true, false].flatMap(c => p.listeners.filter(l => l.type === type && l.capture === c))) if (!stopped) l.fn({ type, timeStamp, ...what, target: { closest: s => near[s] || null }, preventDefault() { no = true; }, stopImmediatePropagation() { stopped = true; } }); };
+  fire(down, from, more); await meanwhile?.();
+  if (!no) fire("click", to, { detail: 0, ...more });
+  await p.settle(); return !no;
 }
 
 for (const { name, root } of copies(NAME)) {
@@ -176,6 +186,57 @@ for (const { name, root } of copies(NAME)) {
     // A hub that did more work first and waits again asks anew, also in a page that sent once.
     for (const closing of [undefined, { left: 2 }]) { at.p.set({ state: { closing } }); await at.p.tick(); }
     assert.deepEqual(at.button(), ["Send the answers and close the hub", true]);
+  });
+
+  for (const calm of [true, false]) test(`${name}, ${calm ? "with no motion" : "in motion"}: a press counts only for what stood there to be read when it began, by a mouse, a finger or a key, and a held key presses once`, async t => {
+    const h = await hub(t, root, { sync: false });
+    for (const [how, keys] of Object.entries(HOW)) {
+      let clock = 1e6;
+      const at = await open(h, { calm, reply: () => [409, { why: "option" }] }), { p } = at, focus = [], decided = () => at.now().filter(x => x && x !== "open").length, sends = () => p.posts.length;
+      assert.equal(await tap(p, keys, at.near(1, "pick", 0), 0), false, `${how}: begun before the page was drawn`);
+      Object.assign(p.ctx, { performance: { now: () => clock }, setTimeout: fn => fn() });
+      p.app.querySelector = s => ({ focus: () => focus.push(s), getBoundingClientRect: () => ({ top: 0, bottom: 0 }) });
+      // What the page has just drawn takes no press for a moment, however long it is held, and then it does.
+      const after = async (what, near, count) => {
+        const was = count();
+        for (const ms of [0, 120, 400, 790]) assert.deepEqual([await tap(p, keys, near, clock + ms, clock + ms + 900), await tap(p, HELD, near, clock + 2000), count()], [false, false, was], `${how}, ${ms} ms after ${what}`);
+        await tap(p, keys, near, clock += 810);
+        assert.equal(count(), was + 1, `${how}, later than ${what}`);
+      };
+      await at.press(1, "pick", 0); await after("an answer", at.near(2, "pick", 1), decided);
+      await at.press(1, "redo"); await after("an answer is opened again", at.near(1, "pick", 1), decided);
+      assert.equal(focus.at(-1), ".dock p", "after the last answer the focus is on what sends nothing");
+      assert.match(p.html(), /<footer class="dock"><div><p tabindex="-1">(?:(?!<button|<a |tabindex).)*<button [^>]*class="big"/, "and the button is one Tab away");
+      await after("the last answer", at.near(0, "send"), sends);
+      await after("a refusal", at.near(0, "send"), sends);
+      p.set({ state: { closing: { left: 0 } } });
+      assert.equal(await tap(p, keys, { "button, a": {}, a: {} }, clock += 810, clock + 900, () => p.tick()), false, `${how}: begun before the hub changed the page`);
+    }
+  });
+
+  test(`${name}: a sync that starts again, a reply that is lost, a second tab and a page opened as a file leave the page right`, async t => {
+    const h = await hub(t, root, { sync: false }), stored = {}, out = { id: "a", kind: "close", ref: "close", answers: BOTH }, both = async o => { const at = await open(h, o); await at.press(1, "pick", 0); await at.press(2, "pick", 1); return at; };
+    // The first live.js of a sync that starts has no walk, no answers and nothing it asks, since its server does not listen yet.
+    let clock = 1e6;
+    const start = { live: { walk: undefined, answers: undefined, asked: undefined } }, at = await open(h, { stored });
+    at.p.ctx.performance = { now: () => clock };
+    await at.p.tick(); at.p.set(start); clock += 5000; await at.p.tick();
+    assert.ok(at.button(), "one reading without them takes nothing away");
+    clock += 10000; await at.p.tick();
+    assert.deepEqual([at.button(), /in the hub chat/.test(at.line())], [null, true], "a sync that stays so takes none");
+    for (const [why, change, reply, said, line, button] of [
+      ["refused by a sync that starts", start, [403, {}], /^Could not send/, /^Decide/, true], ["saved, and the reply lost", { live: { asked: h.asked(), answers: [out] } }, [500, {}], /^$/, /^Your answers are with the hub/, undefined],
+      ["lost, and no sync", { live: { asked: h.asked(), at: new Date(0).toISOString() } }, [500, {}], /did not confirm/, /in the hub chat/, undefined]]) {
+      const one = await both({ reply: () => { one.p.set(change); return reply; } });
+      await one.press(0, "send");
+      assert.match(one.alert(), said, why); assert.match(one.line(), line, why); assert.equal(one.button()?.[1], button, why);
+    }
+    const a = await open(h, { stored }), b = await open(h, { stored });
+    await a.press(1, "pick", 0); await b.press(2, "pick", 1);
+    assert.deepEqual((await open(h, { stored })).now().map(x => !!x && x !== "open"), [true, true], "neither tab drops the draft of the other");
+    const app = await open(h, { state: { runtime: "claude-app" } });
+    app.p.ctx.location.protocol = "file:"; await app.p.tick();
+    assert.deepEqual([app.button(), /opened as a file.*in the hub chat/.test(app.line())], [null, true]);
   });
 
   for (const [lang, own] of [["en", /^[\x20-\x7e]+$/], ["ko", /[가-힣]/]]) test(`${name}, ${lang}: a send that is refused is said in a sentence of its own, and the answers stay`, async t => {

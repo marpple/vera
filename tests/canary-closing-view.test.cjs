@@ -197,6 +197,7 @@ for (const { name, root } of copies(NAME)) {
     assert.match(of(".figs"), /background: var\(--ph\)/);
     assert.deepEqual([...new Set(rules.filter(r => /--clay|#ffdc00/.test(r.body)).map(r => r.selector.split(" ").at(-1)))].sort(), [".way-r", "b"]);
     for (const link of ["main a", "#app .filed a"]) assert.match(rules.filter(r => r.selector.split(", ").includes(link)).map(r => r.body).join(), /color: var\(--ph\)/, `${link} takes the colour of the stage, over the dashboard's yellow for a link in a ticket`);
+    assert.deepEqual(rules.filter(r => r.selector.startsWith('html[lang="en"]')).map(r => [r.selector.split(" ").at(-1), r.at.join(), /font-size: 11px/.test(r.body)]), [["h2", "@media (min-width: 461px)", true], ["small.kd", "", true]], "an English label is small enough not to break inside a word, across the rail and in the stub of a ticket");
     assert.ok(rules.some(r => r.selector === ".dz.open > .request-body > .sug" && /display: none/.test(r.body)), "the copy that fades in an open ticket keeps its line");
   });
 }

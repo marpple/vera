@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f7985be
 --- /dev/null
 +++ b/skills/hub/pages/closing.html
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,293 @@
 +<!doctype html>
 +<html lang="en" data-phase="close">
 +<head>
@@ -18,7 +18,7 @@ index 0000000..f7985be
 +html { overflow-anchor: none; } body { padding-bottom: 24px; }
 +main a, #app .filed a { color: var(--ph); text-underline-offset: 3px; } main .node .links a:is(:hover, :focus-visible) { color: var(--ph); }
 +/* the header */
-+.top .ticket { overflow: visible; } .top .ticket .figs { background: var(--ph); } html .top.top .ticket .about { padding-right: var(--in); } .sec > .rail-h { --rail-bg: var(--ph-rail); } @media (min-width: 601px) { html[lang="en"] .sec > .rail-h h2 { font-size: 11px; } } .top.top .identity b, .top .next { color: var(--ph); } .top .next b { background: var(--ph); } .top span.next > span { white-space: normal; }
++.top .ticket { overflow: visible; } .top .ticket .figs { background: var(--ph); } html .top.top .ticket .about { padding-right: var(--in); } .sec > .rail-h { --rail-bg: var(--ph-rail); } @media (min-width: 461px) { html[lang="en"] .sec > .rail-h h2 { font-size: 11px; } } .top.top .identity b, .top .next { color: var(--ph); } .top .next b { background: var(--ph); } .top span.next > span { white-space: normal; }
 +.word { display: block; margin: 0 0 auto; font: 900 41px/1.05 var(--sans); letter-spacing: -.07em; white-space: nowrap; } html[data-view="s"] .word { margin: 0; font-size: 30px; } @media (max-width: 460px) { html:not([data-view="l"], [data-view="s"]) .word { font-size: 33px; } }
 +.top .lead-s { margin: -6px 0 16px; max-width: 62ch; color: var(--text-2); font-size: var(--f15, 15px); line-height: 1.55; } html[data-view="s"] .top .lead-s { order: 5; grid-column: 1 / -1; margin: 0; }
 +.mark { position: absolute; z-index: 2; right: var(--in); top: 24px; display: grid; place-items: center; min-width: 118px; padding: 9px 14px 8px; border: 3px solid var(--ph); border-radius: 4px; color: var(--ph); font: 900 25px/1.15 var(--sans); letter-spacing: -.04em; transform: rotate(-7deg); opacity: .92; } .mark small { font: 700 12px/1.3 var(--sans); letter-spacing: 0; }
@@ -35,7 +35,7 @@ index 0000000..f7985be
 +.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: var(--gap); } .cards .node .t { padding-right: 6.6em; font-size: var(--f15, 16px); } @media (min-width: 601px) { html:is([data-view="s"], [data-view="l"]) .cards .node .t { padding-right: 5.4em; } } .cards .k-noci { --s: var(--watch); } .cards .node .links { padding-inline: 4px; } .cards .node .links > * { white-space: nowrap; }
 +@media (max-width: 600px) { .cards .node .t { padding-right: 0; padding-top: 18px; } .cards .node .links { padding-inline: 1px; } .cards .node .links > * { letter-spacing: -.07em; } }
 +/* a decision: blue is the developer's to judge, grey is one the hub's choice would settle. One is open in full, the others are a line */
-+ol.todo.todo.todo > li.dz.t2 > .stub { background: var(--text-3); --edge: #55574f; } ol.todo.todo.todo > li.dz .stub small.kd { display: block; margin-top: 7px; font: 600 12px/1.35 var(--sans); letter-spacing: -.03em; }
++ol.todo.todo.todo > li.dz.t2 > .stub { background: var(--text-3); --edge: #55574f; } ol.todo.todo.todo > li.dz .stub small.kd { display: block; margin-top: 7px; font: 600 12px/1.35 var(--sans); letter-spacing: -.03em; } html[lang="en"] ol.todo.todo.todo > li.dz .stub small.kd { margin-inline: -4px; font-size: 11px; letter-spacing: -.05em; }
 +ol.todo.todo.todo.todo > li.dz > .request-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-inline: var(--in); container-type: inline-size; } ol.todo.todo.todo.todo > li.dz > .request-body > * { order: 0; grid-column: 1; grid-row: auto; min-width: 0; margin-block: 0; }
 +.dz button.ask-q { all: unset; display: block; width: 100%; box-sizing: border-box; cursor: pointer; } .dz button.ask-q:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; } .dz .what { display: block; margin: 0; color: var(--text-2); font-size: var(--f15, 15px); line-height: 1.55; max-width: 76ch; }
 +.dz:not(.open) { cursor: pointer; } .dz:not(.open) > .request-body { padding-block: 13px; } .dz:not(.open):hover > .request-body { background: #ffffff0a; } .dz:not(.open) > .stub { padding-block: 11px; } .dz:not(.open) > .request-body > .q.q { font-size: var(--f15, 15px); } .dz:not(.open) > .request-body > :not(.q, .sug, .filed, .got) { display: none !important; }
@@ -88,8 +88,8 @@ index 0000000..f7985be
 +  ko: { tabs: ["시작", "개발", "마무리"], loop: "PR마다 워크스루", merged: "병합", left: "남은 결정", all: "모두 병합", next: "남은 일 보기 ↘", last: at => `마지막 병합 ${at}`, ran: t => `${t} 진행`, long: (h, m) => [h && `${h}시간`, m && `${m}분`], began: at => `시작 ${at}`,
 +    secs: { dec: "결정", care: "주의", res: "결과", alone: "허브의 결정", stall: "멈춘 일", rest: "그 밖의 기록" }, none: { dec: "남은 일이 없습니다.", care: "따로 알아 두실 것은 없습니다.", res: "병합한 PR이 없습니다.", checks: "마지막에 따로 확인한 것은 없습니다.", alone: "허브가 혼자 정한 것은 없습니다.", stall: "멈춘 일은 없습니다." },
 +    lines: { read: "이 화면은 읽기만 합니다. 여기에 대해 여쭐 것이 있으면 허브가 채팅에서 번호로 여쭤봅니다.", take: "하나씩 정해 주세요. 맨 아래 단추를 누르시기 전에는 아무것도 보내지 않습니다. 이슈는 허브가 닫기 전에 등록하고, 다른 일은 새 세션이 맡을 때까지 보고서에 남습니다.", chat: "허브의 동기화가 멈췄거나 예전 버전이어서 지금은 여기서 답을 받지 않습니다. 허브 채팅에서 번호로 답해 주세요.",
-+      old: "이보다 새로운 화면이 있어 여기서는 답을 받지 않습니다.", sent: "답을 허브에 보냈습니다. 허브가 이슈를 등록하고 닫습니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", done: "허브가 답을 받아 마무리하고 있습니다.", closed: "허브가 닫혀 이 화면은 읽기만 합니다." },
-+    fails: { sent: "이 결정들의 답이 이미 허브에 있어 다시 보내지 않았습니다.", closed: "허브가 이미 닫혀 답을 보내지 않았습니다.", gone: "허브가 더는 이 결정을 기다리지 않아 답을 보내지 않았습니다.", missing: "답과 보고서의 질문이 서로 맞지 않아 저장하지 않았습니다. 화면을 새로 고쳐 주세요.", option: "보고서에 없는 선택지가 있어 저장하지 않았습니다. 화면을 새로 고쳐 주세요.", words: "덧붙이신 말이 너무 깁니다. 결정마다 2,000자까지 보낼 수 있습니다.", token: "허브의 동기화가 다시 시작되었습니다. 한 번 더 눌러 주세요.", changed: "답이 닿기 전에 보고서가 바뀌어 저장하지 않았습니다.", old: "허브가 업데이트되기 전의 화면이어서 저장하지 않았습니다.", net: "보내지 못했습니다. 답은 이 화면에 남아 있습니다. 다시 누르시거나 허브 채팅에서 답해 주세요." },
++      file: "파일로 연 화면이어서 여기서는 답을 받지 않습니다. 허브가 드린 링크로 여시거나 허브 채팅에서 번호로 답해 주세요.", old: "이보다 새로운 화면이 있어 여기서는 답을 받지 않습니다.", sent: "답을 허브에 보냈습니다. 허브가 이슈를 등록하고 닫습니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", done: "허브가 답을 받아 마무리하고 있습니다.", closed: "허브가 닫혀 이 화면은 읽기만 합니다." },
++    fails: { lost: "허브가 답을 받았는지 확인하지 못했습니다.", sent: "이 결정들의 답이 이미 허브에 있어 다시 보내지 않았습니다.", closed: "허브가 이미 닫혀 답을 보내지 않았습니다.", gone: "허브가 더는 이 결정을 기다리지 않아 답을 보내지 않았습니다.", missing: "답과 보고서의 질문이 서로 맞지 않아 저장하지 않았습니다. 화면을 새로 고쳐 주세요.", option: "보고서에 없는 선택지가 있어 저장하지 않았습니다. 화면을 새로 고쳐 주세요.", words: "덧붙이신 말이 너무 깁니다. 결정마다 2,000자까지 보낼 수 있습니다.", token: "허브의 동기화가 다시 시작되었습니다. 한 번 더 눌러 주세요.", changed: "답이 닿기 전에 보고서가 바뀌어 저장하지 않았습니다.", old: "허브가 업데이트되기 전의 화면이어서 저장하지 않았습니다.", net: "보내지 못했습니다. 답은 이 화면에 남아 있습니다. 다시 누르시거나 허브 채팅에서 답해 주세요." },
 +    load: "새 화면 열기", opts: "선택지", own: "덧붙일 말이 있으면 여기에 적고 위의 답을 눌러 주세요", ownName: "덧붙일 말", redo: "답 바꾸기", same: "추천과 같음", but: name => `추천은 ${name}`, have: (n, all) => `결정 ${n} / ${all}`, wait: n => `정하실 것이 ${n}건 남았습니다`, go: "답을 보내고 허브 닫기", going: "보내는 중입니다", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 닫습니다."], ask: ["직접 판단하실 것", "되돌리기 어렵거나 확인하지 못한 것입니다"], rec: ["추천대로 해도 되는 것", "누르면 설명이 열립니다"], kinds: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
 +    cells: ["언제 문제가 되나", "그대로 두면", "고치는 크기", "근거"], marks: { seen: "재현함", calc: "계산한 값", none: "확인 못 함", fact: "확인한 사실" }, sug: "추천:", why: "추천 이유", tag: "허브 권장", filed: "등록한 이슈:",
 +    care: ["알고 계셔야 하는 것", "병합했지만 확인이 덜 된 부분도 있습니다"], res: "PR별 결과", noCi: "노랑은 CI 없이 병합한 PR입니다", ci: ["병합", "CI 없음"], walk: "워크스루", rounds: n => `독립 리뷰 ${n}회`, record: "검토 기록", after: "승인하신 뒤에 바뀐 것:", checks: "종료 점검", ok: ["통과", "실패"],
@@ -98,8 +98,8 @@ index 0000000..f7985be
 +  en: { tabs: ["Start", "Development", "Close"], loop: "a walkthrough for each PR", merged: "Merged", left: "To decide", all: "All merged", next: "What is left ↘", last: at => `Last merge ${at}`, ran: t => `ran ${t}`, long: (h, m) => [h && `${h} h`, m && `${m} min`], began: at => `Began ${at}`,
 +    secs: { dec: "Decisions", care: "To know", res: "Results", alone: "The hub's decisions", stall: "Stalls", rest: "Also on record" }, none: { dec: "Nothing is left to do.", care: "There is nothing else to know.", res: "No pull request merged.", checks: "Nothing more was checked at the end.", alone: "The hub decided nothing alone.", stall: "Nothing stood still." },
 +    lines: { read: "This page is to read only. What the hub has to ask about these, it asks in the chat, by number.", take: "Decide them one at a time. Nothing is sent before you press the button at the foot of the page. The hub files the issues before it closes, and other work stays in the report until a new session takes it.", chat: "This page takes no answer now, since the hub's sync stopped or is an older one. Answer by number in the hub chat.",
-+      old: "There is a newer page than this one, so it takes no answer here.", sent: "Your answers are with the hub. It files the issues and closes. To change one, say so in the hub chat.", done: "The hub has your answers and is closing.", closed: "The hub is closed, and this page is to read only." },
-+    fails: { sent: "The hub already has answers to these, so nothing was sent again.", closed: "The hub is closed already, so nothing was sent.", gone: "The hub no longer waits for these decisions, so nothing was sent.", missing: "Your answers and the questions of the report do not match, so nothing was saved. Load this page again.", option: "One answer is no option of the report, so nothing was saved. Load this page again.", words: "Your words are too long: 2,000 characters fit with each decision.", token: "The hub's sync was started again. Press the button once more.", changed: "The report changed before your answers arrived, so nothing was saved.", old: "This page is from before an update of the hub, so nothing was saved.", net: "Could not send them. Your answers are still on this page: press again, or answer in the hub chat." },
++      file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat.", old: "There is a newer page than this one, so it takes no answer here.", sent: "Your answers are with the hub. It files the issues and closes. To change one, say so in the hub chat.", done: "The hub has your answers and is closing.", closed: "The hub is closed, and this page is to read only." },
++    fails: { lost: "The hub did not confirm that it has your answers.", sent: "The hub already has answers to these, so nothing was sent again.", closed: "The hub is closed already, so nothing was sent.", gone: "The hub no longer waits for these decisions, so nothing was sent.", missing: "Your answers and the questions of the report do not match, so nothing was saved. Load this page again.", option: "One answer is no option of the report, so nothing was saved. Load this page again.", words: "Your words are too long: 2,000 characters fit with each decision.", token: "The hub's sync was started again. Press the button once more.", changed: "The report changed before your answers arrived, so nothing was saved.", old: "This page is from before an update of the hub, so nothing was saved.", net: "Could not send them. Your answers are still on this page: press again, or answer in the hub chat." },
 +    load: "Open the new page", opts: "Options", own: "Anything to add? Write it here, then press an answer above", ownName: "Your own words", redo: "Change the answer", same: "as recommended", but: name => `recommended: ${name}`, have: (n, all) => `Decided ${n} / ${all}`, wait: n => `${n} decision${n === 1 ? " is" : "s are"} left`, go: "Send the answers and close the hub", going: "Sending", ready: ["All decided.", "All decided. The button at the foot closes the hub."], ask: ["Yours to judge", "Hard to undo, or not confirmed"], rec: ["Fine as recommended", "Press one to read it"], kinds: { seen: "Bug", bug: "Suspected bug", old: "Older problem", more: "To improve", put: "Put off" },
 +    cells: ["When it is a problem", "If it is left", "Size of the fix", "Evidence"], marks: { seen: "Reproduced", calc: "Calculated", none: "Not confirmed", fact: "Fact" }, sug: "Recommended:", why: "Why", tag: "Recommended", filed: "Filed as an issue:",
 +    care: ["What you should know", "Some of what merged was not fully checked"], res: "Each pull request", noCi: "Yellow is a pull request merged without CI", ci: ["Merged", "No CI"], walk: "Walk", rounds: n => `${n} independent review${n === 1 ? "" : "s"}`, record: "Record", after: "Changed after you approved it:", checks: "Checks at the end", ok: ["Passed", "Failed"],
@@ -115,13 +115,18 @@ index 0000000..f7985be
 +const rows = (list, look = "") => list.map(([s, t, p = [], more = ""]) => `<div class="rw ${look}"><span class="s">${s}</span><div>${t && `<b class="t">${t}</b>`}${p.filter(Boolean).map(x => `<p>${x}</p>`).join("")}${more}</div></div>`).join("");
 +
 +// What the hub and its sync say now, read as the dashboard reads them: `asked` in live.js is the report the sync takes the decisions for.
-+let S = null, L = null, sent = null, old = false, busy = false, fail = "", now = 0;
++let S = null, L = null, way = null, sent = null, old = false, busy = false, fail = "", now = 0;
 +const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
-+const read = async () => { const [s, l] = await Promise.all([load("state.js", "HUB_STATE"), load("live.js", "HUB_LIVE")]); if (s?.closing && S && !S.closing) sent = null; /* it did more work first, and waits anew */ S = s || S; L = l || L; }; // nothing: a file that is being written, or a server that ended with its hub; what was read before still holds
++const read = async () => {
++  const [s, l] = await Promise.all([load("state.js", "HUB_STATE"), load("live.js", "HUB_LIVE")]);
++  if (s?.closing && S && !S.closing) sent = null; // it did more work first, and waits anew
++  if (l?.walk) way = { walk: l.walk, asked: l.asked, answers: l.answers, until: performance.now() + 12000 };
++  S = s || S; L = l && !l.walk && performance.now() < way?.until ? { ...l, ...way } : l || L; // nothing: a file that is being written, or a server that ended with its hub; what was read before still holds. No walk: a sync that starts and does not listen yet, for a reading or two
++};
 +const out = () => sent || (Array.isArray(L?.answers) ? L.answers : []).find(a => a?.kind === "close" && a.answers && (!a.shownHash || a.shownHash === asked))?.answers;
-+const mode = () => S?.closed ? "closed" : S && !S.closing ? "read" : S?.closing.left === 0 ? "done" : old || L?.asked && L.asked !== asked ? "old" : out() ? "sent" : L?.asked && L.walk && Date.now() - Date.parse(L.at) < 120000 ? "take" : "chat";
++const mode = () => S?.closed ? "closed" : S && !S.closing ? "read" : S?.closing.left === 0 ? "done" : old || L?.asked && L.asked !== asked ? "old" : out() ? "sent" : S?.runtime === "claude-app" && location.protocol === "file:" ? "file" : L?.asked && L.walk && Date.now() - Date.parse(L.at) < 120000 ? "take" : "chat";
 +// The draft: by the number of a decision, { option, by, note, open }. It holds for the report it was made for. `open`: they are changing it, so it is no answer until they press one again.
-+const KEY = `vera-close-${location.pathname}`, said = (() => { try { const kept = JSON.parse(localStorage.getItem(KEY)); return kept.asked === asked && kept.said || {}; } catch { return {}; } })(), keep = (n, more) => { said[n] = { ...said[n], ...more }; try { localStorage.setItem(KEY, JSON.stringify({ asked, said })); } catch {} };
++const KEY = `vera-close-${location.pathname}`, draft = () => { try { const kept = JSON.parse(localStorage.getItem(KEY)); return kept.asked === asked && kept.said || {}; } catch { return {}; } }, said = draft(), keep = (n, more) => { said[n] = { ...said[n], ...more }; try { localStorage.setItem(KEY, JSON.stringify({ asked, said: { ...draft(), [n]: said[n] } })); } catch {} }; // draft(): what another tab decided meanwhile stays
 +const asks = R.followUps.filter(e => !e.issue), answer = e => mode() !== "take" ? (out() || []).find(a => a.n === e.n) || e.answer : !said[e.n] ? e.answer : said[e.n].option && !said[e.n].open ? said[e.n] : null, left = () => asks.filter(e => !answer(e));
 +
 +// A decision. Its number is the one report.md and the hub's question in the chat go by.
@@ -152,7 +157,7 @@ index 0000000..f7985be
 +<p class="foot-r">${T.report} <a href="report.md">report.md</a></p>`;
 +const told = (text, look = "") => `<p${look} role="alert"${text ? "" : " hidden"}>${text}</p>`; // its place is always there, so that what stands after it is never drawn anew
 +const line = m => `<p class="none how" tabindex="-1">${T.lines[m]}${m === "old" ? ` <button type="button" data-do="load">${T.load}</button>` : ""}</p>${told(m === "take" ? "" : fail, ' class="none"')}`;
-+const dock = n => `<footer class="dock"><div><p>${T.have(`<b data-c="have">${asks.length - n}</b>`, `<b>${asks.length}</b>`)}</p>${told(fail)}<button type="button" class="big" data-do="send"${n || busy ? " disabled" : ""}>${busy ? T.going : n ? T.wait(n) : T.go}</button></div></footer>`;
++const dock = n => `<footer class="dock"><div><p tabindex="-1">${T.have(`<b data-c="have">${asks.length - n}</b>`, `<b>${asks.length}</b>`)}</p>${told(fail)}<button type="button" class="big" data-do="send"${n || busy ? " disabled" : ""}>${busy ? T.going : n ? T.wait(n) : T.go}</button></div></footer>`;
 +const page = () => { const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`; return `<header class="top"><div class="ticket">${R.items.length && !R.other.length ? `<div class="mark">${merged ? `<small>${esc(merged.slice(0, 10))}</small>` : ""}${T.all}</div>` : ""}<div class="figs"><b class="word">${T.tabs[2]}</b><div><span>${T.merged} <b>${R.items.length}<i>/${total}</i></b></span><span>${T.left} ${c}</span></div></div>
 +<div class="about">${merged ? `<div class="pulse"><span class="sync"><span>${[T.last(esc(merged.slice(11))), took && T.ran(long(took))].filter(Boolean).join(" · ")}</span></span></div>` : ""}<div class="identity">${repo ? `<b>${esc(repo)}</b>` : ""}${esc(R.feature)}</div><p class="lead-s">${rich(R.lead)}</p>${n ? `<a class="next" href="#dec"><span>${T.next}</span>${c}</a>` : asks.length ? `<span class="next"><span>${T.ready[+take]}</span></span>` : ""}</div></div><div class="prog" aria-hidden="true"><span class="prog-done" style="width: ${total ? R.items.length / total * 100 : 0}%"></span></div></header>
 +<div class="duo"><div class="L">${sec("dec", n, R.followUps.length ? `${asks.length ? line(mode()) : ""}${list(mine[0], T.ask)}${list(mine[1], T.rec)}` : none("dec"), asks.length && !n ? ' class="all-in"' : ' data-c="left"')}</div><div class="R">
@@ -163,11 +168,19 @@ index 0000000..f7985be
 +
 +// Motion goes by the dashboard's curve, lengths and setting: "None", or a system that asks for less, moves nothing, and "Some" moves what was pressed, without a glide of the page or a count that runs.
 +const EASE = "cubic-bezier(.2, .7, .2, 1)", motion = () => VIEW.of("motion"), high = e => e.getBoundingClientRect().height, size = e => parseFloat(getComputedStyle(e.querySelector(".q")).fontSize);
-+let end = null, seen = "";
++let end = null, seen = "", quiet = 0, down = null;
++// A press counts only for what the developer could read as it began: for a moment after the page was drawn, by them or by the hub, none does, as on the dashboard after a fold. Else the second click of a double click, or a second
++// Enter, would answer the next decision or send. A key that is held presses once. quiet: until when; down: when the press that is under way began. It stands before every other listener.
++for (const type of ["pointerdown", "keydown", "click"]) document.addEventListener(type, e => {
++  if (type === "keydown" && !(["Enter", " "].includes(e.key) && e.target.closest("button, a"))) return;
++  if (type !== "click") { if (e.repeat) e.preventDefault(); else down = e.timeStamp; return; }
++  if ((down ?? e.timeStamp) < quiet) { e.preventDefault(); e.stopImmediatePropagation(); }
++  down = null;
++}, true);
 +// Draws the page as it is now, and anew only what is other than it was: all else stays the same element, with its place, the focus, the words in its field and a motion that runs. was() gets each ticket that changes, as it stood.
 +function draw(was = () => {}) {
 +  if (end) end();
-+  seen = JSON.stringify([mode(), out()]);
++  seen = JSON.stringify([mode(), out()]); quiet = performance.now() + 800;
 +  if (!app.firstChild) { app.innerHTML = page(); return; }
 +  const next = document.createElement("template"), put = (from, to) => {
 +    const old = [...from.childNodes], now = [...to.childNodes];
@@ -231,7 +244,7 @@ index 0000000..f7985be
 +  const stop = end = () => { if (end !== stop) return; end = null; for (const m of moves) m.cancel(); for (const g of over) g.remove(); if (short) go(); };
 +  Promise.all(moves.map(m => m.finished)).then(stop, () => {}); setTimeout(stop, 420); // a window that draws no frames ends no animation
 +}
-+const of = n => `[data-n="${n}"]`, quest = n => `${of(n)} .ask-q`, onward = () => now ? { to: of(now), focus: quest(now) } : { focus: ".big" }; // after an answer: the next decision, or the button at the foot
++const of = n => `[data-n="${n}"]`, quest = n => `${of(n)} .ask-q`, onward = () => now ? { to: of(now), focus: quest(now) } : { focus: ".dock p" }; // after an answer: the next decision, or the count right before the button at the foot, so that no press on an answer reaches the button
 +let held = false;
 +function act(b, n) {
 +  const what = b.dataset.do, e = asks.find(x => x.n === n), had = said[n] || e?.answer || {};
@@ -253,9 +266,12 @@ index 0000000..f7985be
 +    const r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000), body: JSON.stringify({ token, kind: "close", ref: "close", shownHash: asked, answers }) });
 +    why = r.status === 201 ? "" : r.status === 403 ? "token" : (await r.json()).why || "net";
 +  } catch {}
-+  if (why) await read();
-+  if (why === "token" && L.walk.token === token) why = "net"; // it is the sync's own, so another press would be refused as well
-+  turn(() => { busy = false; if (!why) sent = answers; else { old = why === "changed" || why === "old"; fail = T.fails[why] || T.fails.net; } }, () => mode() === "take" ? { focus: ".big" } : { to: "#dec .how", focus: "#dec .how" });
++  try { if (why) await read(); } finally { busy = false; }
++  if (why === "token" && L?.walk?.token === token) why = "net"; // it is the sync's own, so another press would be refused as well
++  if (!why) sent = answers;
++  old = ["changed", "old"].includes(why);
++  if (["net", "token"].includes(why) && mode() !== "take") why = mode() === "sent" ? "" : "lost"; // no button is left to press again: they arrived and the reply did not, or nobody can tell
++  turn(() => { fail = why && (T.fails[why] || T.fails.net); }, () => mode() === "take" ? { focus: ".big" } : { to: "#dec .how", focus: "#dec .how" });
 +}
 +document.addEventListener("click", ev => {
 +  const b = ev.target.closest("[data-do]"), t = ev.target.closest(".dz"), n = t && Number(t.dataset.n);
