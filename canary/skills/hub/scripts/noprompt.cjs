@@ -2,10 +2,9 @@
 "use strict";
 // Run by the plugin's hook (hooks/hooks.json, PermissionRequest) when Claude Code is about to ask for permission for a shell
 // command, not by the hub: it runs in every session of every user who has the plugin. At the level `high` nobody has to be
-// at the terminal, and a line that Claude Code cannot check, or an rm of a critical path, asks in every mode and can be
-// approved by no rule, so the hub or a worker would stand there. In the session of an open hub at `high`, in its subagents
-// and in its workers this script refuses such a line and says how to write it again. It only ever refuses or prints nothing:
-// it approves no command, changes no setting and writes nothing. It never fails: every outcome exits 0.
+// at the terminal, and a line that Claude Code cannot check, or an rm of a critical path, asks in every mode and no rule can
+// approve it. In the session of an open hub at `high`, in its subagents and in its workers this script refuses such a line and
+// says how to write it again. It approves no command, changes no setting, writes nothing and never fails: it always exits 0.
 //   stdin: the hook's JSON ({ cwd, permission_mode, tool_name, tool_input, permission_suggestions })
 // The open hubs are listed in <git common dir>/vera-canary-hubs, as for compacted.cjs. Their state.js is read as data, never run.
 const fs = require("node:fs");
@@ -45,8 +44,7 @@ const openHubsAtHigh = common => lines(fs.readFileSync(path.join(common, "vera-c
 // so a new name of the worktree changes nothing. Those rules allow Bash, so in every mode but two only a line that no rule
 // approves is left to ask. In auto and plan mode the classifier may have stopped it, and another form would go round that.
 function isWorker({ own }, mode) {
-  try { return !["auto", "plan"].includes(mode) && JSON.parse(fs.readFileSync(path.join(own, "vera-hub-allow.json"), "utf8")).level === "high"; }
-  catch { return false; }
+  try { return !["auto", "plan"].includes(mode) && JSON.parse(fs.readFileSync(path.join(own, "vera-hub-allow.json"), "utf8")).level === "high"; } catch { return false; }
 }
 
 // The hub is the session whose terminal holds the Run of a hub in this folder, and its subagents are in that session: another
@@ -58,24 +56,27 @@ function isHub({ top }, mode, hubs) {
 }
 
 // Whether one of the developer's ask rules may name the line: then the prompt is theirs. The files are the ones `allow.cjs
-// explain` reads, and the match is as loose as there.
-function developerAsks({ top, common }, line) {
+// explain` reads and those of the folders the session started in and works in; a rule counts wherever it counts there.
+function developerAsks({ top, common }, cwd, line) {
+  const dirs = [top, path.dirname(common), process.env.CLAUDE_PROJECT_DIR, cwd].filter(d => d && typeof d === "string");
   const policy = process.platform === "darwin" ? "/Library/Application Support/ClaudeCode" : "/etc/claude-code", more = path.join(policy, "managed-settings.d");
   const there = how => { try { return how(); } catch (e) { if (["ENOENT", "ENOTDIR"].includes(e.code)) return null; throw e; } };
   try {
-    return [...[top, path.dirname(common)].flatMap(d => ["settings.json", "settings.local.json"].map(n => path.join(d, ".claude", n))),
+    return [...dirs.flatMap(d => ["settings.json", "settings.local.json"].map(n => path.join(d, ".claude", n))),
       ...[process.env.CLAUDE_CONFIG_DIR, path.join(os.homedir(), ".claude")].filter(Boolean).flatMap(d => ["settings.json", "remote-settings.json"].map(n => path.join(d, n))),
       path.join(policy, "managed-settings.json"), ...(there(() => fs.readdirSync(more)) || []).filter(n => n.endsWith(".json")).map(n => path.join(more, n)),
       ...["", os.userInfo().username].map(u => path.join("/Library/Managed Preferences", u, "com.anthropic.claudecode.plist"))]
-      .some(f => [JSON.parse(there(() => fs.readFileSync(f, "utf8")) ?? "{}").permissions?.ask ?? []].flat().some(rule => mayName(String(rule), line)));
+      .some(f => [JSON.parse(there(() => fs.readFileSync(f, "utf8")) ?? "{}").permissions?.ask ?? []].flat().some(rule => mayName(String(rule), line, dirs)));
   } catch { return true; } // a file that cannot be read may hold such a rule
 }
-function mayName(rule, line) {
+function mayName(rule, line, dirs) {
   const [, tool, body] = rule.match(/^\s*([^(]*?)\s*(?:\(([^]*)\))?\s*$/) || [rule, "*"], plain = t => t.replace(/\\\n|['"\\]/g, "").replace(/\s+/g, " ");
   const text = t => t.replace(/(:| )\*$/, "*").split("*").map(p => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^]*");
   if (/^bash$/i.test(tool) || tool.includes("*")) return body === undefined || new RegExp(text(plain(body))).test(plain(line));
-  // A rule for files may reach a command that names one. A rule for any other tool reaches none.
-  return /^(read|edit|write|notebookedit|multiedit)$/i.test(tool) && (body || "").split(/[/*]+/).filter(n => n && !/^[.~]+$/.test(n)).every(n => plain(line).includes(n));
+  if (!/^(read|edit|write|notebookedit|multiedit)$/i.test(tool)) return false; // a rule for another tool reaches no command
+  // A rule for files may reach a command that names all of its folders and files, or an rm of one of them. A pattern may be any name.
+  const names = (body || "").split(/[/*]+/).filter(n => n && !/^[.~]+$/.test(n)), said = [plain(line), ...dirs].join(" ");
+  return /[?[{\\]/.test(body) || names.every(n => said.includes(n)) || (/\brm\b/.test(line) && plain(line).split(/[\s/;]+/).some(n => names.includes(n)));
 }
 
 // Codex reads the same hooks.json and asks for ordinary commands too: its input holds turn_id, and there nothing is said.
@@ -85,7 +86,7 @@ function refuses(j) {
   const line = j.tool_input?.command, offers = j.permission_suggestions;
   if (j.hook_event_name !== "PermissionRequest" || j.tool_name !== "Bash" || typeof line !== "string" || "turn_id" in j || !Array.isArray(offers) || offers.length) return false;
   const at = place(j.cwd), hubs = openHubsAtHigh(at.common);
-  return hubs.length > 0 && (isWorker(at, j.permission_mode) || isHub(at, j.permission_mode, hubs)) && !developerAsks(at, line);
+  return hubs.length > 0 && (isWorker(at, j.permission_mode) || isHub(at, j.permission_mode, hubs)) && !developerAsks(at, j.cwd, line);
 }
 
 let out = "";

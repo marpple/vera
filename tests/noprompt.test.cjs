@@ -1,8 +1,7 @@
 "use strict";
 // Keeps true, in both channels: at `high` a shell line that no rule can approve does not wait at Claude Code's permission
-// prompt. The plugin's hook (hooks/hooks.json, PermissionRequest) runs noprompt.cjs, which refuses it with the way to write
-// it again, in the session of an open hub, in its subagents and in its workers. It never approves, and everywhere else, and
-// for whatever the developer asked to be asked about, it prints nothing, writes nothing and exits 0.
+// prompt. noprompt.cjs, run by the plugin's hook, refuses it in an open hub, its subagents and its workers, with the way to
+// write it again. Everywhere else, and for what the developer asked to be asked about, it prints nothing and exits 0.
 require("./git-env.cjs");
 const { test, describe, after } = require("node:test");
 const assert = require("node:assert");
@@ -86,8 +85,7 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
     await l.silent("another event", { hook_event_name: "PreToolUse" });
     await l.silent("Codex, which reads the same hooks.json", { turn_id: "t1" });
     const other = tmp("noprompt-other-"), third = l.worker + "-third";
-    git(other, "init", "-q");
-    git(l.repo, "worktree", "add", "-q", "-b", "third", third);
+    git(other, "init", "-q"); git(l.repo, "worktree", "add", "-q", "-b", "third", third);
     for (const [what, dir] of [["another repo", other], ["no repo", l.home], ["another folder of the repo", third]]) await l.silent(what, {}, { dir });
     l.record("medium"); l.run(null); await l.silent("a worker below high", {}, worker);
     for (const id of ["run_ba9876543210", null]) { l.run(id); await l.silent(`a session with the Run ${id} in the hub's folder`); }
@@ -103,8 +101,14 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
       fs.rmSync(file);
     }
     for (const rule of ["Bash", "Bash(kill:*)", "Bash(*kill*)", "*"]) { ask(main, rule); await l.silent(rule); }
-    ask(main, "Edit(deploy/keys/**)"); await l.silent("a rule for a file the line names", { tool_input: { command: LINE + " > deploy/keys/a" } });
-    await l.refused("rules that name nothing of the line");
+    const write = { tool_input: { command: LINE + " > deploy/a.pem" } }, app = path.join(l.repo, "app");
+    for (const rule of ["Edit(deploy/**)", "Edit(deploy/[ab].pem)", "Edit(deploy/{a,b}.pem)", "Edit(deploy/?.pem)", `Edit(/${l.repo}/deploy/**)`]) { ask(main, rule); await l.silent(`${rule} and a line that names the file`, write); }
+    ask(main, "Edit(deploy/keys/**)"); await l.refused("a rule for another file", write); await l.silent("an rm of a folder above the file", { tool_input: { command: LINE + "; rm -r deploy" } });
+    fs.rmSync(main);
+    for (const file of ["settings.json", "settings.local.json"].map(name => path.join(app, ".claude", name))) {
+      ask(file, "Bash(kill *)"); await l.silent(`a session that started beside ${file}`, {}, { dir: app }); await l.silent(`a shell beside ${file}`, { cwd: app });
+      fs.rmSync(file); await l.refused("a session in a folder of the repo", {}, { dir: app });
+    }
     ask(main, "Bash(git push *)", "WebFetch"); await l.refused("rules for other commands and tools");
     put(main, "{ not json"); await l.silent("settings that cannot be read");
   });
@@ -143,6 +147,4 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
   });
 });
 
-test("a change to the script always asks for a run of a real hub", () => {
-  assert.ok(require("../.github/scripts/sandboxcheck.cjs").RISKY.includes("skills/hub/scripts/noprompt.cjs"));
-});
+test("a change to the script always asks for a run of a real hub", () => assert.ok(require("../.github/scripts/sandboxcheck.cjs").RISKY.includes("skills/hub/scripts/noprompt.cjs")));
