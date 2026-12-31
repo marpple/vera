@@ -42,6 +42,7 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([W.waits, W.closes].map(part => at.html.includes(part)), [true, false], "nothing says that the hub closes by itself");
     const both = await page(root, { ...LEFT, lang, ask: "x", needs: [{ text: "Log in" }] });
     assert.deepEqual([both.rows.length, both.rows[0].includes(W.text), both.next], [2, true, [W.next, "2"]], "it stands before what else waits, and an ask beside it adds no row");
+    assert.deepEqual([count(both.html, '<button type="button" class="tn-end" data-to="0"'), count(fs.readFileSync(path.join(ROOT, root, DASHBOARD), "utf8"), ".td-nav .tn-end { --k: #85dfa1; }")], [1, 1], "its chip on the rail has the green of its stub");
     assert.doesNotMatch((await page(root, { ...LEFT, ...PARKED, lang })).rows[0], /모두 병합|Every PR is merged/, "a hub that closes early has a parked one");
     // Without the field, once nothing waits any more, and after the close.
     for (const [why, o, tab, closes] of [["no field", { closing: undefined }, ["", "span", "", W.kind, ""], true], ["answered", { closing: { left: 0 } }, ["end", "a", "closing.html", W.kind, ""], true], ["closed", { closed: true }, ["end", "a", "closing.html", W.kind, W.done], false], ["closed with nothing to decide", { closed: true, closing: { left: 0 } }, ["end", "a", "closing.html", W.kind, W.done], false],
@@ -78,8 +79,9 @@ for (const { name, root } of copies(NAME)) {
     const nav = '<nav class="ph"><ol id="tabs"></ol>', own = template.match(/<style id="closing">[\s\S]*?<\/style>/)[0];
     assert.deepEqual([dashboard, template].map(html => count(html, nav)), [1, 1]);
     assert.deepEqual([count(dashboard, "\nnav.ph { display: flex;"), /\.ph\b/.test(own)], [1, false], "the closing page takes the sheet from the dashboard and has no rule of its own for them");
-    // The strip holds the update's button and note too (live.js update): the button keeps its sign, and the note's words break in it.
-    for (const rule of [".ph #vc > i { display: none; }", ".ph .up-note { white-space: normal; }"]) assert.ok(dashboard.includes(rule), rule);
+    // The strip holds the update's button and note too (live.js update): the button keeps its sign, and the note its words that break and, on a narrow page, its width.
+    for (const rule of [".ph #vc > i { display: none; }", ".ph .up-note { white-space: normal; }", "@media (max-width: 560px) { .ph .up-note { left: 8px; right: 8px; } }"]) assert.ok(dashboard.includes(rule), rule);
+    assert.doesNotMatch(dashboard.match(/\nnav\.ph \{[\s\S]*?<\/style>/)[0], /\.ph (?!\{|> ol\b|:is\(#vc|#vc|\.up-note)/, "no rule of the tabs reaches the steps in that note");
     assert.match(dashboard, /<script id="ph-mark">[^<]*\.append\(document\.getElementById\("vc"\)/, "the name and the version of a preview move beside the tabs");
   });
 
@@ -118,7 +120,7 @@ for (const { name, root } of copies(NAME)) {
     const text = file => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8"), close = text("references/cleanup.md").split("\n## Closing the hub\n")[1], wait = close.indexOf("**A hub that waits.**");
     assert.ok(wait > close.indexOf("\n2. ") && wait < close.indexOf("\n3. "), "it stands before the step that closes");
     const rule = close.slice(wait, close.indexOf("\n3. "));
-    for (const part of ["write `closing: { left: <n> }` into `state.js`", "ask the question of step 5", "end your turn", "`left: 0`", "Only then go on with step 3", // the order
+    for (const part of ["write `closing: { left: <n> }` into `state.js`", "ask the question of step 5", "no entry in `decisions` and no row in `needs`", "end your turn", "`left: 0`", "Only then go on with step 3", // the order
       "Nothing to decide", "while another stage of its project is neither closed nor dropped", "with `closing: { left: 0 }` in the edit that sets `closed: true`", // what does not wait
       "`cannot build:`", "write no `closing`", // no page
       "After a compaction or a resume", "build nothing again and ask nothing again"]) assert.ok(rule.includes(part), part);
