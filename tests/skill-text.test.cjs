@@ -501,6 +501,12 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: a compaction under an unchanged protocol skips the rest of step 1, but not what High allows`, () => {
     assert.match(line("**After a compaction.**"), /does not exist, skip the rest of step 1 \(templates, [^)]*and protocol bullets\), but not its bullet "What High allows"\. Otherwise the skill changed/);
   });
+
+  // state.js exists from step 5 on, without the record, so a compaction or a resume before the plan message tells by the bullet above.
+  test(`${channel}: a start that a compaction or a resume cut tells what High allows once, not again with the plan`, () => {
+    const at = read(path.join(dir, "references", "start.md")).split("\n").find((l) => l.startsWith("**At `medium` and `high`**")) || "";
+    assert.match(at, /in that turn, not in step 5\. It leaves both out when `HIGH-TOLD` already holds the present number: a compaction or a resume during the start told them \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Start or resume"\)\./);
+  });
 }
 
 // Version 0.20.0 and older kept a stop-list hit as an open decision without `chat`, or in `ask` or `needs`
