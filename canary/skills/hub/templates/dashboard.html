@@ -1588,12 +1588,13 @@ const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this 
 const DREW = {}, WROTE = {}, OLD = {}, joined = (...a) => a.filter(Boolean).join("\n");
 L10N.ko.keptOld = "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다."; L10N.en.keptOld = "You wrote this before the to-do changed. It does not go with the answer you send now.";
 L10N.ko.kept = "여기에 적었지만 허브에 전달되지 않은 내용입니다."; L10N.en.kept = "You wrote this here, but it did not reach the hub.";
-L10N.ko.ansLong = "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요."; L10N.en.ansLong = "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need.";
+L10N.ko.keptApart = "여기에 적었지만 보낸 답에는 들어가지 않은 내용입니다."; L10N.en.keptApart = "You wrote this here, but it is not in the answer that was sent.";
+L10N.ko.ansLong = "답은 2,000자까지라서 넣지 못했습니다. 지워진 내용은 없으니 필요한 부분만 복사해 넣어 주세요."; L10N.en.ansLong = "Not put in: an answer holds 2,000 characters, and this would be longer. Nothing was deleted. Copy the part you need.";
 L10N.ko.keptDrop = "지우기"; L10N.ko.lostHow = "여기서 답하신 할 일은 더 이상 열려 있지 않습니다. 필요한 내용이면 허브 대화에서 전해 주세요."; L10N.ko.lostNone = "답할 것 없음"; L10N.ko.lostLine = "전달되지 않은 답이 있습니다.";
 L10N.en.keptDrop = "Discard"; L10N.en.lostHow = "The to-do you answered here is no longer open. If the hub needs to know, say it in the hub chat."; L10N.en.lostNone = "No answer due"; L10N.en.lostLine = "An answer did not arrive.";
-const keptBox = (says, words, does) => words ? `<div class="kept"><small>${says}</small><div class="kept-t" tabindex="0">${esc(words)}</div>${does || ""}</div>` : "";
-// A ticket without its field shows all of them, but not while the answer that holds them is out.
-const keptWords = (key, does) => sending && sending.a.key === key ? "" : keptBox(T.kept, joined(OLD[key], (DRAFT[key] || "").trim()), does);
+const keptBox = (says, words, does) => words ? `<div class="kept"><small>${says}</small><div class="kept-t" tabindex="0" role="group" aria-label="${says}">${esc(words)}</div>${does || ""}</div>` : "";
+// A ticket without its field shows all of them, but not while the answer that holds them is out. Under an answer that was sent they are not said to be undelivered: that would read as if it was the answer.
+const keptWords = (key, does, says = T.kept) => sending && sending.a.key === key ? "" : keptBox(says, joined(OLD[key], (DRAFT[key] || "").trim()), does);
 // The row they chose and have not sent, by the same key: its place, and what it answers (extra). A row that shows something else since then is chosen anew.
 const PICK = {}, pickOf = a => PICK[a.key] && PICK[a.key].of === JSON.stringify(a.extra) ? PICK[a.key].k : -1;
 L10N.ko.ansPick = "답을 고르거나 적으면 보낼 수 있습니다"; L10N.en.ansPick = "Choose or write an answer to send";
@@ -2200,6 +2201,7 @@ function render(still = false) { // still: nothing slides to its new place
     const read = why && oldPr(p) ? ago(p.at) : "";
     return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
   };
+  const prGone = i => ["MERGED", "CLOSED"].includes((prOf(i) || {}).state) ? mergeStop(i) : "";
   const ciPill = i => {
     const p = prOf(i);
     if (!p || i.status === "merged") return "";
@@ -2252,23 +2254,24 @@ function render(still = false) { // still: nothing slides to its new place
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
       act: clickable(d) && !heldCode(d) ? answer("decision", decRef(d), { extra: d.id === "PLAN" ? { plan: planOf(S) } : isCode(d) ? { unit: d.unit } : {}, say: firstOnly(d) ? T.ansSayCode : T.ansSay, bulk: firstOnly(d) ? null : { id: okId(d.id) ? String(d.id) : "", q: String(d.text || "") }, buttons: optsOf(d).slice(0, firstOnly(d) ? 1 : undefined).map(o => ({ html: `<span>${esc(optName(d, o))}</span>${o === String(d.recommend) ? `<i class="tag">${T.recTag}</i>` : ""}`, rec: o === String(d.recommend), label: o, name: optName(d, o), body: { option: o } })).concat({ html: `<span>${chosen("view") === "s" ? T.view.unsure : T.ansExplain}</span>`, unsure: true, label: T.ansExplain, name: T.ansExplain, body: { explain: true } }) }) : null })),
-    ...walks.filter(ownTicket).map(i => [i, walkAct(i)]).map(([i, act]) => ({ key: `walk:${i.id}`, id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, note: i.pr && act && act.more ? `<div class="how">${T.walkPrNote}</div>` : "", act })),
+    ...walks.filter(ownTicket).map(i => [i, walkAct(i)]).map(([i, act]) => ({ key: `walk:${i.id}`, id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? prGone(i) || T.walkHowPr : T.walkHow, note: i.pr && act && act.more ? `<div class="how">${prGone(i) || T.walkPrNote}</div>` : "", act })),
     ...approvals.filter(ownTicket).map(i => ({ key: `merge:${i.id}`, id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ key: `blocked:${i.id}`, id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
   const tops = new Map([...app.querySelectorAll(".kept-t")].map(e => [e.textContent, e.scrollTop]));
   // A reason stands on the to-do it was given for. Where that one changes in its place, two go along: one nobody has seen yet, and the one that says that it changed. None stands on a to-do that comes back as another one.
+  // Its words are for the row it leaves later, also when the reason is over.
   const asksNow = key => {
     const [, kind, ref] = key.match(/^(\w+):([^]*)$/), x = kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref);
     return !x ? "" : kind === "walk" ? `${x.walkthrough} ${x.reviewedDiff}` : `${x.unit} ${shownHash(S, kind, x)}`;
   };
   for (const { key, id, kind, ...x } of todo.filter(x => x.key)) {
     const f = FAIL[key], is = asksNow(key);
-    if (f && f.of !== is) { if (!f.left && (!f.seen || f.text === T.ansGone)) Object.assign(f, { of: is, words: false }); else delete FAIL[key]; }
+    if (f && f.of !== is) { if (f.left) delete FAIL[key]; else Object.assign(f, { of: is }, f.seen && f.text !== T.ansGone && { text: "" }); }
     DREW[key] = { ...DREW[key], is, id: id || "", kind, title: titleOf({ id, ...x }) };
   }
   // Why an answer was refused and the words it left, on each ticket: with its controls, and without them. A ticket that shows an answer as sent says no reason.
-  for (const x of todo) { oneSend(x.act); if (x.key) x.left = (x.act && !x.act.more ? "" : failLine(x.key)) + (/<form/.test(x.act && x.act.more) ? keptBox(T.keptOld, OLD[x.key], `<button type="button" data-put>${T.qaPutGo}</button>`) : keptWords(x.key)); }
+  for (const x of todo) { oneSend(x.act); if (x.key) x.left = (x.act && !x.act.more ? "" : failLine(x.key)) + (/<form/.test(x.act && x.act.more) ? keptBox(T.keptOld, OLD[x.key], `<button type="button" data-put>${T.qaPutGo}</button>`) : keptWords(x.key, "", x.act || x.kind === T.walkAsked ? T.keptApart : T.kept)); }
   // An answer that did not arrive, whose to-do left the list: a row in its place, which is no to-do and counts as none. It goes with its reason, or once its words are put away.
   const lost = Object.keys(FAIL).filter(key => {
     const f = FAIL[key]; if (todo.some(x => x.key === key)) return false;
@@ -2727,9 +2730,9 @@ function render(still = false) { // still: nothing slides to its new place
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
     : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
-  // The redraw replaces what has the keyboard's focus: the same button, link or field gets it back, a field with its caret.
+  // The redraw replaces what has the keyboard's focus: the same button, link, field or box of kept words gets it back, a field with its caret.
   const was = still ? null : seen();
-  const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason]", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
+  const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason], .kept-t", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
@@ -2916,6 +2919,7 @@ function spotOf(e) {
   if (e.dataset.fold) return JSON.stringify(["fold", e.dataset.fold]);
   if (e.dataset.reason) return JSON.stringify(["reason", e.dataset.reason]);
   if (e.dataset.to) return JSON.stringify(["to", e.textContent, txt(todoRow(e), ".q")]); // two to-dos can stand under one id
+  if (e.matches(".kept-t")) return JSON.stringify(["kept", e.closest("li").dataset.row]);
   if (e.dataset.drop) return JSON.stringify(["drop", e.dataset.drop]); // also once the reason over it is gone
   const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
   // All that the to-do says above its buttons: the next change that waits under the same name is another question.
@@ -3404,17 +3408,21 @@ for (const type of ["input", "focusin"]) document.addEventListener(type, e => {
   if (type === "input") wrote(a, form);
 });
 function wrote(a, form) { DRAFT[a.key] = form.elements.t.value; WROTE[a.key] = JSON.stringify(a.extra); fitSay(); showPick(form); }
-// The words from before the to-do changed, into its field after what is there: from here on they are part of this answer.
-document.addEventListener("click", e => {
-  const b = e.target && e.target.closest ? e.target.closest("button[data-put]") : null, li = b && b.closest("li"), form = li && li.querySelector("form.say"), a = form && ACTS[form.dataset.ans];
-  if (!a || !OLD[a.key]) return;
-  // The field's own limit does not hold for a text a script puts there, and the sync refuses a longer one.
-  const t = form.elements.t, all = joined(t.value.trim(), OLD[a.key]), long = all.length > 2000;
+// More text into a ticket's field, after what is there: from here on it is part of this answer. The field's own limit does not hold for a text a script puts
+// there, and the sync refuses a longer one: then nothing goes in, and the ticket says why.
+function putIn(li, form, a, text) {
+  const t = form.elements.t, all = joined(t.value.trim(), text), long = all.length > 2000;
   if (long) FAIL[a.key] = { ...FAIL[a.key], of: DREW[a.key].is, text: T.ansLong, long: true, seen: 0 }; else if (FAIL[a.key] && FAIL[a.key].long) FAIL[a.key].text = "";
   sayFail(li, a.key);
-  if (long) return;
-  t.value = all; delete OLD[a.key]; b.closest(".kept").remove();
-  lastInput = Date.now(); wrote(a, form); t.focus({ preventScroll: true });
+  if (long) return false;
+  t.value = all; lastInput = Date.now(); wrote(a, form); t.focus({ preventScroll: true });
+  return true;
+}
+// The words from before the to-do changed.
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("button[data-put]") : null, li = b && b.closest("li"), form = li && li.querySelector("form.say"), a = form && ACTS[form.dataset.ans];
+  if (!a || !OLD[a.key] || !putIn(li, form, a, OLD[a.key])) return;
+  delete OLD[a.key]; b.closest(".kept").remove();
 });
 // The words of an answer that did not arrive, put away by the developer. Not by the second click of a double click: the next such row can stand there by then.
 document.addEventListener("click", e => {
@@ -3876,8 +3884,7 @@ document.addEventListener("click", e => {
   if ((b = on("[data-qa-say]"))) { const f = b.closest("form[data-qa-form]"); if (f) qaAsk(f.dataset.qaForm, b.dataset.qaSay); return; }
   if ((b = on("[data-qa-put]"))) {
     // Into the ticket's own field, after what is there: from there it is theirs to change and to send.
-    const li = b.closest("li"), ta = li && li.querySelector("form.say textarea"); if (!ta) return;
-    ta.value = [ta.value.trim(), b.dataset.qaPut].filter(Boolean).join("\n"); ta.dispatchEvent(new Event("input", { bubbles: true })); ta.focus({ preventScroll: true });
+    const li = b.closest("li"), form = li && li.querySelector("form.say"), a = form && ACTS[form.dataset.ans]; if (!a || !putIn(li, form, a, b.dataset.qaPut)) return;
     b.textContent = T.qaPutDone; b.classList.add("done"); return;
   }
   // Only its two controls open or close a talk, the stub's button and the one line of a closed talk: the ticket itself carries

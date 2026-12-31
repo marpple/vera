@@ -230,7 +230,7 @@ index 1edf72f..b05638e 100644
  // The page itself gives the focus, to a field too: that holds no redraw as a text being typed does, before a letter comes. The focus sets the time of the last letter (lastInput), which goes back to `since`.
  function giveFocus(e, caret, since = lastInput) {
    if (!e) return;
-@@ -2667,11 +2827,44 @@ function giveFocus(e, caret, since = lastInput) {
+@@ -2667,12 +2827,45 @@ function giveFocus(e, caret, since = lastInput) {
    lastInput = since;
    if (caret) e.setSelectionRange(...caret);
  }
@@ -272,6 +272,7 @@ index 1edf72f..b05638e 100644
 +  if (e.dataset.fold) return JSON.stringify(["fold", e.dataset.fold]);
    if (e.dataset.reason) return JSON.stringify(["reason", e.dataset.reason]);
 +  if (e.dataset.to) return JSON.stringify(["to", e.textContent, txt(todoRow(e), ".q")]); // two to-dos can stand under one id
+   if (e.matches(".kept-t")) return JSON.stringify(["kept", e.closest("li").dataset.row]);
    if (e.dataset.drop) return JSON.stringify(["drop", e.dataset.drop]); // also once the reason over it is gone
    const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
    // All that the to-do says above its buttons: the next change that waits under the same name is another question.

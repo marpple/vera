@@ -1,7 +1,8 @@
 "use strict";
 // An answer the dashboard could not deliver, on both copies drawn from data (page.cjs) and in both locales: its reason stands on the ticket for a minute,
 // with and without controls, and its words stay until they are used or another answer is in. Words written before a to-do changed stand beside its
-// field and never in it: no approval takes them along, by Send, by its keys or with all suggestions at once.
+// field and never in it: no approval takes them along, by Send, by its keys or with all suggestions at once. What a ticket says of kept words and of its
+// pull request is true: under an answer that was sent, for one text and for two, and for a pull request that is closed or merged.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -9,9 +10,11 @@ const { draw, item, ASKS, DASHBOARDS } = require("./page.cjs");
 
 const SAYS = {
   ko: { gone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", fail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", open: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.",
-    old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기", long: "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요.", drop: "지우기", how: "여기서 답하신 할 일은 더 이상 열려 있지 않습니다. 필요한 내용이면 허브 대화에서 전해 주세요.", none: ["답할 것 없음", "지금 답하실 것은 없습니다"], line: "전달되지 않은 답이 있습니다." },
+    old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기", apart: "여기에 적었지만 보낸 답에는 들어가지 않은 내용입니다.", long: "답은 2,000자까지라서 넣지 못했습니다. 지워진 내용은 없으니 필요한 부분만 복사해 넣어 주세요.", drop: "지우기", how: "여기서 답하신 할 일은 더 이상 열려 있지 않습니다. 필요한 내용이면 허브 대화에서 전해 주세요.", none: ["답할 것 없음", "지금 답하실 것은 없습니다"], line: "전달되지 않은 답이 있습니다.",
+    isOpen: "PR은 이미 열려 있습니다.", closed: "GitHub에서 닫힘", merged: "GitHub에서 이미 병합됨", left: "허브 대화에 알립니다. 승인할 것이 없습니다." },
   en: { gone: "This to-do just changed or was already handled. Check what the page shows now.", fail: "Could not send it. Answer in the hub chat.", open: "A question you sent from the walkthrough is still open. Approve after the hub answers it.",
-    old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer", long: "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need.", drop: "Discard", how: "The to-do you answered here is no longer open. If the hub needs to know, say it in the hub chat.", none: ["No answer due", "Nothing to answer right now"], line: "An answer did not arrive." } };
+    old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer", apart: "You wrote this here, but it is not in the answer that was sent.", long: "Not put in: an answer holds 2,000 characters, and this would be longer. Nothing was deleted. Copy the part you need.", drop: "Discard", how: "The to-do you answered here is no longer open. If the hub needs to know, say it in the hub chat.", none: ["No answer due", "Nothing to answer right now"], line: "An answer did not arrive.",
+    isOpen: "The PR is open already.", closed: "Closed on GitHub", merged: "Already merged on GitHub", left: "Tell the hub: there is nothing left to approve." } };
 const WORDS = "Rename <b>it</b> first\nthen merge", HTML = "Rename &lt;b&gt;it&lt;/b&gt; first\nthen merge";
 const dec = (id, o = {}) => ({ id, status: "open", text: `Which one for ${id}?`, options: ["This", "That"], recommend: "That", ...o });
 const lanes = (...items) => [{ name: "Lane", countsAsPr: true, items }], walk = (n, o = {}) => ({ lanes: lanes(item("N1", "walk", 4, { walkthrough: `N1-w${n}`, reviewedDiff: `d${n}`, ...o })) });
@@ -34,7 +37,8 @@ async function open(file, lang, state, live, o) {
     type: (id, value) => { const f = form(id); f.elements.t.value = value; typed[id] = { on: p.html(), value }; p.listener("input", "form.say[data-ans]")({ type: "input", ...near("form.say[data-ans]", f) }); },
     send: async id => { submit(form(id)); await p.settle(); },
     keys: async id => { const f = form(id); f.requestSubmit = () => submit(f); p.listener("keydown", "form.say, .opts")({ key: "Enter", metaKey: true, ...near("form.say, .opts > button[data-opt]", { closest: () => ({ querySelector: () => f }) }) }); await p.settle(); },
-    put: id => { const says = where => ({ insertAdjacentHTML: (_, html) => { at.said = [where, html.replace(/<[^>]*>/g, "")]; } }), f = form(id), li = { querySelector: q => q === "form.say" ? f : q === ".kept" ? says("over the old words") : q === ".request-body" ? { lastElementChild: says("under them") } : null }; p.press({ "button[data-put]": { closest: q => q === "li" ? li : { remove() {} } } }); return f.elements.t.value; },
+    put: (id, talk) => { const says = where => ({ insertAdjacentHTML: (_, html) => { at.said = [where, html.replace(/<[^>]*>/g, "")]; } }), f = form(id), li = { querySelector: q => q === "form.say" ? f : q === "form.say textarea" ? f.elements.t : q === ".kept" ? row(id).includes('class="kept"') && says("over the old words") : q === ".request-body" ? { lastElementChild: says("under them") } : null }; at.said = null; p.ctx.Event = class {}; f.elements.t.dispatchEvent = () => p.listener("input", "form.say[data-ans]")({ type: "input", ...near("form.say[data-ans]", f) });
+      const b = { dataset: { qaPut: talk }, textContent: "", classList: { add() {} }, closest: q => q === "li" ? li : { remove() {} } }; p.press({ [talk ? "[data-qa-put]" : "button[data-put]"]: b }); at.done = b.textContent; return f.elements.t.value; },
     read: async (s, l, ms) => { p.set({ state: { lang, ...s }, live: l }); await p.tick(); if (ms) { p.set({}); for (let k = 0; k < ms / 5000; k++) await p.tick(); } } });
 }
 const each = (name, fn) => { for (const file of DASHBOARDS) for (const lang of ["ko", "en"]) test(`${file.startsWith("canary") ? "Canary" : "Stable"}, ${lang}: ${name}`, () => fn(SAYS[lang], (...a) => open(file, lang, ...a))); };
@@ -118,6 +122,14 @@ each("an answer that leaves the to-do open leaves the old words beside it: not y
   assert.equal(b.posts()[0].explain, true);
   b.p.run("for (const k in SENT) delete SENT[k]"); await b.read({ decisions: [dec("K1", { text: "Another one?" })] }, {});
   assert.deepEqual(b.kept("K1"), [T.old, HTML, T.put], "a decision they are not sure about");
+  // A reply in their own words alone, with no row chosen, settles nothing on the other kinds either.
+  for (const [id, was, is] of [["K1", ask("Ten?"), ask("Twenty?")], ["CODE-N4", code(1), code(2)], ["N3", stuck("No key"), stuck("No disk")]]) {
+    const e = await page(was, {});
+    e.type(id, WORDS); await e.read(is, {}); e.type(id, "In my words"); await e.send(id);
+    assert.deepEqual(e.posts().map(b => [b.ref, b.text, b.option]), [[id === "K1" || id === "N3" ? id : "CODE-N4", "In my words", undefined]]);
+    e.p.run("for (const k in SENT) delete SENT[k]"); await e.read(is, {});
+    assert.deepEqual([e.field(id), e.kept(id)], ["", [T.old, HTML, T.put]], id);
+  }
   // The to-do changes while such an answer is out: only the words that went with it are over.
   const c = await page(walk(1), READY); let take; c.reply = () => new Promise(r => { take = r; });
   c.type("N1", "One"); await c.read(walk(2), READY); c.type("N1", "Two"); c.pick("N1", 1); await c.send("N1");
@@ -145,6 +157,19 @@ each("old words that do not fit into the answer stay beside it, and the ticket s
   assert.deepEqual(a.posts().map(b => b.text), [`Good\n${long}`]);
 });
 
+each("the talk's button of the same name puts in no more than an answer holds, and the ticket says why", async (T, page) => {
+  const long = "x".repeat(1995), a = await page(walk(1), READY);
+  for (const [typed, says, said, over] of [["Good now", "Keep ten.", null, false], [long, "Keep ten.", ["under them", T.long], true], ["Short", "Keep ten.", null, false]]) {
+    a.type("N1", typed);
+    assert.equal(a.put("N1", says), over ? typed : `${typed}\n${says}`);
+    assert.deepEqual([a.said && a.said[1] ? a.said : null, a.done !== ""], [said, !over], "the button says that it is in only when it is");
+    await a.read(walk(1), READY);
+    assert.deepEqual([a.reasons("N1"), a.field("N1")], [over ? [T.long] : [], over ? typed : `${typed}\n${says}`]);
+  }
+  a.pick("N1", 0); await a.send("N1");
+  assert.deepEqual(a.posts().map(b => b.text), ["Short\nKeep ten."]);
+});
+
 each("words nobody sent are kept through two changes, and those begun while an answer is out are not lost with it", async (T, page) => {
   const a = await page(walk(1), READY);
   a.type("N1", "One"); await a.read(walk(2), READY); a.type("N1", "Two"); await a.read(walk(3), READY);
@@ -162,7 +187,7 @@ each("words nobody sent are kept through two changes, and those begun while an a
 });
 
 each("words the sync did store are not called undelivered, and words beside another tab's answer are", async (T, page) => {
-  for (const [text, kept] of [[WORDS, []], ["Other words", [T.kept, HTML, undefined]]]) {
+  for (const [text, kept] of [[WORDS, []], ["Other words", [T.apart, HTML, undefined]]]) {
     const a = await page(walk(1), READY);
     a.reply = () => Promise.reject(new Error("timeout"));
     a.type("N1", WORDS); a.pick("N1", 0); await a.send("N1");
@@ -171,6 +196,48 @@ each("words the sync did store are not called undelivered, and words beside anot
     if (!kept.length) { await a.read({}, {}); assert.equal(a.row("N1"), "", "it arrived, so it leaves no row"); }
     await a.read(walk(2), READY);
     assert.deepEqual([a.field("N1"), a.kept("N1").length], ["", kept.length], text);
+  }
+});
+
+each("words under an answer that was sent are said to be not in it, and never that they did not reach the hub", async (T, page) => {
+  const sent = a => (a.row("N1").match(/role="status"[^>]*>([^<]*)/) || [])[1];
+  for (const [why, k, now] of [["not yet", 1, ""], ["not sure", 2, ""], ["a question", null, "Why so?"]]) {
+    const a = await page(walk(1), READY, { calm: true });
+    a.type("N1", WORDS); await a.read(walk(2), READY);
+    if (now) a.type("N1", now); else a.pick("N1", k);
+    await a.send("N1");
+    assert.ok(sent(a), why);
+    assert.deepEqual(a.kept("N1"), [T.apart, HTML, undefined], why);
+  }
+  const b = await page(walk(1), READY, { calm: true }); let take; b.reply = () => new Promise(r => { take = r; });
+  b.type("N1", "One"); b.pick("N1", 0); await b.send("N1"); b.type("N1", "One and more"); take(TAKEN); await b.p.settle();
+  assert.deepEqual([!!sent(b), b.kept("N1")], [true, [T.apart, "One and more", undefined]], "typed on while it was out");
+  const c = await page(walk(1), READY);
+  c.type("N1", WORDS); await c.read(walk(1), { walkAsked: { N1: { round: "N1-w1" } } });
+  assert.deepEqual(c.kept("N1"), [T.apart, HTML, undefined], "approved on the walkthrough's own page");
+  await c.read(walk(1), { walkReady: [] });
+  assert.deepEqual(c.kept("N1"), [T.kept, HTML, undefined], "no answer was sent");
+});
+
+const both = n => ({ lanes: lanes(...walk(n).lanes[0].items, ...stuck("No " + n).lanes[0].items) });
+each("the box with kept words has the sentence over it as its name", async (T, page) => {
+  const a = await page(both(1), READY);
+  for (const id of ["N1", "N3"]) a.type(id, WORDS);
+  await a.read(both(2), READY);
+  const names = () => [...a.p.html().matchAll(/<div class="kept-t"([^>]*)>/g)].map(m => [/role="group"/.test(m[1]), (m[1].match(/aria-label="([^"]*)"/) || [])[1]]);
+  assert.deepEqual(names(), [[true, T.old], [true, T.old]]);
+  await a.read(both(2), { walkReady: [] });
+  assert.deepEqual(names(), [[true, T.kept], [true, T.old]], "without its controls");
+});
+
+each("the box with kept words keeps the keyboard over a redraw, each on its own row", async (T, page) => {
+  const a = await page(both(1), READY), doc = a.p.ctx.document, rows = ["walk:N1", "blocked:N3"];
+  for (const at of [0, 1]) {
+    const make = () => rows.map(row => ({ row, dataset: {}, textContent: WORDS, scrollTop: 0, matches: q => q.split(", ").includes(".kept-t"), closest: q => /\bli\b/.test(q) ? { dataset: { row }, querySelector: () => null } : null, focus() { doc.activeElement = this; } }));
+    const old = make(), drawn = make();
+    a.p.app.contains = e => old.includes(e); a.p.app.querySelectorAll = q => q.split(", ").includes(".kept-t") ? drawn : [];
+    doc.activeElement = old[at]; a.p.run("lastInput = 5"); a.p.run("render()");
+    assert.deepEqual([drawn.indexOf(doc.activeElement), a.p.run("lastInput")], [at, 5], rows[at]);
   }
 });
 
@@ -195,14 +262,17 @@ each("every other to-do with a field follows the same rule, and a task of their 
 });
 
 each("all suggestions at once leave out a ticket with old words, and send none of them where they chose its row themselves", async (T, page) => {
+  for (const now of ["", "New words"]) {
   const asks = text => ({ decisions: [dec("K1", { text }), dec("K2"), dec("K3")] }), a = await page(asks("Ten?"), {}), band = act => a.p.press({ "[data-bk]": { dataset: { bk: act } } });
   a.type("K1", WORDS); await a.read(asks("Twenty?"), {});
+  if (now) a.type("K1", now);
   assert.match(a.p.html(), /class="bk-lead"><span>[^<]*2/, "two of the three");
   band("apply"); await a.read(asks("Twenty?"), {});
   assert.deepEqual(["K1", "K2", "K3"].map(id => /aria-pressed="true"/.test(a.row(id))), [false, true, true]);
   a.pick("K1", 0); band("send");
   for (let k = 0; k < 4; k++) await a.p.settle();
-  assert.deepEqual(a.posts().map(b => [b.ref, b.option, b.text]), [["K1", "This", undefined], ["K2", "That", undefined], ["K3", "That", undefined]]);
+  assert.deepEqual(a.posts().map(b => [b.ref, b.option, b.text]), [["K1", "This", now || undefined], ["K2", "That", undefined], ["K3", "That", undefined]], now || "nothing typed since");
+  }
 });
 
 each("a to-do that leaves the list with an answer that did not arrive leaves a row with the reason and the words, and no to-do", async (T, page) => {
@@ -226,6 +296,23 @@ each("a to-do that leaves the list with an answer that did not arrive leaves a r
     }
 });
 
+each("words of a refused answer stay on the page when its to-do first changed in its place and then left the list", async (T, page) => {
+  const gone = { lanes: lanes(item("N1", "active", 2)) };
+  for (const [why, reply, wait, says] of [["refused, and changed at once", () => no("gone"), 0, [T.gone]], ["no network, and changed after the reason was read", () => Promise.reject(new TypeError("Failed to fetch")), 65000, []]]) {
+    const a = await page(walk(1), READY);
+    a.reply = reply; a.type("N1", WORDS); a.pick("N1", 0); await a.send("N1");
+    if (wait) await a.read(walk(1), READY, wait);
+    await a.read(walk(2), READY);
+    assert.deepEqual([a.reasons("N1"), a.kept("N1")], [says, [T.old, HTML, T.put]], why);
+    await a.read(gone, READY);
+    assert.deepEqual([a.reasons("N1"), a.kept("N1"), a.count()], [says, [T.kept, HTML, T.drop], "0"], why);
+    await a.read(gone, READY, 65000);
+    assert.deepEqual([a.reasons("N1"), a.kept("N1")], [[], [T.kept, HTML, T.drop]], `${why}: they outlast the reason`);
+    a.drop("walk:N1");
+    assert.equal(a.row("N1"), "", why);
+  }
+});
+
 each("two such rows stand where their to-dos stood, uncounted, until they are put away; without words one goes with its reason", async (T, page) => {
   const both = { ...walk(1), decisions: [dec("K1"), dec("K2"), dec("K3")] }, left = { decisions: [dec("K2")] }, order = a => [...a.p.html().matchAll(/<span class="stub"><b>([^<]*)</g)].map(m => m[1]), a = await page(both, READY);
   a.reply = () => no("gone");
@@ -247,6 +334,19 @@ each("the reason of a failed answer does not stand on a to-do that changed in it
     a.reply = reply; a.pick("N1", 0); await a.send("N1"); await a.read(walk(2), READY);
     assert.deepEqual(a.reasons("N1"), says);
   }
+});
+
+each("a walkthrough's ticket calls its pull request open only while GitHub does not say that it is closed or merged", async (T, page) => {
+  const pr = { pr: 41, prUrl: "https://github.com/acme/app/pull/41" }, at = state => ({ prs: { N1: { pr: 41, state } } });
+  for (const live of [{ walkReady: [] }, READY]) {
+    for (const now of [{}, at("OPEN")]) { const a = await page(walk(1, pr), { ...live, ...now }); assert.ok(a.row("N1").includes(T.isOpen) && !a.row("N1").includes(T.left)); }
+    for (const [state, says] of [["CLOSED", T.closed], ["MERGED", T.merged]]) {
+      const a = await page(walk(1, pr), { ...live, ...at(state) });
+      assert.ok(!a.row("N1").includes(T.isOpen) && a.row("N1").includes(`<div class="how">${says}. ${T.left}`), `${state}: ${a.row("N1")}`);
+    }
+  }
+  const b = await page(walk(1, { ...pr, pr: 42 }), at("CLOSED"));
+  assert.ok(b.row("N1").includes(T.isOpen), "what GitHub said of the pull request before this one");
 });
 
 for (const lang of ["ko", "en"]) test(`Canary, ${lang}: a folded to-do section says that an answer did not arrive`, async () => {
