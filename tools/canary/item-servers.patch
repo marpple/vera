@@ -1,0 +1,180 @@
+diff --git a/skills/hub/references/allow-list.md b/skills/hub/references/allow-list.md
+index 453e85d..cbf78de 100644
+--- a/skills/hub/references/allow-list.md
++++ b/skills/hub/references/allow-list.md
+@@ -27,6 +27,16 @@ It is the bare branch name, never `origin/<baseBranch>` or `refs/heads/<baseBran
+ 
+ What still asks a Claude Code worker at `high`: the developer's own ask rules (below); an edit of a protected path such as `.git` or `.claude`; an `rm` of a critical path (the root, the home folder, the working folder), and a command Claude Code flags "Dangerous rm operation not ruled out", which "You can't approve … with a `Bash` or `Bash(*)` allow rule" (code.claude.com/docs/en/permission-modes); an MCP tool, which no rule allows for every server; and a network prompt of a sandbox. In auto mode the allow rules of `high` do not decide, except for `rm`: "On entering auto mode, broad allow rules that grant arbitrary code execution are dropped, including: Blanket `Bash(*)`" (the same page; the bare `Bash` is the same rule), so Claude Code's classifier decides each other command, and the deny rules still refuse. On the Claude app a worker inherits the hub's mode ([claude-app.md](claude-app.md)), so a hub in auto mode gives its workers that classifier. A narrow rule such as `Bash(rm *)` stays in effect and is resolved before the classifier (code.claude.com/docs/en/auto-mode-config), so there an `rm` that no deny rule and no critical path check stops can run without its judgement, outside the worktree too, as at the other levels. A worker that waits on one is the loop's prompt wait, at `high` too. The refusals match command text as well, and at `high` everything else runs, so a refused command inside a wrapper (`env X=y gh pr merge`, `sh -c "…"`, a script), or spelled another way (a longer flag bundle such as `-fuv`, a quoted ref such as `'HEAD:main'`, `git -c <key>=<value> push`), runs without a prompt, where at `medium` it asks: a worker runs as the developer and can reach what their account can. The hub says so when the developer chooses `high` ([SKILL.md](../SKILL.md), "Telling the developer what High allows").
+ 
++**The MCP servers an item needs.** A Claude Code session starts every MCP server the developer has set up, each as a process of its own, also those that the item never calls. So give the item's list when you start its worker on Orca: `--servers none`, or `--servers <name>,<name>`, after `<baseBranch>`. `write` puts it into the same settings file as `allowedMcpServers`, and only the named servers start. A server of `.mcp.json` that nobody answered for yet would wait at a prompt: `write` approves it for this worktree when the item names it, and rejects it otherwise. This takes servers away and allows no tool: at every level, a tool of a named server asks as before. The line `servers:` says what starts; log it with each `note:`.
++
++- **Which ones.** Decide it when you write the item's spec, from what the item does and what the repo's documents tell its worker to use, such as a browser for a screen it has to look at. Most items need none. `node <this skill's folder>/scripts/mcpservers.cjs <repo path>` prints the names of the servers there are and starts none. Use it in place of `claude mcp list`, which connects to each, and of a look into `.claude.json`, which can hold keys. Write the names into the `MCP servers:` line of the spec too.
++- **A name that cannot be given.** Claude Code takes only letters, digits, `-` and `_` in this list. Any other name, as that of a plugin's server (`plugin:<plugin>:<server>`) or of a claude.ai connector, opens a warning at the start that waits for a key. `write` prints `refused:` for it, exits 1 and changes nothing. When the item needs that server, run `write` again with `--servers every`: the worker starts with all of them. When it can do without, leave the name out.
++- **After the start.** `write` keeps the list in its record in the worktree's git directory, and one without `--servers` writes that list again: a level change, a resume and an upgrade need nothing from your memory. A worker that no list was ever given for, as one started by an older version, keeps every server. A replacement worker is given its list from the spec, by step 6 of [start.md](start.md).
++- **A worker that asks for another server.** Decide it as a technical question. Run `write` again with the whole new list, change the `MCP servers:` line of its spec, then `reply`. A server you add starts at once in the running session; one you take out runs until the session ends.
++- **The developer's own lists.** When the worktree's file already holds `allowedMcpServers`, `write` changes nothing about servers and says so. A server that they allow in their user settings, or in the main checkout's, stays on, and one of `.mcp.json` that they rejected in any of these files stays off, also when the item names it.
++- **Off for a project.** When the developer wants every server in every worker, run `git -C <repo path> config vera.workerServers every`, then `write` again for each live worker, and tell them. It stands in the repository's own git config, so every later hub of the project follows it. `git -C <repo path> config --unset vera.workerServers` turns the lists on again.
++- **Where there is no list.** A Codex worker starts as before: Codex needs each server by name, and one stale name keeps a worker from starting. On the Claude app pass no `--servers`: a worker there has started before `write` runs, and reads its settings from the main checkout. A reviewer you start as a subagent shares your session's servers. Claude Code's built-in servers (the IDE, Claude in Chrome) skip the list.
++
+ Write it before the worker starts (step 6 of [start.md](start.md)). A rewrite while the worker runs (a level change, a resume) reaches a Claude Code worker at once, and a Codex worker only when its session next starts: Codex reads its rules at the start of a session (measured on Claude Code 2.1.330 and Codex CLI 0.171.0), so until then it keeps the rules it started with. A "don't ask again" answer in a worker terminal is stored by Claude Code for the main checkout and outlives the worktree: the hub never relies on one, and says so when it tells the developer about a prompt wait.
+ 
+ `write` writes each half on its own: it skips the Claude rules when the repo owns `.claude/.gitignore` and git would show them, or tracks `.claude/settings.local.json`, or holds a settings file that is not valid JSON there, and skips the Codex rules when the repo owns `.codex/.gitignore` and git would show them, or tracks `.codex/rules/vera-hub.rules`; it also skips a half with a symlink in one of its paths. It names each skipped half on stderr, and a worker of that agent keeps its prompts: log it. It exits 1 only when it wrote neither half.
+diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
+index 5d5a66a..878fb61 100644
+--- a/skills/hub/references/start.md
++++ b/skills/hub/references/start.md
+@@ -77,7 +77,7 @@ Quoted strings in this file are examples, in English: write the same meaning in
+    1. Write `specs/<id>.md` (task part + `protocol.md`). When the item had a worker before, first read [worker-model.md](worker-model.md), "A replacement worker": it changes the spec, the branch name, and the edit of 2.
+    2. Set the item `active` with an `ext` saying its worker is starting ("Its worker is starting") in `state.js` (starting a worker can take minutes while the repo's setup runs).
+    3. At every level create the worktree before starting the worker so the session reads its rules on launch. `orca repo list --json` gives the repo id. Use the branch with `/` replaced by `-` for `<branch-slug>` and at most 15 characters of the title for `<short title>`. Choose the model and effort for this item, leaving them out only when [worker-model.md](worker-model.md) says so.
+-      Run `orca worktree create --name <branch-slug> --repo id:<repoId> --base-branch origin/<base> --branch <branch> --parent-worktree path:<hubWorktree> --json`, then `allow.cjs write <its path> <level> <baseBranch>` ([allow-list.md](allow-list.md)), then `orca orchestration worker-start --spec-file <hub>/specs/<id>.md --task-title "<id>: <title>" --worktree path:<its path> --agent <agent> --model <model> --effort <effort> --json`, then `orca worktree set --worktree path:<its path> --display-name "<id> · <short title>"`.
++      Run `orca worktree create --name <branch-slug> --repo id:<repoId> --base-branch origin/<base> --branch <branch> --parent-worktree path:<hubWorktree> --json`, then `allow.cjs write <its path> <level> <baseBranch>` with `--servers <servers>` at its end ([allow-list.md](allow-list.md); `<servers>` is the item's list, `none` for most: "The MCP servers an item needs" there), then `orca orchestration worker-start --spec-file <hub>/specs/<id>.md --task-title "<id>: <title>" --worktree path:<its path> --agent <agent> --model <model> --effort <effort> --json`, then `orca worktree set --worktree path:<its path> --display-name "<id> · <short title>"`.
+    4. Write the item's `branch`, and the receipt's dispatch id and worktree path in its `workers` row, into `state.js` right after each receipt, before you start the next worker: `sync.cjs` watches only the workers `state.js` names.
+ 
+    The `ext` of each item you do not start says what it waits for: [splitting.md](splitting.md), "A free place".
+@@ -144,6 +144,7 @@ Use these icons and no other icon in the two questions. A level the developer ch
+ 
+ - PR assignee: the account the preflight's `ok:` line names.
+ - Worker agent: workers run the agent you run as (`--agent claude`, or `--agent codex` when your own session is Codex), and you choose each item's model and effort yourself ([worker-model.md](worker-model.md)). Write the agent's name into the S line of the defaults, also when they keep it. A running hub keeps the agent its record names, on a resume in the other agent too, and `claude` when the record names none: that was the default of every hub before.
++- MCP servers of a Claude Code worker on Orca: only the ones its item needs, so that the others take no memory. A developer who wants every server in every worker says so, now or later, and it holds for the later hubs of the project too ([allow-list.md](allow-list.md), "The MCP servers an item needs"). Leave the line out when the workers are Codex workers or run on the Claude app.
+ - Reviewer: a fresh code-review subagent.
+ - Language of PR bodies, commit messages, and PR comments: <PR language> ([SKILL.md](../SKILL.md), "Language").
+ - Session: the hub runs in a fresh session that you open (only when [handover.md](handover.md), "Who hands over", says this session hands over).
+diff --git a/skills/hub/references/worker-spec.md b/skills/hub/references/worker-spec.md
+index b9a9537..ed427fd 100644
+--- a/skills/hub/references/worker-spec.md
++++ b/skills/hub/references/worker-spec.md
+@@ -98,6 +98,7 @@ Not in this PR: <what neighbours own or later PRs do>.
+ <repo docs to read first; files owned by others that must not change, and where drafts for them go>.
+ 
+ ## Environment
++MCP servers: <the names the item needs, or "none": allow-list.md, "The MCP servers an item needs". Leave this line out for a Codex worker, on the Claude app, and where every server starts>. No other one starts with your session. When the task needs another, `ask` the hub for it by name (rule 8) and say what for: it starts in your running session once the hub has added it. Do not add it yourself.
+ <machine quirks earlier workers hit, each with its workaround, or "none">.
+ 
+ <protocol.md appended here>
+diff --git a/skills/hub/scripts/allow.cjs b/skills/hub/scripts/allow.cjs
+index 99a3eed..b718405 100644
+--- a/skills/hub/scripts/allow.cjs
++++ b/skills/hub/scripts/allow.cjs
+@@ -3,3 +3,3 @@
+ // Gives a Claude Code or Codex worker the permission rules of the hub's autonomy level, and takes them back.
+-//   node allow.cjs write <worktree> <very-low|low|medium|high> [base branch]
++//   node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] [--servers <none|every|name,name>]
+ //   node allow.cjs remove <worktree>
+@@ -239,3 +239,3 @@ if (cmd === "turn") {
+ if (!arg || !["write", "remove", "check", "explain"].includes(cmd) || (cmd === "write" && !Object.hasOwn(RULES, level)) || (cmd === "explain" && !level)) {
+-  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] | remove <worktree> | check <worktree> | explain <worktree> <file that holds the line>");
++  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] [--servers <none|every|name,name>] | remove <worktree> | check <worktree> | explain <worktree> <file that holds the line>");
+   process.exit(2);
+@@ -284,2 +284,36 @@ const dropIgnore = (f, text) => {
+ };
++// The MCP servers a Claude Code worker starts with: the ones its item names (--servers), so that no process of another one starts. The keys take
++// servers away and allow no tool. allowedMcpServers is the list; a server of .mcp.json that nobody answered for yet would still wait at a prompt, so
++// each is approved when the item names it, else rejected. Without the first key every server starts again, in a running session at once: so
++// the record holds the list, and a write that is given none writes that one. Measured on Claude Code 2.1.358 (#722).
++const usage = (why) => fail(2, `${why}; --servers takes none, every, or names joined by commas`);
++function askedServers(args) { // takes the flag out of args: undefined without it, null for every server
++  const at = args.indexOf("--servers"), value = at < 0 ? undefined : args.splice(at, 2)[1];
++  if (at >= 0 && !value) usage("--servers has no value");
++  if (args.some((a) => a.startsWith("--"))) usage(`unknown: ${args.find((a) => a.startsWith("--"))}`);
++  const names = [undefined, "every", "none"].includes(value) ? [] : [...new Set(value.split(",").map((n) => n.trim()))];
++  // Claude Code takes only these characters there: any other name opens a warning at the start that waits for a key.
++  const wrong = names.find((n) => !/^[A-Za-z0-9_-]+$/.test(n));
++  if (wrong !== undefined) fail(1, `refused: ${JSON.stringify(wrong)} cannot be named: Claude Code takes letters, digits, - and _ in this list, so no server of a plugin or of claude.ai; `
++    + `nothing changed in ${wt}. Leave it out, or start the worker with every server: --servers every`);
++  return at < 0 ? undefined : value === "every" ? null : names;
++}
++function addServers(settings, names) { // returns what it added, by key
++  const { project, known } = require("./mcpservers.cjs"), added = {}, own = (key) => Object.hasOwn(settings, key);
++  const theirs = (key, why) => console.error(`note: ${key} in ${file} is the developer's own and stays as it is${why}`);
++  if (own("allowedMcpServers")) return theirs("allowedMcpServers", ", so their list decides which servers start"), added;
++  const asks = project(wt), there = known(wt), unknown = names.filter((n) => !there.includes(n));
++  if (unknown.length) console.error(`note: no server named ${unknown.join(", ")} is set up in .mcp.json or in Claude Code's own list`);
++  const want = { allowedMcpServers: names.map((serverName) => ({ serverName })),
++    disabledMcpjsonServers: asks.filter((n) => !names.includes(n)), enabledMcpjsonServers: asks.filter((n) => names.includes(n)) };
++  for (const [key, list] of Object.entries(want)) {
++    if (own(key)) {
++      const has = [].concat(settings[key]), off = key === "disabledMcpjsonServers" ? names.filter((n) => has.includes(n)) : [], open = list.filter((n) => !has.includes(n));
++      theirs(key, `${off.length ? `; it keeps ${off.join(", ")} off` : ""}${open.length ? `; Claude Code may ask about ${open.join(", ")} when the worker starts` : ""}`);
++    } else if (list.length || key === "allowedMcpServers") settings[key] = added[key] = list;
++  }
++  return added;
++}
++// A list without the entries write added: undefined when nothing is left, so that the key goes too.
++const without = (now, ours) => { const rest = now.filter((v) => !ours.some((o) => JSON.stringify(o) === JSON.stringify(v))); return rest.length ? rest : undefined; };
+ const claudeHalf = (rec) => rec && (rec.claude === undefined ? rec : rec.claude); // a 0.1.1 record keeps it at the top
+@@ -307,2 +341,3 @@ function remove() {
+     }
++    for (const [key, ours] of Object.entries(claude.servers || {})) if (Array.isArray(settings[key])) settings[key] = without(settings[key], ours);
+     fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");
+@@ -341,2 +376,3 @@ function skipped(paths, f, owner, agent, json) {
+ function write() {
++  const args = process.argv.slice(5), asked = askedServers(args), [given] = args;
+   const base = level === "high" && given !== undefined && !["main", "master"].includes(given) ? given : undefined;
+@@ -344,5 +380,7 @@ function write() {
+   if (wrong) fail(1, `refused: the base branch name ${JSON.stringify(base)} ${wrong}; nothing changed in ${wt}`);
++  const servers = asked === undefined ? readJson(record)?.servers : asked;
++  const off = servers !== undefined && git("config", "--get", "vera.workerServers").stdout.trim() === "every";
+   remove();
+ 
+-  const rec = { level, claude: skipped(CLAUDE_PATHS, file, ignore, "Claude Code", true),
++  const rec = { level, servers, claude: skipped(CLAUDE_PATHS, file, ignore, "Claude Code", true),
+     codex: skipped(CODEX_PATHS, rulesFile, codexIgnore, "Codex", false) };
+@@ -359,2 +397,3 @@ function write() {
+     }
++    if (servers && !off) claude.servers = addServers(settings, servers);
+     claude.written = JSON.stringify(settings, null, 2) + "\n";
+@@ -376,2 +415,4 @@ function write() {
+   console.log(`wrote ${level} rules to ${[claude && file, codex && rulesFile].filter(Boolean).join(" and ")}${level === "high" ? `; they refuse a push to ${["main", "master", base].filter(Boolean).join(", ")}` : ""}`);
++  if (servers !== undefined) console.log(`servers: ${off ? "every one: vera.workerServers of this repository says so" : !claude ? "every one: the file for Claude Code was not written"
++    : !servers ? "every one" : claude.servers.allowedMcpServers ? servers.join(", ") || "none" : "the developer's own list"}`);
+ }
+@@ -391,3 +432,3 @@ function check() {
+   const now = claude && !linked(CLAUDE_PATHS) && fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+-  const p = now === null ? {} : readSettings(now).permissions || {};
++  const settings = now === null ? {} : readSettings(now), p = settings.permissions || {};
+   for (const [key, rules] of Object.entries(claude ? claude.added : {})) { // rules the original held are not ours
+@@ -395,2 +436,6 @@ function check() {
+   }
++  for (const [key, ours] of Object.entries(claude?.servers || {})) { // an empty list is ours too, and keeps every server off
++    const has = settings[key];
++    if (Array.isArray(has) && (!has.length || (without(has, ours) || []).length < has.length)) left.push(`${key} in ${file}`);
++  }
+   for (const line of left) console.log(`left: ${line}`);
+diff --git a/skills/hub/scripts/mcpservers.cjs b/skills/hub/scripts/mcpservers.cjs
+new file mode 100644
+index 0000000..401beee
+--- /dev/null
++++ b/skills/hub/scripts/mcpservers.cjs
+@@ -0,0 +1,31 @@
++#!/usr/bin/env node
++"use strict";
++// Names the MCP servers a Claude Code session in a folder would start, for the list of an item (references/allow-list.md, "The MCP servers an
++// item needs"), and starts none of them: `claude mcp list` connects to each.
++//   node mcpservers.cjs <folder>       one line for each, "server: <name> (<where it is set up>)", or "none:"
++// It prints the names alone, since the files it reads can hold keys: each .mcp.json from the folder up, and Claude Code's own .claude.json, where the
++// servers of a project stand under its main checkout. It does not know the servers of plugins and claude.ai, which no list can name.
++const fs = require("node:fs");
++const os = require("node:os");
++const path = require("node:path");
++const { spawnSync } = require("node:child_process");
++
++const say = f => e => console.error(`note: ${f} cannot be read, so its servers are not known: ${e.code || "not valid JSON"}`);
++function load(f, failed) { try { return JSON.parse(fs.readFileSync(f, "utf8")) || {}; } catch (e) { if (e.code !== "ENOENT") failed(e); return {}; } }
++const names = o => (o && typeof o.mcpServers === "object" ? Object.keys(o.mcpServers || {}) : []);
++const above = dir => [dir, ...(path.dirname(dir) === dir ? [] : above(path.dirname(dir)))];
++// The servers of .mcp.json: Claude Code asks about each one nobody answered for yet.
++const project = (dir, failed = say) => [...new Set(above(path.resolve(dir)).map(d => path.join(d, ".mcp.json")).flatMap(f => names(load(f, failed(f)))))];
++function own(dir) {
++  const f = path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), ".claude.json"), all = load(f, say(f));
++  const git = spawnSync("git", ["-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
++  const here = [path.resolve(dir), ...(git.status === 0 ? [path.dirname(git.stdout.trim())] : [])];
++  return { mine: [...new Set(here.flatMap(d => names(all.projects?.[d])))], user: names(all) };
++}
++const known = dir => { const { mine, user } = own(dir); return [...project(dir, () => () => {}), ...mine, ...user]; };
++if (require.main !== module) return void (module.exports = { project, known });
++
++if (!process.argv[2]) { console.error("usage: node mcpservers.cjs <folder>"); process.exit(2); }
++const { mine, user } = own(process.argv[2]), rows = [[".mcp.json", project(process.argv[2])], ["this project", mine], ["every project", user]];
++const lines = rows.flatMap(([where, list]) => list.map(n => `server: ${n} (${where})`));
++console.log(lines.join("\n") || "none: no MCP server is set up for this folder outside plugins and claude.ai");

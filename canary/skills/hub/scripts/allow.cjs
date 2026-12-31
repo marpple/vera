@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Gives a Claude Code or Codex worker the permission rules of the hub's autonomy level, and takes them back.
-//   node allow.cjs write <worktree> <very-low|low|medium|high> [base branch]
+//   node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] [--servers <none|every|name,name>]
 //   node allow.cjs remove <worktree>
 //   node allow.cjs check <worktree>                      exit 1 while anything it wrote is still there
 //   node allow.cjs explain <worktree> <file>             what a refused line was refused for; the file holds the line
@@ -237,7 +237,7 @@ if (cmd === "turn") {
   process.exit(TURN ? 0 : 1);
 }
 if (!arg || !["write", "remove", "check", "explain"].includes(cmd) || (cmd === "write" && !Object.hasOwn(RULES, level)) || (cmd === "explain" && !level)) {
-  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] | remove <worktree> | check <worktree> | explain <worktree> <file that holds the line>");
+  console.error("usage: node allow.cjs write <worktree> <very-low|low|medium|high> [base branch] [--servers <none|every|name,name>] | remove <worktree> | check <worktree> | explain <worktree> <file that holds the line>");
   process.exit(2);
 }
 const wt = path.resolve(arg);
@@ -282,6 +282,40 @@ const dropIgnore = (f, text) => {
   if (fs.readFileSync(f, "utf8") === text) fs.rmSync(f);
   else console.error(`left ${f}: it changed since allow.cjs wrote it`);
 };
+// The MCP servers a Claude Code worker starts with: the ones its item names (--servers), so that no process of another one starts. The keys take
+// servers away and allow no tool. allowedMcpServers is the list; a server of .mcp.json that nobody answered for yet would still wait at a prompt, so
+// each is approved when the item names it, else rejected. Without the first key every server starts again, in a running session at once: so
+// the record holds the list, and a write that is given none writes that one. Measured on Claude Code 2.1.358 (#722).
+const usage = (why) => fail(2, `${why}; --servers takes none, every, or names joined by commas`);
+function askedServers(args) { // takes the flag out of args: undefined without it, null for every server
+  const at = args.indexOf("--servers"), value = at < 0 ? undefined : args.splice(at, 2)[1];
+  if (at >= 0 && !value) usage("--servers has no value");
+  if (args.some((a) => a.startsWith("--"))) usage(`unknown: ${args.find((a) => a.startsWith("--"))}`);
+  const names = [undefined, "every", "none"].includes(value) ? [] : [...new Set(value.split(",").map((n) => n.trim()))];
+  // Claude Code takes only these characters there: any other name opens a warning at the start that waits for a key.
+  const wrong = names.find((n) => !/^[A-Za-z0-9_-]+$/.test(n));
+  if (wrong !== undefined) fail(1, `refused: ${JSON.stringify(wrong)} cannot be named: Claude Code takes letters, digits, - and _ in this list, so no server of a plugin or of claude.ai; `
+    + `nothing changed in ${wt}. Leave it out, or start the worker with every server: --servers every`);
+  return at < 0 ? undefined : value === "every" ? null : names;
+}
+function addServers(settings, names) { // returns what it added, by key
+  const { project, known } = require("./mcpservers.cjs"), added = {}, own = (key) => Object.hasOwn(settings, key);
+  const theirs = (key, why) => console.error(`note: ${key} in ${file} is the developer's own and stays as it is${why}`);
+  if (own("allowedMcpServers")) return theirs("allowedMcpServers", ", so their list decides which servers start"), added;
+  const asks = project(wt), there = known(wt), unknown = names.filter((n) => !there.includes(n));
+  if (unknown.length) console.error(`note: no server named ${unknown.join(", ")} is set up in .mcp.json or in Claude Code's own list`);
+  const want = { allowedMcpServers: names.map((serverName) => ({ serverName })),
+    disabledMcpjsonServers: asks.filter((n) => !names.includes(n)), enabledMcpjsonServers: asks.filter((n) => names.includes(n)) };
+  for (const [key, list] of Object.entries(want)) {
+    if (own(key)) {
+      const has = [].concat(settings[key]), off = key === "disabledMcpjsonServers" ? names.filter((n) => has.includes(n)) : [], open = list.filter((n) => !has.includes(n));
+      theirs(key, `${off.length ? `; it keeps ${off.join(", ")} off` : ""}${open.length ? `; Claude Code may ask about ${open.join(", ")} when the worker starts` : ""}`);
+    } else if (list.length || key === "allowedMcpServers") settings[key] = added[key] = list;
+  }
+  return added;
+}
+// A list without the entries write added: undefined when nothing is left, so that the key goes too.
+const without = (now, ours) => { const rest = now.filter((v) => !ours.some((o) => JSON.stringify(o) === JSON.stringify(v))); return rest.length ? rest : undefined; };
 const claudeHalf = (rec) => rec && (rec.claude === undefined ? rec : rec.claude); // a 0.1.1 record keeps it at the top
 
 function remove() {
@@ -305,6 +339,7 @@ function remove() {
       const list = settings.permissions && settings.permissions[key];
       if (list) settings.permissions[key] = list.filter((r) => !claude.added[key].includes(r));
     }
+    for (const [key, ours] of Object.entries(claude.servers || {})) if (Array.isArray(settings[key])) settings[key] = without(settings[key], ours);
     fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");
   }
   if (claude && claude.madeIgnore) dropIgnore(ignore, IGNORE);
@@ -339,12 +374,15 @@ function skipped(paths, f, owner, agent, json) {
 }
 
 function write() {
+  const args = process.argv.slice(5), asked = askedServers(args), [given] = args;
   const base = level === "high" && given !== undefined && !["main", "master"].includes(given) ? given : undefined;
   const wrong = base === undefined ? "" : wrongName(base);
   if (wrong) fail(1, `refused: the base branch name ${JSON.stringify(base)} ${wrong}; nothing changed in ${wt}`);
+  const servers = asked === undefined ? readJson(record)?.servers : asked;
+  const off = servers !== undefined && git("config", "--get", "vera.workerServers").stdout.trim() === "every";
   remove();
 
-  const rec = { level, claude: skipped(CLAUDE_PATHS, file, ignore, "Claude Code", true),
+  const rec = { level, servers, claude: skipped(CLAUDE_PATHS, file, ignore, "Claude Code", true),
     codex: skipped(CODEX_PATHS, rulesFile, codexIgnore, "Codex", false) };
   if (!rec.claude && !rec.codex) process.exit(1);
   const { claude, codex } = rec;
@@ -357,6 +395,7 @@ function write() {
       claude.added[key] = rules.filter((r) => !list.includes(r));
       settings.permissions[key] = [...list, ...claude.added[key]];
     }
+    if (servers && !off) claude.servers = addServers(settings, servers);
     claude.written = JSON.stringify(settings, null, 2) + "\n";
   }
   if (codex) Object.assign(codex, { original: fs.existsSync(rulesFile) ? fs.readFileSync(rulesFile, "utf8") : null,
@@ -374,6 +413,8 @@ function write() {
     fs.writeFileSync(rulesFile, codex.written);
   }
   console.log(`wrote ${level} rules to ${[claude && file, codex && rulesFile].filter(Boolean).join(" and ")}${level === "high" ? `; they refuse a push to ${["main", "master", base].filter(Boolean).join(", ")}` : ""}`);
+  if (servers !== undefined) console.log(`servers: ${off ? "every one: vera.workerServers of this repository says so" : !claude ? "every one: the file for Claude Code was not written"
+    : !servers ? "every one" : claude.servers.allowedMcpServers ? servers.join(", ") || "none" : "the developer's own list"}`);
 }
 
 // remove deletes the record last, so a remove that stopped halfway leaves it for check to report.
@@ -389,9 +430,13 @@ function check() {
   }
   const claude = claudeHalf(rec);
   const now = claude && !linked(CLAUDE_PATHS) && fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
-  const p = now === null ? {} : readSettings(now).permissions || {};
+  const settings = now === null ? {} : readSettings(now), p = settings.permissions || {};
   for (const [key, rules] of Object.entries(claude ? claude.added : {})) { // rules the original held are not ours
     for (const r of rules) if ((p[key] || []).includes(r)) left.push(`${key} ${r} in ${file}`);
+  }
+  for (const [key, ours] of Object.entries(claude?.servers || {})) { // an empty list is ours too, and keeps every server off
+    const has = settings[key];
+    if (Array.isArray(has) && (!has.length || (without(has, ours) || []).length < has.length)) left.push(`${key} in ${file}`);
   }
   for (const line of left) console.log(`left: ${line}`);
   if (left.length) process.exit(1);
