@@ -1,7 +1,7 @@
 "use strict";
 // The dashboard of a Claude app hub that is opened as a file: the sync takes a request of such a hub only from its own address, so the page sends none and
 // offers nothing that would, and one line over the to-dos says why and where to answer. On the sync's address, and for an Orca hub, whose pages are files,
-// everything is offered as before. Both copies, drawn from data (page.cjs), in both locales, with the sync alive.
+// everything is offered as before. The walkthrough of such a hub asks the sync nothing either. Both copies, drawn from data (page.cjs), in both locales, with the sync alive.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -47,5 +47,16 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) {
     const asked = async how => (await draw(file, { state: { ...APP, lang, workers: [] }, live: { reading: true }, ...how })).posts.map(x => x.url);
     assert.deepEqual([await asked(FILE), await asked(HTTP)], [[], ["http://127.0.0.1:4321/reading"]]);
     assert.deepEqual((await offers(file, { ...APP, lang, closed: true }, FILE)).says, [false, false]);
+  });
+
+  // The walkthrough page draws its bar only from what the sync answers to its first request, and asks again at each reading.
+  for (const [why, state, how, asks] of [["a Claude app hub's walkthrough opened as a file asks the sync nothing, and has no bar of answers", APP, FILE, 0], ["a Claude app hub's walkthrough on the sync's address asks at each reading, and has its bar", APP, HTTP, 2], ["an Orca hub's walkthrough, which is a file, asks at each reading, and has its bar", {}, FILE, 2]]) test(`${name}: ${why}`, async () => {
+    const dock = { innerHTML: "", querySelector: () => null }, walk = { item: "N1", round: 1, head: "abc1234", qa: [], review: [] };
+    const p = await draw(file.replace("dashboard", "walkthrough"), { state: { ...STATE, ...state, lang }, live: LIVE, search: "?w=N1-w1", parts: { reviewDock: dock, composer: { open: false } }, more: { "walkthroughs/N1-w1.js": ["HUB_WALK", walk] },
+      fetch: () => ({ ok: !!asks, status: asks ? 200 : 403, json: async () => asks ? { level: "low", ready: true, mail: [] } : {} }), ...how });
+    await p.tick();
+    assert.deepEqual(p.posts.map(x => [x.url, x.body.action]), Array(asks).fill(["http://127.0.0.1:4321/walk", "read"]));
+    assert.equal((dock.innerHTML.match(/data-review="/g) || []).length, asks ? 3 : 0);
+    assert.equal(dock.hidden, !asks);
   });
 }
