@@ -18,7 +18,7 @@
 //             counts a worker whose worktree is gone. A closed hub whose sync runs or whose workers' worktrees are still
 //             there; a hub with only state.good.js left; a hub prepared --days ago and not started; a folder or a file of
 //             the root that is no hub and no project file; this copy behind the latest version where it is a git checkout, or a copy in a client's plugin cache while an install of a client is current
-//   note:     what needs nothing now: an open hub of an older layout, or with copies of the templates that are not this
+//   note:     what needs nothing now: a hub that waits at its close for the developer's decisions, an open hub of an older layout, or with copies of the templates that are not this
 //             copy's (the next resume sees to both), a folder over --mb (a closed hub's with the command that lists what
 //             of it is not the record), the sync of a Claude app hub that closed a moment ago, and what could not be looked up or compared
 // Installs: the copy this file runs from, each scope Claude Code records in plugins/installed_plugins.json of its
@@ -255,7 +255,8 @@ function checkHub(dir, S) {
   hubs.open++;
   if (!pid) { // a hub whose sync runs is in use: its session closes it and reconciles its workers
     const items = rows(S.lanes).flatMap(l => rows(l.items)), age = daysSince(path.join(dir, "state.js"));
-    if (items.length && items.every(i => i.status === "merged")) say("warn", dir, `every one of its ${count(items.length, "item")} is merged and the hub is not closed: resume it to finish the close (cleanup.md, "Closing the hub")`);
+    if (S.closing && S.closing.left > 0) say("note", dir, `the hub is at its close, and ${count(S.closing.left, "decision")} wait${S.closing.left === 1 ? "s" : ""} for the developer on closing.html: it closes once they are answered in its session`);
+    else if (items.length && items.every(i => i.status === "merged")) say("warn", dir, `every one of its ${count(items.length, "item")} is merged and the hub is not closed: resume it to finish the close (cleanup.md, "Closing the hub")`);
     else if (age >= opt.days) say("warn", dir, `the hub is open, state.js was last written ${count(age, "day")} ago, and no sync runs: resume it to go on, or to park what is left and close it`);
     const lost = workers.filter(w => w.tone !== "done" && typeof w.path === "string" && w.path && gonePath(w.path));
     if (lost.length) say("warn", dir, `state.js counts ${count(lost.length, "worker")} whose worktree is gone (${some(lost.map(w => `${typeof w.item === "string" ? w.item : "?"}: ${w.path}`))}): the next resume reconciles the worker list`);

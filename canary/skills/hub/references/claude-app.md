@@ -159,6 +159,7 @@ The app's browser pane shows a `file://` page outside the project only as a stat
 
 - **The port.** After starting the sync, read the port only once `<hub>/sync.port` is there again: a starting sync removes the `sync.port` an earlier one left, and writes its own after its first cycle, which takes a few seconds, or up to a minute while GitHub is slow. When none comes, `<hub>/sync.log` says why.
 - **After every restart of the sync** the pages have a new address, also when no copy changed one ([dashboard.md](dashboard.md), "A page left open"): open them again from the new port. A page in the developer's own browser finds nothing when it is reloaded, so give them its new address.
+- **A hub that waits at its close.** While `closing` holds the hub open, link the closing page and the walkthroughs through the server, as in any open hub. The `file://` links of the next point are for the message that says the hub is closed.
 - **A closed hub.** The server ends about a minute after `closed: true`. So in "Closing the hub" ([cleanup.md](cleanup.md)), the final report, in the chat and in `<hub>/report.md`, links each walkthrough as `file://<hub>/walkthrough.html?w=<round>`, and so does every link you give after it: the static snapshot is right for a hub that no longer changes. A page left open says by itself that the hub closed.
 
 ## Cleaning up a worker

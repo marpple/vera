@@ -166,6 +166,8 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(h.run().status, 0);
     for (const part of parts) assert.ok(h.md().includes(part), `${part}\n\nin\n\n${h.md()}`);
     for (const word of ["Two mails go out.", "It is small.", STANDARD[lang][0][0]]) assert.ok(!h.md().includes(word), "what a decision needs is not in it");
+    // It is written before the close, and a hub can wait for the developer after it: it never says that the hub is closed.
+    assert.equal(h.md().trimEnd().split("\n").at(-1), lang === "en" ? "Once the hub is closed, you can close this session." : "허브가 닫히면 이 세션은 닫으셔도 됩니다.");
     // With nothing that stood still the report says so, and what nobody can tell has no line.
     h.say(r => { r.stalls = []; r.span.merged = ""; });
     h.run();

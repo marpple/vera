@@ -6,6 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
+const { stableHas } = require("./channel.cjs");
 
 const read = f => fs.readFileSync(path.join(__dirname, "..", "skills", "hub", f), "utf8");
 const section = name => read("references/staging.md").split(`\n## ${name}\n`)[1].split("\n## ")[0];
@@ -170,7 +171,10 @@ for (const folder of ["skills", "canary/skills"]) test(`${folder}: the final rep
   assert.ok(three.includes("Set `closed: true`"));
   assert.ok(report.includes("The report is saved before `closed: true` (step 2), so that a session that ends in between leaves an open hub, which a new session finishes, and never a closed one with no report. Once step 3 is done, give the same report in the chat."));
   assert.doesNotMatch(report, /and save the same report/);
-  assert.ok(report.includes("\n   - The last sentence of the report says that the hub is closed and that this session may be closed. In the chat, when a question of step 5 or 6 follows the report, say it after the answer to the last one."));
+  // With closing-page a hub can wait for the developer after the report is written, so the report's last sentence holds before the close too.
+  assert.ok(report.includes(folder === "canary/skills" || stableHas("closing-page")
+    ? "\n   - The last sentence of the report says that this session may be closed once the hub is. In the chat, when a question of step 5 or 6 follows the report, say that it is closed after the answer to the last one."
+    : "\n   - The last sentence of the report says that the hub is closed and that this session may be closed. In the chat, when a question of step 5 or 6 follows the report, say it after the answer to the last one."));
   // The last stage: the project file says closed before its hub does, and no report ends with it.
   const stage = of("staging.md").split("\n## Closing a stage\n")[1];
   assert.ok(stage.includes("When every other stage is closed or dropped, set `Status: closed` right before `closed: true`. Otherwise the final report names, before its last sentence, the stages that can start now"));

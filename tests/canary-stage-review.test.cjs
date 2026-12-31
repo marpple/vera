@@ -774,7 +774,7 @@ test("for a state.js without planLimit and without a CUT-<k>, the scripts print 
   // The usage names the argument the limit added.
   const usage = from => check(folders(t).top, ["--nope"], from);
   for (const from of [STABLE, HUB]) assert.deepStrictEqual(usage(from), [2, "refused: usage: statecheck.cjs <hub folder> [--resume] [--gone <id>[,<id>...]] [--moved <id>[,<id>...]]"]);
-  for (const f of ["startcheck.cjs", "statecheck.cjs", "stageplan.cjs"]) assert.strictEqual(read("scripts/" + f, STABLE), read("scripts/" + f), `${f}: one text for both channels`);
+  for (const f of ["startcheck.cjs", "statecheck.cjs", "stageplan.cjs"]) assert.strictEqual(require("./helpers.cjs").asPreview("scripts/" + f), read("scripts/" + f), `${f}: one text for both channels, but for what an experiment of the profile adds to it`);
 });
 
 test("the template starts a hub at a limit of 15, and its sample passes both checks with nothing owed", t => {
