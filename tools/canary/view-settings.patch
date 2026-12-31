@@ -1,8 +1,8 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index ca5bd10..3c0b74b 100644
+index ca5bd10..e5c6867 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -4,6 +4,18 @@
+@@ -4,6 +4,20 @@
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Hub</title>
@@ -10,18 +10,20 @@ index ca5bd10..3c0b74b 100644
 +/* The display settings: how much of the page moves, and how the page is laid out. They are the developer's own, kept in this browser under one key,
 +   and put on <html> before anything is drawn, so that the page does not jump. A choice that is missing or broken is the default, and so is every one
 +   where the browser keeps nothing. Who asked their system for less motion gets none, whatever is kept. The panel at the end of the page changes them.
-+   read() gives the choices that are kept and hold, and nothing where none was ever kept or what is kept is broken. */
-+const VIEW = { key: "vera-view", first: { motion: "high", view: "l" }, all: { motion: ["high", "mid", "off"], view: ["s", "m", "r", "l"] }, kept: {}, less: matchMedia("(prefers-reduced-motion: reduce)"),
++   read() gives the choices that are kept and hold, null where none was ever kept, and undefined where what is kept is broken or the browser refuses.
++   take() takes them over if they are others than at its last look, and says so: what was chosen here and could not be kept stays. */
++const VIEW = { key: "vera-view", first: { motion: "high", view: "m" }, all: { motion: ["high", "mid", "off"], view: ["s", "m", "r", "l"] }, kept: {}, less: matchMedia("(prefers-reduced-motion: reduce)"),
 +  of: k => k === "motion" && VIEW.less.matches ? "off" : VIEW.kept[k] || VIEW.first[k],
 +  put() { for (const k in VIEW.all) document.documentElement.dataset[k] = VIEW.of(k); },
-+  read() { try { const kept = JSON.parse(localStorage.getItem(VIEW.key)); return kept && Object.fromEntries(Object.keys(VIEW.all).filter(k => VIEW.all[k].includes(kept[k])).map(k => [k, kept[k]])); } catch {} } };
-+VIEW.kept = VIEW.read() || {};
++  read() { try { const kept = JSON.parse(localStorage.getItem(VIEW.key)); return kept && Object.fromEntries(Object.keys(VIEW.all).filter(k => VIEW.all[k].includes(kept[k])).map(k => [k, kept[k]])); } catch {} },
++  take() { const kept = VIEW.read(), seen = JSON.stringify(kept), other = seen !== VIEW.seen; VIEW.seen = seen; if (other && kept !== undefined) VIEW.kept = kept || {}; return other; } };
++VIEW.take();
 +VIEW.put();
 +</script>
  <style>
  :root {
    color-scheme: dark;
-@@ -985,6 +997,8 @@ let BAR = false; // the one-line bar is showing: a redraw then draws it in place
+@@ -985,6 +999,8 @@ let BAR = false; // the one-line bar is showing: a redraw then draws it in place
  const FOLD = 5, OPEN = {}; // rows a growing list shows, and which lists and panels are open
  const SUM = {}; // the lanes of the work flow the developer summarized, by name: the page's own, as OPEN is
  let FLOW = []; // the lanes the work flow drew last, which a summary button names by its place
@@ -30,7 +32,7 @@ index ca5bd10..3c0b74b 100644
  let lastBeat = "";
  // Something to read while there is no to-do, under the card that says so while the hub works on: on a Korean page the newest stories of
  // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
-@@ -1117,6 +1131,7 @@ function boardTurn() {
+@@ -1117,6 +1133,7 @@ function boardTurn() {
  // For who asked for less motion the line stands still, on the first unread title.
  // The title that stands there leaves first (.out), then the next one comes in its place (.in): a redraw in between shows the next one at once.
  setInterval(() => {
@@ -38,7 +40,7 @@ index ca5bd10..3c0b74b 100644
    boardTurn();
    if (selected()) return;
    const p = S && readShown && readHidden() && document.visibilityState === "visible" ? app.querySelector(".nw-p") : null;
-@@ -1168,6 +1183,9 @@ const L10N = {
+@@ -1168,6 +1185,9 @@ const L10N = {
      lang: "ko", docTitle: t => `${t} 진행`,
      noState: "state.js를 읽지 못했습니다. 같은 폴더에 state.js가 있는지, 문법 오류가 없는지 확인하세요.",
      toTop: "맨 위로",
@@ -48,7 +50,7 @@ index ca5bd10..3c0b74b 100644
      phases: ["테스트 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
      st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
      badge: { todo: "대기", hold: "보류", active: "작업중", hub: "허브진행", review: "리뷰중", pr: "PR열림", walk: "워크스루", sent: "승인보냄", merge: "병합대기", reread: "재확인", rereview: "재리뷰", input: "입력대기", ready: "병합준비", merged: "병합됨", blocked: "막힘" }, // on a card: at most four letters
-@@ -1251,6 +1269,9 @@ const L10N = {
+@@ -1251,6 +1271,9 @@ const L10N = {
      lang: "en", docTitle: t => `${t} progress`,
      noState: "Could not read state.js. Check that state.js is in this folder and has no syntax error.",
      toTop: "Back to top",
@@ -58,7 +60,16 @@ index ca5bd10..3c0b74b 100644
      phases: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"],
      st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
      badge: { todo: "Waiting", hold: "On hold", active: "Working", hub: "Hub goes on", review: "In review", pr: "PR open · CI", walk: "Walkthrough", sent: "Sent", merge: "Merge OK?", reread: "Read again", rereview: "Review again", input: "Needs input", ready: "Ready", merged: "Merged", blocked: "Blocked" },
-@@ -2086,7 +2107,7 @@ function render() {
+@@ -1985,7 +2008,7 @@ document.addEventListener("click", e => {
+   const b = S && e.target && e.target.closest ? e.target.closest("[data-seen]") : null;
+   if (b) sendSeen(b.dataset.seen);
+ });
+-function render() {
++function render(still = false) { // still: nothing slides to its new place
+   qaHold();
+   const picked = selectHold();
+   T = (S && L10N[S.lang]) || L10N.ko;
+@@ -2086,7 +2109,7 @@ function render() {
      // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
      if (["walk", "merge", "need"].includes(kind) && buttons.length === 1 && !say) {
        const no = T.ansNo[kind], ask = T.ansExplain || T.ansAsk;
@@ -67,7 +78,7 @@ index ca5bd10..3c0b74b 100644
        say = T.ansSayWhy; extra = { ...extra, kind: "note", ref: `${kind}:${ref}` };
      }
      // An answer that is out counts for what it answered: another question can come back under the same id.
-@@ -2113,7 +2134,7 @@ function render() {
+@@ -2113,7 +2136,7 @@ function render() {
      ...openDecisions.map(d => ({ id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
        opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
        how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
@@ -76,7 +87,7 @@ index ca5bd10..3c0b74b 100644
      ...walks.filter(ownTicket).map(i => ({ id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? T.walkHowPr : T.walkHow, act: !i.hold && !asked(i) && ["low", "very-low"].includes(S.autonomy || "low") && !i.pr && walkHref(i) && list(L && L.walkReady).includes(i.id) ? answer("walk", i.id, { extra: { round: i.walkthrough, diff: i.reviewedDiff }, buttons: one(T.ansWalk) }) : null })),
      ...approvals.filter(ownTicket).map(i => ({ id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
      ...blockedAll.map(i => ({ id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
-@@ -2281,9 +2302,11 @@ function render() {
+@@ -2281,9 +2304,11 @@ function render() {
      // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
      const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
      const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
@@ -89,7 +100,7 @@ index ca5bd10..3c0b74b 100644
    };
    // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.
    const cellOf = (i, k) => {
-@@ -2429,7 +2452,7 @@ function render() {
+@@ -2429,7 +2454,7 @@ function render() {
    const botIs = S.closed || allMerged ? "done" : stale || liveMissing ? "sleep" : botHub === "stalled" ? "stalled" : botHub === "late" ? "late" : todoN ? "ask" : botHub === "working" || !botHub && Object.values(W).some(isWorking) ? "working" : "waiting";
    const botAct = BOT_ACTS[botIs][0][0], bot = `<div class="bot b-${botIs} a-${botAct}${botMark(botIs, botAct)}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="ba"></b><b class="be"></b><b class="bm"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bi"></b><b class="bx"></b></div>`;
    BOT.n = [reached, merged]; // what botShow compares with the redraw before
@@ -98,16 +109,19 @@ index ca5bd10..3c0b74b 100644
    const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
    // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
    // whose items before it (`after`, and the one before it in its lane) are all past waiting, as is an id state.js does not hold. A run that is closed or all merged has none.
-@@ -2500,7 +2523,7 @@ function render() {
+@@ -2498,9 +2523,9 @@ function render() {
+     : sec("ask", `${T.todoH}<b>0</b>`, noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
+ 
    // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
-   const was = seen();
+-  const was = seen();
++  const was = still ? null : seen();
    const had = document.activeElement, spot = had && had !== app && app.contains(had) && had.matches("a[href], button") ? spotOf(had) : "";
 -  app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}${docsTop}</div>
 +  app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
  <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
  <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
  ${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
-@@ -2511,8 +2534,8 @@ ${asks}
+@@ -2511,8 +2536,8 @@ ${asks}
  ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
  ${track}`)}
  ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
@@ -118,7 +132,7 @@ index ca5bd10..3c0b74b 100644
  ${sec("check", T.checkH, `<div class="tablewrap"><table>
      <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
      <tbody>${rows}</tbody>
-@@ -2529,10 +2552,33 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -2529,10 +2554,33 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    drawLevel();
    clock();
    inPhase();
@@ -152,7 +166,7 @@ index ca5bd10..3c0b74b 100644
  // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
  // next to-do's button could stand there by now, and Enter would approve that one.
  function spotOf(e) {
-@@ -2608,7 +2654,7 @@ function botPut(el) {
+@@ -2608,7 +2656,7 @@ function botPut(el) {
  // Whether a place is in its room: on a strip, not past its end or the head of the way at its right, where a new state can find it in the middle of a step, or on a way beside the digits, between the two strips.
  const botIn = (x, y, rows, ways, maxX) => rows.includes(y) ? x <= Math.max(maxX, ...ways) : ways.includes(x) && y > rows[0] && y < rows[rows.length - 1];
  // For who asked for less motion it does nothing, also when they ask while it lives.
@@ -161,7 +175,7 @@ index ca5bd10..3c0b74b 100644
  function botTick() {
    clearTimeout(BOT.timer);
    const el = app.querySelector(".bot");
-@@ -2731,7 +2777,7 @@ document.addEventListener("click", e => {
+@@ -2731,7 +2779,7 @@ document.addEventListener("click", e => {
    if (!b.dataset.more) return;
    b.textContent = open ? T.foldLess : b.dataset.more;
    // Folding a long list would leave the window far below it.
@@ -170,7 +184,7 @@ index ca5bd10..3c0b74b 100644
  });
  // The summary of a lane, or of all of them from the button beside the head line: which lanes are summarized is the page's own too (SUM). A summarized lane
  // draws no card, so the page is drawn again, and a link to a card of such a lane shows the lane in full first: the rows are such links, and so are the ids
-@@ -2739,7 +2785,7 @@ document.addEventListener("click", e => {
+@@ -2739,7 +2787,7 @@ document.addEventListener("click", e => {
  document.addEventListener("click", e => {
    const at = e.target && e.target.closest ? e.target : null, b = at && at.closest("button[data-sum], button[data-sum-all]"), to = !b && at && at.closest('a[href^="#i-"]');
    if (to) {
@@ -179,7 +193,7 @@ index ca5bd10..3c0b74b 100644
      if (!lane) return;
      e.preventDefault(); // the link itself is drawn again
      SUM[lane.name] = false;
-@@ -2981,7 +3027,7 @@ async function sendAnswer(n, body, label, el, quick) {
+@@ -2981,7 +3029,7 @@ async function sendAnswer(n, body, label, el, quick) {
    if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
    sending = null;
@@ -188,7 +202,7 @@ index ca5bd10..3c0b74b 100644
    // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
    if (why === "changed") {
      lastKey = ""; movedAt = Infinity;
-@@ -3029,7 +3075,10 @@ function inPhase() {
+@@ -3029,7 +3077,10 @@ function inPhase() {
  }
  // What changed between two drawings moves once, for who did not ask for less motion: seen() reads the page before the redraw and
  // moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
@@ -200,7 +214,7 @@ index ca5bd10..3c0b74b 100644
  const txt = (e, q) => { const x = q ? e.querySelector(q) : e; return x ? x.textContent : ""; };
  // What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section, and
  // that of a chip on the stage track inside its station while it stays there, else on the track: from one station to another it hops.
-@@ -3042,13 +3091,13 @@ const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
+@@ -3042,13 +3093,13 @@ const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
  let booted = false;
  function seen() {
    if (!booted || lessMotion()) return null;
@@ -220,7 +234,7 @@ index ca5bd10..3c0b74b 100644
      sent: new Set([...app.querySelectorAll("ol.todo > li")].filter(e => e.querySelector(".sent")).map(e => txt(e, ".stub b"))) };
  }
  function roll(t, from, to) {
-@@ -3121,7 +3170,7 @@ function notOnItsWay(li, key) {
+@@ -3121,7 +3172,7 @@ function notOnItsWay(li, key) {
  }
  // A jump to a card: its outline closes in on it once.
  addEventListener("hashchange", () => {
@@ -229,7 +243,7 @@ index ca5bd10..3c0b74b 100644
    if (e && e.animate) e.animate([{ outlineOffset: "14px", outlineColor: "transparent" }, { outlineOffset: "2px", offset: .3 }, { outlineOffset: "6px", offset: .55 }, { outlineOffset: "2px" }], { duration: 1200, easing: EASE });
  });
  // The answer field is as tall as its text, up to the height its style allows.
-@@ -3398,7 +3447,7 @@ function qaToggle(id, on, quiet) {
+@@ -3398,7 +3449,7 @@ function qaToggle(id, on, quiet) {
      const ta = el.querySelector("textarea");
      if (ta && !ta.disabled) ta.focus({ preventScroll: true });
      const over = el.getBoundingClientRect().top + H - room();
@@ -238,7 +252,7 @@ index ca5bd10..3c0b74b 100644
      // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
      setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
    } else {
-@@ -3573,6 +3622,203 @@ setInterval(tick, POLL_MS);
+@@ -3573,6 +3624,203 @@ setInterval(tick, POLL_MS);
  })();
  </script>
  <style>
@@ -442,7 +456,7 @@ index ca5bd10..3c0b74b 100644
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
-@@ -3639,5 +3885,74 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3639,5 +3887,97 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
  @media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } .qa-put { flex-wrap: wrap; } .qa-put span { flex-basis: 100%; order: 2; } .qa-put button { order: 3; margin-left: auto; } }
  @media (prefers-reduced-motion: reduce) { .qa-chip::before, .qa-now i { animation: none !important; } .qa-chip, .qa-fold { transition: none !important; } }
  </style>
@@ -485,17 +499,40 @@ index ca5bd10..3c0b74b 100644
 +    if (on) at("view").focus({ preventScroll: true });
 +  };
 +  const put = () => { VIEW.put(); if (!pop.hidden) { mark(); say(); } };
-+  // A choice is kept beside what is kept by now: another tab may have chosen in the other row since this one was opened. The page is drawn again in
-+  // the new view. The lanes start as the view shows them: a line for each item at a glance, and in full elsewhere.
++  // The page is drawn again in the new view. The lanes start as the view shows them: a line for each item at a glance, and in full elsewhere.
++  const anew = (was, still) => { if (was !== root.dataset.view && [was, root.dataset.view].includes("s")) for (const name in SUM) delete SUM[name]; if (S) render(still); };
++  // Runs a step that another tab asked for, and leaves what the developer looks at where it stands in the window: what has the focus while it is in sight and is drawn again, else the to-do or the
++  // section under the bar. One that would be out of sight by then, folded to a line, comes under the bar.
++  const inPlace = step => {
++    const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], box = e => e.getBoundingClientRect(), bar = 72, had = document.activeElement, all = rows();
++    const own = !!had && had !== app && app.contains(had) && box(had).bottom > bar && box(had).top < innerHeight, k = all.findLastIndex(e => box(e).top <= bar && box(e).bottom > bar);
++    const spot = own && box(had).top, row = k >= 0 && box(all[k]).top;
++    step();
++    const now = document.activeElement, stays = own && !!now && app.contains(now), from = stays ? spot : row; // the new view may draw nothing for what had the focus
++    let e = stays ? now : k >= 0 && rows()[k];
++    if (e && !box(e).height) e = e.closest(".sec"); // in a section that is folded now
++    if (!e) return;
++    const { top, height } = box(e), by = top - (from + height > bar ? from : bar);
++    if (Math.abs(by) >= 1) scrollBy({ top: by, behavior: "instant" });
++  };
++  // What another tab chose holds here too, from its event on. A page that got none, as one the browser had put to sleep, looks again once it is shown or has the focus. It keeps nothing in answer,
++  // and only another view is drawn anew: what they write is in DRAFT, and the drawing gives the field its focus back.
++  const follow = () => {
++    const was = root.dataset.view;
++    if (VIEW.take()) inPlace(() => { put(); if (was !== root.dataset.view) anew(was, true); });
++  };
++  for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, follow);
++  document.addEventListener("visibilitychange", follow);
 +  pop.addEventListener("click", e => {
-+    const b = e.target.closest("button"), was = root.dataset.view, { k, v } = b?.dataset || {};
++    const b = e.target.closest("button"), { k, v } = b?.dataset || {};
 +    if (!b) return;
-+    const kept = k ? { ...(VIEW.read() || VIEW.kept), [k]: v } : {};
-+    if (k) VIEW.kept[k] = v; else VIEW.kept = {};
-+    try { localStorage.setItem(VIEW.key, JSON.stringify(kept)); } catch {}
++    follow(); // a choice is made beside what is kept by now
++    const was = root.dataset.view;
++    VIEW.kept = k ? { ...VIEW.kept, [k]: v } : {};
++    try { localStorage.setItem(VIEW.key, JSON.stringify(VIEW.kept)); } catch {}
++    VIEW.take();
 +    put();
-+    if (was !== root.dataset.view && [was, root.dataset.view].includes("s")) for (const name in SUM) delete SUM[name];
-+    if (S) render();
++    anew(was);
 +    if (!k) at("view").focus({ preventScroll: true });
 +    say(b.hidden ? null : b);
 +  });
