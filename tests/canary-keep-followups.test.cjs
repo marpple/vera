@@ -83,7 +83,7 @@ async function render(walk, lang) {
   vm.createContext(ctx);
   vm.runInContext(PAGE.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r));
-  return app.innerHTML;
+  return require("./page.cjs").unwrapped(app.innerHTML);
 }
 const sectionOf = (html, n) => html.slice(html.indexOf(`id="b${n}"`), n < 6 ? html.indexOf(`id="b${n + 1}"`) : undefined);
 // The head of a section, where the page writes how much of it is open.

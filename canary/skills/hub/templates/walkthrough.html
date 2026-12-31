@@ -30,7 +30,10 @@ VIEW.put();
 * { box-sizing: border-box; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 html { scroll-padding: 74px 0 var(--dock, 0px); } /* what the browser scrolls into view stops under the bar at the top, and above the one at the foot */
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); word-break: keep-all; overflow-wrap: break-word; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+/* A word goes to the next line whole: with break-word a box counts its longest word as the least it needs. A path wraps after a slash (unbroken() below), and a name in it
+   breaks only where it is longer than its line; so does a line of code, which holds runs without a space. */
+.hy { white-space: nowrap; }
 main { max-width: 1200px; margin: 0 auto var(--dock, 0px); padding: 0 20px 40px; } /* --dock: the page ends above the bar at the foot of the window, or above the sheet while it is open */
 h1, h2, h3, p, ul, ol, dl { margin: 0; padding: 0; } ul, ol { list-style: none; }
 a { color: var(--clay); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
@@ -57,7 +60,7 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
 .facts { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 12px 0; color: var(--text-3); }
 .act { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 13px; } .say { font-weight: 600; }
 .say.stop { color: var(--bad); }
-#reviewDock { position: fixed; z-index: 5; inset: auto 0 0; margin: 0; background: var(--card); border-top: 1px dashed var(--perf); } #reviewDock .commands { display: flex; justify-content: flex-end; gap: 7px; } #reviewDock .commands button { font-size: 15px; padding: 9px 18px; white-space: nowrap; } #reviewDock :is([data-review=proceed], [data-review=merge]) { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #reviewDock p { margin-top: 12px; font-size: 14px; white-space: pre-wrap; color: var(--text-2); } #reviewDock p b { color: var(--clay); } #reviewDock [role=status] { grid-column: 1 / -1; font-size: 14px; } #reviewDock [role=status]:empty { display: none; }
+#reviewDock { position: fixed; z-index: 5; inset: auto 0 0; margin: 0; background: var(--card); border-top: 1px dashed var(--perf); } #reviewDock .commands { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; } #reviewDock .commands button { font-size: 15px; padding: 9px 18px; } #reviewDock :is([data-review=proceed], [data-review=merge]) { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #reviewDock p { margin-top: 12px; font-size: 14px; white-space: pre-wrap; color: var(--text-2); } #reviewDock p b { color: var(--clay); } #reviewDock [role=status] { grid-column: 1 / -1; font-size: 14px; } #reviewDock [role=status]:empty { display: none; }
 /* once the ticket scrolled away, one line keeps the way back and the name in view */
 .mini { position: fixed; z-index: 6; inset: 0 0 auto; background: var(--card); border-bottom: 1px dashed var(--perf); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); } .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
 .mini > div { max-width: 1200px; height: 56px; margin: 0 auto; padding-right: 23px; display: flex; align-items: center; gap: 16px; }
@@ -77,7 +80,7 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
 /* a row of a list: a stub and what it says */
 .lead { margin-bottom: 9px; } .lead b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -.02em; line-height: 1.35; } .lead small { font: 600 14px var(--sans); color: var(--text-3); letter-spacing: 0; margin-left: 10px; } .lead span { font-size: 14px; color: var(--text-3); } .lead + .h { margin-top: 0; }
 code.q { font: .92em var(--mono); background: var(--idle-bg); padding: 1px 5px; }
-.tip { position: relative; border-bottom: 1px dotted var(--text-3); cursor: help; } #tip { position: fixed; z-index: 8; max-width: 380px; padding: 10px 14px; background: var(--text); color: var(--bg); font-size: 14px; line-height: 1.5; pointer-events: none; } #tip[hidden] { display: none; }
+.tip { position: relative; border-bottom: 1px dotted var(--text-3); cursor: help; } #tip { position: fixed; z-index: 8; max-width: min(380px, calc(100vw - 16px)); padding: 10px 14px; background: var(--text); color: var(--bg); font-size: 14px; line-height: 1.5; pointer-events: none; } #tip[hidden] { display: none; }
 .calm { background: var(--card); padding: 14px var(--pad); color: var(--text-2); }
 details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; font-size: 14px; } details > summary:hover { color: var(--clay); } details[open] > summary { margin-bottom: 9px; }
 .fold { margin-top: var(--gap); } .fold > summary { display: grid; grid-template-columns: 80px minmax(0, 1fr); list-style: none; outline: 1px dashed var(--line); outline-offset: -1px; margin: 0 !important; } .fold > summary::-webkit-details-marker { display: none; } .fold > summary .stub { background: none; border-right-color: var(--line); font-size: 19px; padding: 12px 3px 8px; color: var(--text-3); } .fold > summary .in { align-self: center; font-weight: 600; color: var(--text-3); padding-block: 8px; } .fold > summary:hover .in { color: var(--clay); } .fold[open] > summary { margin-bottom: var(--gap) !important; } .fold .calm .h:first-child { margin-top: 0; }
@@ -86,32 +89,32 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .tm { color: inherit; } .tm small { font: 400 .78em var(--mono); color: var(--text-3); margin-left: 3px; } .on .tm, .on .tm small { color: inherit; }
 /* flow */
 /* walk-focus */
-.areas { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 9px; font: 600 13px/1.4 var(--sans); color: var(--text-2); } .areas b { margin-right: 4px; color: var(--text); } .areas a { text-decoration: none; max-width: 100%; overflow-wrap: anywhere; } .areas a.pill:hover { color: var(--on-solid); text-decoration: underline; }
+.areas { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 9px; font: 600 13px/1.4 var(--sans); color: var(--text-2); } .areas b { margin-right: 4px; color: var(--text); } .areas a { text-decoration: none; max-width: 100%; } .areas a.pill:hover { color: var(--on-solid); text-decoration: underline; }
 .fx { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 2px 9px; font-size: 13px; vertical-align: 1px; white-space: nowrap; } .end > .fx:first-child { margin-left: 0; }
-.pl.few > li.fxr { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; } .pl.few > li.fxr > .fx { flex: none; margin: 0; }
+.pl.few > li.fxr { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 14px; } .pl.few > li.fxr > span { flex: 1 1 12em; } .pl.few > li.fxr > .fx { flex: none; margin: 0; }
 .pl.few { margin-top: 7px; color: var(--text-2); } .pl.few .dim { list-style: none; color: var(--text-3); }
 .in > .pfs { max-width: none; } .pfs > summary { cursor: pointer; font: 600 14px/1.5 var(--sans); color: var(--good); } .pfs.un > summary { color: var(--text-3); } .pfs > .ok { display: grid; gap: 5px; margin-top: 5px; } .pfs + .ok { margin-top: 7px; }
 .skipped { color: var(--text-2); font-size: 14px; }
 .cd.ex .r { grid-template-columns: 42px 16px minmax(0, 1fr); } .cd.ex .r > .o { display: none; }
 /* An edge case is a side branch of the path: one line that leaves the yellow line, which goes on beside it. Its steps show once it is chosen, with the focus, and under a pointer that stays on it: one that only passes moves nothing. */
-.lrow .ifc { position: relative; justify-self: start; width: auto; max-width: calc(50% - 18px); margin-left: calc(50% + 18px); border: 0; background: none; padding: 1px 0; font-size: 13px; } .lrow .ifc.on { background: none; }
+.lrow .ifc { position: relative; justify-self: start; width: auto; min-width: min-content; max-width: calc(50% - 18px); margin-left: calc(50% + 18px); border: 0; background: none; padding: 1px 0; font-size: 13px; } .lrow .ifc.on { background: none; }
 .lanes.one .lrow .ifc { max-width: calc(100% - 36px); margin-left: 36px; }
 .lrow .ifc > small { background: none; color: var(--edge); padding: 0; margin-right: 6px; } .lrow .ifc b { font-weight: 600; color: var(--text-2); }
 .lrow .ifc > span { max-height: 0; overflow: hidden; margin-top: 0; } .lrow .ifc:is(:focus-visible, .on) > span { max-height: none; } .lrow .ifc:hover:not(:focus-visible, .on) > span { max-height: 30em; transition: max-height .15s .3s; } .lrow .ifc:is(:hover, :focus-visible, .on) b { color: var(--text); }
 .lrow .ifc::before { content: ""; position: absolute; left: -18px; top: -5px; bottom: 0; width: 2px; margin-left: -1px; background: var(--clay); } .lrow:last-child .ifc::before { display: none; }
 .lrow .ifc::after { content: ""; position: absolute; left: -17px; top: .75em; width: 11px; border-top: 1px solid var(--edge); }
-@media (max-width: 640px) { .lrow .ifc, .lanes.one .lrow .ifc { max-width: calc(100% - 42px); margin-left: 42px; } }
+.lrow .ifc :is(code, .mono) { overflow-wrap: anywhere; } /* the card is as wide as its longest word, and a name in it does not count */
 @media (hover: none) { .lrow .ifc > span { max-height: none; } } /* a touch screen: no pointer rests on the card, and a press already leads to the code */
 .ifc { display: block; width: 100%; text-align: left; border: 1px solid var(--edge); background: #16202a; padding: 9px 14px; font: 400 14px/1.45 var(--sans); color: var(--text-2); } .ifc > small { display: inline-block; background: var(--edge); color: var(--on-solid); font: 800 13px/1.5 var(--sans); padding: 0 7px; margin-right: 7px; } .ifc b { color: var(--text); } .ifc > span { display: block; margin-top: 2px; } .ifc.on { background: #23405c; }
 .ifs { display: grid; gap: 7px; align-content: center; } .h + .ifs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); } .h + .ifs .ifc { height: 100%; } .ifs.row { margin-top: 12px; } .ifs .ifc:hover { border-color: var(--text); }
-.ln-s { overflow-x: auto; }
+.ln-s { container-type: inline-size; overflow-x: auto; }
 .key { display: flex; flex-wrap: wrap; gap: 5px 16px; font-size: 13px; color: var(--text-3); padding: 9px 0; } .key i { display: inline-block; width: 12px; height: 9px; margin-right: 5px; border: 2px solid var(--good); } .key .c { border-color: var(--text); } .key .e { border: 1px dashed var(--perf); }
 .rel { display: grid; gap: 7px; } .rel li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; } .rel b { font-size: 14px; line-height: 1.35; text-align: center; border: 2px solid var(--good); padding: 7px 9px; background: var(--soft); } .rel b.changed { border-color: var(--text); } .rel b.existing { border: 1px dashed var(--perf); font-weight: 400; } .rel i { position: relative; font-style: normal; text-align: center; font-size: 13px; line-height: 1.3; color: var(--text-2); padding: 0 16px 8px; margin-right: 8px; border-bottom: 2px solid var(--perf); transform: translateY(-50%); } .rel i::after { content: ""; position: absolute; right: -8px; bottom: -6px; border: 5px solid transparent; border-left: 8px solid var(--perf); border-right: 0; }
 /* guide */
 .pn { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--clay); color: var(--on-solid); font: 800 13px/1 var(--sans); } .r code > .pn { margin-left: 8px; vertical-align: 1px; text-indent: 0; } .r.pt { box-shadow: inset 3px 0 var(--clay); }
 /* code */
-.fh { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 7px var(--pad); background: var(--idle-bg); font: 600 13px/1.5 var(--mono); width: 100%; text-align: left; border: 0; border-radius: 0; } .fh span { color: var(--text-3); font-weight: 400; } .fh .pm { font-style: normal; margin-left: auto; white-space: nowrap; } .fh .a { color: var(--good); } .fh .d { color: var(--bad); font-style: normal; margin-left: 6px; } .fh .a { font-style: normal; }
-.cd { background: var(--code-bg); font: 13px/1.65 var(--mono); padding: 7px 0; word-break: normal; tab-size: 2; }
+.fh { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 7px var(--pad); background: var(--idle-bg); font: 600 13px/1.5 var(--mono); width: 100%; text-align: left; border: 0; border-radius: 0; } .fh > b { font: inherit; } .fh > span { color: var(--text-3); font-weight: 400; } .fh .pm { font-style: normal; margin-left: auto; white-space: nowrap; } .fh .a { color: var(--good); } .fh .d { color: var(--bad); font-style: normal; margin-left: 6px; } .fh .a { font-style: normal; }
+.cd { background: var(--code-bg); font: 13px/1.65 var(--mono); padding: 7px 0; word-break: keep-all; tab-size: 2; }
 .r { display: grid; grid-template-columns: 42px 42px 16px minmax(0, 1fr); } .cd.new .r { grid-template-columns: 42px 16px minmax(0, 1fr); } .cd.new .r > .o { display: none; }
 .r > :is(u, button) { all: unset; box-sizing: border-box; text-align: right; padding-right: 9px; color: #8b8d84; user-select: none; } .r > button { cursor: pointer; align-self: start; } .r > button:hover, .r.pick > button { color: var(--clay); font-weight: 700; } .r > button:focus-visible { outline: 2px solid var(--clay); }
 .r > s { text-decoration: none; text-align: center; user-select: none; } .r > code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 16px; }
@@ -127,16 +130,16 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 /* decisions, tests, review */
 .log { margin: 5px 0 9px; font-size: 14px; color: var(--good); }
 #composer { position: fixed; z-index: 7; inset: auto 0 0; width: 100%; max-width: none; max-height: 82vh; margin: 0; overflow: auto; background: var(--card); color: var(--text); padding: 0; border: 0; border-top: 3px solid var(--clay); box-shadow: 0 -16px 36px #0009; } #composer form { padding: 14px 23px 18px; } #composer p { margin: 5px 0 12px; font-size: 14px; color: var(--text-2); } #composer textarea { display: block; width: 100%; background: var(--soft); color: inherit; border: 1.5px solid var(--line); border-radius: 2px; padding: 13px 14px; font: inherit; resize: none; field-sizing: content; min-height: 84px; max-height: 34vh; } #composer textarea:focus { outline: none; border-color: var(--text-3); } #composer [role=alert]:not(:empty) { margin: 9px 0 0; color: var(--bad); font-size: 14px; }
-#composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } kbd { font: 700 13px/1 var(--sans); border: 1px solid currentColor; border-radius: 2px; padding: 2px 6px; opacity: .75; } #composer .x { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text-3); } #composer .x:hover { color: var(--clay); }
+#composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } kbd { white-space: nowrap; font: 700 13px/1 var(--sans); border: 1px solid currentColor; border-radius: 2px; padding: 2px 6px; opacity: .75; } #composer .x { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text-3); } #composer .x:hover { color: var(--clay); }
 #composer .go { display: inline-flex; align-items: center; gap: 9px; background: var(--clay); border-color: var(--clay); color: var(--on-solid); } #composer .go:hover { filter: brightness(1.1); } #composer [hidden] { display: none; }
-#composer .commands { display: flex; justify-content: flex-end; align-items: center; gap: 9px; margin-top: 12px; } #composer .commands .go { font-size: 15px; padding: 10px 18px; } #composer .commands kbd { margin-left: 2px; }
+#composer .commands { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 9px; margin-top: 12px; } #composer .commands .go { font-size: 15px; padding: 10px 18px; } #composer .commands kbd { margin-left: 2px; } #composer .commands svg { flex: none; }
 /* After an approval the form is a ticket that counts down to the closing of the tab: the seconds on its stub, and a line under it that runs out with them. */
 .bye { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); } .bye > b { display: grid; place-items: center; padding-top: 9px; background: var(--clay); color: var(--on-solid); border-right: 1px dashed var(--perf); font: bold 76px/1 var(--display); }
 .bye > div { display: grid; gap: 16px; padding: 18px; } .bye strong { display: block; font-size: 17px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; } #composer .bye p { margin: 5px 0 0; }
 .bye > i { position: absolute; inset: auto 0 0; height: 3px; background: var(--text); transform: scaleX(0); transform-origin: left; } .bye.over > b { background: var(--idle-bg); color: var(--text-3); }
 /* The answers stay in reach: the dock is a bar at the foot of the window, wherever the page is scrolled to. On its left, what is read and what is left to check. */
 /* Over the buttons, what the page says about an approval. The page ends above the bar (--dock), and so does the way to the top. */
-#reviewDock .strip { position: relative; max-width: 1200px; margin: 0 auto; padding: 10px 23px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px 18px; }
+#reviewDock .strip { position: relative; max-width: 1200px; margin: 0 auto; padding: 10px 23px; display: grid; grid-template-columns: minmax(min-content, 1fr) auto; align-items: center; gap: 7px 18px; }
 #reviewDock .meter { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 21px; min-width: 0; font-size: 14px; color: var(--text-2); }
 #reviewDock .meter > a { color: inherit; text-decoration: none; white-space: nowrap; } #reviewDock .meter > a:hover { color: var(--text); text-decoration: underline; }
 #reviewDock .mail > summary { cursor: pointer; white-space: nowrap; color: var(--clay); font-weight: 800; }
@@ -147,31 +150,35 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 #composer .kinds { display: flex; gap: 21px; } #composer .kinds button { padding: 5px 1px 7px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-size: 16px; font-weight: 800; color: var(--text-3); }
 #composer .kinds button:hover { color: var(--text); } #composer .kinds button[aria-pressed=true] { color: var(--text); border-bottom-color: var(--clay); }
 #composer .after { margin: 12px 0; } #composer .aim { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 12px; font-size: 14px; color: var(--text-3); }
-#composer .aim button { padding: 5px 12px; font-size: 14px; color: var(--text-2); } #composer .aim button[aria-pressed=true] { border-color: var(--text); color: var(--text); } #composer .aim b { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+#composer .aim button { padding: 5px 12px; font-size: 14px; color: var(--text-2); } #composer .aim button[aria-pressed=true] { border-color: var(--text); color: var(--text); } #composer .aim b { min-width: 0; font-weight: 600; color: var(--text); }
 #composer .count { margin-right: auto; font-size: 13px; color: var(--text-3); } #composer .count.over { color: var(--bad); font-weight: 800; }
 /* The approval is a ticket: on its stub what is approved, the item, the round, the commit and its size, and beside it what follows, in the order it follows. */
 #composer form.tk { display: grid; grid-template-columns: 148px minmax(0, 1fr); padding: 0; }
-.tk > .tks { padding: 14px 14px 16px; background: var(--clay); color: var(--on-solid); border-right: 1px dashed var(--perf); } .tk > .tks > b { display: block; padding-top: 5px; font: bold 44px/1 var(--display); overflow-wrap: anywhere; }
-.tk dl { margin: 9px 0 0; font-size: 13px; font-weight: 700; } .tk dt { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(16,17,16,.35); } .tk dd { margin: 0; font: 800 14px/1.4 var(--mono); overflow-wrap: anywhere; }
+.tk > .tks { padding: 14px 14px 16px; background: var(--clay); color: var(--on-solid); border-right: 1px dashed var(--perf); } .tk > .tks > b { display: block; padding-top: 5px; font: bold 44px/1 var(--display); }
+.tk dl { margin: 9px 0 0; font-size: 13px; font-weight: 700; } .tk dt { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(16,17,16,.35); } .tk dd { margin: 0; font: 800 14px/1.4 var(--mono); }
 .tk > .tkb { display: grid; align-content: start; gap: 9px; padding: 18px 23px; } .tk strong { font-size: 17px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; }
 .tk ol { margin: 0; padding-left: 23px; list-style: decimal; font-size: 14px; color: var(--text-2); } #composer .tk p { margin: 0; font-size: 14px; }
 #composer .tk .skipped { display: grid; gap: 3px; padding: 9px 14px; border-left: 3px solid var(--amber); background: var(--soft); font-size: 14px; } .tk .skipped a { color: var(--text); }
-@media (max-width: 600px) { #reviewDock .strip { grid-template-columns: minmax(0, 1fr); padding: 9px 14px; } #reviewDock .meter > a.rd { display: none; } #reviewDock .commands { justify-content: stretch; } #reviewDock .commands button { flex: 1; padding: 9px 7px; }
+@media (max-width: 600px) { #reviewDock .strip { grid-template-columns: minmax(0, 1fr); padding: 9px 14px; } #reviewDock .meter > a.rd { display: none; } #reviewDock .commands { justify-content: stretch; } #reviewDock .commands button { flex: 1 1 auto; padding: 9px 7px; }
   #composer form { padding: 12px 14px 14px; } #composer form.tk { grid-template-columns: minmax(0, 1fr); } .tk > .tks { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 16px; border-right: 0; border-bottom: 1px dashed var(--perf); } .tk > .tks > b { font-size: 30px; } .tk dl { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; } .tk dt { margin: 0; padding: 0; border: 0; } .tk dd { margin-right: 4px; } .tk > .tkb { padding: 14px; } }
 /* the way back, large; and what is known about the pull request */
 .home { display: flex; align-items: center; gap: 8px; font: 800 17px/1 var(--sans); letter-spacing: -.02em; color: var(--on-solid); text-decoration: none; white-space: nowrap; } .home i { font: 800 21px/1 var(--sans); } .figs .home { margin: -12px -14px 0; padding: 15px 14px 14px; border-bottom: 1px dashed rgba(16,17,16,.6); } .home:hover { background: var(--on-solid); color: var(--clay); }
 .mini > div > .home { align-self: stretch; background: var(--clay); padding: 0 16px 0 23px; border-right: 1px dashed rgba(16,17,16,.6); font-size: 15px; margin-right: -14px; } .mini > div > .home:hover { background: var(--on-solid); color: var(--clay); } .mini > div > b { padding: 6px 18px 0 !important; }
-.facts { align-items: center; gap: 8px 18px; font-size: 14px; } .facts > * { display: inline-flex; align-items: center; gap: 7px; } .facts > * { min-width: 0; } .facts b { color: var(--text); overflow-wrap: anywhere; } .facts svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; } svg.gh { width: 17px !important; height: 17px !important; fill: currentColor !important; stroke: none !important; }
+.facts { align-items: center; gap: 8px 18px; font-size: 14px; } .facts > * { display: inline-flex; align-items: center; gap: 7px; } .facts > *, .facts > * > span { min-width: 0; } .facts b { color: var(--text); } .facts svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; } svg.gh { width: 17px !important; height: 17px !important; fill: currentColor !important; stroke: none !important; }
 .pr { display: inline-flex; align-items: center; gap: 8px; background: var(--clay); color: var(--on-solid); font-weight: 800; font-size: 14px; padding: 7px 13px; text-decoration: none; white-space: nowrap; } .pr:hover { background: var(--text); } .pr.none { background: none; border: 1px dashed var(--perf); color: var(--text-3); font-weight: 600; }
 /* One anatomy for whatever is listed: a stub of 80px, what it says, what stands at its end. One axis runs down the page at the stub's edge. */
 .rows { display: grid; gap: var(--gap); } .rows > li { background: var(--card); min-width: 0; }
 .rows > li:not(.ch, .fi), .chh { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; }
-.stub { background: var(--soft); border-right: 1px dashed var(--perf); text-align: center; padding: 14px 3px 9px; font: bold 26px/1 var(--display); overflow-wrap: anywhere; color: var(--text); } .stub small { display: block; font: 600 13px/1.4 var(--sans); margin-top: 3px; } .stub.word { font: 800 14px/1.35 var(--sans); padding: 14px 7px; } .stub.long { font-size: 15px; line-height: 1.15; padding-top: 16px; }
+.rows.nm > li:not(.ch, .fi) { grid-template-columns: 132px minmax(0, 1fr) auto; } /* a list whose stubs hold names: of risk areas, of what is stored */
+.stub { background: var(--soft); border-right: 1px dashed var(--perf); text-align: center; padding: 14px 3px 9px; font: bold 26px/1 var(--display); color: var(--text); } .stub small { display: block; font: 600 13px/1.4 var(--sans); margin-top: 3px; } .stub.word { font: 800 14px/1.35 var(--sans); padding: 14px 7px; } .stub.long { font-size: 15px; line-height: 1.15; padding-top: 16px; }
 .in { padding: 11px var(--pad) 11px 20px; font-size: 14px; color: var(--text-2); min-width: 0; } .in > * { max-width: 46em; }
 .tt { font: 600 15px/1.5 var(--sans); color: var(--text); } .d { display: block; color: var(--text-2); font-weight: 400; } .in p + p, .in .pl + .d { margin-top: 6px; }
 .id { font: 400 13px/1 var(--mono); color: var(--text-3); border: 1px solid var(--line); padding: 1px 5px; margin-left: 5px; vertical-align: 1px; white-space: nowrap; }
-.pl { display: grid; gap: 6px; } .pl > li { position: relative; padding-left: 15px; color: var(--text); } .pl > li::before { content: ""; position: absolute; left: 0; top: .62em; width: 4px; height: 4px; background: var(--perf); }
-.end { padding: 11px var(--pad) 11px 0; font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+.pl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } .pl > li { position: relative; padding-left: 15px; color: var(--text); } .pl > li::before { content: ""; position: absolute; left: 0; top: .62em; width: 4px; height: 4px; background: var(--perf); }
+.end { padding: 11px var(--pad) 11px 0; font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; } .end > small { font-size: 13px; }
+/* A chapter of several files: their names wrap beside its title, and stand under it in a window with no room for both. */
+@media (min-width: 641px) { .chh > .end { max-width: 24em; white-space: normal; } }
+@media (min-width: 641px) and (max-width: 760px) { .ch > .chh { grid-template-columns: var(--st, 80px) minmax(0, 1fr); } .ch > .chh > .stub { grid-row: 1 / 3; } .ch > .chh > .end { grid-column: 2; max-width: none; padding: 0 var(--pad) 10px 20px; text-align: left; } .rows > li:not(.ch, .fi) > .end { max-width: 13em; white-space: normal; } .rows > li:not(.ch, .fi) > .end > .fx { margin-left: 0; } }
 .rows > .yes .stub { color: var(--good); } .rows > .no .stub { color: var(--amber); } .rows > .hot .stub { background: var(--bad); color: var(--on-solid); }
 .in details > summary { list-style: none; position: relative; } .in details > summary::-webkit-details-marker { display: none; } .in details:not(.pf) > summary::before { content: ""; position: absolute; left: -11px; top: calc(.75em - 4px); border: 4px solid transparent; border-left: 6px solid var(--text-3); border-right: 0; transition: transform var(--t1); } .in details[open]:not(.pf) > summary::before { transform: rotate(90deg); } .in details[open] > summary { margin-bottom: 6px; }
 .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin-top: 6px; } .kv dt { font-size: 13px; font-weight: 700; line-height: 1.7; color: var(--text-3); white-space: nowrap; } .kv dd { margin: 0; }
@@ -180,10 +187,9 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .in > .ok { display: grid; gap: 5px; margin-top: 7px; max-width: none; } .pf > summary { display: grid; grid-template-columns: minmax(0, 46em) minmax(max-content, 1fr); gap: 18px; align-items: start; font-weight: 400; color: var(--text-2); margin: 0 !important; } .pf > summary::before { content: "✓"; position: absolute; left: -14px; color: var(--good); font-weight: 800; font-size: 13px; line-height: 1.7; } .pf > summary:hover { color: var(--clay); } .pf > .kv { margin: 3px 0 9px; padding-left: 12px; border-left: 2px solid var(--line); max-width: 46em; }
 .st { justify-self: end; font-size: 13px; font-weight: 400; color: var(--text-3); white-space: nowrap; } .st.y { color: var(--good); }
 /* flow: lanes */
-.fcs { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; width: 100%; padding: 0; text-align: left; border: 1px solid var(--line); background: var(--card); font: 600 14px/1.45 var(--sans); } .fcs > b { display: grid; place-items: center; background: var(--soft); border-right: 1px dashed var(--perf); color: var(--clay); font: bold 20px/1 var(--display); padding-top: 3px; } .fcs > span { padding: 10px 14px; } .fcs > small { align-self: center; margin-right: 10px; font: 600 13px/1 var(--sans); color: var(--text-3); white-space: nowrap; } .fcs.on { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } .fcs.on > b, .fcs.on > small { background: none; color: inherit; }
-.lanes { min-width: calc(var(--n) * 210px); padding-bottom: 16px; } .lhd { display: grid; background: var(--idle-bg); margin-bottom: 14px; text-align: center; } .lhd > div { padding: 9px 7px; font-size: 14px; } .lhd > div + div { border-left: 1px dashed var(--perf); } .lhd span { display: block; color: var(--text-3); }
-.where { display: none; } .fi.eg .stub { color: var(--edge); font: 800 14px/1.35 var(--sans); padding: 15px 7px; } .eg.open .stub { background: var(--edge); color: var(--on-solid); }
-@media (max-width: 640px) { .lanes { min-width: 0 !important; background: none !important; } .lhd { display: none !important; } .lrow { grid-template-columns: minmax(0, 1fr) !important; } .lrow > div { grid-column: 1 !important; padding: 0 !important; } .hop i, .hop em { left: 24px !important; } .hop i.hz { display: none; } .where { display: block; justify-self: start; font: 700 13px/1.4 var(--sans); color: var(--text-3); margin-top: 2px; } }
+.fcs { position: relative; display: flex; flex-wrap: wrap; align-items: center; width: 100%; padding: 0 0 0 34px; text-align: left; border: 1px solid var(--line); background: var(--card); font: 600 14px/1.45 var(--sans); } .fcs > b { position: absolute; inset: 0 auto 0 0; width: 34px; display: grid; place-items: center; background: var(--soft); border-right: 1px dashed var(--perf); color: var(--clay); font: bold 20px/1 var(--display); padding-top: 3px; } .fcs > span { flex: 1 1 9.5em; padding: 10px 14px; } .fcs > small { margin: 0 10px 0 auto; font: 600 13px/2 var(--sans); color: var(--text-3); white-space: nowrap; } .fcs.on { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } .fcs.on > b, .fcs.on > small { background: none; color: inherit; }
+.lanes { padding-bottom: 16px; } .lhd { display: grid; background: var(--idle-bg); margin-bottom: 14px; text-align: center; } .lhd > div { padding: 9px 7px; font-size: 14px; } .lhd > div + div { border-left: 1px dashed var(--perf); } .lhd > div > span { display: block; color: var(--text-3); }
+.where { display: none; justify-self: start; font: 700 13px/1.4 var(--sans); color: var(--text-3); margin-top: 2px; } .fi.eg .stub { color: var(--edge); font: 800 14px/1.35 var(--sans); padding: 15px 7px; } .eg.open .stub { background: var(--edge); color: var(--on-solid); }
 .lrow { display: grid; } .lrow > div { padding: 0 14px; display: grid; gap: 6px; justify-items: center; } .lrow > div > * { max-width: 540px; } .lanes.one .lrow > div { justify-items: start; } .lanes.one .lhd { text-align: left; padding-left: 9px; } .lanes.one .hop i { left: 30px !important; } .hop { position: relative; height: 24px; } .hop.same { height: 9px; } .hop i { position: absolute; width: 2px; margin-left: -1px; background: var(--clay); } .hop i.hz { top: 50%; height: 2px; margin: -1px 0 0; } .hop em { position: absolute; bottom: 0; margin-left: -5px; border: 5px solid transparent; border-top: 7px solid var(--clay); border-bottom: 0; }
 /* guide: one chapter open at a time */
 .chh { width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; font: inherit; } .chh:hover { background: var(--soft); } .chh > .in, .chh > .end { align-self: center; } .chh > .end { font-weight: 400; color: var(--text-3); } .chh .tt.mono { font: 600 14px var(--mono); }
@@ -193,12 +199,14 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .cm { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; background: var(--clay-bg); padding: 9px 16px 9px 32px; margin-bottom: 2px; font: 14px/1.55 var(--sans); word-break: keep-all; }
 .r.lit { background-image: linear-gradient(#ffffff12, #ffffff12); box-shadow: inset 3px 0 var(--text); } .r.lit > button { color: var(--text); font-weight: 700; }
 .fi .stub { font-size: 19px; padding-top: 15px; } .fi .stub b { display: block; font: inherit; } .fi .stub .a { color: var(--good); } .fi .stub .d { color: var(--bad); margin-top: 3px; }
-.ans { white-space: pre-wrap; } .refs { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 9px; } .log { margin: 9px 0; font-size: 14px; color: var(--good); }
-@media (max-width: 640px) { .rows > li:not(.ch, .fi), .chh { grid-template-columns: 56px minmax(0, 1fr); } .stub { grid-row: 1 / 3; } .end { grid-column: 2; padding: 0 var(--pad) 10px 14px; text-align: left; } .end:empty, .rows > li > span:empty { display: none; } .stats > div { padding: 10px 12px 9px; display: block; } .stats span { display: block; } .pf > summary { grid-template-columns: minmax(0, 1fr); gap: 0; } .st { justify-self: start; } }
+.ans { white-space: pre-wrap; } .refs { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 9px; } .refs > a { min-width: 0; } .log { margin: 9px 0; font-size: 14px; color: var(--good); }
+@media (max-width: 640px) { .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 64px minmax(0, 1fr); } .stub { grid-row: 1 / 3; } .end { grid-column: 2; padding: 0 var(--pad) 10px 14px; text-align: left; white-space: normal; } .end > a { margin-right: 8px; } .end > .fx { margin-left: 0; } .cd.two .nb { grid-column: 1 / -1; } .end:empty, .rows > li > span:empty { display: none; } .stats > div { padding: 10px 12px 9px; display: block; } .stats span { display: block; } .pf > summary { grid-template-columns: minmax(0, 1fr); gap: 0; } .st { justify-self: start; }
+  /* a name in place of a number or a label stands over its text, as wide as the row */
+  .rows > li:not(.ch, .fi):has(> .stub:is(.word, .long)) { grid-template-columns: minmax(0, 1fr); > .stub { grid-row: auto; border-right: 0; border-bottom: 1px dashed var(--perf); padding: 9px 14px 7px 20px; text-align: left; } > .end { grid-column: 1; } } }
 @media (max-width: 600px) { main { padding: 0 12px 24px; } h1 { font-size: 22px; } .whys { grid-template-columns: minmax(0, 1fr); gap: 0; } .nb { margin-left: 12px; } .nb.bare { min-width: 0; } .rel li { grid-template-columns: minmax(0, 1fr); gap: 5px; } .rel i { transform: none; border: 0; padding: 0; } .rel i::before { content: '↓ '; } .rel i::after { display: none; } .mini > div { padding-right: 14px; }
   .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 21px; padding: 0 14px 9px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 7px; padding: 14px; font-size: 15px; } .figs > b { grid-row: 2 / span 4; align-self: center; margin: 0; padding: 7px 0 0; font-size: 44px; text-align: left; } .figs.kinded > b { grid-row: 2 / span 5; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; } /* the first figure stands under the dashed line of the link home: no second line over it */
   .sec { grid-template-columns: minmax(0, 1fr); } .rail-h { padding: 0; border-right: 0; } .rail-h::before, .rail-h::after, .rail-h h2::after, .sec + .sec > .rail-h > i { display: none; } .rail-h h2 { position: static; display: flex; align-items: center; gap: 9px; padding: 6px 14px 5px; font-size: 14px; text-align: left; } .rail-h h2 svg { width: 18px; height: 18px; margin: 0; } .rail-h h2 .w { display: none; } .rail-h h2 .n { display: inline; } .rail-h h2 b { order: -1; font-size: 24px; padding: 3px 0 0; } .sec + .sec > .sec-b { border-top: 0; } .sec-b, .sec:first-of-type > .sec-b { padding: 12px 0 16px; } .lead b { font-size: 0; } .lead small { margin: 0; font-size: 14px; }
-  .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 46px minmax(0, 1fr); } .stub { font-size: 20px; } .stub small { font-size: 13px; } .stub.word, .fi.eg .stub { font-size: 13px; padding-inline: 2px; } .in { padding: 12px 14px 12px 25px; } /* 22px: the mark of a test stands 14px left of its line, clear of the stub's dashed edge */ .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: 5px; } .gt { padding-left: 16px; } }
+  .stub { font-size: 20px; } .stub small { font-size: 13px; } .stub.word, .fi.eg .stub { font-size: 13px; padding-inline: 2px; } .in { padding: 12px 14px 12px 25px; } /* 22px: the mark of a test stands 14px left of its line, clear of the stub's dashed edge */ .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: 5px; } .gt { padding-left: 16px; } }
 .rail-h h2 svg { overflow: visible; } .rail-h h2 .n { color: inherit; } @media (min-width: 601px) { .rail-h h2 .n { display: none; } } .i-draw { stroke-dasharray: 1; animation: i-draw 4.5s ease-in-out infinite; } .i-draw + .i-draw { animation-delay: .35s; } .i-draw + .i-draw + .i-draw { animation-delay: .7s; }
 @keyframes i-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 28%, 86% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mini, .mini.on { transition: none; } .i-draw { animation: none; } }
@@ -262,13 +270,12 @@ html[data-view="l"] { --f13: 14px; --f14: 15px; --f15: 16px; --f17: 18px; --h1: 
   .home, .bye strong, .tk strong, #composer .kinds button { font-size: var(--f17); }
   h1 { font-size: var(--h1); margin-bottom: calc(12px * var(--v)); } .figs span b { font-size: var(--fig); } body { line-height: var(--lh); } .cd { line-height: calc(var(--lh) + .05); }
   .about, .gt, .nt1 { padding-block: calc(12px * var(--v)); } .sec-b, .calm { padding-block: calc(14px * var(--v)); } .in, .end { padding-block: calc(11px * var(--v)); } .fcs > span, .chf, .cm, .ifc { padding-block: calc(9px * var(--v)); }
-  .stub { padding-block: calc(14px * var(--v)) calc(9px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-block: calc(12px * var(--v)); } .h, .bar { margin-block: calc(16px * var(--v)) calc(6px * var(--v)); } .lead, .areas { margin-bottom: calc(9px * var(--v)); } .pl { gap: calc(6px * var(--v)); } #composer .commands { flex-wrap: wrap; } #composer .commands :is(button, kbd) { white-space: nowrap; } #composer .commands svg { flex: none; }
+  .stub { padding-block: calc(14px * var(--v)) calc(9px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-block: calc(12px * var(--v)); } .h, .bar { margin-block: calc(16px * var(--v)) calc(6px * var(--v)); } .lead, .areas { margin-bottom: calc(9px * var(--v)); } .pl { gap: calc(6px * var(--v)); }
 }
 html:is([data-view="r"], [data-view="l"]) .r > :is(u, button) { padding-right: 4px; } /* a line number of four digits keeps to its column */
 @media (max-width: 600px) { html[data-view="s"] { --h1: 19px; } html[data-view="r"] { --h1: 23px; --pad: 16px; } html[data-view="l"] { --h1: 25px; --pad: 16px; } :where(html:not([data-view="m"])) { .rail-h h2 { font-size: var(--f14); } .figs .home { font-size: var(--f15); } }
   html[data-view="l"] #reviewDock .commands button { font-size: 15px; } } /* narrow, what stands side by side in one line keeps to it */
-@media (max-width: 460px) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: 13px; }
-  :where(html:not([data-view="m"])) #reviewDock .commands :is([data-review=proceed], [data-review=merge]) { flex: 1 1 auto; white-space: normal; text-wrap: balance; } } /* the English bar is wider than 360px on one line */
+@media (max-width: 460px) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: 13px; } }
 @media (max-width: 800px) { html[data-view="l"] .rel b { font-size: 14px; } }
 @media (min-width: 601px) {
   :where(html:not([data-view="m"])) { .sec { --rail: var(--rl); } .ticket { --stub: var(--tk); } .rail-h h2 { font-size: var(--f13); } .lead b { font-size: var(--h2); } }
@@ -457,11 +464,11 @@ const L10N = {
     copyPath: "경로 복사",
     // The bar and the sheet: what the bar says of the reading, what follows a question or a request, and what the form is about.
     dockRead: (r, n) => `해설 ${r}/${n}장`, dockFirst: n => `확인할 것 ${n}건`,
-    after: { ask: "허브가 답하면 ‘질의응답’에 적힙니다.", change: "허브가 작업자에게 수정을 맡깁니다. 코드가 바뀌면 새 회차의 워크스루가 올라옵니다." },
+    after: { ask: "허브가 답하면 ‘질의응답’ 구역에 적힙니다.", change: "허브가 작업자에게 수정을 맡깁니다. 코드가 바뀌면 새 회차의 워크스루가 올라옵니다." },
     ph: { ask: "무엇이 궁금한지 적어 주세요.", change: "무엇을 어떻게 바꿔야 하는지 적어 주세요." },
     kindsL: "보낼 것", aimL: "대상", aimHere: s => `지금 보는 곳 · ${s}`, secAbout: (n, s) => `워크스루 ${n}구역 ‘${s}’`,
     count: (n, of) => `${n.toLocaleString("ko")} / ${of.toLocaleString("ko")}`,
-    afterHold: "답이 올 때까지는 승인 버튼이 나오지 않습니다.", over: "대상을 앞에 적으면 글이 너무 깁니다. 글을 줄이거나 ‘이 PR 전체’를 골라 주세요.",
+    afterHold: "답이 올 때까지는 승인 버튼이 나오지 않습니다.", over: "대상을 앞에 적으면 글이 너무 깁니다. 글을 줄이거나 ‘이 PR 전체’ 버튼을 골라 주세요.",
     riskL: "영향: ",
     checkL: "확인: ",
     keptBy: "테스트 없이 지킨 방법: ",
@@ -614,8 +621,7 @@ const L10N = {
     inCode: "See it in the code",
     left: (n, d) => `${n} ${n === 1 ? "finding" : "findings"} · ${d} handled`,
     whole: "The whole PR",
-    // \u00AD: where a name may break in the narrow column that holds it, with a hyphen, in place of anywhere.
-    areas: { money: "Money", migration: "Mi\u00ADgra\u00ADtion", permissions: "Per\u00ADmis\u00ADsions", "personal data": "Per\u00ADson\u00ADal data", concurrency: "Con\u00ADcur\u00ADrency", "irreversible send": "Ir\u00ADre\u00ADvers\u00ADible send" },
+    areas: { money: "Money", migration: "Migration", permissions: "Permissions", "personal data": "Personal data", concurrency: "Concurrency", "irreversible send": "Irreversible send" },
     stat: ["Promises with a test", "Tests that failed before", "Tests that failed when broken"],
     seePromise: "See them under Promises",
     redL: "Before",
@@ -678,6 +684,11 @@ const ID_RE = /^[A-Za-z0-9_-]+-w\d+$/;
 const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const arr = x => Array.isArray(x) ? x : [];
+// Where a text may wrap. A path goes on after a slash, and a hyphen of a name holds the next letter (.hy): `unbroken` takes a path, a file or code as it is, `wraps` escaped prose, where
+// only a word with a slash is such a path. `hold` takes what the page is about to write: a Korean particle keeps to the mark before it, where the browser would part them. All of it is
+// text in the line, so a search in the page finds a path whole.
+const cutPath = h => h.replace(/(?<!&lt;)\/+(?=[^\/])/g, "$&<wbr>").replace(/-+(?:&\w+;|[^\s<&-])?/g, '<span class="hy">$&</span>'), unbroken = s => cutPath(esc(s)), wraps = h => h.replace(/(<[^>]*>)|[^\s<>]*\/[^\s<>]+/g, (run, tag) => tag || cutPath(run));
+const hold = h => h.replace(/(<[^>]*>)|[)\]}’”%][\uAC00-\uD7A3]/g, (run, tag) => tag || `<span class="hy">${run}</span>`);
 const id = new URLSearchParams(location.search).get("w") || "";
 let D = null, S = null, DIFF = null, broken = false, hubGone = false, lastKey = "", raw = null, A = null, EARLIER = null; // EARLIER: `review` of the round before this page's
 
@@ -731,11 +742,13 @@ function paintLines(text, file) {
   (function walk(n, c) { for (const x of n.childNodes) x.nodeType === 3 ? put(c, x.data) : walk(x, KIND[(x.classList[0] || "").replace("hljs-", "")] || c); })(t.content, "");
   return out;
 }
+// A line that is too long goes on after a mark that joins two names, so that a name stays whole.
+const code = s => esc(s.replace(/[.,;:=(\[{|&\/](?=[\p{L}_$]|$)/gu, "$&\0")).replaceAll("\0", "<wbr>");
 const pieces = (ps, m) => {
   let at = 0, h = "";
   for (const [c, t] of ps || []) {
     const cuts = m ? [0, Math.min(Math.max(m[0] - at, 0), t.length), Math.min(Math.max(m[1] - at, 0), t.length), t.length] : [0, t.length];
-    for (let i = 0; i + 1 < cuts.length; i++) { const x = t.slice(cuts[i], cuts[i + 1]); if (x) h += m && i === 1 ? `<mark class="${c}">${esc(x)}</mark>` : c ? `<span class="${c}">${esc(x)}</span>` : esc(x); }
+    for (let i = 0; i + 1 < cuts.length; i++) { const x = t.slice(cuts[i], cuts[i + 1]); if (x) h += m && i === 1 ? `<mark class="${c}">${code(x)}</mark>` : c ? `<span class="${c}">${code(x)}</span>` : code(x); }
     at += t.length;
   }
   return h;
@@ -806,7 +819,7 @@ const sayIn = (s, self) => say(s, self).replaceAll(' tabindex="0"', "");
 // Prose of the walkthrough: `code` is set as code, and a spec id or an item's id says what it stands for.
 function say(s, self) {
   const spec = new Map(arr(D.purpose && D.purpose.spec).map(x => [String(x.id), x.text])), item = new Map(allItems().map(i => [String(i.id), i.title]));
-  return esc(s).split(/(`[^`]+`)/).map((t, i) => i % 2 ? `<code class="q">${t.slice(1, -1)}</code>` : apart(t).replace(/(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g, w => { const name = w !== self && !spec.has(w) && inlineTerm(w); if (name) return name; const tip = w === self || w === D.item ? "" : (self !== "*" && spec.get(w)) || item.get(w); return tip ? `<span class="tip" tabindex="0" data-tip="${esc(w + " · " + tip)}">${w}</span>` : w; })).join("");
+  return esc(s).split(/(`[^`]+`)/).map((t, i) => i % 2 ? `<code class="q">${cutPath(t.slice(1, -1))}</code>` : wraps(apart(t).replace(/(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g, w => { const name = w !== self && !spec.has(w) && inlineTerm(w); if (name) return name; const tip = w === self || w === D.item ? "" : (self !== "*" && spec.get(w)) || item.get(w); return tip ? `<span class="tip" tabindex="0" data-tip="${esc(w + " · " + tip)}">${w}</span>` : w; }))).join("").replace(/<code class="q">[^<]{1,24}[)\]}’”%]<\/code>[\uAC00-\uD7A3]/g, '<span class="hy">$&</span>');
 }
 const claim = s => String(s ?? "").split(" — ")[0], proof = s => String(s ?? "").split(" — ").slice(1).join(" — ");
 // What became of a finding, by the round it stands in, with the rounds in the order `verdict.cjs record` keeps them: by number. One with a
@@ -851,7 +864,7 @@ function targetAt(path, line) {
   return flow >= 0 ? { flow, line, label } : file >= 0 ? { file, line, label } : { label, about: label };
 }
 const said = (path, line) => [...findings().filter(f => f.now && f.state !== "old" && f.file === path && f.line === line).map(f => `<div class="nt1"><span class="pill ${f.fix ? "good" : f.state === "again" || f.state === "kept" ? "" : f.level === "blocking" ? "bad" : "watch"}">${f.fix ? T.fixed : f.state === "again" ? T.againL(esc(f.next)) : f.level === "blocking" ? T.blocking : f.state === "kept" ? T.heldL : T.reviewNote}</span><p><b>${say(claim(f.what))}</b></p>${proof(f.what) ? `<details><summary>${T.evidence}</summary><p>${say(proof(f.what))}</p></details>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}</div>`),
-  ...arr(D.qa).filter(q => arr(q.refs).find(r => String(r).startsWith(path + ":")) === `${path}:${line}`).map(q => `<div class="nt1"><span class="pill">${T.qaPill}</span><details><summary>${esc(q.q)}</summary><p>${say(q.a)}</p></details></div>`)];
+  ...arr(D.qa).filter(q => arr(q.refs).find(r => String(r).startsWith(path + ":")) === `${path}:${line}`).map(q => `<div class="nt1"><span class="pill">${T.qaPill}</span><details><summary>${wraps(esc(q.q))}</summary><p>${say(q.a)}</p></details></div>`)];
 const UI = { ask: '<path d="M4 4h16v12H10l-5 4v-4H4z"/>', change: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', open: '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>', copy: '<path d="M8 8h12v12H8zM16 8V4H4v12h4"/>' };
 const ui = k => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${UI[k]}</svg>`;
 function noteBox(path, line) {
@@ -893,7 +906,7 @@ function codeHtml(R, path) {
   }
   return `<div class="cd two">${h}</div>`;
 }
-const fileHead = (path, more) => `<div class="fh" title="${esc(path)}">${esc(base(path))}<span>${esc(dir(path))}</span>${more || ""}</div>`;
+const fileHead = (path, more) => `<div class="fh" title="${esc(path)}"><b>${unbroken(base(path))}</b><span>${unbroken(dir(path))}</span>${more || ""}</div>`;
 
 // ---- what the developer should do with this page now
 // Who approves a round: the hub at medium and high, the developer at every other level. state.js does not say who approved this one, and the level may have
@@ -936,7 +949,7 @@ const fold = (mark, label, body) => `<details class="fold"><summary><span class=
 const more = (xs, f, n, cls) => xs.length <= n + 1 ? `<ul class="${cls}">${xs.map(f).join("")}</ul>` : `<ul class="${cls}">${xs.slice(0, n).map(f).join("")}</ul>` + (cls === "rows" ? fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="${cls}">${xs.slice(n).map(f).join("")}</ul>`) : `<details><summary>${T.more(xs.length - n)}</summary><ul class="${cls}">${xs.slice(n).map(f).join("")}</ul></details>`);
 const fileIndex = path => arr(D.files).findIndex(f => f.path === path);
 const seeCode = (path, line) => fileIndex(path) >= 0 ? `<a href="#4:${fileIndex(path)}:${Number(line) || 0}">${T.inCode}</a>` : "";
-const place = (path, line) => path ? `<span class="mono dim" title="${esc(path)}">${esc(base(path))}${line ? ":" + esc(line) : ""}</span>` : "";
+const place = (path, line) => path ? `<span class="mono dim" title="${esc(path)}">${unbroken(base(path) + (line ? ":" + line : ""))}</span>` : "";
 const first = s => String(s ?? "").split(/(?<=다\.|[a-z]\.) /)[0];
 // How wide a text is, as walkcheck.cjs measures it: a full-width character (Hangul, kana, Han) is 2, any other 1, and a name or a path in backticks none. Change both together.
 const WIDE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
@@ -960,7 +973,7 @@ const specTitle = s => s.title || first(s.text);
 const docsOnly = () => D.kind === "docs" && !arr(D.tests).length, checked = s => typeof s.check === "string" && !!s.check.trim() && !specTests(s).length, untested = () => docsOnly() ? [] : bare().filter(s => !checked(s));
 const firstCount = () => openF().length + arr(D.unverified).length + untested().length + arr(D.changes).length;
 function changeItem(c) {
-  if (typeof c === "string") return `<li>${esc(c)}</li>`;
+  if (typeof c === "string") return `<li>${wraps(esc(c))}</li>`;
   return `<li>${say(c.what)}${c.removed ? ` <span class="pill bad">${T.removed}</span>` : ""} ${place(c.file, c.line)}${c.why ? `<span class="d">${say(c.why)}</span>` : ""}</li>`;
 }
 // What is not verified: a sentence, as an earlier template has it, or what, what can go wrong because of it, and who can check it.
@@ -1007,7 +1020,7 @@ function secPromise() {
   // An injection names the tests that went red. A worker often writes the start of a long test name: that counts when the name goes on after a space.
   const cut = (r, n) => typeof r === "string" && !!r.trim() && typeof n === "string" && n.startsWith(r) && /^\s/.test(n.slice(r.length)), by = n => inj.filter(i => arr(i.red).some(r => r === n || cut(r, n))), red = n => tests.some(t => t.test === n && t.red);
   // The red names of an injection that are no test's, as written: a test it is tied to by another name shows them too.
-  const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(esc).join(" · ")}</span>` : ""); };
+  const stray = i => arr(i.red).filter(r => !names.some(n => r === n || cut(r, n))), broke = i => { const s = stray(i); return say(i.broke) + (s.length ? `<span class="d">${T.strayRed}: ${s.map(r => wraps(esc(r))).join(" · ")}</span>` : ""); };
   const proof = t => { const b = by(t.test); return `<li><details class="pf"><summary><span>${say(t.asserts)}</span><span class="st${b.length ? " y" : ""}">${b.length ? T.brokenOk : inj.length ? T.unnamedL : T.untriedL}</span></summary><dl class="kv"><dt>${T.thTest}</dt><dd>${say(t.test)} ${place(t.file, t.line)}</dd><dt>${T.redL}</dt><dd>${t.red ? say(t.red) : T.heldS}</dd><dt>${T.broke}</dt><dd>${b.map(broke).join("<br>") || (inj.length ? T.unnamedS : T.untriedS)}</dd></dl></details></li>`; };
   // Up to three proofs stand as they are. Of more, the ones a break confirmed are counted in one line and folded: the eye goes to what nothing confirmed.
   const proofs = ts => { if (ts.length <= 3) return ts.length ? `<ul class="ok">${ts.map(proof).join("")}</ul>` : ""; const ok = ts.filter(t => by(t.test).length), rest = inj.length ? ts.filter(t => !by(t.test).length) : [], folded = inj.length ? ok : ts; return `${folded.length ? `<details class="pfs${inj.length ? "" : " un"}"><summary>${T.proofSum(ts.length, ok.length, inj.length)}</summary><ul class="ok">${folded.map(proof).join("")}</ul></details>` : ""}${rest.length ? `<ul class="ok">${rest.map(proof).join("")}</ul>` : ""}`; };
@@ -1016,7 +1029,7 @@ function secPromise() {
   const docs = docsOnly(), one = s => { const ts = specTests(s); return row(ts.length ? "yes" : docs || checked(s) ? "" : "no", ts.length || "–", say(specTitle(s), s.id), s.id, say(s.text, s.id), ts, checked(s) ? say(s.check) : ""); }, list = (xs, n) => xs.length > n + 2 ? `<ul class="rows">${xs.slice(0, n).join("")}</ul>${fold("+" + (xs.length - n), T.more(xs.length - n), `<ul class="rows">${xs.slice(n).join("")}</ul>`)}` : `<ul class="rows">${xs.join("")}</ul>`;
   const keptSpec = docs ? [] : bare().filter(checked), rows = spec.filter(s => specTests(s).length).map(one).concat(others.length ? [row("yes", others.length, T.otherT, "", "", others)] : [], keptSpec.map(one)), none = bare().filter(s => docs || !checked(s)).map(one);
   // An injection whose names are no test's is still what the worker broke: it stands on its own, with the names as written.
-  const loose = inj.filter(i => !names.some(n => by(n).includes(i))).map(i => { const reds = [].concat(i.red ?? []); return `<li>${stub("–")}<div class="in"><p class="tt">${say(i.broke)}</p>${reds.length ? `<dl class="kv"><dt>${T.wentRed}</dt><dd>${reds.map(esc).join("<br>")}</dd></dl>` : ""}</div><span></span></li>`; });
+  const loose = inj.filter(i => !names.some(n => by(n).includes(i))).map(i => { const reds = [].concat(i.red ?? []); return `<li>${stub("–")}<div class="in"><p class="tt">${say(i.broke)}</p>${reds.length ? `<dl class="kv"><dt>${T.wentRed}</dt><dd>${reds.map(r => wraps(esc(r))).join("<br>")}</dd></dl>` : ""}</div><span></span></li>`; });
   // A tile counts a share of a whole, in amber while the share is not all of it. The tests that failed before the code are no share: a test of behaviour
   // that was already there passes before too, so that tile counts them and says beside it how many name no failure. With none it is never green:
   // amber where each behaviour needs one (worker-spec.md, rule 4), and without a colour in a round whose proof is the suite as it was.
@@ -1033,7 +1046,7 @@ function secPromise() {
 ${rows.length ? list(rows, 10) : none.length ? "" : `<div class="calm">${T.none}</div>`}
 ${none.length ? docs ? list(none, 10) : `<p class="h">${T.noTestHd}<small>${T.noTestHs(none.length)}</small></p>${list(none, 4)}` : ""}
 ${loose.length ? `<p class="h">${T.looseH}</p>${list(loose, 4)}` : ""}
-${v.summary ? `<p class="h">${T.verifyH}</p><ul class="rows"><li class="yes">${stub("✓", T.passed)}<div class="in"><p class="tt">${esc(sum.head)}</p>${v.command || sum.rest ? `<details><summary>${!sum.rest ? T.cmd : v.command ? T.restCmd : T.restOnly}</summary>${sum.rest ? `<p>${esc(sum.rest)}</p>` : ""}${v.command ? `<p class="mono" style="white-space:pre-wrap">${esc(v.command)}</p>` : ""}</details>` : ""}</div><span></span></li></ul>` : ""}
+${v.summary ? `<p class="h">${T.verifyH}</p><ul class="rows"><li class="yes">${stub("✓", T.passed)}<div class="in"><p class="tt">${wraps(esc(sum.head))}</p>${v.command || sum.rest ? `<details><summary>${!sum.rest ? T.cmd : v.command ? T.restCmd : T.restOnly}</summary>${sum.rest ? `<p>${wraps(esc(sum.rest))}</p>` : ""}${v.command ? `<p class="mono" style="white-space:pre-wrap">${unbroken(v.command)}</p>` : ""}</details>` : ""}</div><span></span></li></ul>` : ""}
 ${notHere || where ? fold("＋", T.scopeH(arr(p.notHere).length), `${notHere ? `<ul class="rows">${notHere}</ul>` : ""}${where ? `<div class="calm">${where}</div>` : ""}`) : ""}`;
 }
 // The flow is a picture only: a step leads to the chapter of the guide that explains its code.
@@ -1055,14 +1068,17 @@ function secFlow() {
   return flowLanes(flow, own) + (loose.length ? `<p class="h">${T.excOut}<small>${T.excOutS}</small></p>${more(loose, edgeRow, 4, "rows")}` : "") + relations();
 }
 // A column per part, as wide as its share of the steps, and the path steps from column to column on its way down. Every line is a share of the width, so nothing is measured.
+// COL is the least a column needs for a step and for the card of an edge case beside its line, with a word of some 14 letters. Where the narrowest one would have less, the parts
+// are one list under each other, each named over its first step, and so in a narrow window (576px: a page without its rail).
+const COL = 215, LIST = `.lanes { background: none !important; } .lhd { display: none !important; } .lrow { grid-template-columns: minmax(0, 1fr) !important; } .lrow > div { grid-column: 1 !important; padding: 0 !important; justify-items: start; } .hop i, .hop em { left: 24px !important; } .hop i.hz { display: none; } .where { display: block; } .lrow .ifc, .lanes.one .lrow .ifc { min-width: 0; max-width: calc(100% - 42px); margin-left: 42px; }`;
 function flowLanes(flow, own) {
   const nodes = Object.assign(Object.create(null), Object.fromEntries(arr(D.map?.nodes).map(n => [n.id, n]))), key = k => nodes[flow[k].node] ? flow[k].node : flow[k].file, cols = [...new Set(flow.map((_, k) => key(k)))];
   const w = cols.map(c => 1 + Math.min(1.5, (flow.filter((_, k) => key(k) === c).length - 1) * .25)), W = w.reduce((a, b) => a + b, 0), left = c => w.slice(0, c).reduce((a, b) => a + b, 0) / W * 100;
   const x = k => { const c = cols.indexOf(key(k)); return left(c) + w[c] / W * 50; }, tpl = `grid-template-columns:${w.map(v => `minmax(0, ${v}fr)`).join(" ")}`;
   const stripes = cols.map((_, c) => `${c % 2 ? "#131513" : "#181a18"} ${left(c)}% ${left(c + 1)}%`).join(", ");
   const hop = k => { const a = x(k - 1), b = x(k); return a === b ? `<div class="hop same"><i style="left:${a}%;top:0;height:100%"></i></div>` : `<div class="hop"><i style="left:${a}%;top:0;height:50%"></i><i class="hz" style="left:${Math.min(a, b)}%;width:${Math.abs(a - b)}%"></i><i style="left:${b}%;top:50%;height:50%"></i><em style="left:${b}%"></em></div>`; };
-  return `<div class="ln-s"><div class="lanes${cols.length === 1 ? " one" : ""}" style="--n:${cols.length};background:linear-gradient(90deg, ${stripes})"><div class="lhd" style="${tpl}">${cols.map(c => `<div><b>${say(nodes[c]?.label || base(c))}</b><span class="mono">${esc(nodes[c] ? base(nodes[c].file) : dir(c).split("/").pop())}</span></div>`).join("")}</div>${flow.map((f, k) =>
-    `${k ? hop(k) : ""}<div class="lrow" style="${tpl}"><div style="grid-column:${cols.indexOf(key(k)) + 1}">${!k || key(k) !== key(k - 1) ? `<p class="where">${say(nodes[key(k)]?.label || base(key(k)))}</p>` : ""}<button class="fcs${at?.k === k ? " on" : ""}" data-k="${k}"><b>${k + 1}</b><span>${sayIn(f.title)}</span>${toCh(f.file, f.line)}</button>${own(k).map(edgeCard).join("")}</div></div>`).join("")}</div></div>`;
+  return `<div class="ln-s"><style>@container (max-width: ${Math.max(576, Math.ceil(W / Math.min(...w) * COL))}px) { ${LIST} }</style><div class="lanes${cols.length === 1 ? " one" : ""}" style="background:linear-gradient(90deg, ${stripes})"><div class="lhd" style="${tpl}">${cols.map(c => `<div><b>${nodes[c]?.label ? say(nodes[c].label) : unbroken(base(c))}</b><span class="mono">${unbroken(nodes[c] ? base(nodes[c].file) : dir(c).split("/").pop())}</span></div>`).join("")}</div>${flow.map((f, k) =>
+    `${k ? hop(k) : ""}<div class="lrow" style="${tpl}"><div style="grid-column:${cols.indexOf(key(k)) + 1}">${!k || key(k) !== key(k - 1) ? `<p class="where">${nodes[key(k)]?.label ? say(nodes[key(k)].label) : unbroken(base(key(k)))}</p>` : ""}<button class="fcs${at?.k === k ? " on" : ""}" data-k="${k}"><b>${k + 1}</b><span>${sayIn(f.title)}</span>${toCh(f.file, f.line)}</button>${own(k).map(edgeCard).join("")}</div></div>`).join("")}</div></div>`;
 }
 // The guide: the change told as chapters, one open at a time. Without one of its own, the walkthrough's flow gives a chapter per step.
 // The lines of a part as walkcheck read them at the head: a part may hold lines the diff does not show.
@@ -1072,9 +1088,9 @@ const READ_KEY = "vera-read-" + location.pathname + "#" + id; // two hubs on one
 let READ = new Set(); try { READ = new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]")); } catch {}
 const openCh = cs => cur === undefined ? cs.findIndex((_, k) => !READ.has(k)) : cur;
 function chapter(c, k, cs, open) {
-  const done = READ.has(k), names = [...new Set(c.parts.map(p => base(p.file)))].join(" · ");
+  const done = READ.has(k), names = [...new Set(c.parts.map(p => base(p.file)))].map(unbroken).join(" · ");
   const part = p => { PTS = arr(p.points); const R = excerpt(p.file, p.from, p.to, p.code), h = `${fileHead(p.file, `<i class="pm">${p.from}–${p.to}</i>`)}${R.length ? codeHtml(R, p.file) : `<p class="nodiff">${T.noCode}</p>`}`; PTS = null; return h; };
-  return `<li class="ch${open ? " open" : ""}${done ? " done" : ""}" id="ch${k}"><button class="chh" data-ch="${k}" aria-expanded="${open}">${stub(k + 1)}<span class="in"><span class="tt">${sayIn(c.title)}</span></span><span class="end">${done ? `<b>${T.readDone}</b>` : `<span class="mono">${esc(names)}</span>`}</span></button>${open ? `<div class="chb">${c.text ? `<p class="gt">${say(c.text)}</p>` : ""}${c.parts.map(part).join("")}<div class="chf"><button class="${done ? "" : "main"}" data-read="${k}">${done ? T.readUndo : k === cs.length - 1 ? T.readLast : T.readNext}</button></div></div>` : ""}</li>`;
+  return `<li class="ch${open ? " open" : ""}${done ? " done" : ""}" id="ch${k}"><button class="chh" data-ch="${k}" aria-expanded="${open}">${stub(k + 1)}<span class="in"><span class="tt">${sayIn(c.title)}</span></span><span class="end">${done ? `<b>${T.readDone}</b>` : `<span class="mono">${names}</span>`}</span></button>${open ? `<div class="chb">${c.text ? `<p class="gt">${say(c.text)}</p>` : ""}${c.parts.map(part).join("")}<div class="chf"><button class="${done ? "" : "main"}" data-read="${k}">${done ? T.readUndo : k === cs.length - 1 ? T.readLast : T.readNext}</button></div></div>` : ""}</li>`;
 }
 function fileItem(f, told) {
   const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
@@ -1082,13 +1098,13 @@ function fileItem(f, told) {
   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld + onPr : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) + onPr
     : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : d.note === "added" ? T.diffAdded : d.note === "deleted" ? T.diffDeleted : T.diffMode) : null;
   const side = (note, says) => d.note === note ? `<p class="nodiff">${says}</p>` : ""; // a binary or an empty file that became a link, or a link that became one, and a file that is there on both sides and empty on one
-  return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${esc(base(f.path))}</span> <span class="mono dim">${esc(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${side("wasBinary", T.diffWasBinary)}${side("wasEmpty", T.diffWasEmpty)}${codeHtml(rowsOf(f.path), f.path)}${side("nowBinary", T.diffNowBinary)}${side("nowEmpty", T.diffNowEmpty)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
+  return `<li class="fi${on ? " open" : ""}" data-file="${esc(f.path)}"><button class="chh" data-f="${esc(f.path)}" aria-expanded="${on}"><span class="stub"><b class="a">+${a}</b>${r ? `<b class="d">−${r}</b>` : ""}</span><span class="in"><span class="tt mono">${unbroken(base(f.path))}</span> <span class="mono dim">${unbroken(dir(f.path))}</span><span class="d">${sayIn(f.role)}</span></span><span class="end">${n ? `<span class="pill watch">${T.openF} ${n}</span> ` : ""}${told ? "" : `<span class="st">${T.notTold}</span>`}</span></button>${body === null ? `<div class="chb">${side("wasBinary", T.diffWasBinary)}${side("wasEmpty", T.diffWasEmpty)}${codeHtml(rowsOf(f.path), f.path)}${side("nowBinary", T.diffNowBinary)}${side("nowEmpty", T.diffNowEmpty)}</div>` : body ? `<p class="nodiff">${body}</p>` : ""}</li>`;
 }
 // The rule a decision follows: a file this PR changed opens on this page, any other file of the repo on GitHub as it stood under the change.
 function ruleRef(rule) {
   const at = fileIndex(rule), file = /^(?!.*\.\.)[\w.-]+(?:\/[\w.-]+)*\.\w+$/.test(rule);
-  if (at >= 0) return `<a class="mono" href="#4:${at}:0">${esc(rule)}</a>`;
-  return file && repoUrl() ? `<a class="mono" href="${repoUrl()}/blob/${esc(D.baseSha || D.base)}/${rule}" target="_blank" rel="noopener">${esc(rule)}</a>` : say(rule);
+  if (at >= 0) return `<a class="mono" href="#4:${at}:0">${unbroken(rule)}</a>`;
+  return file && repoUrl() ? `<a class="mono" href="${repoUrl()}/blob/${esc(D.baseSha || D.base)}/${rule}" target="_blank" rel="noopener">${unbroken(rule)}</a>` : say(rule);
 }
 // The files a chapter explains come first, and with them a file that has an open note. More than three others stand behind one line. A link
 // that leads to one of them opens the line (reveal); closed by the developer, it stays closed, also while a file in it is open.
@@ -1100,7 +1116,7 @@ function fileRows(files, told) {
 function secGuide() {
   const files = arr(D.files), data = arr(D.data), design = arr(D.design), cs = chapters(), o = openCh(cs), told = f => cs.some(c => c.parts.some(p => p.file === f.path)), read = cs.filter((_, k) => READ.has(k)).length;
   return `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><details class="src"><summary class="tt">${say(d.decision)}</summary><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}${d.rule ? `<dt>${T.ruleL}</dt><dd>${ruleRef(d.rule)}</dd>` : ""}</dl></details></div><span></span></li>`).join("")}</ul>` : ""}
-${data.length ? `<p class="h">${T.dataH}</p><ul class="rows">${data.map(d => `<li>${stub(d.table)}<div class="in"><p class="tt">${d.column ? `${esc(d.column)} ` : ""}${say(d.stores)}</p>${d.safe ? `<p>${T.safe}${say(d.safe)}</p>` : ""}</div><span></span></li>`).join("")}</ul>` : ""}
+${data.length ? `<p class="h">${T.dataH}</p><ul class="rows nm">${data.map(d => `<li>${stub(d.table)}<div class="in"><p class="tt">${d.column ? `${esc(d.column)} ` : ""}${say(d.stores)}</p>${d.safe ? `<p>${T.safe}${say(d.safe)}</p>` : ""}</div><span></span></li>`).join("")}</ul>` : ""}
 ${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</small></p><ol class="rows">${cs.map((c, k) => chapter(c, k, cs, k === o)).join("")}</ol>` : ""}
 <div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div>${fileRows(files, told)}`;
 }
@@ -1112,7 +1128,7 @@ function secReview() {
   const item = r => f => `<li class="${f.state === "fixed" ? "yes" : f.state !== "open" ? "" : f.level === "blocking" ? "hot" : "no"}">${stub(...sign(f))}<div class="in">${proof(f.what) || f.fix || why(f) ? `<details class="src"><summary class="tt">${say(claim(f.what))}</summary>${proof(f.what) ? `<p>${say(proof(f.what))}</p>` : ""}${f.fix ? `<p>${T.fix}${say(f.fix)}</p>` : ""}${why(f) ? `<p>${why(f)}</p>` : ""}</details>` : `<p class="tt">${say(claim(f.what))}</p>`}</div><div class="end">${sameHead(r) ? seeCode(f.file, f.line) : ""}${f.state === "kept" ? fixNow(f) : ""}</div></li>`;
   const round = r => r.findings.length ? `<ul class="rows">${r.findings.map(item(r)).join("")}</ul>` : `<div class="calm">${T.noFindings}</div>`;
   return `${rs.length ? `<p class="h">${name(rs[0])}<small>${count(rs[0])}</small></p>${round(rs[0])}${rs.slice(1).map(r => fold(esc(r.round), `${name(r)} · ${count(r)}`, round(r))).join("")}` : `<div class="calm">${T.noReview}</div>`}
-${arr(D.risks).length ? `<p class="h" id="risks">${T.risksH}</p><ul class="rows">${arr(D.risks).map(r => `<li><span class="stub word">${esc(Object.hasOwn(T.areas, r.area) ? T.areas[r.area] : r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
+${arr(D.risks).length ? `<p class="h" id="risks">${T.risksH}</p><ul class="rows nm">${arr(D.risks).map(r => `<li><span class="stub word">${esc(Object.hasOwn(T.areas, r.area) ? T.areas[r.area] : r.area)}</span><div class="in"><p>${say(r.guard)}</p></div><span></span></li>`).join("")}</ul>` : ""}
 ${arr(D.followups).length ? `<p class="h">${T.followupsH}</p><ul class="rows"><li>${stub(arr(D.followups).length, T.followL)}<div class="in"><ul class="pl">${arr(D.followups).map(u => `<li>${say(u)}</li>`).join("")}</ul></div><span></span></li></ul>` : ""}`;
 }
 // What the developer has not read or looked at yet, on the approval's ticket, each a link to its section: the sheet stays open while they go there.
@@ -1127,16 +1143,16 @@ function skipped() {
 }
 function citation(ref) {
   const m = /^(.+):(\d+)$/.exec(String(ref)), file = m ? fileIndex(m[1]) : -1, flow = m ? arr(D.flow).findIndex(f => f?.file === m[1] && includesLine(f, Number(m[2]))) : -1;
-  return file >= 0 || flow >= 0 ? `<a class="mono" href="#${file >= 0 ? "4:" + file : "3:" + flow}:${m[2]}">${esc(base(m[1]))}:${m[2]}</a>` : `<span class="mono dim" title="${esc(ref)}">${esc(m ? base(m[1]) + ":" + m[2] : ref)}</span>`;
+  return file >= 0 || flow >= 0 ? `<a class="mono" href="#${file >= 0 ? "4:" + file : "3:" + flow}:${m[2]}">${unbroken(base(m[1]) + ":" + m[2])}</a>` : `<span class="mono dim" title="${esc(ref)}">${unbroken(m ? base(m[1]) + ":" + m[2] : ref)}</span>`;
 }
 function secQa() {
   const qa = arr(D.qa).filter(x => !approvalSaid(x)), done = arr(D.qa).filter(approvalSaid);
-  return (qa.length ? `<ul class="rows">${qa.map((x, k) => `<li>${stub("Q" + (k + 1))}<div class="in"><details class="src"${k === qa.length - 1 ? " open" : ""}><summary class="tt">${esc(x.q)}</summary><p class="ans">${say(x.a, "*")}</p>${arr(x.refs).length ? `<div class="refs">${arr(x.refs).map(citation).join("")}</div>` : ""}</details></div><span></span></li>`).join("")}</ul>` : `<div class="calm">${T.noQa}</div>`) + (done.length ? `<p class="log">${done.map(x => `${T.approvedLog} ${say(x.a)}`).join("<br>")}</p>` : "") + (canAsk() ? `<div class="cmd">${cmd("ask", { label: id + " · " + T.whole }, ui("ask") + T.askWhole)}</div>` : "");
+  return (qa.length ? `<ul class="rows">${qa.map((x, k) => `<li>${stub("Q" + (k + 1))}<div class="in"><details class="src"${k === qa.length - 1 ? " open" : ""}><summary class="tt">${wraps(esc(x.q))}</summary><p class="ans">${say(x.a, "*")}</p>${arr(x.refs).length ? `<div class="refs">${arr(x.refs).map(citation).join("")}</div>` : ""}</details></div><span></span></li>`).join("")}</ul>` : `<div class="calm">${T.noQa}</div>`) + (done.length ? `<p class="log">${done.map(x => `${T.approvedLog} ${say(x.a)}`).join("<br>")}</p>` : "") + (canAsk() ? `<div class="cmd">${cmd("ask", { label: id + " · " + T.whole }, ui("ask") + T.askWhole)}</div>` : "");
 }
 function includesLine(f, line) {
   return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 && line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
 }
-const lead = k => { const i = me(), done = k === 0 && (i && (i.walkApproved === id || i.status === "merged") || S?.autonomy === "high"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); const text = done ? T.leadDone : k === 1 && docsOnly() ? T.docsLead(arr(D.purpose?.spec).length) : k === 2 && !arr(D.flow).length ? "" : T.leads[k]; return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b>${text ? `<span>${text}</span>` : ""}</div>`; };
+const lead = k => { const i = me(), done = k === 0 && (i && (i.walkApproved === id || ["merged", "todo"].includes(i.status) || replaced(i)) || S?.autonomy === "high"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); const text = done ? T.leadDone : k === 1 && docsOnly() ? T.docsLead(arr(D.purpose?.spec).length) : k === 2 && !arr(D.flow).length ? "" : T.leads[k]; return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b>${text ? `<span>${text}</span>` : ""}</div>`; };
 const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
 const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
   mark("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M6.7 6H11q3 0 3 3t3 3", "i-draw") + mark("M6.7 18H11q3 0 3-3", "i-draw") + mark("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
@@ -1146,7 +1162,7 @@ function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.er
 // What was open stays open when a part is drawn again: each fold is known by its section, its chapter or file, its label and its place among equals.
 // A fold that holds what the page is showing (data-hold) is open whatever it was.
 function folds(box) { const n = {}; return [...box.querySelectorAll("details")].map(d => { const own = d.closest(".ch, .fi"), t = [d.closest(".sec")?.id, own?.id || own?.dataset.file, d.querySelector("summary")?.textContent].join("|"); return [t + "#" + (n[t] = (n[t] || 0) + 1), d]; }); }
-function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); box.innerHTML = html; for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k) || d.dataset.hold != null; }
+function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); box.innerHTML = hold(html); for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k) || d.dataset.hold != null; }
 const SECS = [secFirst, secPromise, secFlow, secGuide, secReview, secQa];
 function repaint(n) { // one section again, so that a click neither moves the page nor restarts the rest
   const el = document.getElementById("b" + n); if (!el) return;
@@ -1265,9 +1281,9 @@ function updateDock() {
   const says = late ? t.late : merging ? t.mergeSent : stop ? stop : i && i.hold ? t.held + i.hold : inbox.approved ? t.approved : between ? t.between : canMerge && i.walkApproved && i.walkApproved !== id ? t.mergeChanged : "";
   const buttons = (enabled ? btn("ask")+btn("change") : "")+(inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "");
   dock.hidden = !(buttons || says || inbox.mail.length || last); // a bar with nothing to press and nothing to say is not drawn: the count of the reading alone is no reason for it
-  dock.innerHTML = '<div class="strip"><div role="status">'+esc(says)+'</div><div class="meter">'+meter()+
-    (inbox.mail.length ? '<details class="mail"><summary>'+t.wait+' '+inbox.mail.length+'</summary><div>'+inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+esc(m.file ? m.file+":"+m.line : id)+'<br>'+esc(m.text)+'</p>').join("")+'</div></details>' : "")+
-    (last ? '<a href="#s6" title="'+esc(last.a)+'">'+t.answer+' ↗</a>' : "")+'</div><div class="commands">'+buttons+'</div></div>';
+  dock.innerHTML = hold('<div class="strip"><div role="status">'+esc(says)+'</div><div class="meter">'+meter()+
+    (inbox.mail.length ? '<details class="mail"><summary>'+t.wait+' '+inbox.mail.length+'</summary><div>'+inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+unbroken(m.file ? m.file+":"+m.line : id)+'<br>'+wraps(esc(m.text))+'</p>').join("")+'</div></details>' : "")+
+    (last ? '<a href="#s6" title="'+esc(last.a)+'">'+t.answer+' ↗</a>' : "")+'</div><div class="commands">'+buttons+'</div></div>');
   if (open && dock.querySelector(".mail")) dock.querySelector(".mail").open = true;
   foot();
 }
@@ -1316,14 +1332,14 @@ async function act(b, a, target) {
     byeT = 0;
     if (shutT) clearTimeout(shutT);
     shutT = 0; composer.classList?.remove("out");
-    composer.close(); composer.innerHTML = plain ?
+    composer.close(); composer.innerHTML = hold(plain ?
       '<form class="tk"><div class="tks"><b>'+esc(D.item)+'</b><dl>'+fact(T.roundL, esc(D.round))+(a === "merge" ? fact("PR", "#"+esc(me()?.pr)) : "")+fact(T.commitT, esc(head))+fact(T.figs[1], "+"+sum("added")+(sum("removed") ? " −"+sum("removed") : ""))+'</dl></div>'+
       '<div class="tkb"><strong>'+says[0]+'</strong>'+(says.length > 2 ? '<ol>'+says.slice(1).map(s => '<li>'+s+'</li>').join("")+'</ol>' : says[1] ? '<p>'+says[1]+'</p>' : "")+(a === "proceed" ? skipped() : "")+(a === "merge" && me()?.ext ? '<p>'+esc(me().ext)+'</p>' : "")+
       '<div role="alert"></div>'+sendBar(t, plain, a)+'</div></form>' :
       // A question and a request are two tabs over one field. A form opened from the bar is about the whole pull request or the section in view; one opened from a line or a note names its place.
       '<form novalidate><div class="kinds" role="group" aria-label="'+T.kindsL+'">'+["ask", "change"].map(k => '<button type="button" data-kind="'+k+'"'+pressed(k === a)+'>'+t[k]+'</button>').join("")+'</div><p class="after">'+after(a)+'</p>'+
-      '<div class="aim"><span>'+T.aimL+'</span>'+(secs.length ? '<button type="button" data-aim=""'+pressed(!chosen)+'>'+T.whole+'</button>'+secs.map(s => '<button type="button" data-aim="'+s+'"'+pressed(String(s) === chosen)+'>'+(s === cur ? T.aimHere(T.toc[s]) : T.toc[s])+'</button>').join("") : '<b>'+esc(label)+'</b>')+'</div>'+
-      '<textarea aria-label="'+t[a]+'" aria-describedby="room" placeholder="'+T.ph[a]+'" maxlength="'+room()+'" required rows="3"></textarea><div role="alert"></div>'+sendBar(t, plain, a)+'</form>';
+      '<div class="aim"><span>'+T.aimL+'</span>'+(secs.length ? '<button type="button" data-aim=""'+pressed(!chosen)+'>'+T.whole+'</button>'+secs.map(s => '<button type="button" data-aim="'+s+'"'+pressed(String(s) === chosen)+'>'+(s === cur ? T.aimHere(T.toc[s]) : T.toc[s])+'</button>').join("") : '<b>'+unbroken(label)+'</b>')+'</div>'+
+      '<textarea aria-label="'+t[a]+'" aria-describedby="room" placeholder="'+T.ph[a]+'" maxlength="'+room()+'" required rows="3"></textarea><div role="alert"></div>'+sendBar(t, plain, a)+'</form>');
     composer.className = plain ? "plain" : "write";
     composer.setAttribute?.("aria-label", t[a]);
     composer.querySelector("[data-x]").onclick = () => shut();
@@ -1416,7 +1432,7 @@ function prChip(i, small) {
   const url = i?.pr && (/^https:\/\//.test(i.prUrl || "") ? i.prUrl : repoUrl() && /^\d+$/.test(String(i.pr)) ? repoUrl() + "/pull/" + i.pr : "");
   return url ? `<a class="pr" href="${esc(url)}" target="_blank" rel="noopener">${GH}PR #${esc(i.pr)} ↗</a>` : small ? "" : `<span class="pr none">${GH}${hubApproves() ? T.noPrHub : T.noPr}</span>`;
 }
-const facts = (i, rounds) => `<div class="facts">${prChip(i)}${repoUrl() ? `<a class="repo" href="${repoUrl()}" target="_blank" rel="noopener">${esc(S.repo)}</a>` : ""}${fact("branch", T.branchT, `<b>${esc(D.branch)}</b> → ${esc(D.base)}`)}${fact("commit", T.commitT, `<b>${esc(D.head)}</b>`)}${fact("who", T.whoT, `${esc(D.worker)} → ${esc(D.owner)}`)}${fact("when", T.whenT, esc(D.date))}</div>`;
+const facts = (i, rounds) => `<div class="facts">${prChip(i)}${repoUrl() ? `<a class="repo" href="${repoUrl()}" target="_blank" rel="noopener"><span>${unbroken(S.repo)}</span></a>` : ""}${fact("branch", T.branchT, `<b>${unbroken(D.branch)}</b> → ${unbroken(D.base)}`)}${fact("commit", T.commitT, `<b>${esc(D.head)}</b>`)}${fact("who", T.whoT, `${esc(D.worker)} → ${esc(D.owner)}`)}${fact("when", T.whenT, esc(D.date))}</div>`;
 function render() {
   T = S && Object.hasOwn(L10N, String(S.lang)) ? L10N[S.lang] : L10N.ko;
   document.documentElement.lang = T.lang;
@@ -1459,7 +1475,7 @@ function hint(e) {
   let box = document.getElementById("tip"); const w = e.type === "focusout" || e.type === "scroll" ? null : e.target.closest?.(".tip");
   if (!w) { if (box) box.hidden = true; return; }
   if (!box) { box = document.createElement("div"); box.id = "tip"; box.setAttribute("role", "tooltip"); document.body.appendChild(box); }
-  box.textContent = w.dataset.tip; box.hidden = false;
+  box.innerHTML = hold(wraps(esc(w.dataset.tip))); box.hidden = false; box.style.left = "8px"; // measured with the window to its right, wherever the last one stood
   const r = w.getBoundingClientRect(), b = box.getBoundingClientRect();
   box.style.left = Math.max(8, Math.min(innerWidth - b.width - 8, r.left)) + "px"; box.style.top = (r.bottom + b.height + 12 > innerHeight ? r.top - b.height - 8 : r.bottom + 8) + "px";
 }

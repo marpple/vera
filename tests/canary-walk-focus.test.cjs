@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { noViews } = require("./page.cjs");
+const { noViews, unwrapped } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...f) => fs.readFileSync(path.join(ROOT, ...f), "utf8");
@@ -77,7 +77,7 @@ async function open(data, { lang = "en", page = PAGE, chapters = [], level = "lo
   vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
   await settle();
   const press = async dataset => { for (const fn of on.click || []) fn({ type: "click", preventDefault() {}, target: { closest: q => q === "button" ? { dataset, closest: () => null } : null } }); await settle(); };
-  return { html: app.innerHTML, now: () => app.innerHTML, ctx, sent, composer, dock, press, scrolled, section: n => secs["b" + n].innerHTML, focused: () => focused,
+  return { html: unwrapped(app.innerHTML), now: () => app.innerHTML, ctx, sent, composer, dock, press, scrolled, section: n => secs["b" + n].innerHTML, focused: () => focused,
     // A key pressed while the focus is inside the sheet or outside it, and a click on one of the sheet's own buttons.
     key: async (e, inside = true) => { composer.contains = () => inside; for (const fn of on.keydown || []) fn({ type: "keydown", isComposing: false, preventDefault() {}, ...e }); await settle(); },
     pick: async dataset => { composer.onclick({ target: { closest: q => q === "button" ? { dataset } : null } }); await settle(); },
@@ -88,7 +88,7 @@ async function open(data, { lang = "en", page = PAGE, chapters = [], level = "lo
     holdRead: () => { let free; slow = new Promise(r => { free = r; }); return async () => { slow = null; free(); await settle(); }; },
     go: async hash => { scrolled.length = 0; ctx.location.hash = hash; win.hashchange(); await settle(); },
     // One of the dock's buttons, and the form it opens.
-    ask: async action => { await press({ review: action }); assert.strictEqual(composer.open, true, "the form opened"); return composer.innerHTML; },
+    ask: async action => { await press({ review: action }); assert.strictEqual(composer.open, true, "the form opened"); return unwrapped(composer.innerHTML); },
     send: async text => { if (text) composer.querySelector("textarea").value = text; await composer.querySelector("form").onsubmit({ preventDefault() {} }); await settle(); } };
 }
 const sectionOf = (html, n) => html.slice(html.indexOf(`id="b${n}"`), n < 6 ? html.indexOf(`id="b${n + 1}"`) : undefined);
@@ -113,10 +113,10 @@ for (const lang of ["en", "ko"]) test(`${lang}: the first section opens with the
   assert.ok(!odd.includes('class="areas"') && odd.includes('class="calm"'), "an entry without a name is no area, and costs the section nothing");
 });
 
-test("an area's English name breaks at a syllable in the narrow column, and never in the line of the first section", () => {
+test("an area's English name is whole, in the narrow column as in the line of the first section", () => {
   const names = PAGE.match(/\n    areas: \{ money: "Money", (.*) \},\n/)[1];
-  for (const name of ["Mi\\u00ADgra\\u00ADtion", "Per\\u00ADmis\\u00ADsions", "Per\\u00ADson\\u00ADal data", "Con\\u00ADcur\\u00ADrency", "Ir\\u00ADre\\u00ADvers\\u00ADible send"]) assert.ok(names.includes(`"${name}"`), name);
-  assert.match(rule(".areas a"), /max-width: 100%; overflow-wrap: anywhere;/, "a name wider than the page breaks in the line, and no other does");
+  for (const name of ["Migration", "Permissions", "Personal data", "Concurrency", "Irreversible send"]) assert.ok(names.includes(`"${name}"`), name);
+  assert.match(rule(".areas a"), /max-width: 100%;/, "a name wider than the page wraps in the line, and no other does");
   assert.match(rule(".areas a.pill:hover"), /color: var\(--on-solid\)/, "under the pointer it keeps the colour that reads on its ground");
 });
 
@@ -354,7 +354,7 @@ test("an edge case in the lanes is one card in both channels, shown as one line 
   assert.match(flow, /<button class="ifc" data-e="0"><small>[^<]+<\/small><b>No number<\/b><span>It answers zero/);
   assert.match(rule(".lrow .ifc"), /border: 0; background: none;/, "no box");
   assert.equal(rule(".lrow .ifc.on").trim(), "background: none;", "chosen, it loses the box's colour and keeps its place: a narrow page moves the card with a rule this one must not outweigh");
-  assert.ok(CSS.includes("@media (max-width: 640px) { .lrow .ifc, .lanes.one .lrow .ifc { max-width: calc(100% - 42px); margin-left: 42px; } }"), "beside the one line of a narrow page");
+  assert.match(flow, /@container \(max-width: \d+px\) \{.*\.lrow \.ifc, \.lanes\.one \.lrow \.ifc \{ min-width: 0; max-width: calc\(100% - 42px\); margin-left: 42px; \}/, "beside the one line of a narrow page");
   assert.ok(CSS.includes("@media (hover: none) { .lrow .ifc > span { max-height: none; } }"), "where no pointer can rest on a card, as on a touch screen, its steps are in sight");
   assert.match(rule(".lrow .ifc > span"), /max-height: 0; overflow: hidden;/, "its steps are closed, and still part of what the button says");
   assert.match(rule(".lrow .ifc:is(:focus-visible, .on) > span"), /max-height: none/, "open once it is chosen or has the focus");
@@ -405,8 +405,8 @@ const SHEET = {
     ph: { ask: "What do you want to know?", change: "What should change, and how?" }, here: "In view · Flow", here5: "In view · Review", about: 'Section 3 of the walkthrough, "Flow"', facts: ["Round", "Reviewed commit", "Lines"],
     confirm: ["Approve this round.", "The hub has the PR opened at once.", "The merge is asked separately."], merge: ["Approve merging this PR.", "The hub merges it at once, after its checks."] },
   ko: { ask: "질문", change: "수정 요청", proceed: "승인 · PR 열기", whole: "이 PR 전체", send: "허브에 보내기", wait: "허브 답변 대기", reply: "답변", aimL: "대상", read: "해설 1/2장", first: "확인할 것 2건",
-    hold: "답이 올 때까지는 승인 버튼이 나오지 않습니다.", over: "대상을 앞에 적으면 글이 너무 깁니다. 글을 줄이거나 ‘이 PR 전체’를 골라 주세요.", name: "흐름",
-    after: { ask: "허브가 답하면 ‘질의응답’에 적힙니다.", change: "허브가 작업자에게 수정을 맡깁니다. 코드가 바뀌면 새 회차의 워크스루가 올라옵니다." },
+    hold: "답이 올 때까지는 승인 버튼이 나오지 않습니다.", over: "대상을 앞에 적으면 글이 너무 깁니다. 글을 줄이거나 ‘이 PR 전체’ 버튼을 골라 주세요.", name: "흐름",
+    after: { ask: "허브가 답하면 ‘질의응답’ 구역에 적힙니다.", change: "허브가 작업자에게 수정을 맡깁니다. 코드가 바뀌면 새 회차의 워크스루가 올라옵니다." },
     ph: { ask: "무엇이 궁금한지 적어 주세요.", change: "무엇을 어떻게 바꿔야 하는지 적어 주세요." }, here: "지금 보는 곳 · 흐름", here5: "지금 보는 곳 · 리뷰", about: "워크스루 3구역 ‘실행 흐름’", facts: ["회차", "검토한 커밋", "바뀐 줄"],
     confirm: ["이 회차를 승인합니다.", "허브가 바로 PR 생성을 진행합니다.", "병합 승인은 따로 묻습니다."], merge: ["이 PR의 병합을 승인합니다.", "허브가 병합 전 확인을 거쳐 바로 병합합니다."] } };
 const WHOLE = { token: "t", round: "S9-w1", head: "abc1234", diff: "aa", level: "low" };
@@ -437,7 +437,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: the answers stand in a bar of th
 
 for (const lang of ["en", "ko"]) test(`${lang}: what waits for the hub is one count in the bar that opens to the requests, and it stays open when the bar is drawn again`, async () => {
   const S = SHEET[lang], mail = [{ id: "1", action: "ask", text: "Why two?" }, { id: "2", action: "change", file: "app.js", line: 2, text: "Name <it>" }];
-  const page = await open(walk(), { lang, ready: false, mail }), bar = page.dock.innerHTML;
+  const page = await open(walk(), { lang, ready: false, mail }), bar = unwrapped(page.dock.innerHTML);
   assert.ok(bar.includes(`<details class="mail"><summary>${S.wait} 2</summary><div><p><b>${S.wait} · ${S.ask}</b> S9-w1<br>Why two?</p><p><b>${S.wait} · ${S.change}</b> app.js:2<br>Name &lt;it&gt;</p></div></details>`));
   assert.deepEqual(buttons(bar).map(b => b[0]), ["ask", "change"], "the approval is not offered while a request waits");
   assert.ok(!(await open(walk(), { lang })).dock.innerHTML.includes('class="mail"'), "nothing waits, no count");

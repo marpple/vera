@@ -656,7 +656,7 @@ index 0588f6a..6dcea2b 100644
  <style>
  :root {
    color-scheme: dark;
-@@ -230,6 +241,44 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
+@@ -230,6 +241,43 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
  #toTop:hover { background: var(--soft); } #toTop:hover .edge + svg { transform: translateY(-2px); }
  @media (prefers-reduced-motion: reduce) { #toTop, #toTop * { transform: none !important; transition: none !important; } }
  </style>
@@ -681,13 +681,12 @@ index 0588f6a..6dcea2b 100644
 +  .home, .bye strong, .tk strong, #composer .kinds button { font-size: var(--f17); }
 +  h1 { font-size: var(--h1); margin-bottom: calc(12px * var(--v)); } .figs span b { font-size: var(--fig); } body { line-height: var(--lh); } .cd { line-height: calc(var(--lh) + .05); }
 +  .about, .gt, .nt1 { padding-block: calc(12px * var(--v)); } .sec-b, .calm { padding-block: calc(14px * var(--v)); } .in, .end { padding-block: calc(11px * var(--v)); } .fcs > span, .chf, .cm, .ifc { padding-block: calc(9px * var(--v)); }
-+  .stub { padding-block: calc(14px * var(--v)) calc(9px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-block: calc(12px * var(--v)); } .h, .bar { margin-block: calc(16px * var(--v)) calc(6px * var(--v)); } .lead, .areas { margin-bottom: calc(9px * var(--v)); } .pl { gap: calc(6px * var(--v)); } #composer .commands { flex-wrap: wrap; } #composer .commands :is(button, kbd) { white-space: nowrap; } #composer .commands svg { flex: none; }
++  .stub { padding-block: calc(14px * var(--v)) calc(9px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-block: calc(12px * var(--v)); } .h, .bar { margin-block: calc(16px * var(--v)) calc(6px * var(--v)); } .lead, .areas { margin-bottom: calc(9px * var(--v)); } .pl { gap: calc(6px * var(--v)); }
 +}
 +html:is([data-view="r"], [data-view="l"]) .r > :is(u, button) { padding-right: 4px; } /* a line number of four digits keeps to its column */
 +@media (max-width: 600px) { html[data-view="s"] { --h1: 19px; } html[data-view="r"] { --h1: 23px; --pad: 16px; } html[data-view="l"] { --h1: 25px; --pad: 16px; } :where(html:not([data-view="m"])) { .rail-h h2 { font-size: var(--f14); } .figs .home { font-size: var(--f15); } }
 +  html[data-view="l"] #reviewDock .commands button { font-size: 15px; } } /* narrow, what stands side by side in one line keeps to it */
-+@media (max-width: 460px) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: 13px; }
-+  :where(html:not([data-view="m"])) #reviewDock .commands :is([data-review=proceed], [data-review=merge]) { flex: 1 1 auto; white-space: normal; text-wrap: balance; } } /* the English bar is wider than 360px on one line */
++@media (max-width: 460px) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: 13px; } }
 +@media (max-width: 800px) { html[data-view="l"] .rel b { font-size: 14px; } }
 +@media (min-width: 601px) {
 +  :where(html:not([data-view="m"])) { .sec { --rail: var(--rl); } .ticket { --stub: var(--tk); } .rail-h h2 { font-size: var(--f13); } .lead b { font-size: var(--h2); } }
