@@ -183,6 +183,16 @@ for (const [channel, folder] of [["stable", "skills/hub"], ["canary", "canary/sk
       assert.deepEqual([code, FACTS.filter(f => json[f]?.ok)], [0, ["agents", "folder", "vera"]], String(why));
       for (const f of ["account", "startBranch", "head", "ci", "pullRequests"]) assert.match(json[f].why, why);
     }));
+    // Two remotes, as a fork's clone has: the second is taken only once the first was answered as not on GitHub, never for one nobody could look up.
+    execFileSync(GIT, ["-C", other, "remote", "add", "upstream", "https://github.com/upstream/app.git"]);
+    const asked = path.join(dir, `asked ${channel}`), log = first => ({ gh: { first: `*/upstream/app*|*" o=upstream "*) echo "$*" >> '${asked}'; exit 9 ;;\n${first}` } });
+    for (const over of [{ ssh: "exit 255" }, { ssh: named2, gh: FAILS }]) {
+      const { json } = await facts({ args: [other], ...over, ...log(over.gh ? `*"auth token"*) ${FAILS} ;;` : NO_LOGIN) });
+      assert.deepEqual([FACTS.filter(f => json[f]?.ok), fs.existsSync(asked)], [["agents", "folder", "vera"], false], JSON.stringify(over));
+      assert.match(json.account.why, over.gh ? /gh failed$/ : /ssh failed$/);
+    }
+    await facts({ args: [other], ssh: named2, ...log(NO_LOGIN) });
+    assert.match(fs.readFileSync(asked, "utf8"), /repos\/upstream\/app/);
     const sandboxed = { env: { CODEX_SANDBOX: "seatbelt" } };
     await harmed({ ...sandboxed, gh: { head: FAILS } }, { head: /inside Codex's sandbox/ }, "gh in the sandbox");
     await harmed({ ...sandboxed, claude: say({ loggedIn: false }) }, { agents: /inside Codex's sandbox/ }, "a sign-in the sandbox may hide");
@@ -200,11 +210,12 @@ for (const [channel, folder] of [["stable", "skills/hub"], ["canary", "canary/sk
   test(`${channel}: a tool that hangs harms its own facts, and all of them together end in time`, async () => {
     const short = { STARTFACTS_TIMEOUT_MS: "3000" }, hung = /did not answer within 3 seconds$/;
     await Promise.all([harmed({ env: short, gh: { runs: HANGS } }, { ci: hung }, "gh"), harmed({ env: short, codex: HANGS }, { agents: hung }, "codex"), harmed({ env: short, orca: HANGS }, {}, "orca")]);
-    for (const [args, code] of [[[repo], 0], [[dir], 2]]) { // whether it waits for the tool or stops before: what the tool started ends too
-      const file = path.join(dir, `pid ${channel} ${code}`), slow = `/bin/sleep 50 & echo $! > '${file}'; wait`;
-      const r = await facts({ args, env: short, codex: slow, git: code ? `until [ -s '${file}' ]; do /bin/sleep 0.1; done\n${TOOLS.git}` : TOOLS.git }), pid = Number(fs.readFileSync(file, "utf8"));
-      assert.equal(r.code, code);
-      await until("the end of the tool's child", () => { try { return !process.kill(pid, 0); } catch { return true; } }, 5000);
+    // What a tool started ends too: at the limit, when the script stops before it reads, and when every fact is there before the tool is done.
+    for (const [at, args, code] of [["limit", [repo], 0], ["stop", [dir], 2], ["end", [repo], 0]]) {
+      const file = path.join(dir, `pid ${channel} ${at}`), slow = `/bin/sleep 50 & echo $! > '${file}'; wait`, first = `until [ -s '${file}' ]; do /bin/sleep 0.1; done\n`;
+      const r = await facts({ args, env: at === "end" ? {} : short, ...(at === "end" ? { gh: { repo: slow, runs: first + GH.runs[1] } } : { codex: slow, git: (at === "stop" ? first : "") + TOOLS.git }) }), pid = Number(fs.readFileSync(file, "utf8"));
+      assert.deepEqual([r.code, at !== "end" || FACTS.every(f => r.json[f].ok)], [code, true], at);
+      await until(`the end of the tool's child (${at})`, () => { try { return !process.kill(pid, 0); } catch { return true; } }, 5000);
     }
     const tools = Object.fromEntries(["git", "orca", "claude", "codex", "ssh"].map(t => [t, HANGS])), env = { VERA_LATEST_URL: `${url}hangs`, VERA_CANARY_LATEST_URL: `${url}hangs` }, from = Date.now();
     await Promise.all([{}, { git: TOOLS.git }, { git: TOOLS.git, args: [repo, "--gh-user", "second"] }].map(async over => {

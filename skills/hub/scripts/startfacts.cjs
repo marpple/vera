@@ -84,26 +84,26 @@ async function fact(...parts) {
 
 // The repo on GitHub, from the clone's remotes, origin first. An ssh name can stand for another host, which ssh says without connecting, and a
 // host that is neither GitHub's nor GH_HOST is one when gh has a login for it. An Unread when git, ssh or gh could not be asked: only an answer
-// says "no repository" or "not on GitHub", and in Codex's sandbox gh may not see its logins.
+// says "no repository" or "not on GitHub", and in Codex's sandbox gh may not see its logins. A later remote is another repository: it is taken only
+// once every one before it was answered as not on GitHub.
 async function repoOf() {
   const r = await git(pos[0], "remote", "-v");
   if (/not a git repository|cannot change to/.test(r.err)) stop("this folder is no git repository");
   try { good(r); } catch (e) { return e; }
   const rows = [...r.out.matchAll(/^(.+?)\t(.+) \(fetch\)(?: \[.*\])?$/gm)].map(m => m.slice(1)).sort((a, b) => (b[0] === "origin") - (a[0] === "origin"));
-  let unsure = null;
   for (const [, url] of rows) {
     const [, scheme = "ssh", named = "", owner, name] = url.match(/^(?:([a-z+]+):\/\/)?(?:[^@\/\s]+@)?([A-Za-z0-9][A-Za-z0-9.-]*)(?::\d+)?[:\/]\/?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i) || [];
     if (!named) continue;
-    let host = named.toLowerCase();
+    let host = named.toLowerCase(), unsure = null;
     if (host !== "github.com" && !/^http/i.test(scheme)) {
-      try { host = (good(await run("ssh", ["-G", host])).match(/^hostname (\S+)$/m) || [, host])[1].toLowerCase().replace(/^ssh\.(?=github\.com$)/, ""); } catch (e) { unsure ??= e; }
+      try { host = (good(await run("ssh", ["-G", host])).match(/^hostname (\S+)$/m) || [, host])[1].toLowerCase().replace(/^ssh\.(?=github\.com$)/, ""); } catch (e) { unsure = e; }
     }
     if (host === "github.com" || host.endsWith(".ghe.com") || host === ENV.GH_HOST) return { host, owner, name };
     const login = await run("gh", ["auth", "token", "--hostname", host], TOKENLESS);
     if (login.status === 0) return { host, owner, name };
     if (SANDBOXED || !/no oauth token/i.test(login.err)) try { good(login); } catch (e) { unsure ??= e; }
+    if (unsure) return unsure;
   }
-  if (unsure) return unsure;
   return stop("no remote of this repository is on GitHub, or on a host gh is logged in to");
 }
 
@@ -220,6 +220,6 @@ async function main() {
     pullRequests: fact(["the open pull requests", "gh", pullRequests]), vera: alone.vera,
   };
   const facts = await Promise.all(Object.entries(reads).map(async ([k, read]) => [k, await read]));
-  process.stdout.write(`${JSON.stringify({ form: 1, at, ...Object.fromEntries(facts) }, null, 1)}\n`, () => process.exit(0));
+  process.stdout.write(`${JSON.stringify({ form: 1, at, ...Object.fromEntries(facts) }, null, 1)}\n`, () => { live.forEach(kill); process.exit(0); }); // the slower of two sources can still run
 }
 main();
