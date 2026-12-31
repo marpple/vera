@@ -22,11 +22,17 @@ const ask = (file, ...rules) => put(file, JSON.stringify({ permissions: { ask: r
 // A line Claude Code cannot check: a loop over an expansion only zsh knows. Nothing here runs it.
 const LINE = "for x in ${(f)P}; do kill -0 $x; done";
 
+// The two lines of #892, as they stand there. They are the script's input and nothing runs them either.
+const REPORTED = ["P=$(ps -ax -o pid=,command= | grep '[n]o-such-program' | awk '{print $1}'); for x in ${(f)P}; do kill -0 $x; done; echo done",
+  `t() { for s in "zsh -f" bash; do $=s -c "cd . && $1; echo b"; done; }; t 'rm -f no-such-file-here'; t 'echo "rm -r a; echo x . y"'`];
+const says = command => ({ tool_input: { command } });
+
 // A repo with an open hub at high in its own folder, a worker's worktree, a home without settings, and an `orca` that names
-// the Run of the calling terminal. `fire` starts the script as the hook does, in the hub's session unless told otherwise.
-function lab(prefix, list) {
-  const at = tmp("noprompt-"), l = { repo: path.join(at, "repo"), hub: path.join(at, "hub"), home: path.join(at, "home"), worker: path.join(at, "worker"), bin: path.join(at, "bin") };
-  for (const d of [l.repo, l.home, l.bin]) fs.mkdirSync(d);
+// the Run of the calling terminal. `fire` starts the script as the hook does, in the hub's session unless told otherwise. The two
+// checkouts stand below the folders of `under`.
+function lab(prefix, list, under = "") {
+  const at = tmp("noprompt-"), l = { repo: path.join(at, under, "repo"), hub: path.join(at, "hub"), home: path.join(at, "home"), worker: path.join(at, under, "worker"), bin: path.join(at, "bin") };
+  for (const d of [l.repo, l.home, l.bin]) fs.mkdirSync(d, { recursive: true });
   for (const args of [["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "first"], ["worktree", "add", "-q", "-b", "work", l.worker]]) git(l.repo, ...args);
   l.state = (fields = {}) => put(path.join(l.hub, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, hubWorktree: l.repo, autonomy: "high", runId: RUN, closed: false, ...fields }, null, 2)};\n`);
   l.record = (level, dir = l.worker) => put(path.join(git(dir, "rev-parse", "--absolute-git-dir").trim(), "vera-hub-allow.json"), JSON.stringify({ level }));
@@ -70,7 +76,7 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
     const moved = l.worker + "-renamed";
     git(l.repo, "worktree", "move", l.worker, moved);
     await l.refused("a worker whose worktree was renamed", {}, { dir: moved });
-    for (const part of [/^Vera hub: /, /nobody is there to answer/, /Do not send the line again as it is/, /one simple command a call/, /script file that you write with your file tool/, /A removal[^\n]*goes into no script/,
+    for (const part of [/^Vera hub: /, /nobody is there to answer/, /Do not send the line again as it is/, /one simple command a call/, /script file that you write with your file tool/, /A removal, by `rm` or in any other way, goes into no script, and neither does a push, a merge or any command that a deny or an ask rule names\./,
       /each path written out/, /leave it undone/, /stop list/, /Never change a permission mode/, /"Precedence"[^\n]*rule 13/]) assert.match(said, part);
   });
 
@@ -113,6 +119,47 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
     put(main, "{ not json"); await l.silent("settings that cannot be read");
   });
 
+  test(`${channel}: a rule that cannot name the line keeps no prompt, whatever the path of the repo holds`, async () => {
+    for (const [under, ...rules] of [["src", "Edit(src/**)", "Edit(/src/**)"], ["apps", "Edit(app/**)"], ["fetcher", "Read(//etc/**)"], ["work/ssh", "Read(~/ssh/**)"],
+      ["", "Bash(git push *)", "Edit(.env*)", "Read(~/.ssh/**)", "Edit(**/*.{pem,key})", "Edit(migrations/[0-9]*.sql)", "Edit(deploy/?.pem)"]]) {
+      const l = lab(prefix, list, under);
+      for (const rule of rules) { ask(path.join(l.home, ".claude", "settings.json"), rule); for (const line of REPORTED) for (const dir of [l.repo, l.worker]) await l.refused(`${rule}, a checkout under ${under}/: ${line}`, says(line), { dir }); }
+    }
+  });
+
+  test(`${channel}: a rule that may name the line keeps the prompt, by the line, the shell's folder or an rm`, async () => {
+    const l = lab(prefix, list, "src"), main = path.join(l.repo, ".claude", "settings.json"), inside = name => ({ cwd: path.join(l.repo, name) });
+    for (const name of ["deploy", "migrations"]) fs.mkdirSync(path.join(l.repo, name));
+    fs.mkdirSync(path.join(l.home, "work")); fs.symlinkSync(path.join(l.repo, "deploy"), path.join(l.repo, "link"));
+    for (const [rule, tail, more] of [["Bash(git push *)", "; git push origin a"], ["Edit(src/**)", " > src/a"], ["Edit(.env*)", " > .env.local"], ["Read(~/.ssh/**)", "; cat ~/.ssh/a"], ["Edit(it's/**)", ' > "it\'s/a"'],
+      ["Edit(**/*.{pem,key})", " > a.key"], ["Edit(**/*.{pem,key})", " > a.{crt,pem}"], ["Edit(migrations/[0-9]*.sql)", " > migrations/01.sql"], ["Edit({a,{b,c}}/d)", " > c/d"], ["Edit(deploy/**)", " > Deploy/a"],
+      ["Edit(deploy/**)", " > a", inside("deploy")], ["Edit(deploy/**)", " > a", inside("link")], ["Edit(dep*/**)", " > a", inside("deploy")], ["Edit({dep,con}*/**)", " > a", inside("deploy")], ["Edit(migrations/[0-9]*.sql)", " > 01.sql", inside("migrations")],
+      [`Edit(/${l.repo}/**)`, ""], ["Edit(~/work/**)", " > a", { cwd: path.join(l.home, "work") }],
+      ...["; rm -r deploy", "; rm -r deploy&& echo a", "; rm -r deploy|cat", "; rm -r deploy&", "; rm -r deploy>a", "; (rm -r deploy)"].flatMap(t => [["Edit(deploy/keys/**)", t], ["Edit({conf,deploy}/keys/**)", t]])]) {
+      ask(main, rule); await l.silent(`${rule} and a line that ends in ${tail}`, { ...says(LINE + tail), ...more });
+    }
+    // The settings of the folder the session started in count by themselves, where the shell stands elsewhere.
+    fs.rmSync(main); ask(path.join(l.repo, "app", ".claude", "settings.json"), "Bash(kill *)");
+    await l.silent("a session that started beside the rule, its shell in the hub folder", { cwd: l.hub }, { dir: path.join(l.repo, "app") });
+  });
+
+  test(`${channel}: an empty settings file holds no rule, and a long line is compared at once`, async () => {
+    const l = lab(prefix, list), user = path.join(l.home, ".claude", "settings.json");
+    for (const text of ["", "\n"]) { put(user, text); await l.refused(`settings of ${text.length} bytes`); }
+    ask(user, "Bash(*foo*bar*baz*)"); await l.refused("a line of 6,000 characters", says(`${LINE}; echo ${"foobar".repeat(1000)}`));
+    await l.silent("the rule and a line it matches", says(LINE + "; echo a foo bar baz"));
+  });
+
+  test(`${channel}: orca is asked once, however many hubs are open, and one that ignores the signal holds nothing up`, async () => {
+    const l = lab(prefix, list), calls = path.join(l.home, "calls"), ended = path.join(l.home, "ended"), hubs = [1, 2, 3].map(n => l.hub + n);
+    for (const hub of hubs) put(path.join(hub, "state.js"), fs.readFileSync(path.join(l.hub, "state.js"), "utf8").replace(RUN, "run_ba987654321" + hub.at(-1)));
+    put(path.join(l.repo, ".git", list), [...hubs, l.hub].join("\n") + "\n");
+    l.orca(`echo call >> "${calls}"; printf '%s' '${JSON.stringify({ result: { runId: RUN } })}'`);
+    await l.refused("the last of four hubs"); assert.strictEqual(fs.readFileSync(calls, "utf8"), "call\n");
+    l.orca(`trap '' TERM; sleep 6; echo ended > "${ended}"`);
+    await l.silent("an orca that ignores the signal"); assert.ok(!fs.existsSync(ended), "the script waited for orca to end by itself");
+  });
+
   test(`${channel}: what is missing, broken or slow prints nothing and exits 0, and nothing is written`, async () => {
     const l = lab(prefix, list), state = path.join(l.hub, "state.js"), at = path.join(l.repo, ".git", list), whole = fs.readFileSync(state, "utf8");
     const bytes = () => [state, at].map(f => fs.readFileSync(f, "utf8")).concat(fs.readdirSync(path.dirname(l.hub))), before = bytes();
@@ -139,11 +186,15 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
     assert.deepStrictEqual(entries, [{ matcher: "Bash", hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/skills/hub/scripts/noprompt.cjs"', timeout: 30 }] }]);
     const spec = doc("references/worker-spec.md"), rule13 = spec.slice(spec.indexOf("\n13. AUTONOMY: "), spec.indexOf("\n14. ")), review = doc("references/review.md");
     for (const [name, text] of [["rule 13", rule13], ["the reviewer's brief", review.slice(review.indexOf("\n## Brief"), review.indexOf("\n## After the verdict"))]]) for (const part of [
-      /\n *Send your shell commands in a form Claude Code can check[^\n]*one simple command a call/, /\n *Send your shell[^\n]*goes into a script file that you write with your file tool/, /\n *Send your shell[^\n]*A removal goes into no script/,
+      /\n *Send your shell commands in a form Claude Code can check[^\n]*one simple command a call/, /\n *Send your shell[^\n]*goes into a script file that you write with your file tool/, /\n *Send your shell[^\n]*A removal goes into no script, and neither does a push, a merge or any command that a deny or an ask rule names\./,
       /\n *Send your shell[^\n]*begins with `Vera hub:`[^\n]*once/]) assert.match(text, part, name);
     const allow = doc("references/allow-list.md"), part = allow.slice(allow.indexOf("\n**A prompt nobody answers.**"), allow.indexOf("\n**What a rule is compared with.**"));
     for (const said of [/approves nothing/, /not one of the refusals of \[SKILL\.md\]\(\.\.\/SKILL\.md\), "Precedence", or of protocol rule 13/, /\n- A worker[^\n]*every mode but auto and plan[^\n]*already allow/,
-      /\n- Your own session[^\n]*only in `bypassPermissions` mode[^\n]*still waits/, /\n- In auto mode[^\n]*classifier/, /\n- What the developer asked to be asked about still asks/, /\n- [^\n]*Claude app/]) assert.match(part, said);
+      /\n- Your own session[^\n]*only in `bypassPermissions` mode[^\n]*still waits/, /\n- In auto mode[^\n]*classifier/, /\n- What the developer asked to be asked about still asks/, /\n- [^\n]*Claude app/, /\n- Not covered:[^\n]*floating terminal that was started outside the repo/, /\n- Not covered:[^\n]*managed preferences file/, /settings file that cannot be read/]) assert.match(part, said);
+    assert.match(allow, /\n[^\n]*The hook of "A prompt nobody answers" below refuses two of these[^\n]*only outside the limits of that hook\.\n\nWhat still asks/);
+    const orca = doc("references/dashboard.md"), prompts = orca.slice(orca.indexOf("\n## Worker permission prompts"), orca.indexOf("\n## Sentences"));
+    assert.match(prompts, /Orca does not learn that Vera's hook refused a line[^\n]*about two minutes[^\n]*answer nothing/);
+    assert.match(fs.readFileSync(path.join(ROOT, "README.md"), "utf8"), /a second hook refuses a shell command[^\n]*only when you started it in `bypassPermissions` mode/);
   });
 });
 
