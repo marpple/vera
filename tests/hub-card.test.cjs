@@ -175,6 +175,63 @@ test("a hub that does not answer is the first to-do: for how long and why, what 
   }
 });
 
+// The page's own words for a hub that stands at a prompt: the ticket's title by the kind of the prompt, and what helps.
+const PROMPTED = {
+  ko: { kind: ["입력 대기", "input"], permit: ["권한 요청", "permit"], state: "[input]개발자의 답을 기다리는 중", head: t => `HUB 답변 대기${t}`, time: ["5분째", "<b>5</b>분째"], tail: "아직 처리하지 않은 작업자 메시지 2건 (N4)", bar: n => `할 일 ${n}`,
+    text: { "": "HUB가 자기 세션에서 개발자의 답을 기다립니다", permission: "HUB가 자기 세션의 권한 요청 앞에서 기다립니다", question: "HUB가 자기 세션에서 질문하고 답을 기다립니다" },
+    how: "HUB 세션을 열어 그 터미널에서 직접 답해 주세요. 답하면 HUB가 이어서 진행합니다. 이 페이지에서는 답할 수 없습니다.", both: " 같은 질문이 아래에도 있으면 HUB 세션에서만 답해 주세요. 그 전에는 HUB가 이 페이지의 답을 읽지 못합니다." },
+  en: { kind: ["Input", "input"], permit: ["Access", "permit"], state: "[input]Waiting for your answer", head: t => `HUB waiting for you${t}`, time: ["for 5 min", "for <b>5</b> min"], tail: "2 worker messages not handled yet (N4)", bar: n => `To do ${n}`,
+    text: { "": "The hub waits for your answer in its own session", permission: "The hub waits at a permission prompt in its own session", question: "The hub asks you a question in its own session" },
+    how: "Open its session and answer in that terminal. The hub then goes on by itself. It cannot be answered on this page.", both: " If the same question stands below too, answer it in the hub's session alone: until then the hub reads no answer from this page." } };
+const PROMPT = o => session("waiting", { since: ago(5), say: null, cause: "prompt", ...o }), Q1 = { id: "Q1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] };
+const listed = html => ((signs(html).match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").split("</li>").slice(0, -1);
+const nextOf = html => (signs(html).match(/<a class="next" href="#requests"><span>(.*?)<\/span><b[^>]*>(\d+)<\/b>/) || []).slice(1), barOf = html => (html.match(/<a class="todo" href="#requests">(.*?) ↘/) || [])[1];
+
+test("a hub at a prompt in its own session is the first to-do: of what kind and for how long, where it is answered and how many messages wait; the card and the header say the same", async () => {
+  for (const lang of ["ko", "en"]) for (const file of page.DASHBOARDS) {
+    const W = PROMPTED[lang], drawn = (live, state = {}) => page.draw(file, { state: { ...STATE, lang, ...state }, live: { ...LIVE, ...live }, now: NOW }).then(p => page.noFolds(p.html())), at = `${file}, ${lang}`;
+    for (const [prompt, [kind, sign]] of [[undefined, W.kind], ["permission", W.permit], ["question", W.kind], ["constructor", W.kind]]) {
+      const html = await drawn({ ...lag, ...PROMPT({ prompt }) }), rows = listed(html), text = Object.hasOwn(W.text, prompt || "") ? W.text[prompt || ""] : W.text[""];
+      assert.equal(rows.length, 1, at);
+      const [, tone, stub, small, q, how, tail] = /^<li class="tn-(\w+)">(<button type="button" class="stub opens" data-hub [^>]*>)<b>HUB<\/b><small>(.*?)<\/small><\/button><div class="request-body"><div class="q">(.*?)<\/div><div class="how">(.*?)<span class="tail">(.*?)<\/span><\/div><\/div>$/.exec(rows[0]) || assert.fail(`${at}: ${rows[0]}`);
+      assert.deepEqual([tone, small, q, how, tail], ["do", `[${sign}: ${kind}]`, `${text} · ${W.time[0]}`, W.how, W.tail], `${at}: ${prompt}`);
+      assert.match(stub, /aria-label="HUB, /, "the stub opens the session");
+      assert.deepEqual([nextOf(html), barOf(html)], [[`HUB · ${kind} ↘`, "1"], W.bar(1)], "counted, and named first in the header");
+      assert.deepEqual([html.includes('<div class="rn">'), html.includes('data-ans=')], [false, false], "no card that says there is nothing to do, and nothing to answer with here");
+      assert.deepEqual(bodyOf(html), ["s-waiting", body(W.state, text, W.time[1], W.tail)], at);
+      assert.equal(headOf(html), `<span class="pill watch">${W.head(" " + W.time[0])}</span>`, at);
+    }
+    // Just come up, or with no time that Orca gives.
+    for (const since of [ago(0), null]) assert.ok(listed(await drawn(PROMPT({ since })))[0].includes(`<div class="q">${W.text[""]}${since ? ` · ${lang === "ko" ? "방금" : "just now"}` : ""}</div>`), `${at}: ${since}`);
+    // Before the developer's other to-dos. A question that stands there as a decision too is said to be one thing, answered in the session.
+    for (const [prompt, both] of [["question", W.both], ["permission", ""], [undefined, ""]]) {
+      const html = await drawn(PROMPT({ prompt }), { decisions: [Q1] }), rows = listed(html);
+      assert.deepEqual([rows.length, rows[1].includes("<b>Q1</b>"), nextOf(html)[1]], [2, true, "2"], at);
+      assert.ok(rows[0].includes(`<div class="how">${W.how}${both}</div>`), `${at}, ${prompt} beside a decision: ${rows[0]}`);
+    }
+    const asks = listed(await drawn(PROMPT(), { ask: "Approve N3 first" }));
+    assert.deepEqual([asks.length, count(asks[1], '<div class="q">Approve N3 first</div>')], [2, 1], "what the hub asks for without a row of its own still stands");
+    assert.ok(listed(await drawn({ ...PROMPT(), focus: undefined }))[0].startsWith('<li class="tn-do"><span class="stub"><b>HUB</b>'), "no sync serves the stub");
+  }
+});
+
+test("the ticket of a hub at a prompt goes by itself, and no other state has one: an answered prompt, a hub that rests, an older live.js, a sync that stopped, a closed hub", async () => {
+  for (const file of page.DASHBOARDS) {
+    const p = await page.draw(file, { state: STATE, live: { ...LIVE, ...PROMPT({ prompt: "permission" }) }, now: NOW });
+    assert.equal(listed(p.html()).length, 1);
+    p.set({ live: { ...LIVE, ...session("working", { say: null }) } });
+    await p.tick();
+    assert.deepEqual([listed(p.html()).length, nextOf(p.html()), p.html().includes('<div class="rn">')], [0, [], true], `${file}: answered, in the next reading`);
+    const plain = body("[wait]Waiting", "Reading the review of N3", "for <b>12</b> min");
+    for (const [why, live, state, card] of [["a hub that rests, as an older live.js has a prompt too", session("waiting"), {}, plain], ["a cause this page does not know", session("waiting", { cause: "nap" }), {}, plain],
+      ["a sync that stopped", { ...PROMPT(), at: ago(20) }, {}], ["closed", PROMPT(), { closed: true }], ["the Claude app", { hubSession: null }, { runtime: "claude-app" }]]) {
+      const html = (await page.draw(file, { state: { ...STATE, ...state }, live: { ...LIVE, ...live }, now: NOW })).html();
+      assert.deepEqual([listed(html), nextOf(html)], [[], []], `${file}: ${why}`);
+      if (card) assert.equal(bodyOf(html)[1], card, `${file}: ${why}`);
+    }
+  }
+});
+
 test("the mark and the count have a place for each worker the cap allows, filled for each occupied slot", async () => {
   const seen = async o => {
     const card = cardOf(await draw(o, session("working"), STABLE)), n = piece => count(card, piece);
@@ -776,6 +833,7 @@ test("dashboard.md says what the card, the list and the header show and that the
   assert.match(fs.readFileSync(path.join(HUB, "references", "splitting.md"), "utf8"), /\n- \*\*A free place\.\*\* While a place under the ceiling is free, an item that waits for nothing starts, and the `ext` of each of the others says what it waits for, in words the developer can check[^\n]*write it again when that changes[^\n]*\n  - [^\n]*for 10 minutes[^\n]*asks you once[^\n]*"hub: overdue"[^\n]*again only when the items that come next change, also because one of them started, or when one they wait for is merged or ready\./);
   assert.match(fs.readFileSync(path.join(HUB, "references", "start.md"), "utf8"), /\n6\. \*\*Start items that can start\*\*[^]*?\n   The `ext` of each item you do not start says what it waits for: \[splitting\.md\]\(splitting\.md\), "A free place"\.\n[^]*?\n## The work plan/, "read whenever a place gets free");
   assert.match(rowOf("**Your session does not answer**"), /first to-do.*\| `hubSession` in `live\.js` \| nothing: /, "no row for its to-do");
+  assert.match(rowOf("**Your session stands at a prompt**"), /first to-do.*answered in your session.*\| `hubSession` in `live\.js` \| nothing: /, "no row for its to-do");
   assert.match(rowOf("**Flow**"), /`flowSummary`.*a band for each lane.*how many of its PRs are merged.*stays at the top.*badge.*PR link, walkthrough and task spec/);
   const skill = fs.readFileSync(path.join(HUB, "SKILL.md"), "utf8");
   assert.match(skill, /\n- When you do not answer .*first to-do.*one macOS notification/, "what the developer sees then");

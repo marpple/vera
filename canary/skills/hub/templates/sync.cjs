@@ -19,8 +19,8 @@
    state.js holds for that item's live worker; POST /focus-hub?t=<token>, from the HUB card, does so for hubWorktree. live.js carries the port and the token (focus), which only a page that
    reads the hub folder from disk can see.
    live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
-   since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> }, cause: "gone" | "silent" | "limit" (optional),
-   until: <ISO time or null> (with "limit" alone) }. It comes from the
+   since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> }, cause: "gone" | "silent" | "limit" | "prompt" (optional),
+   until: <ISO time or null> (with "limit" alone), prompt: "permission" | "question" (with "prompt" alone, where Orca tells it) }. It comes from the
    same worktree ps; `orca orchestration run-show` names the Run's coordinator, which is the hub. A hub whose session Orca opened
    again in its pane (after a usage limit, under another account) has another terminal and is still the hub to Orca, by its pane, while
    the Run names its old terminal until the next run-use: the agent in the pane last seen at the coordinator's handle is the hub
@@ -42,6 +42,8 @@
    after a later turn that ended on another error, since the limit may be over then. From then on the turn the limit cut off is overdue
    itself, before all else, and has the wakes and the states of any other thing. A turn that ended well, or another session, ends it.
    A session that was opened again and took no turn yet does not. A refusal of a busy server is no usage limit (isLimit).
+   In waiting, "prompt" says that the session stands at a prompt that only its terminal answers, its own or a subagent's: since is when that came up,
+   null where Orca does not say, and prompt its kind. No text of the prompt is here. Such a hub is never late and gets no wake, which it could not read.
    state.js has a hubSession of its own: the hub's session id on the Claude app.
    The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
    page, a state.js lookAgain ({ at: <local time>, why }) whose time came, a place under workerCap that an item in todo could
@@ -790,8 +792,10 @@ function hubState(ps, handle, open, sure, read, lang) {
     if (stalled && cause !== "gone" && !unanswered(wakes.stalled)) keep("stalled", now); // a session that is listed again starts anew
     return [{ state: stalled ? "stalled" : "late", since: iso(stalled ? since : begun), say: oldest.say + (failed && said && !cut ? " · " + oneLine(plain(said), 200) : ""), wakes: woken, ...(cause ? { cause } : {}) }, due ? overdue : []];
   }
-  return [a ? { state: works ? "working" : "waiting", since: iso(turn),
-    say: oneLine(plain(said), 200) || null, wakes: woken } : null, []];
+  // At a prompt the row says waiting, also at a subagent's, whatever the hub's own turn does, and names the tool that asks. In a row that says anything else the tool can be an earlier one.
+  const asks = agentWait && state === "waiting", kind = !asks || !toolName || toolName === "ExitPlanMode" ? "" : /^AskUserQuestion$|request_user_input$/.test(toolName) ? "question" : "permission";
+  return [a ? { state: works ? "working" : "waiting", since: iso(agentWait ? agentWait.since || asks && stateStartedAt : turn),
+    say: oneLine(plain(said), 200) || null, wakes: woken, ...(agentWait ? { cause: "prompt" } : {}), ...(kind ? { prompt: kind } : {}) } : null, []];
 }
 
 // Wakes a hub that left something undone: one message to its Run that names all that is overdue. One that Orca refused is due

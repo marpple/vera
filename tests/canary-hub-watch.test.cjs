@@ -113,6 +113,27 @@ test("a hub at a prompt or a question for the developer waits", t => {
   for (const state of ["waiting", "working"]) assert.strictEqual(seen(t, agent("term_hub", { state, stateStartedAt: min(2) }, { agentWait, lastAssistantMessage: "Exit code 1\nfatal: not a git repository" })).say, null, "its turn has not ended: that is a tool's output");
 });
 
+// Orca 1.4.327 lists these rows for Claude Code: at a permission prompt and at a question the row and the hub's own turn say waiting, and at the prompt of a
+// subagent the row says it alone, with the subagent's tool, whether the hub's turn goes on or ended. No other text of the prompt is taken over: a tool's input is a piece of a command.
+test("a hub at a prompt says so as the cause, since the prompt came up and of which kind where Orca tells it, and one that rests has no cause", t => {
+  const hook = { source: "hook", since: min(4) }, prompt = (o = {}) => ({ state: "waiting", since: "2026-12-24T08:04:00.000Z", say: null, wakes: NO_WAKES, cause: "prompt", ...o });
+  const row = (main, o) => seen(t, agent("term_hub", { state: main, stateStartedAt: min(2) }, { state: "waiting", stateStartedAt: min(4), agentWait: hook, toolInput: "rm -rf build", ...o }));
+  for (const [why, main, o, says] of [
+    ["a permission prompt in the middle of a turn", "waiting", { toolName: "Write" }, { prompt: "permission" }],
+    ["its question tool", "waiting", { toolName: "AskUserQuestion" }, { prompt: "question" }],
+    ["Codex's question tool", "waiting", { toolName: "message_user__request_user_input" }, { prompt: "question" }],
+    ["a subagent's permission prompt while the hub works", "working", { toolName: "Bash" }, { prompt: "permission" }],
+    ["a subagent's after the hub's turn ended", "done", { toolName: "Bash", lastAssistantMessage: "Started." }, { prompt: "permission", say: "Started." }],
+    ["a plan to approve, which is neither", "waiting", { toolName: "ExitPlanMode" }, {}],
+    ["no tool named", "waiting", {}, {}],
+    ["a row that says it works, whose tool can be an earlier one", "working", { state: "working", toolName: "Bash" }, {}],
+    ["read from the screen, with no time of its own", "waiting", { toolName: "Bash", agentWait: { source: "prompt-text", reason: "agent-approval-prompt" } }, { prompt: "permission" }],
+    ["read from the title, and nothing says since when", "working", { state: "working", agentWait: { source: "title" } }, { since: null }]
+  ]) assert.deepStrictEqual(row(main, o), prompt(says), why);
+  for (const [why, main, o] of [["its turn ended", "done", { state: "done" }], ["its turn ended and a subagent works", "done", { state: "working" }], ["in its turn", "working", { state: "working" }], ["Orca could not read a prompt", "waiting", {}]])
+    assert.strictEqual("cause" in row(main, { agentWait: null, toolName: "AskUserQuestion", ...o }), false, why);
+});
+
 // The hub at term_hub works, beside an agent that waits and that Orca lists first, and the loop runs.
 const WORKS = agent("term_hub", { state: "working", stateStartedAt: min(2) }), OTHER = agent("term_other", { state: "done", stateStartedAt: min(3) });
 async function working(t) {
@@ -297,6 +318,16 @@ test("no wake goes to a hub in a turn, at a prompt or a question, not listed, on
   h.clock(at(m));
   h.write(STATE);
   assert.deepStrictEqual([await h.see(m), h.wakes().length], [late(1, m), 1]);
+});
+
+test("a hub that stands at a prompt for an hour with a message overdue is neither late nor woken, and the prompt is gone in the first reading after its answer", { timeout: 120000 }, async t => {
+  const agentWait = { source: "hook", since: at(1) }, asks = o => agent("term_hub", { state: "waiting", stateStartedAt: at(1) }, { state: "waiting", stateStartedAt: at(1), updatedAt: at(1), toolName: "Bash", agentWait, ...o });
+  const h = await undone(t, asks()), stands = { state: "waiting", since: isoAt(1), say: null, wakes: NO_WAKES, cause: "prompt", prompt: "permission" };
+  for (const m of [2, 4, 16, 61]) assert.deepStrictEqual([await h.see(m), h.wakes().length, h.tried()], [stands, 0, 0], `at ${m} minutes`);
+  h.is(agent("term_hub", { state: "working", stateStartedAt: at(1) }, { updatedAt: at(62), toolName: "Bash" }));
+  assert.deepStrictEqual(await h.see(62), { state: "working", since: isoAt(1), say: null, wakes: NO_WAKES }, "answered: the turn goes on");
+  h.is(done(62));
+  assert.deepStrictEqual([await h.see(63), h.wakes().length], [late(1, 63), 1], "its turn ended and the message still lies there: woken as any idle hub");
 });
 
 test("a message handled in time wakes no one, and a hub that is closed is not late", { timeout: 120000 }, async t => {
@@ -1201,7 +1232,9 @@ test("the instructions tell the hub what to do with the wake, when to write look
   for (const word of ["`hubSession`", "`working`", "`waiting`", "`late`", "`stalled`", "`lookAgain`"]) assert.ok(page.includes(word), word);
   const sync = read("templates/sync.cjs");
   assert.match(sync, /state\.js has a hubSession of its own: the hub's session id on the Claude app/);
-  assert.match(sync, /cause: "gone" \| "silent" \| "limit" \(optional\),\n\s+until: /, "the shape of hubSession");
+  assert.match(sync, /cause: "gone" \| "silent" \| "limit" \| "prompt" \(optional\),\n\s+until: [^\n]*prompt: "permission" \| "question" /, "the shape of hubSession");
+  assert.match(sync, /In waiting, "prompt" says that the session stands at a prompt/);
+  assert.match(page, /or you are at a prompt \(cause `prompt`\)/);
   assert.doesNotMatch(page + sync, /nothing writes it yet/);
   assert.match(page, /`late`: something of yours is overdue \([^)]*a place under `workerCap` that stayed free for 10 minutes while an item waits, or, for as long, a close not finished after the last merge/);
   assert.match(page, /^An owed stage review makes you `late` after 10 minutes too\.$/m);
