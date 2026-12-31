@@ -95,8 +95,8 @@ test("a copy is written again when its file changed, not before, and stays when 
 // ---- the page
 // The page's own script with a document that only holds what it writes. `docs` are the sync's copies by path, `web` the files a
 // server would give (the Claude app). `again` runs the page's next cycle.
-async function open(f, { docs = {}, state: s = { lang: "en", lanes: [] }, web = null, library } = {}) {
-  const app = { innerHTML: "", classList: { add() {}, remove() {} }, querySelector: () => null }, ticks = [], asked = [];
+async function open(f, { docs = {}, state: s = { lang: "en", lanes: [] }, archive, page = PAGE, web = null, library } = {}) {
+  const app = { innerHTML: "", classList: { add() {}, remove() {} }, querySelector: () => null }, ticks = [], asked = [], files = {};
   const ctx = { console, queueMicrotask, URLSearchParams, setTimeout() {}, setInterval: fn => ticks.push(fn), addEventListener() {},
     location: { search: f == null ? "" : `?f=${encodeURIComponent(f)}`, protocol: web ? "http:" : "file:" },
     fetch: async url => { const name = String(url).split("?")[0]; asked.push(name); return { ok: name in web, text: async () => web[name] }; } };
@@ -104,17 +104,17 @@ async function open(f, { docs = {}, state: s = { lang: "en", lanes: [] }, web = 
   ctx.document = {
     title: "", documentElement: {}, addEventListener() {}, createElement: () => ({ remove() {} }), getElementById: k => k === "app" ? app : null,
     head: { appendChild(el) {
-      const file = el.src.split("?")[0], v = file === "state.js" ? s : file.startsWith("md/") ? docs[file.slice(3, -3)] : undefined, name = file === "state.js" ? "HUB_STATE" : "HUB_DOC";
-      queueMicrotask(() => { if (v === undefined) return el.onerror(); ctx[name] = typeof v === "string" ? { path: file.slice(3, -3), at: "2026-12-27T01:02:00.000Z", text: v } : JSON.parse(JSON.stringify(v)); el.onload(); });
+      const file = el.src.split("?")[0], v = file === "state.js" ? s : file === "archive.js" ? archive : file.startsWith("md/") ? docs[file.slice(3, -3)] : undefined, name = { "state.js": "HUB_STATE", "archive.js": "HUB_ARCHIVE" }[file] || "HUB_DOC";
+      queueMicrotask(() => { if (v === undefined || files.gone) return el.onerror(); ctx[name] = typeof v === "string" ? { path: file.slice(3, -3), at: "2026-12-27T01:02:00.000Z", text: v } : JSON.parse(JSON.stringify(v)); el.onload(); });
     } },
   };
   vm.createContext(ctx);
   if (library) vm.runInContext(library, ctx);
   // Up to the page's own scrollbars, which need a real window.
-  vm.runInContext(PAGE.match(/<script>([\s\S]*?)<\/script>/)[1].split("// The page's own scrollbars")[0], ctx);
+  vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1].split("// The page's own scrollbars")[0], ctx);
   const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
   await settle();
-  return { app, asked, lang: () => ctx.document.documentElement.lang, title: () => ctx.document.title, get html() { return app.innerHTML; }, again: async () => { ticks[0](); await settle(); } };
+  return { app, asked, files, lang: () => ctx.document.documentElement.lang, title: () => ctx.document.title, get html() { return app.innerHTML; }, again: async () => { ticks[0](); await settle(); } };
 }
 const draw = async (md, o = {}) => (await open("notes/a.md", { docs: { "notes/a.md": md }, ...o })).html;
 const PROTOCOL = "## Hub protocol (from the hub)\n\n1. ONE PR.\n2. HANDOFF.\n\n## Walkthrough template\n\n```js\nwindow.HUB_WALK = {};\n```\n";
@@ -199,6 +199,25 @@ test("code keeps its lines, takes its colours from the library, and a heading in
   assert.match(coloured, /<span class="k">const<\/span> a = <span class="s">&quot;&lt;b&gt;&quot;<\/span>; <span class="c">\/\/ ## not a heading<\/span>/, "the page's own classes, and the text still escaped");
   assert.doesNotMatch(coloured, /hljs/);
   assert.ok(PAGE.includes('<script src="highlight.min.js"></script>'), "the library is the hub folder's own copy: the page asks the network for nothing");
+});
+
+test("a merged item's task spec keeps its walkthrough and PR once archive.cjs moved their fields out of state.js", async () => {
+  const { id, title, ...moved } = ITEMS.lanes[0].items[0], docs = { "specs/N1.md": TASK }, ways = html => html.match(/<div class="act">(.*?)<\/div>/)[1];
+  const stub = { lang: "en", lanes: [{ name: "l", items: [{ id, title, status: "merged", pr: 12 }] }] };
+  for (const page of [PAGE, read(STABLE, "templates/doc.html")]) {
+    const whole = ways((await open("specs/N1.md", { page, docs, state: { lang: "en", ...ITEMS } })).html);
+    const p = await open("specs/N1.md", { page, docs, state: stub, archive: { items: { N1: { ...moved, status: "active" } }, workers: [], decisions: [] } });
+    assert.equal(ways(p.html), whole);
+    // A server that is gone (the Claude app's page, once the hub closed) gives neither file: the page stays as it was.
+    const { again, files } = p; files.gone = true; await again(); assert.equal(ways(p.html), whole);
+    // Without the file, or with one that holds nothing usable, the page is as state.js alone gives it.
+    for (const archive of [undefined, { items: null }]) assert.doesNotMatch(ways((await open("specs/N1.md", { page, docs, state: stub, archive })).html), /walkthrough\.html|PR #12/);
+  }
+});
+
+test("a bare address ends where a Korean particle begins", async () => {
+  for (const [md, href, rest] of [["PR은 https://example.com/pull/7에서 봅니다", "https://example.com/pull/7", "에서 봅니다"], ["(https://example.com/pull/8)을 봅니다", "https://example.com/pull/8", ")을 봅니다"], ["https://example.com/wiki/한국어 문서", "https://example.com/wiki/한국어", " 문서"], ["https://example.com/wiki/파이썬_(언어) 문서", "https://example.com/wiki/파이썬_(언어)", " 문서"], ["(https://example.com/wiki/Python_(language))을 봅니다", "https://example.com/wiki/Python_(language)", ")을 봅니다"], ["https://example.com/?q=검색#가 참고", "https://example.com/?q=검색#", "가 참고"]])
+    for (const page of [PAGE, read(STABLE, "templates/doc.html")]) assert.ok((await draw(md, { page })).includes(`<a href="${href}" target="_blank" rel="noopener">${href}</a>${rest}`), md);
 });
 
 test("a link leaves the page only for https, and one to another Markdown file of the hub opens it in this page", async () => {
