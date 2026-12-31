@@ -210,6 +210,8 @@ const renderAuto = (autonomy, lang, s = AUTO) =>
   render(current(), { states: [{ ...s, lang, ...(autonomy === undefined ? {} : { autonomy }) }], live: AUTO_LIVE });
 // The page's words where it says a state with a sign (stIcon): a named sign reads as its name, and one beside its words as nothing.
 const words = html => html.replace(/<svg class="si [^"]*" viewBox="0 0 256 256" (?:role="img"><title>([^<]*)<\/title>|aria-hidden="true">).*?<\/svg>/g, (_, name = "") => name);
+// What the to-dos about the sync and state.js say is wrong, and with `how` what helps: tests/page-warnings.test.cjs holds these tickets whole.
+const warned = (html, how) => [...html.matchAll(/<b>(?:SYNC|FILE)<\/b>.*?<div class="q">([^<]*)<\/div><div class="how">([^<]*)/g)].map(m => how ? `${m[1]} ${m[2]}` : m[1]);
 // Each to-do row as "<kind> <item id or ->".
 const todoRows = html => [...((words(html).match(/<ol class="todo">([\s\S]*?)<\/ol>/) || [])[1] || "").matchAll(/<li(?: class="tn-[a-z]+")?><span class="stub"><b>[^<]*<\/b><small>([^<]*)<\/small>(?:<span class="links">.*?<\/span>)?<\/span><div class="request-body"><div class="q">([\s\S]*?)<\/div>/g)]
   .map(m => `${m[1]} ${(m[2].match(/#i-([\w-]+)/) || [])[1] || "-"}`);
@@ -791,11 +793,11 @@ test("the header shows when the hub last wrote its state, amber when it is old w
   assert.ok(closed.includes(t.updated("2026-11-13 11:50")), "a closed run shows the typed time");
 });
 
-test("a stopped sync gets a banner, and no warning worked out from the age of what it last wrote", async () => {
+test("a stopped sync is a to-do, and gets no warning worked out from the age of what it last wrote", async () => {
   for (const lang of ["ko", "en"]) {
     const s = { ...QUIET, lang };
     const r = await render(current(), { states: [s], live: { at: ago(35), workers: working(37), prs: { C1: { pr: 9, ci: "pass", at: ago(36) } } } }), t = r.table[lang];
-    assert.ok(r.html.includes(`<div class="ask warnbar">${t.syncStaleBar(35)}</div>`), lang + ": the banner");
+    assert.deepStrictEqual(warned(r.html), [t.warn.stopped(t.minAgo(35))], lang + ": the to-do");
     assert.ok(!r.html.includes(t.sameStep(37)) && !r.html.includes(t.stopped(37)), lang + ": the worker worked two minutes before the sync stopped");
     assert.deepStrictEqual(nowRows(r.html).map(x => [x.id, x.tone, x.live, x.age]), [["C1", "clay", false, t.minAgo(37)]], lang + ": its age stays, its dot is still");
     assert.ok(words(r.html).includes(`<span class="pill idle">${t.ciRead(t.ciPass, t.minAgo(36))}</span>`) && !words(r.html).includes(`<span class="pill good">${t.ciPass}`), lang + ": CI as it was, not in green");
@@ -803,9 +805,9 @@ test("a stopped sync gets a banner, and no warning worked out from the age of wh
     const wait = await render(current(), { states: [s], live: { at: ago(35), workers: { C1: { state: "working", at: ago(37), wait: "Allow push?" } } } });
     assert.ok(wait.html.includes(t.waitReason("Allow push?")), lang + ": a prompt wait still shows");
     const live = await render(current(), { states: [s], live: { at: ago(0.2), workers: working(37) } });
-    assert.ok(live.html.includes(t.sameStep(37)) && !live.html.includes(t.syncStaleBar(0)), lang + ": with a live sync the same worker is flagged, and there is no banner");
+    assert.ok(live.html.includes(t.sameStep(37)) && !warned(live.html).length, lang + ": with a live sync the same worker is flagged, and there is no such to-do");
     const closed = await render(current(), { states: [{ ...s, closed: true }], live: { at: ago(35), workers: working(37) } });
-    assert.ok(!closed.html.includes("warnbar"), lang + ": a closed run's sync ended on purpose");
+    assert.deepStrictEqual(warned(closed.html), [], lang + ": a closed run's sync ended on purpose");
   }
 });
 
@@ -816,41 +818,41 @@ const HELD = lang => ({ ...openState({ lang }), lanes: [{ name: "b", countsAsPr:
 const HELD_LIVE = { at: ago(0.2), focus: FOCUS, prs: {}, hub: { count: 2, oldestAt: ago(20), items: { P2: { last: { type: "status" } } } },
   workers: { P1: { state: "working", at: ago(1), wait: "Allow push?", terminal: "term_p1" }, P2: { state: "working", at: ago(1), say: "Writing" } } };
 const HELD_ARCHIVE = { items: { M1: { pr: 41, prUrl: "https://github.com/o/r/pull/41" } }, decisions: [], workers: [] };
-const LINK = '<a href="https://github.com/o/r/pull/41"', bars = html => [...html.matchAll(/<div class="ask warnbar">([^<]*)<\/div>/g)].map(m => m[1]);
+const LINK = '<a href="https://github.com/o/r/pull/41"', lost = t => `${t.warn.sync} -`, broken = t => `${t.warn.state} -`;
 // The page as each reading of live.js leaves it: a hub stops its own sync with --stop and starts it again while the page is open.
 const redraw = (page, state, ...lives) => render(page, { reads: lives.map(live => ({ state, live })) });
 const BOTH = [["Stable", "skills"], ["Canary", "canary/skills"]].map(([channel, folder]) => [channel, fs.readFileSync(path.join(ROOT, folder, "hub/templates/dashboard.html"), "utf8")]);
 for (const [channel, page] of BOTH) {
   test(`${channel}: a Claude app page whose sync is gone keeps its to-do and its links, and says that the sync stopped and how to get it back`, async () => {
-    for (const [lang, stopped, ask] of [["en", /sync has stopped/, /Ask the hub to start the sync again/], ["ko", /동기화가 멈춰/, /허브에게 동기화를 다시 시작해 달라고/]]) {
+    for (const [lang, stopped, ask] of [["en", /sync has ended/, /Ask the hub in its chat to start it again/], ["ko", /동기화가 끝나/, /허브 대화에서 동기화를 다시 시작해 달라고/]]) {
       const all = { state: { ...HELD(lang), runtime: "claude-app" }, live: HELD_LIVE, archive: HELD_ARCHIVE }, draw = (...reads) => render(page, { reads });
-      const before = await draw(all), t = before.table[lang], wait = [`${t.kWait} P1`], late = t.hubLag(2, undefined, t.minAgo(20));
+      const before = await draw(all), t = before.table[lang], wait = [`${t.kWait} P1`], late = html => html.includes(t.hubCard.lagHead(2) + t.hubCard.oldest(t.minAgo(20)));
       assert.deepStrictEqual([todoRows(before.html), before.html.includes(LINK)], [wait, true], lang + ": while the sync runs");
       const { html } = await draw(all, {});
-      assert.deepStrictEqual([todoRows(html), html.includes(LINK)], [wait, true], lang + ": the rows and the links it had");
-      const [bar, ...more] = bars(html);
+      assert.deepStrictEqual([todoRows(html), html.includes(LINK)], [[lost(t), ...wait], true], lang + ": the rows and the links it had, under the one on the sync");
+      const [bar, ...more] = warned(html, true);
       assert.ok(stopped.test(bar) && ask.test(bar) && !more.length, `${lang}: one notice of its own: ${[bar, ...more].join(" | ")}`);
       assert.deepStrictEqual(nowRows(html).filter(x => x.live).map(x => x.id), [], lang + ": no worker counts as running from the last reading");
       // A sync that ends between two files of one reading leaves the page as one that ended before it.
       for (const half of [{ state: all.state }, { state: all.state, archive: all.archive }])
         assert.strictEqual((await draw(all, half, {})).html, html, `${lang}: gone after ${Object.keys(half).join(" and ")}`);
       // A state.js that does not load, or holds half a file, while the others load is a file being edited; and a closed run's sync ended on purpose.
-      for (const state of [undefined, null]) assert.deepStrictEqual(bars((await draw(all, { ...all, state })).html), [late, t.stateBroken], lang + ": the hub edits state.js");
+      for (const state of [undefined, null]) { const { html } = await draw(all, { ...all, state }); assert.deepStrictEqual([warned(html), late(html)], [[t.warn.broken], true], lang + ": the hub edits state.js"); }
       // While state.js cannot be read the sync serves no file, but it still answers: that is the last good screen, and no stopped sync.
       const kept = await render(page, { reads: [all, {}], fetch: async () => ({ ok: false, status: 404 }) });
-      assert.deepStrictEqual([bars(kept.html), todoRows(kept.html), kept.html.includes(LINK)], [[late, t.stateBroken], wait, true], lang + ": a sync that answers 404");
+      assert.deepStrictEqual([late(kept.html), todoRows(kept.html), kept.html.includes(LINK)], [true, [broken(t), ...wait], true], lang + ": a sync that answers 404");
       assert.deepStrictEqual(nowRows(kept.html).filter(x => x.live).map(x => x.id), ["P2"], lang + ": what it had, as it was");
       const closed = { ...all, state: { ...all.state, closed: true } };
-      assert.ok(!stopped.test(bars((await draw(closed, {})).html).join()), lang + ": closed");
+      assert.deepStrictEqual(warned((await draw(closed, {})).html), [], lang + ": closed");
       // An Orca hub's page is a file: a folder that is gone is no stopped sync.
-      assert.deepStrictEqual(bars((await draw({ ...all, state: HELD(lang) }, {})).html), [t.stateBroken], lang + ": Orca");
+      assert.deepStrictEqual(warned((await draw({ ...all, state: HELD(lang) }, {})).html), [t.warn.broken], lang + ": Orca");
     }
   });
 
   test(`${channel}: a Claude app page whose sync is gone says in the header how old its last reading is, where it had one`, async () => {
     for (const lang of ["en", "ko"]) {
       const state = { ...HELD(lang), runtime: "claude-app" }, said = html => [...html.matchAll(/<svg class="radar (\w*)"[^>]*aria-label="([^"]*)".*?<\/svg><b class="(\w*)">([^<]*)<\/b>/g)].map(m => m.slice(1));
-      const gone = async (...reads) => { const { html, table } = await render(page, { reads: [...reads, {}] }), t = table[lang]; assert.deepStrictEqual(bars(html), [t.syncGone], lang + ": the notice"); return [said(html), t]; };
+      const gone = async (...reads) => { const { html, table } = await render(page, { reads: [...reads, {}] }), t = table[lang]; assert.deepStrictEqual(warned(html), [t.warn.gone], lang + ": the to-do"); return [said(html), t]; };
       // The header and the line that stays on top hold the same signal.
       const twice = word => [["lost", word, "lost", word], ["lost", word, "lost", word]];
       for (const m of [1, 12]) { const [is, t] = await gone({ state, live: { ...HELD_LIVE, at: ago(m) } }); assert.deepStrictEqual(is, twice(t.syncLost(m)), `${lang}: last read ${m} min ago`); }
@@ -859,17 +861,18 @@ for (const [channel, page] of BOTH) {
   });
 
   test(`${channel}: a Claude app page that read closed: true and then loses its server says that the hub closed, and keeps what it shows`, async () => {
-    for (const [lang, closes, wrong] of [["en", /^This hub is closed/, /sync has stopped|start the sync|editing the file/], ["ko", /^이 허브는 닫혔습니다/, /동기화가 멈춰|동기화를 다시|고치는 중/]]) {
+    for (const [lang, closes] of [["en", "This hub is closed. The page no longer updates, and what it shows is from the last reading."], ["ko", "이 허브는 닫혔습니다. 화면은 더 이상 갱신되지 않으며, 아래는 마지막으로 읽은 값입니다."]]) {
       const all = { state: { ...HELD(lang), runtime: "claude-app", closed: true }, live: HELD_LIVE, archive: HELD_ARCHIVE }, draw = (...reads) => render(page, { reads });
-      const served = await draw(all);
-      assert.deepStrictEqual(bars(served.html), [], lang + ": while the closed hub's sync still serves the page");
-      const { html } = await draw(all, {}), [bar, ...more] = bars(html);
-      assert.ok(closes.test(bar) && !wrong.test(bar) && !more.length, `${lang}: ${[bar, ...more].join(" | ")}`);
+      // In the header and in the bar that stays on top, beside the signal; and no to-do, for the sync ended on purpose.
+      const served = await draw(all), said = html => [html.split(`<span class="sync" title="${closes}">`).slice(1).filter(x => x.split("</b>")[0].endsWith(">" + served.table[lang].syncDone)).length, warned(html)];
+      assert.deepStrictEqual(said(served.html), [2, []], lang + ": while the closed hub's sync still serves the page");
+      const { html } = await draw(all, {});
+      assert.deepStrictEqual(said(html), [2, []], lang);
       assert.deepStrictEqual([html.includes(LINK), todoRows(html)], [true, todoRows(served.html)], lang + ": the links and rows it had");
       // The server can end between two files of one reading.
-      assert.deepStrictEqual(bars((await draw(all, { state: all.state })).html), [bar], lang + ": gone after state.js");
+      assert.deepStrictEqual(said((await draw(all, { state: all.state })).html), [2, []], lang + ": gone after state.js");
       // The hub closed while the page was open: the last reading before the server ended is the one that counts.
-      assert.deepStrictEqual(bars((await draw({ ...all, state: { ...all.state, closed: false } }, all, {})).html), [bar], lang + ": closed while the page was open");
+      assert.deepStrictEqual(said((await draw({ ...all, state: { ...all.state, closed: false } }, all, {})).html), [2, []], lang + ": closed while the page was open");
     }
   });
 
@@ -885,12 +888,12 @@ for (const [channel, page] of BOTH) {
 
   test(`${channel}: with a stopped sync no warning says that the hub has not handled a worker's message`, async () => {
     for (const lang of ["ko", "en"]) {
-      const s = HELD(lang), draw = async (...lives) => { const r = await redraw(page, s, ...lives); return r.html.includes(r.table[lang].hubLag(2, undefined, r.table[lang].minAgo(20))); };
+      const s = HELD(lang), draw = async (...lives) => { const r = await redraw(page, s, ...lives); return r.html.includes(r.table[lang].hubCard.lagHead(2)); };
       assert.strictEqual(await draw(HELD_LIVE), true, lang + ": a live sync and a late hub");
       for (const [why, live] of [["stopped", { ...HELD_LIVE, at: ago(12) }], ["stopped while the hub worked", { ...HELD_LIVE, at: ago(12), hubSession: { state: "working", since: ago(15), say: "Reading" } }], ["missing", undefined]])
         assert.deepStrictEqual([await draw(live), await draw(HELD_LIVE, live), await draw(HELD_LIVE, live, HELD_LIVE)], [false, false, true], `${lang}: ${why}, and back once the sync runs again`);
       const app = { state: { ...s, runtime: "claude-app" }, live: HELD_LIVE }, gone = await render(page, { reads: [app, {}] });
-      assert.ok(!gone.html.includes(gone.table[lang].hubLag(2, undefined, gone.table[lang].minAgo(20))), lang + ": gone with the Claude app's page");
+      assert.ok(!gone.html.includes(gone.table[lang].hubCard.lagHead(2)), lang + ": gone with the Claude app's page");
     }
   });
 
@@ -947,7 +950,7 @@ test("the words of a hold show once: in the to-do row that has them, on the card
   }
 });
 
-// After the developer's own click the card said "Worker question · hub not updated", and a banner counted a worker's message.
+// After the developer's own click the card said "Worker question · hub not updated", and the page counted a worker's message.
 const OWN = [["K1: page answer", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."],
   ["A2-w1: walkthrough feedback", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."],
   ["A2: page answer", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed."],
@@ -967,11 +970,11 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       assert.strictEqual(hub(...own, m).count, 1, m.subject);
     const S = { ...SAMPLE, workers: [{ ...SAMPLE.workers[0], dispatch: "ctx_1" }] };
     const real = pending(S, { result: { messages: [...own, asked].map((m, k) => ({ id: `m${k}`, sequence: k + 1, ...m })) } }, workers, null, new Set(["A2"]), {});
-    for (const [lang, question, banner] of [["en", "Worker question", /not yet in the hub \(oldest/], ["ko", "작업자 질문", /허브가 아직 반영하지 않은/]]) {
+    for (const [lang, question, counted] of [["en", "Worker question", /unhandled messages? · oldest/], ["ko", "작업자 질문", /HUB 미처리 메시지/]]) {
       const draw = async h => (await render(html, { states: [{ ...S, lang }], live: { ...LIVE, at: ago(0.1), hub: h } })).html;
       const quiet = await draw(hub(...own)), loud = await draw(real);
-      assert.ok(!quiet.includes(question) && !banner.test(quiet), `${lang}: ${question}`);
-      assert.ok(loud.includes(question) && banner.test(loud), `${lang}: a real question`);
+      assert.ok(!quiet.includes(question) && !counted.test(quiet), `${lang}: ${question}`);
+      assert.ok(loud.includes(question) && counted.test(loud), `${lang}: a real question`);
     }
   });
 

@@ -141,7 +141,6 @@ ol.todo .opts { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 7px; }
 .now .pill { margin-bottom: 5px; }
 .node .pill, ol.todo .pill, .items .pill { white-space: normal; } /* a long label wraps inside its card */
 .now .age { color: var(--text-3); font-size: 13px; margin-top: 2px; }
-.warnbar { border-color: var(--bad); background: var(--bad-bg); }
 .node .sofar { font-size: 14px; line-height: 1.5; color: var(--text-2); margin-top: 7px; }
 /* checklist */
 table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 15px; }
@@ -1217,13 +1216,14 @@ const L10N = {
     startedPending: "작업자 시작됨 · 허브 반영 전", reportedPhase: p => `작업자 보고: ${p} · 허브 반영 전`, msgPending: m => `${m} · 허브 반영 전`,
     waitingPill: w => `기다림: ${w}`, afterLine: a => `먼저 끝나야 하는 작업: ${a}`, mergedVia: (pr, sha) => `병합한 PR ${pr}${sha}`,
     syncDone: "동기화 종료(완료)", syncOff: "실시간 동기화 꺼짐", syncLost: m => `끊김 ${m}분째`, syncOn: "실시간 동기화 중. 새 값을 받을 때마다 신호가 움직입니다.", syncErr: e => `동기화 오류: ${e}`, syncErrN: (n, e) => `동기화 오류 ${n}건: ${e}`,
-    syncStaleBar: m => `실시간 동기화가 ${m}분 전에 멈췄습니다. 아래의 작업자 활동과 CI는 그때의 값입니다. 허브에게 동기화를 다시 시작해 달라고 합니다.`,
     askHead: o => `${o}님이 지금 할 일`, todoH: "할 일", todoNone: ["지금은 편히 계셔도 됩니다", "편히 쉬셔도 좋습니다", "마음 편히 계셔도 됩니다", "커피 한잔하셔도 좋습니다", "차 한잔하기 좋은 때입니다", "바람 쐬고 오셔도 좋습니다", "한숨 돌리셔도 됩니다", "기지개 한번 켜셔도 좋습니다"],
     todoLeft: ["지금은 맡겨 두셔도 됩니다"], todoNoneHow: "허브가 이어서 진행합니다. 결정이나 승인이 필요해지면 여기에 나타납니다.",
+    todoNoneLag: ["지금 답하실 것은 없습니다", "결정이나 승인이 필요해지면 여기에 나타납니다."],
     todoNoneLimit: "허브가 사용 한도에 걸려 기다립니다. 한도가 풀리면 스스로 이어 갑니다. 결정이나 승인이 필요해지면 여기에 나타납니다.",
-    hubLag: (n, more, a) => `허브가 아직 반영하지 않은 작업자 메시지가 ${n}건${more ? " 이상" : ""} 있습니다(가장 오래된 것 ${a}). 카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.`,
-    stateBroken: "state.js를 읽지 못해 직전 화면을 유지합니다. 허브가 파일을 고치는 중일 수 있습니다.",
-    syncGone: "실시간 동기화가 멈춰 이 화면이 더 이상 갱신되지 않습니다. 아래는 마지막으로 읽은 값입니다. 허브에게 동기화를 다시 시작해 달라고 하면, 허브가 이 페이지를 새 주소로 다시 엽니다.",
+    hubLag: '카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.',
+    warn: { sync: "멈춤", state: "오류", stopped: a => `실시간 동기화가 ${a}에 멈췄습니다`, stoppedHow: "허브 대화에서 동기화를 다시 시작해 달라고 해 주세요. 그 전까지 작업자 활동과 CI는 멈춘 때의 값이고, 이 페이지에서는 답할 수 없습니다.",
+      gone: "실시간 동기화가 끝나 이 화면이 더 이상 갱신되지 않습니다", goneHow: "허브 대화에서 동기화를 다시 시작해 달라고 하면, 허브가 이 페이지를 새 주소로 다시 엽니다. 여기 보이는 것은 마지막으로 읽은 값이고, 이 페이지에서는 답할 수 없습니다.",
+      broken: "state.js를 읽지 못해 마지막으로 읽은 화면을 보여 줍니다", brokenHow: "허브가 파일을 고치는 중이면 곧 저절로 사라집니다. 계속 남아 있으면 허브 대화에서 state.js를 확인해 달라고 해 주세요. 그 전에는 이 페이지에서 답할 수 없습니다." },
     hubClosed: "이 허브는 닫혔습니다. 화면은 더 이상 갱신되지 않으며, 아래는 마지막으로 읽은 값입니다.",
     projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
     hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
@@ -1242,7 +1242,7 @@ const L10N = {
       promptHow: "HUB 세션을 열어 그 터미널에서 직접 답해 주세요. 답하면 HUB가 이어서 진행합니다. 이 페이지에서는 답할 수 없습니다.", promptBoth: "같은 질문이 아래에도 있으면 HUB 세션에서만 답해 주세요. 그 전에는 HUB가 이 페이지의 답을 읽지 못합니다.",
       lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, handling: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}을 처리하는 중${ids && ` (${ids})`}`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
       closing: "PR이 모두 병합되어 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요.",
-      last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", slots: "슬롯", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca에서 HUB의 워크트리를 엽니다",
+      lagHead: (n, more) => `HUB 미처리 메시지 ${n}건${more ? " 이상" : ""}`, oldest: a => ` · 가장 오래된 것 ${a}`, last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", slots: "슬롯", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca에서 HUB의 워크트리를 엽니다",
       check: "HUB 확인", mute: (t, why) => `HUB가 ${t} 응답하지 않습니다${why && ": " + why}`, cause: { gone: "세션이 닫혔습니다", silent: "작업 중이라고 하지만 아무 신호가 없습니다" },
       help: { gone: "새 세션을 열어 허브를 다시 시작해 주세요.", silent: "HUB 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다.", type: 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.' } },
     workersH: n => `작업자 ${n}`, asOf: t => `${t} 기준`,
@@ -1303,13 +1303,14 @@ const L10N = {
     startedPending: "Worker started · hub not updated", reportedPhase: p => `Worker says: ${p} · hub not updated`, msgPending: m => `${m} · hub not updated`,
     waitingPill: w => `Waiting: ${w}`, afterLine: a => `Must finish first: ${a}`, mergedVia: (pr, sha) => `Merged with PR ${pr}${sha}`,
     syncDone: "Sync ended (done)", syncOff: "Live sync off", syncLost: m => `Lost for ${m} min`, syncOn: "Live sync on. The signal moves with each new reading.", syncErr: e => `Sync error: ${e}`, syncErrN: (n, e) => `Sync errors (${n}): ${e}`,
-    syncStaleBar: m => `Live sync stopped ${m} min ago. The worker activity and CI below are as they were then. Ask the hub to start the sync again.`,
     askHead: o => `What ${o} needs to do now`, todoH: "To do", todoNone: ["Take it easy for now", "Feel free to relax", "You can rest easy", "Time for a coffee, if you like", "A good moment for a cup of tea", "You could step out for some air", "You can take a breather", "Have a good stretch"],
     todoLeft: ["You can leave this running"], todoNoneHow: "The hub carries on. A decision or an approval it needs from you shows here.",
+    todoNoneLag: ["Nothing to answer right now", "A decision or an approval the hub needs from you shows here."],
     todoNoneLimit: "The hub waits for a usage limit and goes on by itself once it is lifted. A decision or an approval it needs from you shows here.",
-    hubLag: (n, more, a) => `${n}${more ? "+" : ""} worker ${n === 1 && !more ? "message is" : "messages are"} not yet in the hub (oldest ${a}). The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something or busy with other work.`,
-    stateBroken: "Could not read state.js, so this is the last good screen. The hub may be editing the file.",
-    syncGone: "Live sync has stopped, so this page no longer updates. What it shows is from the last reading. Ask the hub to start the sync again: the hub then opens this page at a new address.",
+    hubLag: 'The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something in its chat or busy with other work.',
+    warn: { sync: "Off", state: "Error", stopped: a => `Live sync stopped ${a}`, stoppedHow: "Ask the hub in its chat to start it again. Until then the worker activity and CI are as they were when it stopped, and this page takes no answer.",
+      gone: "Live sync has ended, so this page no longer updates", goneHow: "Ask the hub in its chat to start it again: the hub then opens this page at a new address. What you see is from the last reading, and this page takes no answer.",
+      broken: "state.js cannot be read, so this is the last good screen", brokenHow: "If the hub is editing the file, this goes by itself. If it stays, ask the hub in its chat to check state.js. Until then this page takes no answer." },
     hubClosed: "This hub is closed. The page no longer updates, and what it shows is from the last reading.",
     projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
     hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
@@ -1328,7 +1329,7 @@ const L10N = {
       promptHow: "Open its session and answer in that terminal. The hub then goes on by itself. It cannot be answered on this page.", promptBoth: "If the same question stands below too, answer it in the hub's session alone: until then the hub reads no answer from this page.",
       lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, handling: (n, more, ids) => `Handling ${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"}${ids && ` (${ids})`}`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
       closing: "Every PR is merged, and the hub is closing. Keep its session open until its final report.",
-      last: a => `Last updated ${a}`, foot: "HUB progress", slots: "Slots", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
+      lagHead: (n, more) => `HUB: ${n}${more ? "+" : ""} unhandled ${n === "1" && !more ? "message" : "messages"}`, oldest: a => ` · oldest ${a}`, last: a => `Last updated ${a}`, foot: "HUB progress", slots: "Slots", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
       check: "Check the hub", mute: (t, why) => `The hub has not answered ${t}${why && ": " + why}`, cause: { gone: "its session is closed", silent: "it says that it works, and gives no sign" },
       help: { gone: "Open a new session and start the hub again.", silent: "Look at its session: it goes on by itself once its connection is back.", type: 'Open its session and type "continue": it goes on from there.' } },
     workersH: n => `Workers ${n}`, asOf: t => `as of ${t}`,
@@ -1448,7 +1449,7 @@ function stIcon(key, label = "", still = false) {
 const ST_OF = { badge: { todo: "todo", hold: "hold", active: "run", hub: "hub", review: "review", pr: "ci", walk: "approve", sent: "sent", merge: "merge", reread: "reread", rereview: "again", input: "input", ready: "ready", merged: "merged", blocked: "blocked" },
   activity: { check: "late", unknown: "lost", idle: "idle", wait: "wait" }, stage: { todo: "todo", active: "run", review: "review", walk: "approve", pr: "ci", ready: "ready", merged: "merged", blocked: "blocked" } };
 const stKey = label => { for (const [k, v] of Object.entries(T.badge)) if (v === label) return ST_OF.badge[k]; for (const [k, v] of Object.entries(T.activity)) if (v === label) return ST_OF.activity[k]; return label === T.st.blocked ? "blocked" : label === T.onHold ? "hold" : ""; };
-const kindKey = kind => kind === T.kWait ? "input" : kind === WAIT[T.lang].permission ? "permit" : kind === T.kNeed ? "mine" : kind === T.kDec ? "decide" : kind === T.kWalk ? "approve" : kind === T.walkAsked ? "sent" : kind === T.kMerge ? "merge" : kind === T.kBlocked ? "blocked" : kind === T.hubCard.check ? "lost" : "";
+const kindKey = kind => kind === T.kWait ? "input" : kind === WAIT[T.lang].permission ? "permit" : kind === T.kNeed ? "mine" : kind === T.kDec ? "decide" : kind === T.kWalk ? "approve" : kind === T.walkAsked ? "sent" : kind === T.kMerge ? "merge" : kind === T.kBlocked ? "blocked" : kind === T.hubCard.check || kind === T.warn.sync ? "lost" : kind === T.warn.state ? "fail" : "";
 // A to-do's kind on its stub: the sign, or what the kind is where it is no plain word (a button that opens a terminal).
 const kindIcon = kind => kindKey(kind) ? stIcon(kindKey(kind), kind) : kind;
 const badge = (kind, label) => `<div class="st"><span class="sk">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>${label}`}</span></div>`;
@@ -2349,18 +2350,18 @@ function render() {
   // A hub at a prompt of its own session (cause "prompt") waits for the developer, and nothing here answers it. asksFor: the page's words for its kind.
   const prompted = !!HS && HS.state === "waiting" && HS.cause === "prompt", asksFor = prompted && Object.hasOwn(HK.prompt, HS.prompt) ? HS.prompt : "any";
   const hubIs = HS && (limited ? HK.limitHead : prompted ? HK.promptHead : HK.head[HS.state]) + (hubM ? " " + lasts.replace(/<\/?b>/g, "") : "");
-  const hubNow = !HS ? hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" || prompted ? `<span class="pill watch">${hubIs}</span>` : HS.state === "working" && hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${hubIs}</span>` : hubIs;
   // Late or stalled over a worker message, whose time is then `since` unless a stalled hub answered after it (hubState in sync.cjs), it counts what waits: the subject in `say` is a worker's own
-  // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one,
-  // once they are as old as the banner asks for: it shows only where the card does not know what the hub does.
+  // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one
+  // once they are HUB_LAG_MIN old. Where the page has no reading of the hub (no HS), they are the card's own line, with the oldest one's age, and the header's text.
   const late = !!HS && HS.state === "late", stalled = !!HS && HS.state === "stalled", wakes = (late || stalled) && HS.wakes || {}, woken = Number(wakes.count) || 0;
   const handles = !!HS && HS.state === "working" && !HS.say && !!H.count, lagging = H.count && lagM >= HUB_LAG_MIN && !stale && !S.closed && !handles, waits = [esc(H.count), H.more, esc(Object.keys(HI).join(", "))], apiErr = HS ? (/(?:^| · )(API Error[^]*)/.exec(HS.say) || [])[1] || "" : "";
+  const hubNow = !HS ? lagging ? `<span class="pill watch" title="${esc(T.hubLag)}">${HK.lagHead(...waits)}${HK.oldest(ago(H.oldestAt))}</span>` : hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" || prompted ? `<span class="pill watch">${hubIs}</span>` : HS.state === "working" && hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${hubIs}</span>` : hubIs;
   const counts = (late || stalled && !apiErr) && H.count && (Date.parse(HS.since) === Date.parse(H.oldestAt) || stalled && !!H.oldest && String(HS.say).startsWith(H.oldest.subject)), hubSaid = stalled && apiErr ? esc(apiErr) : counts ? HK.unread(...waits) + (apiErr && " · " + esc(apiErr)) : HS && (esc(HS.say) || (handles ? HK.handling(...waits) : ""));
   // In a turn the card says how long it has lasted, where it otherwise says how long the hub has waited or been late, and with nothing said yet
   // which worker messages the turn has before it: the sync names no tool here, whose input is a piece of a command.
   const workM = HS && HS.state === "working" ? mins(HS.since) : null, hubFor = lasts || (workM ? HK.lasts(Math.floor(workM / 60), workM % 60) : "");
   const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
-  const [hubState, hubSay] = HS ? [limited ? HK.limit : HK.state[prompted ? "you" : late && woken ? "woken" : HS.state], limitSay || (prompted ? HK.prompt[asksFor] : hubSaid)] : ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
+  const [hubState, hubSay] = HS ? [limited ? HK.limit : HK.state[prompted ? "you" : late && woken ? "woken" : HS.state], limitSay || (prompted ? HK.prompt[asksFor] : hubSaid)] : [ask ? HK.state.you : HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), lagging ? HK.waits(...waits) + HK.oldest(ago(H.oldestAt)) : ""];
   // Every PR is merged and the hub closes itself, which a closed session cuts off: the card says so while that session is there. The Claude app's is never read (HS).
   const closing = allMerged && !S.closed && !openDecisions.length && !stale && (HS ? HS.cause !== "gone" : S.runtime === "claude-app") ? `<div class="hb-say whole">${HK.closing}</div>` : "";
   const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
@@ -2372,7 +2373,12 @@ function render() {
   // A hub that does not answer is the developer's first to-do, for as long as live.js says so. It takes no answer here: what helps happens in the
   // session its stub opens. An `ask` that had the list to itself becomes a row under it.
   // So is one that stands at a prompt, in the colour of a worker's: its question can stand below as a decision too, and is then answered in the session alone.
-  if ((stalled || prompted) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
+  // Under it, what the page itself cannot read, which goes with the first reading that is whole and offers no answer: the page takes none meanwhile (canAnswer). The one another waits for
+  // stands first: the hub's session mends state.js, and a sync ends by itself without a state.js. A closed run has none: its sync ended on purpose.
+  const warns = [stateBroken && !gone && !S.closed && { id: "FILE", tone: "bad", kind: T.warn.state, text: T.warn.broken, how: T.warn.brokenHow },
+    stale && { id: "SYNC", tone: "bad", kind: T.warn.sync, text: gone ? T.warn.gone : T.warn.stopped(ago(L.at)), how: gone ? T.warn.goneHow : T.warn.stoppedHow }].filter(Boolean);
+  if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
+  if (warns.length) todoN = todo.unshift(...warns);
   if (prompted) todoN = todo.unshift({ id: "HUB", tone: "do", kind: asksFor === "permission" ? WAIT[T.lang].permission : T.kWait, opens: hubOpens, text: HK.prompt[asksFor] + (lasts && ` · ${lasts.replace(/<\/?b>/g, "")}`),
     how: HK.promptHow + (asksFor === "question" && openDecisions.length ? " " + HK.promptBoth : ""), tail: H.count ? HK.waits(...waits) : "" });
   if (stalled) {
@@ -2388,14 +2394,14 @@ function render() {
     + (later.length ? `<div class="later"><dt>${HK.later}</dt><dd><div class="rest">${ids(later)}</div></dd></div>` : "");
   const boxes = `<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span>`;
   const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}${slots ? `<span class="hb-slots"><span class="n"><b>${used}</b>/${slots}</span>${boxes}<small>${HK.slots}</small></span>` : ""}`;
-  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon(prompted ? "input" : { working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${closing}${hubSay && `<div class="hb-say${limitSay ? " whole" : ""}">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
+  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon(prompted ? "input" : { working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${closing}${hubSay && `<div class="hb-say${limitSay || !HS ? " whole" : ""}">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
     + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span class="heard">${HK.load(used, slots)}</span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}<span class="said">${esc(just[2])}</span></dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<div><span class="ids"><b>${esc(id)}</b></span><small>${esc(items[id] && items[id].title || "")}</small></div>`).join("") : `<span class="free">${HK.none}</span>`}</dd></div>${ahead}</dl></div></div>`;
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
   const on = !S.closed && !liveMissing && !stale, word = S.closed ? T.syncDone : stale && syncM !== null ? T.syncLost(syncM) : liveMissing ? T.syncOff : "";
   const beat = on && L && L.at !== lastBeat; if (on && L) lastBeat = L.at;
   const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
-  const sync = `<span class="sync">${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
+  const sync = `<span class="sync"${S.closed ? ` title="${T.hubClosed}"` : ""}>${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
   // Overall progress: a merged PR counts all 8 checkpoints; floor, so 100 only when every PR is merged.
   const reached = prs.reduce((n, i) => n + (i.status === "merged" ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8)), 0);
   const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
@@ -2467,15 +2473,16 @@ function render() {
   const decided = hubDec.length
     ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubLis, " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
-  // The empty ticket says that the hub works on only where the page knows it: the sync runs, no reading of the hub says it is late or waits for a usage limit, and an item is under way.
+  // The empty ticket says that the hub works on only where the page knows it: the sync runs, no reading of the hub says it is late or waits for a usage limit, no worker message lies unhandled past HUB_LAG_MIN, and an item is under way.
   const over = !!(allMerged || S.closed), RD = READ[S.lang] || READ.ko, hubBehind = ["late", "stalled"].includes(L?.hubSession?.state) || L?.hubSession?.cause === "limit";
   const under = S.lanes.flatMap(l => l.items).filter(i => !i.hold && (i.status === "todo" ? onIt(String(i.id)) : !["merged", "blocked"].includes(i.status))); // one a worker is on counts as started
-  const runs = !over && !stale && !liveMissing && !hubBehind && under.length > 0;
+  const runs = !over && !stale && !liveMissing && !hubBehind && !lagging && under.length > 0;
   // The card of an empty ticket says it of the developer's to-dos, and under a dashed line holds a list for each kind of item there is: those under way (each with
   // its stage and, while the hub works on, where it stands), those that come next (each with the item it follows), those on hold (each with
   // why; a blocked one is a to-do, so this card never stands beside it), and the merged ones (each with its PR). A list names its first three and the others by their ids. One list shows, and the next takes its place at each
   // beat (boardTurn); a run that is over has the merged ones alone. What the hub itself does stands on the HUB card, among the agents.
   // The wording that tells the developer to leave the work alone (todoLeft) stands only while the hub is known to work on.
+  // While messages lie unhandled it tells the developer neither to rest nor that the hub goes on, and leaves the messages to the HUB card.
   // During a usage limit the card says that the hub waits, and leaves until when to the HUB card: its sentence holds also where the page does not know that time.
   const restLine = left => { const n = T.todoNone.length, k = Math.floor(restAt * (n + T.todoLeft.length)); return k < n ? T.todoNone[k] : left ? T.todoLeft[k - n] : T.todoNone[k % n]; };
   restAt = todoN ? null : restAt ?? Math.random();
@@ -2496,7 +2503,7 @@ function render() {
     const panel = ([key, head, of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><div class="rn-fh"><span>${head}</span><span>${of.length}</span></div><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
       of.length > 3 ? `<li><b>+${of.length - 3}</b><em></em><span>${of.slice(3).map(x => esc((x.i || x).id)).join(" · ")}</span></li>` : ""}</ul></div>`;
     const bars = lists.length > 1 ? `<div class="rn-d">${lists.map(([key, head]) => `<button type="button" data-board="${key}" aria-pressed="${key === at}" aria-label="${head}" title="${head}"></button>`).join("")}</div>` : "";
-    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : limited ? T.todoNoneLimit : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
+    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${lagging && !limited ? T.todoNoneLag[0] : restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : limited ? T.todoNoneLimit : lagging ? T.todoNoneLag[1] : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
   };
   // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
   if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
@@ -2512,9 +2519,6 @@ function render() {
   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}${docsTop}</div>
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
-${!HS && lagging ? `<div class="ask ${lagM >= 15 ? "warnbar" : ""}">${T.hubLag(esc(H.count), H.more, ago(H.oldestAt))}</div>` : ""}
-${syncGone || stateBroken ? `<div class="ask warnbar">${gone ? T.syncGone : syncGone ? T.hubClosed : T.stateBroken}</div>` : ""}
-${stale && !gone ? `<div class="ask warnbar">${T.syncStaleBar(esc(syncM))}</div>` : ""}
 ${head ? `<h1>${esc(head)}</h1>` : ""}
 ${asks}
 ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}

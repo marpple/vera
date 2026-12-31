@@ -328,7 +328,7 @@ The dashboard and the walkthrough page show their labels in Korean or English, f
 
 - **The hub stopped on a `missing:` line.** Fix what the line names and tell the hub: it runs the check again before it goes on.
 - **In Codex, the hub says a command ran inside the sandbox.** Orca and GitHub do not answer in there. Allow the hub's request to run it outside, or start the hub in a session whose settings let `orca`, `gh`, and `git` run outside the sandbox.
-- **A card or a banner says "hub not updated".** Workers reported steps the hub has not handled yet. It may be asking you something, and their messages wait until you answer; or it may still be busy with other work.
+- **A card says "hub not updated", or the header counts unhandled messages.** Workers reported steps the hub has not handled yet. It may be asking you something, and their messages wait until you answer; or it may still be busy with other work.
 - **The dashboard says the live sync stopped.** Ask the hub to start it again: it runs `node <hub>/sync.cjs --stop`, which ends only this hub's sync, then starts the sync as it does on a resume (`<hub>` is the hub folder, as in [Language](#language)).
 - **The dashboard says that a gh account cannot see the repo.** gh's active account is not the one with access, or the one the hub uses lost it. Tell the hub which of the accounts `gh auth status` lists to use: it records that login as `ghUser` in `state.js` and does not switch gh ([Another gh account](#another-gh-account)).
 - **A worker waits at a permission prompt.** It comes first, in red, under **Worker activity** on the dashboard, and its **Open session** brings that worker's session up for you to answer.
