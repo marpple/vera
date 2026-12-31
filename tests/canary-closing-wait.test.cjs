@@ -124,6 +124,8 @@ for (const { name, root } of copies(NAME)) {
       "Nothing to decide", "while another stage of its project is neither closed nor dropped", "with `closing: { left: 0 }` in the edit that sets `closed: true`", // what does not wait
       "`cannot build:`", "write no `closing`", // no page
       "After a compaction or a resume", "build nothing again and ask nothing again"]) assert.ok(rule.includes(part), part);
+    // A hub whose spec.md held the choice "every question goes through the dashboard's to-dos" wrote a decision and no `closing`: the step itself says that this choice is met.
+    for (const part of ["whatever a standing choice in `spec.md` or an answered decision says about where questions are asked", "beside `closing` or in its place", "one that sends every question to the dashboard's to-dos is met by this to-do", "its answer is given in this chat", "one against the question menu still holds: ask in a plain message"]) assert.ok(rule.split("\n")[0].includes(part), part);
     assert.match(text("references/staging.md").split("\n## Closing a stage\n")[1].split("\n")[1], /while `closing` still waits/);
     assert.match(text("references/claude-app.md"), /While `closing` holds the hub open, link the closing page and the walkthroughs through the server/);
     assert.match(text("templates/state.js"), /^ {2}\/\/ closing: \{ left: 3 \}: /m);
