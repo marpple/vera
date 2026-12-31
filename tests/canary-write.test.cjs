@@ -22,7 +22,8 @@ function lab(t) {
   fs.mkdirSync(temp); // where the packager builds, to see that it leaves nothing there
   const at = file => path.join(dir, file), read = file => fs.readFileSync(at(file), "utf8");
   const run = (...args) => spawnSync(process.execPath, ["tools/package-canary.cjs", ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, TMPDIR: temp } });
-  const git = (...args) => spawnSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
+  // Without maintenance: git starts it in the background after a commit, where it still wrote into the folder that the test removes (#866).
+  const git = (...args) => spawnSync("git", ["-c", "maintenance.auto=false", "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
     { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_SYSTEM: os.devNull } });
   // Every entry below a folder with its kind, its mode and its content.
   const tree = (folder = "canary") => Object.fromEntries(fs.readdirSync(at(folder), { recursive: true }).sort().map(name => {

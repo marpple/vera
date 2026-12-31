@@ -695,11 +695,15 @@ test("the registered line goes where the alphabet puts it, and a walkthrough's l
 // What a fixture's text may not hold: anything of the machine or the sessions of the run it was recorded from. `known`
 // is what the seed re-targets (the values of fixture.json) and the ids of the fixture's own answers; an id beside those
 // would reach the hub that resumes as the id of somebody's live session, message or worker.
-function leaks(text, known = []) {
+// A bare user name looks like any other word. The machine a seed was recorded on knows its own user, unless that is an ordinary word;
+// every other machine, CI included, has the words of the seeds that somebody read (fixtures/seed-words.txt), and asks for each new one.
+const ME = os.userInfo().username, WORDS = path.join(__dirname, "fixtures", "seed-words.txt");
+const wordsOf = (text) => (text.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|(?<![a-z\d])(?=[a-f]*\d)[0-9a-f]{7,}(?![a-z\d])/g, " ").match(/\p{L}{2,}/gu) || []).map((w) => w.toLowerCase());
+const unread = (text, read = new Set(wordsOf(fs.readFileSync(WORDS, "utf8")))) => [...new Set(wordsOf(text))].filter((w) => !read.has(w));
+function leaks(text, known = [], me = ["runner", "root", "dev"].includes(ME) ? "" : ME) {
   const found = (what, re, but = () => false) => (text.match(re) || []).filter((m) => !but(m)).map((m) => `${what}: ${m}`);
-  const me = os.userInfo().username;
   return [...found("a local path", /(?<![\w.>])\/(?:Users|private|var|tmp|Volumes|opt|root)\/[^\s"'`]*|\/home\/(?!dev\/)[^\s"'`]*|(?<![\w/])~\/[^\s"'`]*|\b[A-Z]:\\[^\s"'`]*/g),
-    ...found("a user name", new RegExp(`(?<![\\w-])${me.replace(/[^\w-]/g, "\\$&")}(?![\\w-])`, "g"), () => ["runner", "root", "dev"].includes(me)),
+    ...(me ? found("a user name", new RegExp(`(?<![\\w-])${me.replace(/[^\w-]/g, "\\$&")}(?![\\w-])`, "g")) : []),
     ...found("a terminal handle", /\bterm_[\w-]+/g),
     ...found("an id of a session, a message or a worker", /\b(?:run|ctx|msg|task|disp|sess(?:ion)?)_[0-9a-f]{8,}\b|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, (m) => known.includes(m)),
     ...found("a token", /\b(?:gh[a-z]_|github_pat_|sk-|xox[a-z]-)[\w-]{10,}/g),
@@ -707,11 +711,13 @@ function leaks(text, known = []) {
 }
 
 test("a fixture that keeps a path, a user name, a session id or a terminal handle of the recorded run is caught", () => {
-  const answer = "0c7d3c52-5b0e-4a51-9d0e-6f1f2a3b4c5d", me = os.userInfo().username;
+  const answer = "0c7d3c52-5b0e-4a51-9d0e-6f1f2a3b4c5d";
   for (const [text, what] of [["cd /Users/somebody/orca", "a local path"], ["see /private/tmp/x", "a local path"], ["/home/somebody/x", "a local path"], ["~/.claude/projects", "a local path"],
     ["from term_0a1b2c3d-1111", "a terminal handle"], [`"hubSession": "${answer}"`, "an id of"], ["reply --id msg_0123456789ab", "an id of"], ["ctx_0123456789ab", "an id of"],
-    [`gh${"p"}_0123456789abcdef`, "a token"], [`somebody${"@"}example.com`, "a mail address"], ...(["runner", "root", "dev"].includes(me) ? [] : [[`by ${me}.`, "a user name"]])])
-    assert.ok(leaks(text)[0]?.startsWith(what), `${text}: ${leaks(text)}`);
+    [`gh${"p"}_0123456789abcdef`, "a token"], [`somebody${"@"}example.com`, "a mail address"], ["by jdoe42.", "a user name"]])
+    assert.ok(leaks(text, [], "jdoe42")[0]?.startsWith(what), `${text}: ${leaks(text, [], "jdoe42")}`);
+  // On a machine whose user is another one the name is a word nobody read.
+  assert.deepStrictEqual([leaks("Recorded by jdoe42.", [], "").length, unread("Recorded by jdoe42.")], [0, ["jdoe"]]);
   // What the seed re-targets, the neutral home, a path of the repo and a placeholder are none.
   assert.deepStrictEqual(leaks(`/home/dev/orca/x run_0123456789ab ${answer} src/tmp/a.js <path>/tmp/x`, ["run_0123456789ab", answer]), []);
 });
@@ -726,6 +732,7 @@ test("the fixtures are in English, name no machine, and say which run each was c
       const text = fs.readFileSync(file, "utf8"), name = path.relative(root, file);
       assert.ok(!/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(text), `${name} holds Hangul`);
       assert.deepStrictEqual(leaks(text, [...Object.values(fixtureOf(point).captured), ...answers]), [], name);
+      assert.deepStrictEqual(unread(text), [], `${name} holds words that tests/fixtures/seed-words.txt does not: read each where it stands, and add it there when it names nobody`);
     }
   }
   for (const point of POINTS) assert.match(fixtureOf(point).from, /^The hub folder of (a|the) run/);

@@ -25,7 +25,7 @@ behaviour(NAME, "without VERA_TALK_WEB=1 the session has its three reading tools
     const r = await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" });
     assert.deepEqual(r.lines.map(l => l.t), ["d", "tool", "d", "done"], why);
     assert.equal("web" in r.lines.at(-1).brief, false, why);
-    const [c] = h.calls(), system = c.v("--system-prompt");
+    const [c] = h.calls(), system = c.v("--system-prompt").replaceAll(h.top, ""); // the folder of this test can hold "web" in its name
     assert.equal(c.v("--tools"), "Read,Grep,Glob", why);
     assert.ok(!c.args.some(a => /allowedTools|allowed-tools|dangerously|permission-mode/.test(a)), why);
     assert.ok(system.includes("- Your tools: Read for a file, Grep and Glob to search. You have no others.\n") && !/web/i.test(system.slice(0, system.indexOf("# Hub snapshot"))), why);
