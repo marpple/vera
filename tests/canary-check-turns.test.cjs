@@ -54,7 +54,9 @@ function lab(t, root, env = {}) {
 for (const { name, root } of copies(FEATURE)) {
   test(`${name}: two full checks started at the same time from two folders run one after the other`, async t => {
     const { dir, line, read, stand, open } = lab(t, root), both = [line(gate("a"), { cwd: "a" }), line(gate("b"), { cwd: "b" })];
-    await stand(1, 1), await sleep(300);
+    // An entry in the list is not yet a line on stderr: the script looks at the list once more before it says whom it waits for, and a
+    // check that ended in between is gone from it. So a gate opens only after the one behind it has said so.
+    await stand(1, 1), await until("the second says that it waits", () => both.some(p => p.err().includes("turn: waiting"))), await sleep(300);
     assert.equal(read().length, 1, "the second has not begun while the first runs");
     open("a", "b");
     const [a, b] = await Promise.all(both.map(p => p.done));
@@ -74,6 +76,7 @@ for (const { name, root } of copies(FEATURE)) {
     const c = line(check("c"), { cwd: "c" }), list = await waits(2);
     assert.deepEqual(list.map(e => [e.cwd, typeof e.pid, typeof e.since, Boolean(e.at)]), [["a", true], ["b", false], ["c", false]].map(([f, at]) => [path.join(dir, f), "number", "string", at]));
     assert.deepEqual([...new Set(list.flatMap(Object.keys))].sort(), ["at", "born", "cwd", "group", "pid", "since"]);
+    await until("c says that it waits behind a", () => c.err().includes(`in ${dir}/a since`));
     open("a");
     const last = await c.done;
     assert.deepEqual(read().filter(l => l.startsWith("begin")), ["begin a", "begin b", "begin c"]);
