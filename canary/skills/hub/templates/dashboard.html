@@ -4193,9 +4193,8 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
     const was = root.dataset.view, view = VIEW.take(), folds = FOLDS.take();
     if (view || folds) inPlace(() => {
       showFolds(true); put();
-      if (was === root.dataset.view) return;
-      anew(was, true);
-      for (const k of ["", ...FOLDS.all]) foldNew[k] = performance.now() + FOLD_GUARD_MS; // the press that gave the window the focus was meant for what stood there
+      if (was !== root.dataset.view) anew(was, true);
+      if (folds || was !== root.dataset.view) for (const k of ["", ...FOLDS.all]) foldNew[k] = performance.now() + FOLD_GUARD_MS; // the press that gave the window the focus was meant for what stood there
     });
   };
   for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, follow);

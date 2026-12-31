@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index e5c6867..a9df021 100644
+index e5c6867..c7da97a 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -17,6 +17,28 @@ const VIEW = { key: "vera-view", first: { motion: "high", view: "m" }, all: { mo
@@ -393,7 +393,7 @@ index e5c6867..a9df021 100644
    };
    const place = () => {
      const b = button();
-@@ -3945,8 +4190,13 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3945,8 +4190,12 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    // What another tab chose holds here too, from its event on. A page that got none, as one the browser had put to sleep, looks again once it is shown or has the focus. It keeps nothing in answer,
    // and only another view is drawn anew: what they write is in DRAFT, and the drawing gives the field its focus back.
    const follow = () => {
@@ -402,14 +402,13 @@ index e5c6867..a9df021 100644
 +    const was = root.dataset.view, view = VIEW.take(), folds = FOLDS.take();
 +    if (view || folds) inPlace(() => {
 +      showFolds(true); put();
-+      if (was === root.dataset.view) return;
-+      anew(was, true);
-+      for (const k of ["", ...FOLDS.all]) foldNew[k] = performance.now() + FOLD_GUARD_MS; // the press that gave the window the focus was meant for what stood there
++      if (was !== root.dataset.view) anew(was, true);
++      if (folds || was !== root.dataset.view) for (const k of ["", ...FOLDS.all]) foldNew[k] = performance.now() + FOLD_GUARD_MS; // the press that gave the window the focus was meant for what stood there
 +    });
    };
    for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, follow);
    document.addEventListener("visibilitychange", follow);
-@@ -3954,8 +4204,10 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3954,8 +4203,10 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
      const b = e.target.closest("button"), { k, v } = b?.dataset || {};
      if (!b) return;
      follow(); // a choice is made beside what is kept by now

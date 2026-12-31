@@ -232,10 +232,11 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(went, [[-400, "instant"]], "the section under the bar stands where it stood");
   });
 
-  test(`${name}: what another tab's view moved under the pointer takes no press for that moment`, async () => {
+  test(`${name}: what another tab's view or folds moved under the pointer takes no press for that moment`, async () => {
     const stored = {}, a = await hub(file, stored, "/a"), b = await hub(file, stored, "/b"), press = () => b.fire("click", { closest: q => q === ".sec" ? b.secs.ask.sec : null }, { detail: 1 });
     a.choose("mid"); b.tell("focus"); assert.equal(press(), false, "nothing moved");
     a.choose("l"); b.tell("focus"); assert.deepEqual([press(), (b.wait(799), press()), (b.wait(1), press())], [true, true, false], "the press that brought the window to the front would answer what had just come there");
+    a.choose("shut"); b.tell("focus"); assert.deepEqual([press(), (b.wait(), press())], [true, false], "so it would where the page got short, and the to-dos came into the window");
   });
 
   test(`${name}: what is folded or unfolded is kept beside what another tab folded since, and a kept list that broke is written anew`, async () => {
