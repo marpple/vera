@@ -221,6 +221,7 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 23px 16px 12px; min-height: 212px; } .ticket .figs .pct { margin-block: 0 auto; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 6px 10px; }
 .about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync { flex-wrap: nowrap; } .about .pulse:not(:has(.pill)) .sync { flex: 0 1 auto; min-width: 0; white-space: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .next span { overflow: hidden; text-overflow: ellipsis; }
 .about .next span { min-width: 0; white-space: nowrap; }
+@media (max-width: 420px) { .about .next.next span { white-space: normal; text-wrap: balance; } .about .pulse.pulse:not(:has(.pill)) { flex-wrap: wrap; } } /* a phone has no room for their words on one line */
 .bot { contain: layout style; position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
 /* its way, from the place it left to the one it goes to, in the time and the steps the script gives it: a movement of the style, which goes on off the page's thread over a redraw. Two names for one
    movement, so that a way after another starts anew on the same element */
@@ -529,6 +530,8 @@ ol.todo.todo .opts > button.opt:is(:hover, :focus-visible)::before, ol.todo.todo
 ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; background: none; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
 ol.todo.todo .opts > button.opt.rec::after { background: var(--clay); box-shadow: none; } ol.todo.todo .opts > button.opt.go .tag { color: inherit; } /* the hub's choice is pressed as the others are */
 /* The stub is narrow, and an English word under the id is long: there the narrow face of the id holds it on one line. */
+/* The links of a card too; this face stands high on its line. */
+:lang(en) .node .links > * { padding: .2rem 0 .05rem; font: 600 12px/1.4 var(--display); letter-spacing: .02em; }
 :lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 12px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; } @media (max-width: 600px) { :lang(en) ol.todo .stub .links { margin-inline: 0; } :lang(en) ol.todo .stub .links > * { letter-spacing: 0; } }
 ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 /* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
@@ -737,14 +740,17 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .tablewrap th:first-child { width: var(--col); padding-inline: 0; text-align: center; }
 .tablewrap thead th { position: sticky; top: var(--bar); z-index: 2; min-width: 0; padding: 12px 2px 9px; border-bottom: 0; background: var(--gh-bg); box-shadow: 0 calc(-1 * var(--gap)) 0 var(--bg); font: 600 13px/1.3 var(--sans); color: var(--gh-ink); vertical-align: bottom; text-align: center; }
 .tablewrap thead th:first-child { font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-bottom: 7px; }
-.tablewrap .ph { display: inline-block; }
+.tablewrap { container: heads / inline-size; font-size: 13px; } .tablewrap .ph { display: inline-block; overflow-wrap: normal; }
 .tablewrap:lang(ko) .ph { width: min-content; word-break: keep-all; overflow-wrap: normal; } /* a word to a line, and no word broken: the names are made of short words */
+/* Where a column is narrower than the longest word over it, the names run down it, as those of the sections do. In em of the names' own size: eight such words and the first column. */
+@container heads (max-width: 41em) { .tablewrap .ph.ph { width: auto; writing-mode: vertical-rl; white-space: nowrap; } }
+@container heads (max-width: 58em) { .tablewrap .ph:lang(en) { writing-mode: vertical-rl; white-space: nowrap; } }
 .tablewrap tbody th, .tablewrap tbody td { min-width: 0; height: 38px; padding: 0 2px; vertical-align: middle; text-align: center; line-height: 0; }
 .tablewrap tbody tr:last-child > * { border-bottom: 0; } .tablewrap tbody tr:hover > * { background: var(--soft); }
 .tablewrap th a { color: inherit; text-decoration: none; } .tablewrap th a:hover { color: var(--clay); }
 .tablewrap .pid { display: inline-block; font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-top: 5px; white-space: nowrap; } /* the face sits high in its line */
 @supports (text-box: trim-both cap alphabetic) { .tablewrap .pid { padding-top: 0; text-box: trim-both cap alphabetic; } }
-.tablewrap td > a { display: inline-flex; width: 24px; height: 24px; margin-inline: -3px; align-items: center; justify-content: center; vertical-align: middle; } /* keep the 18px mark centered in narrow columns */
+.tablewrap td > a { display: inline-flex; width: 24px; height: 24px; margin-inline: -3px; align-items: center; justify-content: center; vertical-align: middle; } .tablewrap td > a:focus-visible { outline-offset: -1px; } /* keep the 18px mark centered in narrow columns, and the ring off the marks beside it */
 /* a checkpoint in progress: white, as the part of the progress bar that is reached and not merged, with a ring that spreads */
 .box.now { position: relative; background: var(--text); outline-color: var(--text); }
 .box.now::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--text); animation: now-ping 2.2s ease-out infinite; }
@@ -934,12 +940,12 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
 .sm-b { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text-2); font: 700 13px/1.4 var(--sans); letter-spacing: 0; cursor: pointer; }
 .sm-b svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .lane-t .sm-b { color: var(--gh-ink); }
 .sm-b:is(:hover, :focus-visible) { border-color: var(--clay); color: var(--clay); } .sm-b.sm-b[aria-pressed="true"] { border-color: var(--clay); background: var(--clay); color: var(--on-solid); }
-.rows { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) auto auto; gap: 2px 14px; }
+.rows { display: grid; grid-template-columns: max-content fit-content(38%) minmax(0, 1fr) auto auto; gap: 2px 14px; }
 .sr { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 2px; min-width: 0; padding: 9px 16px 10px 13px; border-left: 3px solid var(--s); background: var(--card); }
 .sr:has(.sr-t:is(:hover, :focus-visible)) { background: color-mix(in srgb, var(--s) 9%, var(--card)); }
 .sr-i { display: grid; place-items: center; width: 22px; color: var(--s); font-size: 0; line-height: 0; } .sr-i svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .sr-i svg.si { fill: currentColor; stroke: none; }
 .sr-t { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; min-width: 0; color: var(--text); text-decoration: none; }
-.sr-t b { font: bold 20px/1 var(--display); color: var(--s); white-space: nowrap; } .sr-t span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
+.sr-t b { font: bold 20px/1 var(--display); color: var(--s); overflow-wrap: break-word; } .sr-t span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
 a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visible { outline: none; } a.sr-t:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
 .sr a:not(.sr-t) { position: relative; z-index: 1; }
 .sr-r { grid-column: 4; display: inline-flex; align-items: center; gap: 3px; } .sr-r i { width: 5px; height: 5px; border-radius: 50%; background: var(--perf); } .sr-r i.on { background: var(--s); }
@@ -950,7 +956,7 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
 /* wide: a long sentence is cut before the labels go under it, but never to less than a few words */
 @media (min-width: 601px) { .sr-l > span:first-child { flex: 1 1 14em; max-width: max-content; } }
 .sr.k-done { padding-block: 6px; } .sr.k-done .sr-t :is(b, span) { color: var(--text-3); }
-@media (max-width: 600px) { .lane { scroll-margin-top: 86px; } } @media (max-width: 460px) { .sr-r { display: none; } }
+@media (max-width: 600px) { .lane { scroll-margin-top: 86px; } .sr-t { display: flex; flex-wrap: wrap; gap: 2px 10px; } .sr-t b { min-width: 3.4em; } .sr-t span { flex: 1 1 8em; } .sr-l { grid-column: 2 / -1; } } @media (max-width: 460px) { .sr-r { display: none; } }
 </style>
 </head>
 <body>
@@ -979,10 +985,10 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
 <style>
 /* The plan of the HUB card, in a sheet of its own. The foot is a list in the order of time, one row for each part. The labels stand in one column, the ids and the time of the last entry in a second, the words in a third */
 .hb .foot-h { margin-bottom: 2px; } .hb .foot-h .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.hb .plan { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 0 16px; }
+.hb .plan { display: grid; grid-template-columns: max-content fit-content(38%) minmax(0, 1fr); gap: 0 16px; }
 .hb .plan > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; gap: 0 16px; align-items: baseline; padding: 10px 0 9px; border-left: 0; border-top: 1px solid var(--line); } .hb .plan > div:first-child { border-top: 0; }
 .hb .plan dt { white-space: nowrap; } .hb .plan dd { grid-column: 2 / -1; display: grid; grid-template-columns: subgrid; gap: 7px 16px; align-items: baseline; margin: 0; max-width: none; }
-.hb .plan dd > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; margin-top: 0; } .hb .plan .ids { padding-right: 5px; } .hb .plan .ids b:last-child { margin-right: 0; } .hb .plan time { display: inline; margin-right: 0; }
+.hb .plan dd > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; margin-top: 0; } .hb .plan .ids { padding-right: 5px; } .hb .plan dd b { white-space: normal; overflow-wrap: break-word; } .hb .plan .ids b:last-child { margin-right: 0; } .hb .plan time { display: inline; margin-right: 0; }
 .hb .plan :is(small, .said) { grid-column: 2; font-size: 14px; line-height: 1.45; text-wrap: pretty; } .hb .plan .cur small { color: var(--text); } .hb .plan :is(.rest, .free) { display: block; grid-column: 1 / -1; }
 @container (max-width: 340px) { .hb .plan :is(small, .said) { grid-column: 1 / -1; } }
 /* the places on the stub, under the name: how many are taken of how many, and a box for each, four to a row */
@@ -1005,6 +1011,9 @@ ol.todo.todo .opts > button.opt::before { width: 18px; height: 18px; font-size: 
 ol.todo.todo form.say textarea { transition: height 200ms var(--ease), min-height 200ms var(--ease), padding 200ms var(--ease), border-color var(--t1), box-shadow var(--t1), background-color var(--t1); }
 ol.todo.todo form.say textarea:not(:focus):placeholder-shown { height: 32px !important; min-height: 32px; padding-top: 6px; padding-bottom: 6px; overflow: hidden; }
 ol.todo.todo .how { line-height: 1.35; }
+/* Beside its mark the text of an option keeps a width to be read at, or the mark goes under it. A hint that takes two lines in a narrow field is shown whole. */
+ol.todo .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 4px; } ol.todo .opts > button.opt:has(.tag) > span:not(.tag) { flex: 1 1 11em; max-width: max-content; }
+@media (max-width: 600px) { @supports (field-sizing: content) { ol.todo.todo > li:nth-child(n):nth-child(n) form.say.say textarea:not(:focus):placeholder-shown { field-sizing: content; height: auto !important; interpolate-size: allow-keywords; } } }
 @media (prefers-reduced-motion: reduce) { ol.todo.todo form.say textarea { transition: none; } }
 /* Wide (the list has 900px or more): the field stands beside the answers, as high as they are, and what waits for the answer
    stands beside the question. Two rows fewer for a ticket. */
@@ -2727,8 +2736,8 @@ function render(still = false) { // still: nothing slides to its new place
   for (const [k, html] of [
     ["ask", (todoN ? (open.length || !todo.length ? bit(FD.yours, open.length || 1, "you", which(open)) : "") + (sentN ? bit(FD.sent, sentN, "done") : "") + (todo.length ? "" : says(esc(ask))) : lost.length ? "" : says((READ[S.lang] || READ.ko).none)) + (lost.length ? says(T.lostLine) : "")],
     ["status", filled.map(s => bit(s.name, s.here.length, s.you ? "you" : s.k === "active" && s.here.some(i => paceOf(String(i.id)) === "run") || ["review", "pr"].includes(s.k) ? "run" : "", which(s.here.map(i => i.id), 6, true))).join("") || says(T.noneYet)],
-    ["agents", (hubCard && closing ? `<span class="fd-s you">${HK.closing}</span>` : "") + (lookN ? bit(FD.look, lookN, "you") : "") + bit(FD.run, runN, runN ? "run" : "") + bit(FD.wait, listed.length - runN - lookN)
-      + (runs1 && !late && !stalled && !limited ? says(`<b>${esc(runs1.id)}</b> ${esc(W[runs1.id]?.say || items[runs1.id]?.title || "")}`) : HS ? says(hubIs) : "")],
+    ["agents", (hubCard && closing ? `<span class="fd-s you">${HK.closing}</span>` : "") + (prompted && !limited ? `<span class="fd-s you">${hubSay}</span>` : "") + (lookN ? bit(FD.look, lookN, "you") : "") + bit(FD.run, runN, runN ? "run" : "") + bit(FD.wait, listed.length - runN - lookN)
+      + (runs1 && !late && !stalled && !limited ? says(`<b>${esc(runs1.id)}</b> ${esc(W[runs1.id]?.say || items[runs1.id]?.title || "")}`) : HS && (!prompted || limited) ? says(hubIs) : "")],
     ["flow", (yoursAt.length ? bit(FD.yours, yoursAt.length, "you", which(yoursAt)) : "") + (bits(FLOW.map(l => { const n = l.items.filter(i => i.status === "merged").length; return bit(esc(l.name), `${n}/${l.items.length}`, n === l.items.length ? "done" : ""); }), 12) || says(T.noneYet))],
     ["check", bits(byStep.map(i => { const n = stepOf(i), live = ["active", "walk", "pr", "review", "ready"].includes(i.status); return bit(esc(i.id), `${n}/8`, n === 8 ? "done" : "", `<i class="fd-p" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < n ? ' class="on"' : k === n && live ? ' class="now"' : ""}></i>`).join("")}</i>`); })) || says(T.noneYet)],
     ["decision", settled.length ? (unseenN ? bit(FD.unseen, unseenN, "you") : "") + bit(FD.decided, settled.length) + says(`${FD.latest} · ${esc(settled[settled.length - 1].text)}`) : says(T.decidedNone)],
@@ -2840,6 +2849,7 @@ function fitFolds() {
     const at = getComputedStyle(line), cols = at.gridTemplateColumns.split(" "), one = parseFloat(cols[0]) + .01, most = cols.length > 1 ? 2 * one + parseFloat(at.columnGap) : one; // no more: a part of a pixel too little cuts the ids
     for (const x of chips) {
       if (x.ids && x.ids.dataset.ids) for (let k = name(x.ids); k > 1 && wide(x.c) > most;) name(x.ids, --k);
+      if (x.ids && x.ids.dataset.ids && wide(x.c) > most) x.ids.textContent = JSON.parse(x.ids.dataset.ids)[0]; // the number beside it says how many
       const own = wide(x.c), bare = x.ids && "spare" in x.ids.dataset ? own - wide(x.ids) - 6 : own; // 6: the gap before them
       x.cut = bare < own && own > one && (bare <= one || own > most);
       x.two = cols.length > 1 && (x.cut ? bare : own) > one;
@@ -3097,7 +3107,17 @@ document.addEventListener("pointerover", e => {
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) botShow(); });
 addEventListener("resize", () => { clearTimeout(BOT.fit); BOT.fit = setTimeout(() => { if (S) botShow(); }, 200); }); // once the page has its new width
+// An id on several lines breaks after its hyphens. The longest part between two of them decides the size, down to 9px, and only one that is wider still is broken.
+// `all`: each id with the room it has. All are measured at once: one layout of the page, and not one for each.
+function fitParts(all) {
+  for (const [b] of all) Object.assign(b.style, { width: "min-content", maxWidth: "none", overflowWrap: "break-word" });
+  for (const [b, room, wide, size] of all.map(([b, room]) => [b, room, b.offsetWidth, Math.floor(parseFloat(getComputedStyle(b).fontSize) * room / b.offsetWidth * 2) / 2])) {
+    Object.assign(b.style, { width: "", maxWidth: "", overflowWrap: wide > room && size < 9 ? "anywhere" : "break-word" });
+    if (wide > room) b.style.fontSize = Math.max(9, size) + "px";
+  }
+}
 function fitIds() {
+  const long = [], marks = [...app.querySelectorAll("ul.decs .did, .chip")];
   // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
   for (const b of app.querySelectorAll(".figs .pct, .tk-stub > b")) {
     b.style.fontSize = "";
@@ -3107,8 +3127,10 @@ function fitIds() {
     Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
     const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
     if (size < full) b.style.fontSize = Math.max(12, size) + "px";
-    if (size < 12) Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: "1.3" });
+    if (size < 12) { Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "break-word", lineHeight: "1.3" }); long.push(b); }
   }
+  for (const b of marks) Object.assign(b.style, { fontSize: "", overflowWrap: "" });
+  fitParts([...long.map(b => [b, b.parentNode.clientWidth - 4]), ...marks.map(b => [b, b.matches(".did") ? b.clientWidth + 1 : b.parentNode.clientWidth])]);
 }
 // The one-line bar takes over once the ticket has scrolled out of the window.
 function placeMini() {
@@ -4042,17 +4064,17 @@ html[data-motion="off"] { scroll-behavior: auto; *, *::before, *::after { animat
 html[data-view="s"] { --f13: 12px; --f14: 13px; --f15: 14px; --f17: 14px; } html[data-view="r"] { --f13: 14px; --f14: 14px; --f15: 15px; --f17: 17px; } html[data-view="l"] { --f13: 14px; --f14: 15px; --f15: 16px; --f17: 18px; }
 html:not([data-view="m"]) {
   main .pill, .figs span, .sync, .next b, .top .docs, .facts, .hnow .k, .hnow .end, .hnow .w.on small, .mini .name small, ol.todo .stub small, ol.todo .tag, .bk-l .tag, .wn-age, .now .age, .plan time, .hb-slots small, .sum small, .sm-b, .node > .st, .sr-p, .sr-l .pill.pill,
-  .node .id .sess:disabled::after, .node .t .sess[data-fail]::after, .opens[data-fail]::after, .rail i > span, .tablewrap thead th + th, li.logrow time, .rn-s, .nw-m, .nw-n, .nw-f, .nw-f button, .nw-h button i,
+  .node .id .sess:disabled::after, .node .t .sess[data-fail]::after, .opens[data-fail]::after, .rail i > span, .tablewrap, .tablewrap thead th + th, li.logrow time, .rn-s, .nw-m, .nw-n, .nw-f, .nw-f button, .nw-h button i,
   .qa-fold, .qa-peek, .qa-head, .qa-now, .qa-note, .qa-end, .qa-put small, .qa-put button, .qa-sugg button { font-size: var(--f13); }
   .pill, .identity b, .hnow, .docs-list > *, .mini .since, .mini .todo, .bk, .bk button, ol.todo button.opt, ol.todo form.say textarea, ol.todo .prompt-info, ol.todo .how, ol.todo .sent.fail, .stage .lbl, .wn-h, .wn-what + .wn-say, .tk-foot, .hb-woke, .hb-time, .plan small,
-  .lane-t > span, .node .sofar, .node .now, .node .foot, .sr-l, .tablewrap table, ul.items li, ul.decs .dq, ul.decs .ds, .fold, .rn-f, .nw, .nw button, .qa-put { font-size: var(--f14); }
+  .lane-t > span, .node .sofar, .node .now, .node .foot, .sr-l, .tablewrap table, .sec-b:has(> .track), ul.items li, ul.decs .dq, ul.decs .ds, .fold, .rn-f, .nw, .nw button, .qa-put { font-size: var(--f14); }
   .next, button.send, .wn-text, .hb-say, .hb .plan :is(small, .said), .sum p, .sr-t span, .bk-l label b, ul.items li.logrow, ul.decs .da, .rn-b > p, .nw-h > b, .qa, .qa-field textarea { font-size: var(--f15); }
   .mini .name, .lane-t b, .sec-b h3, .ask, ol.todo .sent:not(.fail) { font-size: var(--f17); }
   /* the talk of a to-do and the words of the links keep to their column */
   :is(ol.todo .stub, .node) .links > * { font-size: var(--f13); letter-spacing: -.05em; }
 }
 @media (min-width: 461px) { html:not([data-view="m"]) .rail-h h2 { font-size: var(--f13); } }
-@media (max-width: 900px) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: 13px; letter-spacing: -.07em; white-space: nowrap; } }
+@media (max-width: 900px) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: 13px; letter-spacing: -.07em; white-space: nowrap; } html:is([data-view="r"], [data-view="l"]):lang(en) .node.node .links > * { letter-spacing: 0; } }
 
 /* What the three have in common. The stages stand in a row, and the way of the work runs along the width: the rows of a station are those of the track,
    so the counts, the names and the ids of all of them stand on one line each. */
@@ -4060,6 +4082,7 @@ html:not([data-view="m"]) {
   .track { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: repeat(4, auto); }
   .track::before { grid-area: 1 / 1 / 2 / -1; align-self: start; width: auto; height: 2px; margin: 5px calc(50% / var(--n)) 0; }
   .stage { grid-area: 1 / var(--at) / span 4; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); place-items: start center; min-height: 0; padding: 0 3px; box-shadow: none; text-align: center; }
+  .sec-b:has(> .track) { container: steps / inline-size; } .stage .lbl { overflow-wrap: normal; }
   .stage .n { padding: 0; text-align: center; } .stage .what { justify-self: stretch; display: grid; grid-row: 3 / span 2; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); place-items: start center; } .stage .lbl { display: grid; justify-items: center; } .stage .ids { justify-content: center; }
   .beam { grid-area: 1 / var(--at); align-self: start; width: 100%; height: 2px; margin: 5px 0 0 50%; } .beam::before { transform: scaleX(0); transform-origin: left; } .beam::after { left: auto; right: -4px; bottom: -3px; }
   /* A list of to-dos that is not the container the tight tickets ask for their two columns: how its parts stand is the view's own. */
@@ -4068,11 +4091,13 @@ html:not([data-view="m"]) {
   /* An answer that is out keeps the page's own order: the question, quiet, then what was sent, then under the perforation what becomes of it. */
   ol.todo.todo > li:has(.sent:not(.fail)) > .request-body { > .q { font-size: var(--f14); } > .how { order: 7; flex: 1 1 100%; margin: 0 calc(-1 * var(--pad)); } }
 }
-@media (max-width: 600px) { html:not([data-view="m"]) { .track { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
+/* Where a step is narrower than the longest word under it, they stand in rows of four or fewer, without the line. */
+@container steps (max-width: 41em) { html:not([data-view="m"]) { .track { --step: 5.2em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
+@container steps (max-width: 62em) { html:not([data-view="m"]) { .track:lang(en) { --step: 7.5em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage:lang(en) { grid-area: auto / auto / span 4; } .beam:lang(en), .track:lang(en)::before { display: none; } } }
 /* On a phone the header gives what runs now and what comes next a line each, and its buttons a line under that of the sync. A column of the checkpoints is
    narrower there than the longest word over it, and the name of the last checkpoint would reach past the page. */
 @media (max-width: 460px) {
-  html:not([data-view="m"]) { .about .pulse.pulse:not(:has(.pill)), .about .hnow { flex-wrap: wrap; } .about .hnow { gap: 2px 7px; } .tablewrap:lang(ko) .ph { width: auto; overflow-wrap: anywhere; } .rail i:last-child > span { left: 0; } }
+  html:not([data-view="m"]) { .about .pulse.pulse:not(:has(.pill)), .about .hnow { flex-wrap: wrap; } .about .hnow { gap: 2px 7px; } .rail i:last-child > span { left: 0; } }
   html:is([data-view="r"], [data-view="l"]) .hnow .arr { flex-basis: 100%; height: 0; }
 }
 @media (max-width: 400px) { html:not([data-view="m"]) .hnow .arr { flex-basis: 100%; height: 0; } }
@@ -4186,7 +4211,7 @@ html[data-view="s"] {
   .sec-b:has(> .sm-all) { position: relative; } .sm-b { gap: 5px; padding: 3px 7px; } .sm-b.sm-all { position: absolute; top: var(--cut); right: 0; float: none; margin: 0; }
   .sm-b.sm-b[aria-pressed="true"] { border-color: var(--text-3); background: none; color: var(--text-2); } .lane-t .sm-b.sm-b[aria-pressed="true"] { color: var(--gh-ink); }
   .lane-h { min-height: 29px; margin: 0 0 6px; padding: 4px 110px 0 8px; font-size: 16px; } .lane { margin-bottom: 4px; } .lane-t { gap: 3px 11px; padding: 5px 8px; }
-  .rows { grid-template-columns: max-content max-content minmax(0, 1fr) auto 58px 40px; gap: 2px 10px; } .sr { min-height: 34px; padding: 6px 12px 6px 9px; row-gap: 4px; } .sr.k-wait .sr-t b { color: var(--text-3); } .sr-t b { font-size: 18px; } .sr-t span { overflow: visible; white-space: normal; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+  .rows { grid-template-columns: max-content fit-content(38%) minmax(0, 1fr) auto 58px 40px; gap: 2px 10px; } .sr { min-height: 34px; padding: 6px 12px 6px 9px; row-gap: 4px; } .sr.k-wait .sr-t b { color: var(--text-3); } .sr-t b { font-size: 18px; } .sr-t span { overflow: visible; white-space: normal; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
   .sr-l:not(:has(.pills)), .sr-l > span:not(.pills) { display: none; } .sr-l .pills { flex-wrap: wrap; gap: 4px; } .sr-l .pill.pill { padding: 0 6px; }
   /* a lane in full: its cards beside each other, as low as they can be */
   .flow { grid-template-columns: repeat(auto-fit, minmax(min(100%, 262px), 1fr)); } .node .hd { padding: 8px 2px; } .node .id b { font-size: 22px; line-height: 1; } .node .links { gap: 3px; margin-top: 6px; padding-top: 6px; }
@@ -4225,7 +4250,7 @@ html[data-view="s"] {
 .fd-l > div { --fd: 124px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(14px, var(--f14, 14px)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
 .fd-s { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { white-space: normal; color: var(--bad); }
 /* a chip: its name at the left end, its number at the right end in every one of them, and its ids or its bar before the number. Read out, the number comes right after the name. */
-.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 7px; border: 1px solid var(--line); white-space: nowrap; } .fd-c > :is(span, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
+.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 7px; border: 1px solid var(--line); } .fd-c > :is(span, small) { min-width: 0; overflow-wrap: break-word; } .fit > .fd-c { white-space: nowrap; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
 .fd-c b { color: var(--text); font: bold 17px/1 var(--display); letter-spacing: .01em; } .fd-c small { color: var(--text-3); font-size: min(13px, var(--f13, 13px)); }
 .fd-c.you { border-color: var(--bad); &, b { color: var(--bad); } } .fd-c.run { border-color: var(--clay); } .fd-c.done { &, b { color: var(--text-3); } }
 .fd-p { display: inline-flex; gap: 1px; } .fd-p i { width: 5px; height: 9px; background: var(--line); } .fd-p .on { background: var(--clay); } .fd-p .now { background: var(--text); } .done > .fd-p .on { background: var(--text-3); }
@@ -4360,12 +4385,12 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
   // Runs a step that another tab asked for, and leaves what the developer looks at where it stands in the window: what has the focus while it is in sight and is drawn again, else the to-do or the
   // section under the bar. One that would be out of sight by then, folded to a line, comes under the bar.
   const inPlace = step => {
-    const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], box = e => e.getBoundingClientRect(), bar = 72, had = document.activeElement, all = rows();
+    const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], held = e => (e.closest(".lane-t, .rail-t") || { parentElement: e }).parentElement, box = e => e.getBoundingClientRect(), bar = 72, had = document.activeElement, all = rows();
     const own = !!had && had !== app && app.contains(had) && box(had).bottom > bar && box(had).top < innerHeight, k = all.findLastIndex(e => box(e).top <= bar && box(e).bottom > bar);
-    const spot = own && box(had).top, row = k >= 0 && box(all[k]).top;
+    const spot = own && box(held(had)).top, row = k >= 0 && box(all[k]).top;
     step();
     const now = document.activeElement, stays = own && !!now && app.contains(now), from = stays ? spot : row; // the new view may draw nothing for what had the focus
-    let e = stays ? now : k >= 0 && rows()[k];
+    let e = stays ? held(now) : k >= 0 && rows()[k];
     if (e && !box(e).height) e = e.closest(".sec"); // in a section that is folded now
     if (!e) return;
     const { top, height } = box(e), by = top - (from + height > bar ? from : bar);
