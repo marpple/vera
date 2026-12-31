@@ -151,7 +151,7 @@ test("for a second after a refusal every answer control is shut and looks it, al
   page.parts.app.querySelectorAll = q => q === "button.opt:disabled" ? drawn : [];
   page.stand();
   await page.send("CODE-N2", "Do not drop the table");
-  assert.match(page.row("CODE-N2"), /Change 2<[^\n]*>Do not drop the table<\/textarea>/, "the new change, with the text still there");
+  assert.match(page.row("CODE-N2"), /Change 2<[^\n]*><\/textarea>[^\n]*<div class="kept-t"[^>]*>Do not drop the table</, "the new change, with the text beside its field: it was about the last one");
   assert.deepStrictEqual(controls(), Array(OPTS).fill(true));
   page.ctx.skew = -300000;
   page.pass(999);
@@ -316,7 +316,7 @@ test("an answer that is out keeps its mark through a redraw, on what was sent on
         if (hold) { page.type("CODE-N3", "Rename the helper"); page.ctx.document.activeElement.blur = () => {}; } else lis = {}, el = null; // they type on after the refusal took the focus
         answer(r);
         await until("the end of the send", () => run("!sending && movedAt < Infinity"));
-        assert.strictEqual(reasons(hold ? Object.values(lis).map(x => x.html).join("") : page.parts.app.innerHTML).length, row === "none" ? 0 : said, why);
+        assert.strictEqual(reasons(hold ? Object.values(lis).map(x => x.html).join("") : page.parts.app.innerHTML).length, row === "none" && hold ? 0 : said, why);
         assert.deepStrictEqual(marks(), [], why);
         page.ctx.document.activeElement = null;
         assert.strictEqual(await redraw(1), null, `${why}: over`);
@@ -767,7 +767,7 @@ for (const [what, id, reply, shows, next, typed] of [["what the merge sets off",
   assert.deepStrictEqual(h.feedback(), [], "nothing is stored");
   assert.match(page.row(id), shows);
   assert.match(page.row(id), /This to-do just changed/);
-  if (typed) assert.ok(page.row(id).includes(`>${typed}</textarea>`), "the text they typed stays");
+  if (typed) assert.match(page.row(id), new RegExp(`></textarea>[^\\n]*<div class="kept-t"[^>]*>${typed}<`), "the text they typed stays, beside the field of what it was not written about");
   page.pass(1000);
   await reply(page);
   assert.deepStrictEqual(h.feedback().map(a => [a.ref, a.stale]), [[id, undefined]]);

@@ -65,10 +65,10 @@ function element(p, name, folded, top = 300) {
 function strip(p, n) {
   let y = 0, top = 0;
   const went = [], first = Array.from({ length: n }, (_, k) => ({ focus: o => { went.push(["focus", k, o.preventScroll]); } }));
-  const rows = first.map((e, k) => ({ getBoundingClientRect: () => ({ top: 300 + 400 * k - y, bottom: 690 + 400 * k - y, height: 390 }), querySelector: q => q === ".q" ? { textContent: `Question ${k + 1}` } : e, scrollIntoView: o => { went.push([k, o.block, o.behavior]); y = 300 + 400 * k - 72; } }));
+  const rows = first.map((e, k) => ({ dataset: {}, getBoundingClientRect: () => ({ top: 300 + 400 * k - y, bottom: 690 + 400 * k - y, height: 390 }), querySelector: q => q === ".q" ? { textContent: `Question ${k + 1}` } : e, scrollIntoView: o => { went.push([k, o.block, o.behavior]); y = 300 + 400 * k - 72; } }));
   const nav = { over: false, clientHeight: 100, scrollHeight: 27 * n, dataset: {}, matches: q => q === ":hover" && nav.over, classList: { contains: c => c === "td-nav" }, get scrollTop() { return top; }, set scrollTop(v) { top = Math.min(Math.max(v, 0), Math.max(nav.scrollHeight - nav.clientHeight, 0)); } };
   const chips = rows.map((_, k) => { const on = new Set(), e = { dataset: { to: String(k) }, textContent: `Q${k + 1}`, parentElement: nav, offsetTop: 27 * k, offsetHeight: 24, keyed: false, matches: q => q === ":focus-visible" && e.keyed, hasAttribute: a => on.has(a), setAttribute: a => on.add(a), removeAttribute: a => on.delete(a), closest: q => q === "button[data-to]" ? e : null }; return e; });
-  p.app.querySelectorAll = q => q === ".td-nav button" ? chips : q === "ol.todo > li" ? rows : [];
+  p.app.querySelectorAll = q => q === ".td-nav button" ? chips : q.startsWith("ol.todo > li") ? rows : [];
   const lit = () => chips.map(b => b.hasAttribute("aria-current")).indexOf(true);
   return { went, first, rows, nav, chips, lit, scroll: to => { y = to; p.run("litTodo()"); return lit(); }, anew: () => { top = 0; for (const b of chips) b.removeAttribute("aria-current"); } };
 }
@@ -706,7 +706,7 @@ for (const { name, root } of copies(NAME)) {
     const chips = [...html.matchAll(/<button type="button" class="tn-[^"]*" data-to="(\d+)"[^>]*><b>([^<]*)<\/b><\/button>/g)].map(([, to, textContent]) => { const e = { dataset: { to }, textContent, parentElement: { matches: () => false, dataset: {} }, matches: () => false, hasAttribute: () => true, setAttribute() {}, removeAttribute() {}, closest: q => q === "button[data-to]" ? e : null }; return e; });
     assert.deepEqual(chips.map(b => b.textContent), ["N5", "02", "PLAN", "K1", "CODE-N5", "N1", "N2", "N3"]);
     assert.match(rows[0].first, /^<input [^>]*data-reason=/, "a permission prompt asks for its reason: its two buttons act at once, and a held Enter would press the one with the focus");
-    p.app.querySelectorAll = q => q === ".td-nav button" ? chips : q === "ol.todo > li" ? rows : [];
+    p.app.querySelectorAll = q => q === ".td-nav button" ? chips : q.startsWith("ol.todo > li") ? rows : [];
     for (const [k, chip] of chips.entries()) {
       went.length = 0; p.listener("click", 'closest("button[data-to]")')({ target: chip, detail: 0 });
       assert.deepEqual(went, [[chip.textContent, "in view"], [chip.textContent, rows[k].first, true]]);
