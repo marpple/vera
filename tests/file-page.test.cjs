@@ -1,0 +1,51 @@
+"use strict";
+// The dashboard of a Claude app hub that is opened as a file: the sync takes a request of such a hub only from its own address, so the page sends none and
+// offers nothing that would, and one line over the to-dos says why and where to answer. On the sync's address, and for an Orca hub, whose pages are files,
+// everything is offered as before. Both copies, drawn from data (page.cjs), in both locales, with the sync alive.
+require("./git-env.cjs");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { draw, controls, noFolds, ASKS, DASHBOARDS } = require("./page.cjs");
+
+const LINE = { en: "This page was opened as a file, so nothing is sent from here. Open it by the hub's link, or say it in the hub chat.", ko: "파일로 연 페이지여서 여기서는 아무것도 보내지 않습니다. 허브가 알려 준 주소로 열거나 허브 대화에서 말해 주세요." };
+const CHAT = { en: "This page cannot send the request now. Ask the hub in its chat to update.", ko: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요." };
+const CUT = { id: "CUT-1", by: "hub", status: "answered", verdict: "keep", count: 17, limit: 20, text: "Record", answer: "Stays here", items: [] };
+const K2 = { id: "K2", status: "open", text: "And this one?", options: ["This", "That"], recommend: "This" }; // with K1, two suggestions to send at once
+const STATE = { ...ASKS.state, decisions: [...ASKS.state.decisions, K2, CUT] }, LIVE = { ...ASKS.live, answers: [], update: { version: "9.9.9" } };
+// Counted on the page as it was before it looked at how it was opened.
+const ALL = { todo: 35, bulk: 1, seen: 1, level: 4, update: 1, session: 3 }, PROMPT = 4; // PROMPT: a worker's permission prompt, which an Orca hub's page answers
+const APP = { runtime: "claude-app", workers: [{ ...ASKS.state.workers[0], session: "local_00000000-0000-4000-a000-000000000001" }] }, FILE = { protocol: "file:" }, HTTP = { protocol: "http:" };
+
+// What the page offers that sends a request, by the place it stands in, and the line's places: over the to-dos and in the level's table.
+async function offers(file, state, how) {
+  const mark = { innerHTML: "", contains: () => false };
+  const p = await draw(file, { state: { ...STATE, ...state }, live: LIVE, now: ASKS.clock, parts: { "vera-update": mark }, ...how });
+  p.run("lvOpen = upOpen = true; upHtml = ''; drawUpdate()");
+  const html = noFolds(p.html()), level = p.run("levelHtml()"), n = (text, re) => (text.match(re) || []).length, line = LINE[state.lang];
+  return { p, note: mark.innerHTML, says: [html.includes(`<p class="as-file">${line}</p><ol class="todo">`), level.includes(`<span class="lv-foot">${line}</span>`)],
+    has: { todo: controls(html).filter(x => !/^<summary| disabled/.test(x)).length, bulk: n(html, /data-bk="/g), seen: n(html, /data-seen="/g), level: n(level, /data-lv-sel="|data-lv="apply"/g), update: n(mark.innerHTML, /data-up="go"/g), session: n(html, /data-focus="|href="claude:/g) } };
+}
+
+for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) {
+  const name = `${file.startsWith("canary") ? "Canary" : "Stable"}, ${lang}`, NONE = { todo: 0, bulk: 0, seen: 0, level: 0, update: 0, session: ALL.session }; // a session of the app is a link, which asks the sync nothing
+
+  test(`${name}: a Claude app hub's page opened as a file offers nothing that sends, and says where to answer`, async () => {
+    const { p, has, says, note } = await offers(file, { ...APP, lang }, FILE);
+    assert.deepEqual(has, NONE);
+    assert.deepEqual(says, [true, true], "over the to-dos, and in the level's table");
+    assert.ok(note.includes(CHAT[lang]), "the update's note keeps its own words");
+    assert.deepEqual(p.posts, []);
+  });
+
+  for (const [why, state, how] of [["a Claude app hub's page on the sync's address", APP, HTTP], ["an Orca hub's page, which is a file", {}, FILE]]) test(`${name}: ${why} offers everything, and has no such line`, async () => {
+    const { has, says } = await offers(file, { ...state, lang }, how);
+    assert.deepEqual(has, { ...ALL, todo: ALL.todo + (state.runtime ? 0 : PROMPT) });
+    assert.deepEqual(says, [false, false]);
+  });
+
+  test(`${name}: with nothing to answer, only a page the sync takes requests from asks for new stories, and a closed hub's file says nothing of answers`, async () => {
+    const asked = async how => (await draw(file, { state: { ...APP, lang, workers: [] }, live: { reading: true }, ...how })).posts.map(x => x.url);
+    assert.deepEqual([await asked(FILE), await asked(HTTP)], [[], ["http://127.0.0.1:4321/reading"]]);
+    assert.deepEqual((await offers(file, { ...APP, lang, closed: true }, FILE)).says, [false, false]);
+  });
+}
