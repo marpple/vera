@@ -102,7 +102,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     for (const d1 of [{}, { status: "ready" }, { status: "walk" }, { phases: 7 }]) for (const id of ["S1", "F1"]) {
       h.state(d1);
       const r = h.run(h.hub, id, h.wt);
-      assert.deepStrictEqual([r.code, r.lines], [1, [`held: #1 of D1 is at ${head}, and the reviewer passed ${h.reviewed}: its changed lines hash to ${now}, not the reviewed ${h.passed}. Leave ${id} in todo until a review passes the new lines`]]);
+      assert.deepStrictEqual([r.code, r.lines], [1, [`held: #1 of D1 is at ${head}, and its last review round read ${h.reviewed}: its changed lines hash to ${now}, not the reviewed ${h.passed}. Leave ${id} in todo until a review passes the new lines`]]);
     }
     // No flag passes over it: a repo with no CI and one with green CI are held alike.
     for (const flag of ["--no-ci", "--force", "--resume"]) {
@@ -136,6 +136,21 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     const r = h.run();
     assert.strictEqual(r.code, 2);
     assert.match(r.out, /^cannot check: GitHub's head of #1 is a{40}, and origin\/docs\/d1 is [0-9a-f]{40}: run this again once they agree\n$/);
+  });
+
+  // `reviewHead` is the head that was sent to review. After `CHANGES` the item is `active`, with the refused head there and the
+  // `reviewedDiff` of the round before.
+  test(`${channel}: a PR at a head the last review round refused holds the item, though that head is its reviewHead`, t => {
+    const h = setup(t), head = h.pushMore(), now = h.hash();
+    for (const reviewHead of [head, head.slice(0, 7)]) {
+      h.state({ status: "active", reviewRound: 2, reviewHead });
+      const r = h.run();
+      assert.deepStrictEqual([r.code, r.lines], [1, [`held: #1 of D1 is at ${head}, the head of its last review round, and its changed lines hash to ${now}, not the reviewed ${h.passed}: that round did not pass them, or a rebase of D1 is not pushed yet. Leave S1 in todo until they hash to what a review passed`]]);
+    }
+    assert.strictEqual(h.oks(), null, "no place is held for it");
+    // The hash of the older form says nothing about the head, also at the reviewHead.
+    h.state({}, { hashForm: 1 });
+    assert.deepStrictEqual([h.run().code, h.run().lines], [2, ["cannot check: the hashes are in the old form: resume first"]]);
   });
 
   test(`${channel}: an answer that does not come is cannot check, never ok`, t => {
