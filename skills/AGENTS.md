@@ -119,6 +119,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; th
 
 - Write to the hub agent as "you", in English, and state each rule once: a section that owns a rule says so, and the others point to it.
 - A template is listed in four places (the hub folder table and "Resume" in `hub/SKILL.md`, step 5 in `hub/references/start.md`, and step 1 of the second part of `hub/references/upgrade.md`). Add, rename, or remove one in all four.
+- What a developer at `high` is told has a number (`told`), which their hub compares on a resume and after a compaction. When you change what High allows, change "Telling the developer what High allows" in `hub/SKILL.md` and raise the number in "The record of it"; `tests/skill-text.test.cjs` fails until the two fit.
 - The worker protocol is the text `hub/scripts/protocolhash.cjs` hashes. A running hub sends a changed protocol to its live workers, so write each rule to hold for a worker that started under the old one.
 - Nothing here may hold only on your machine: no absolute paths, user names, or tools beyond the prerequisites in the README.
 - Name no model in the instructions: the hub looks up what the agent offers.

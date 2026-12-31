@@ -366,7 +366,7 @@ test("C11 decisions the hub took alone are listed under their own heading", asyn
 
 // HIGH-TOLD records that the developer was told what High allows (SKILL.md). It has the form of a decision the hub took alone, and is none.
 test("the record that the developer was told what High allows is no decision on the page, in no list and no count", async () => {
-  const told = { id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "Workers run without a prompt" };
+  const told = { id: "HIGH-TOLD", told: 2, status: "answered", by: "hub", text: "Told the developer what High allows", answer: "Workers run without a prompt" };
   const own = AUTO.decisions.find(d => d.id === "H1"), section = html => html.slice(html.indexOf('<section class="sec" id="decided"')).split("</section>")[0];
   for (const lang of ["ko", "en"]) for (const level of LEVELS) {
     const both = await renderAuto(level, lang, { ...AUTO, decisions: [told, own] }), t = both.table[lang], at = `${lang} ${level}`;

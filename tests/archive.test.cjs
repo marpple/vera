@@ -61,7 +61,7 @@ function sample() {
       { id: "Q7", status: "answered", text: "Gone?", answer: "yes", items: ["GONE"] },
       { id: "Q8", status: "answered", text: "Parked with P1", answer: "later", items: ["P1"] },
       // The record that the developer was told what High allows names no item, so it never moves: a resume reads it.
-      { id: "HIGH-TOLD", status: "answered", by: "hub", text: "Told the developer what High allows", answer: "workers run without prompts" }
+      { id: "HIGH-TOLD", told: 2, status: "answered", by: "hub", text: "Told the developer what High allows", answer: "workers run without prompts" }
     ],
     log: ["11:50 · M5 merged", "11:40 · started"]
   };
