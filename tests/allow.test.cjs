@@ -1246,3 +1246,32 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: the 
   assert.match(allow, /In auto mode the allow rules of \`high\` do not decide, except for \`rm\`:[^\n]*an \`rm\` that no deny rule and no critical path check stops can run without its judgement/);
   assert.match(rule13, /Claude Code can compare a refusal with the whole line too/);
 });
+
+// At very-low a worker commits with `git add -A` (protocol rule 14), so a file that a refused delete left over and git does not ignore goes into its next
+// commit, whatever rule 13 says about keeping it out (#772). The hub's texts say so where it asks, where it replies and where the level changes.
+for (const [channel, script] of Object.entries(CHANNELS)) {
+  const ref = (name) => fs.readFileSync(path.join(path.dirname(script), "..", "references", name), "utf8");
+  const leftover = () => ref("allow-list.md").split("\n").find((l) => l.startsWith("- **A leftover at `very-low`**")) || "";
+  test(`${channel}: at very-low the option to leave a refused delete undone says that the file goes into the commit`, () => {
+    assert.match(leftover(), /git does not ignore[^\n]*next commit[^\n]*`git add -A`/);
+    assert.match(leftover(), /The option to leave the line undone says so: the file goes into that commit, where the developer sees it in the change they approve, unless they delete it themselves first\./);
+    // Where the refusal itself holds there is nothing to allow, and the option stands there too.
+    assert.match(leftover(), /Offer it also when the refusal of the line itself holds/);
+    // No way round the refusal, and none round what git shows.
+    assert.match(leftover(), /After that answer neither you nor the worker deletes or moves the file, and nobody adds it to `\.gitignore` or git's exclude file/);
+  });
+  test(`${channel}: at very-low the reply about a refused delete asks for nothing that protocol rule 14 makes impossible`, () => {
+    const reply = leftover().slice(leftover().indexOf("`reply` that"));
+    assert.match(reply, /^`reply` that the worker leaves the whole line undone and goes on, that while the level is `very-low` the file goes into its next commit, in place of what protocol rule 13 says, and that it names the file in the "review before commit" ask/);
+    assert.doesNotMatch(leftover(), /out of (?:its|your|the worker's) commits/);
+  });
+  test(`${channel}: a change to very-low says what happens with a leftover that git does not ignore`, () => {
+    const lines = ref("code-review.md").split("\n"), at = lines.findIndex((l) => l.startsWith("- **To `very-low`** while workers run"));
+    // Inside the item that SKILL.md sends the hub to at that change, and not beside it.
+    const step = lines[at + 1];
+    assert.match(step, /^ {2}- \*\*What a refused line left over\*\*[^\n]*Before that `send`, look in `log` and in the decisions [^\n]*`git -C <worktree path> status --porcelain --untracked-files=all -- <file>` prints/);
+    assert.match(step, /Tell the developer[^\n]*goes into the worker's next commit, where they see it in the change they approve, unless they delete it themselves first/);
+    assert.match(step, /In that `send`, give the worker the reply of \[allow-list\.md\]\(allow-list\.md\), "A leftover at `very-low`"/);
+    assert.match(ref("allow-list.md"), /\n- The item can go on without the line[^\n]*At a change to `very-low`, \[code-review\.md\]\(code-review\.md\), "When the level changes, and cleanup", says what happens to what is left over/);
+  });
+}
