@@ -35,7 +35,7 @@ const RECORD = [
   "sync.port", "wakes.json", "md", "protocol.md", "specs", "walkthroughs", "reviews", "handoff",
 ];
 // What the sync, another script or a step writes into the hub folder beside the table's entries.
-const ALSO = ["answers", "decisions", "talks", "walk-feedback", "reading.js", "wait.pid", "starts.lock", "protocol.new.md"];
+const ALSO = ["answers", "decisions", "talks", "walk-feedback", "reading.js", "wait.pid", "starts.lock", "protocol.new.md", "closing.html"];
 const MB = 1024 * 1024;
 const WORK = /\.(patch|bundle)$/i;
 // A name as a file system that ignores case and Unicode form holds it.

@@ -1,4 +1,4 @@
 {
   "version": "0.1.22",
-  "features": ["view-settings", "fold-sections"]
+  "features": ["view-settings", "fold-sections", "closing-page"]
 }
