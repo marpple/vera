@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Writes what was decided at a hub's close into one hand-over document, for the session that goes on: handover.json for a script and
-// handover.md for a person, with the same in both. No step of a hub calls it yet.
+// handover.md for a person, with the same in both. The hub runs it before it closes (references/cleanup.md, "The hand-over").
 //   node <this skill's folder>/scripts/handover.cjs <hub folder>
 // It reads report.json for what was left and decided, state.js for the title, the repo and the language, and the first line of spec.md, which
 // says whether the hub is a stage. An entry of `followUps` in report.json may hold
@@ -9,8 +9,8 @@
 //                                  took what the hub recommends. note: their own words, or ""
 // Without an answer nobody answered, which is never a yes. handover.json holds
 //   feature, repo, lang, date, from (the hub's folder name), report
-//   begin     { slug, claude, codex }   the line to type in a new session of each client. slug is a name no folder beside the hub has. In a stage
-//             hub it is "", and next holds what report.json says of the stages that can start, "" after the last one
+//   begin     { slug, claude, codex }   the line to type in a new session of each client. slug is a name no folder beside the hub has. In a stage hub
+//             next holds what report.json says of the stages that can start. slug is "" there, but for the last stage, where next is ""
 //   work      how many entries lead to work
 //   entries   each follow-up as report.json has it, with found (its records), answer ({ option, does, text, by, note } or null) and state:
 //             "work" | "none" | "later" (put off, not decided) | "open" (nobody answered) | "done" (it has an issue)
@@ -24,13 +24,13 @@ const DOES = ["work", "none", "later"], BY = ["self", "recommended"];
 const WORDS = {
   en: {
     title: (f, date) => `${f}: hand-over (${date})`, repo: "Repo", report: "Report", work: n => `Left to do: ${n}`, part: (name, n) => `${name} (${n})`, nothing: "Nothing is left.",
-    begin: b => `How to begin: in a new session, type ${b.claude} (in Codex: ${b.codex})`, next: "The next stage", last: "No stage follows. For what is left to do, give the new session this document.",
+    begin: b => `How to begin: in a new session, type ${b.claude} (in Codex: ${b.codex})`, next: "The next stage", last: "No stage follows.",
     later: name => `Not decided, put off: ${name}`, open: "Not decided, nobody answered", undecided: "Nothing is decided here: the next start has to ask.", done: "Done, it has an issue",
     place: "Place", issue: "Issue", note: "The developer's words", by: "It follows the hub's recommendation.", sets: "What happens",
   },
   ko: {
     title: (f, date) => `${f}: 인계 (${date})`, repo: "저장소", report: "보고서", work: n => `이어서 할 일: ${n}건`, part: (name, n) => `${name} (${n}건)`, nothing: "남은 일이 없습니다.",
-    begin: b => `시작하는 법: 새 세션에서 ${b.claude} (Codex에서는 ${b.codex})`, next: "다음 단계", last: "이어지는 단계가 없습니다. 남은 일은 새 세션에 이 문서를 주고 시작합니다.",
+    begin: b => `시작하는 법: 새 세션에서 ${b.claude} (Codex에서는 ${b.codex})`, next: "다음 단계", last: "이어지는 단계가 없습니다.",
     later: name => `미결, 나중으로 미룸: ${name}`, open: "미결, 답이 없음", undecided: "아직 정한 것이 없습니다. 다음에 시작할 때 다시 여쭤야 합니다.", done: "끝남, 이슈가 있음",
     place: "위치", issue: "이슈", note: "개발자가 남긴 말", by: "허브의 추천을 따른 답입니다.", sets: "이렇게 됩니다",
   },
@@ -103,11 +103,12 @@ function main() {
   if (!isObj(report) || !Array.isArray(report.followUps) || !report.followUps.every(isObj)) cannot('report.json holds no list of "followUps"');
   const entries = report.followUps.map((e, i) => entryOf(e, i, report.records));
   if (stage && typeof report.next !== "string") cannot("report.json does not say which stages can start next");
+  const next = stage ? report.next.trim() : "";
   let slug = "";
-  if (!stage) for (let k = 1; !slug || fs.existsSync(path.join(path.dirname(hub), slug)); k++) slug = `${from}-next${k > 1 ? `-${k}` : ""}`;
+  if (!next) for (let k = 1; !slug || fs.existsSync(path.join(path.dirname(hub), slug)); k++) slug = `${from}-next${k > 1 ? `-${k}` : ""}`;
   const line = slug && ` ${slug}`, now = new Date(), day = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const data = { feature: state.title || report.feature || from, repo: state.repo || "", lang: state.lang === "en" ? "en" : "ko", date: day, from, report: "report.md",
-    begin: { slug, claude: `/vera-canary:hub${line}`, codex: `$vera-canary:hub${line}`, ...(stage ? { next: report.next } : {}) }, work: entries.filter(e => e.state === "work").length, entries };
+    begin: { slug, claude: `/vera-canary:hub${line}`, codex: `$vera-canary:hub${line}`, ...(stage ? { next } : {}) }, work: entries.filter(e => e.state === "work").length, entries };
   // The date is the one of the first run with this data: a run on another day changes nothing.
   const old = load(at("handover.json"), text => { try { return JSON.parse(text); } catch { return null; } }, null);
   if (isObj(old) && JSON.stringify({ ...data, date: old.date }) === JSON.stringify(old)) data.date = old.date;

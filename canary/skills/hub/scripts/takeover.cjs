@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 "use strict";
 // Finds the document a closing hub handed over for a new session, and takes it for that session (handover.md, "Taking over from a closed hub").
-//   node <this skill's folder>/scripts/takeover.cjs <hub root> <slug> [--take]
+//   node <this skill's folder>/scripts/takeover.cjs <hub root> <slug> [--from <folder name>] [--take]
 // <hub root> holds the hub folders. <slug> is the name the session was started with, so of the hub that takes over. It looks for that name as
-// `begin.slug` in the handover.json of each folder (handover.cjs writes it). A stage's document names no slug, so no slug finds it: an option
-// that names its folder can take the place of the search, and <slug> stays the one that takes.
+// `begin.slug` in the handover.json of each folder (handover.cjs writes it). A stage's document names no slug while another stage follows, so no slug
+// finds it: --from names its folder in place of the search, and <slug> stays the one that takes.
 // Without --take it writes nothing. With it, it writes <folder>/handover.taken, { at, slug, id }, and no other file, for one session only.
 //   found: <folder>                         it is there, and nobody took it
 //   took: <folder>                          this run took it
 //   taken: <folder>: at <time> by <slug>    a session took it before
 //   id: <8 hexadecimal characters>, or none    after took and taken: random, so it marks an issue of this hand-over and says nothing of the machine
 //   holds: <n> to do, <n> put off, <n> not answered, <n> done      last, after each of these three. What was decided against is not counted
-//   none: <what>                            no document names the slug
+//   none: <what>                            no document names the slug, or none is in that folder
 //   several: <n> <what>: <folder>, ...      more than one names it, and none is taken
 //   cannot read: <file>: <why>              no document that can be read names it, so this one may
 //   cannot take: <folder>: <why>            nothing was taken
@@ -54,15 +54,15 @@ function take(dir, slug) {
   finally { for (const tmp of temps) fs.rmSync(tmp, { force: true }); }
 }
 
-function main(root, slug, wants) {
+function main(root, slug, from, wants) {
   let names = [];
   try { names = fs.readdirSync(root).sort(); }
   catch (e) { if (e.code !== "ENOENT") { say(`cannot read: ${root}: ${e.code || e.message}`); return 2; } }
-  const all = names.map(name => documentOf(path.join(root, name))).filter(Boolean), mine = all.filter(d => d.data && d.data.begin.slug === slug), unread = all.filter(d => d.why);
+  const all = (from ? [from] : names).map(name => documentOf(path.join(root, name))).filter(Boolean), mine = all.filter(d => d.data && (from || d.data.begin.slug === slug)), unread = all.filter(d => d.why);
   if (mine.length > 1) { say(`several: ${mine.length} hand-over documents name ${slug}: ${mine.map(d => d.dir).join(", ")}`); return 1; }
   if (!mine.length) {
     for (const d of unread) say(`cannot read: ${path.join(d.dir, "handover.json")}: ${d.why}`);
-    if (!unread.length) say(`none: no hand-over document in ${root} names ${slug}`);
+    if (!unread.length) say(from ? `none: no hand-over document in ${path.join(root, from)}` : `none: no hand-over document in ${root} names ${slug}`);
     return unread.length ? 2 : 0;
   }
   const [{ dir, data }] = mine;
@@ -77,11 +77,11 @@ function main(root, slug, wants) {
   return mark ? 1 : 0;
 }
 
-const [root, slug, flag, ...more] = process.argv.slice(2);
-if (!root || !slug || slug.startsWith("-") || ![undefined, "--take"].includes(flag) || more.length) {
-  console.error("usage: node takeover.cjs <hub root> <slug> [--take]");
+const [root, slug, ...flags] = process.argv.slice(2), wants = flags.at(-1) === "--take" && !!flags.pop(), [flag, from] = flags;
+if (!root || !slug || slug.startsWith("-") || flags.length && !(flag === "--from" && flags.length === 2 && from && from !== ".." && from === path.basename(from))) {
+  console.error("usage: node takeover.cjs <hub root> <slug> [--from <folder name>] [--take]");
   process.exitCode = 2;
 } else {
-  process.exitCode = main(path.resolve(root), slug, flag === "--take");
+  process.exitCode = main(path.resolve(root), slug, from, wants);
   console.log(out.join("\n"));
 }

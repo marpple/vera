@@ -54,9 +54,21 @@ for (const { name, root } of copies(FEATURE)) {
     const stage = l.closed("stage");
     fs.writeFileSync(path.join(stage, "handover.json"), fs.readFileSync(path.join(stage, "handover.json"), "utf8").replaceAll("stage-next", ""));
     assert.deepEqual(l.run("night-next", "--take"), none);
-    assert.deepEqual(l.run(""), { code: 2, said: "usage: node takeover.cjs <hub root> <slug> [--take]\n" }, "an empty slug is no search for the one with none");
+    assert.deepEqual(l.run(""), { code: 2, said: "usage: node takeover.cjs <hub root> <slug> [--from <folder name>] [--take]\n" }, "an empty slug is no search for the one with none");
     fs.rmSync(l.top, { recursive: true });
     assert.deepEqual(l.run("night-next"), none, "no folder");
+  });
+
+  test(`${name}: a stage names the folder of the stage before it, whose document names no slug, and takes that one alone`, t => {
+    const l = lab(t, root), one = l.closed("app-s1-base", ["work", "later"]), file = path.join(one, "handover.json"), holds = "holds: 1 to do, 1 put off, 0 not answered, 0 done\n", from = (...args) => l.run("app-s2-mail", "--from", ...args);
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replaceAll("app-s1-base-next", "")), l.closed("night"), fs.mkdirSync(l.at("app-s2-mail"));
+    assert.deepEqual(from("app-s1-base"), { code: 0, said: `found: ${one}\n${holds}` });
+    assert.deepEqual(from("app-s2-mail", "--take"), { code: 0, said: `none: no hand-over document in ${l.at("app-s2-mail")}\n` });
+    assert.match(from("app-s1-base", "--take").said, new RegExp(`^took: ${one}\nid: ${ID}\n${holds}$`));
+    assert.match(from("app-s1-base", "--take").said, new RegExp(`^taken: ${one}: at ${TIME} by app-s2-mail\n`));
+    fs.writeFileSync(file, "{");
+    assert.match(from("app-s1-base").said, new RegExp(`^cannot read: ${file}: `));
+    for (const bad of [[], [""], ["../x"], [".."], ["--take"], ["night", "more"]]) assert.deepEqual([from(...bad).code, from(...bad).said.startsWith("usage: ")], [2, true], bad.join());
   });
 
   test(`${name}: two that name one slug are both named, and none is taken`, t => {
@@ -145,12 +157,29 @@ for (const { name, root } of copies(FEATURE)) {
     assert.match(steps(root), /`node <this skill's folder>\/scripts\/takeover\.cjs <root>\/_hub(-canary)?\/ <slug> --take`/);
   });
 
+  test(`${name}: a stage and the next one, by the scripts alone: the first is not closed before the second holds its document, and the second can start only then`, t => {
+    const l = lab(t, root), one = l.closed("app-s1-base", ["work"]), project = l.at("app.project.md"), run = (script, ...args) => spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts", script), ...args], { encoding: "utf8" }).stdout;
+    fs.writeFileSync(project, "Status: open\n\nOrder: 1 → 2\n\n## Stages\n\n| # | Outcome | Needs | Criteria | Folder |\n|---|---|---|---|---|\n| 1 | Base | nothing | C1 | app-s1-base |\n| 2 | Mail | stage 1 | C2 | app-s2-mail |\n\n## Carried forward\n\n### 1\n- C1: met\n");
+    const state = (session, closed) => { fs.writeFileSync(path.join(one, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, title: "Base", repo: "acme/app", lang: "en", stage: 1, stages: 2, lanes: [], workers: [], decisions: [], log: [], closing: { left: 0, then: "go-on", session, line: "/vera-canary:hub app-s2-mail" } }).slice(0, -1)}, closed: ${closed}};\n`); return [run("statecheck.cjs", one).split(":")[0], (/next: .*/.exec(run("stagecheck.cjs", project)) || [""])[0]]; };
+    assert.match(run("stagecheck.cjs", project, "--close", "1"), /next: 2/, "what the first may offer");
+    assert.deepEqual([state("opening", false), state("opening", true)[0]], [["ok", "next: none while stage 1 runs"], "refused"]);
+    assert.equal(l.run("app-s2-mail", "--from", "app-s1-base", "--take").code, 0);
+    assert.deepEqual([state("taken", false), state("taken", true)], [["ok", "next: none while stage 1 runs"], ["ok", "next: 2"]]);
+  });
+
+  test(`${name}: a stage takes the document of the stage before it, waits until that hub is closed, and asks only what is open`, () => {
+    const start = text(root, "references/staging.md").split("\n## Starting a stage\n")[1].split("\n## ")[0], lines = start.split("\n"), at = lines.findIndex(l => l.startsWith("**What the stage before it handed over.**")), said = lines.slice(at, lines.findIndex((l, i) => i > at && l === "" && !lines[i + 1].startsWith("- "))).join("\n");
+    assert.ok(at > 0 && at < lines.findIndex(l => l.startsWith("Before you build a stage's folder, run")), "before the stage is held against \"can start\"");
+    for (const w of [/before you hold this stage against that/i, /takeover\.cjs <root>\/_hub(-canary)?\/ <this stage's folder name> --from <that stage's folder name> --take`/, /`for i in \$\(seq 20\); do node <this skill's folder>\/scripts\/stagecheck\.cjs <project file> \| grep -q ' <n> closed' && break; sleep 5; done`/, /sleep 5; done`, .*up to three times.*not closed after that.*start nothing/, /[Ss]teps 3 and 6 there do not decide whether this stage is built/, /in place of the follow-ups of its `report\.md`/, /only what was put off or not answered goes under open questions/, /did not merge is asked about as step 1 says/, /`none:`.*step 1 reads its `report\.md`/]) assert.match(said, w);
+    assert.match(steps(root), /^\| `none:` \| .*stage of a project.*"Starting a stage"/m);
+  });
+
   for (const [rule, ...words] of [
     ["what each first word means", /^\| `took:` \| .*read `handover\.json` in the folder it names whole, and do the steps below/m, /^\| `none:` \| .*as if this section were not there/m],
     ["a document that was taken or cannot be read is said, and never taken over in part", /^\| `taken:` \| .*say so in one sentence, with the time, and ask how to go on/m, /^\| `several:`, `cannot read:`, `cannot take:` \| .*ask how to go on/m, /Never take over a part of a document by guess/],
     ["a session that goes on after a compaction, or for one that is gone, reads the document and the links again", /^\| `taken:` \| .*First read `handover\.json` there whole again, and the `issue` of each follow-up in its `report\.json`/m],
     ["what it took over is said by number and kind, in the document's language", /^1\. .*in one or two sentences, by number and kind.*`lang`/m],
-    ["the issues are filed without asking, once, and the old report shows them", /^2\. .*do not ask again\. One that has an `issue` in that folder's `report\.json` is filed\..*\[cleanup\.md\]\(cleanup\.md\), "Closing the hub", step 5, says/m, /^   - Write each link into its `issue` there before you go on to the next\..*`report\.cjs .*`pages\.cjs .*Change nothing else there/m],
+    ["the issues are filed without asking, once, and the old report shows them", /^2\. .*asks for something else than its option.*ask the developer which of the two they mean before you act on that entry.*do not ask again\. One that has an `issue` in that folder's `report\.json` is filed\..*\[cleanup\.md\]\(cleanup\.md\), "Closing the hub", step 5, says/m, /^   - Write each link into its `issue` there before you go on to the next\..*`report\.cjs .*`pages\.cjs .*Change nothing else there/m],
     ["an issue whose link was lost is found by a line of its own, never by its title", /^   - \*\*Its last line\*\* is `<!-- hand-over <id>, follow-up <n> -->`, with the id the command printed and the `n` of the entry\. Write neither the slug nor a path of this computer into an issue; the place in the repo \(`file:line`\) stays\. On `id: none` write no such line, and before you file any, ask which of the issues are filed already\.$/m, /^   - \*\*Before you file one\*\*, look for that line in the repo you file it in, as the same account: `gh issue list .*--state all .*contains\("<that line>"\).*write that link and file no second one\. One with a like title and without the line is not it/m, /^   - \*\*The repo and the account\*\* .*the item's own `repo`.*`state\.js`.*`archive\.js`.*`ghUser`/m],
     ["the text of an issue stays out of the closed folder", /^   - \*\*Its text\*\* goes into a temporary file outside that folder, .*delete/m],
     ["what leads to work is a confirmed line with the developer's words, and no question", /^3\. .*confirmed line of the new spec, with its option, the `note` word for word, the place.*`evidence`/m, /^3\. .*"Is a hub worth it here\?".*as for any other work/m, /^3\. .*shows these lines as decided at the last close, says that each can still be changed, and asks none of them/m],
@@ -173,6 +202,6 @@ test("Stable has none of it before a promotion", () => {
 whileExperiment(FEATURE, "the patch applies to Stable alone, changes these files and no other, and the preview's guide says what it is", () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, "tools/package-canary.cjs"), "--promotion", FEATURE], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["references/handover.md", "references/start.md", "scripts/takeover.cjs"]);
+  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["references/handover.md", "references/start.md", "scripts/takeover.cjs", "references/staging.md"]);
   assert.match(fs.readFileSync(path.join(ROOT, "canary/README.md"), "utf8"), /^`take-handover` .*It helps when /m);
 });

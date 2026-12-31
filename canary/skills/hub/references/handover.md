@@ -68,14 +68,14 @@ A hub that closes can write what was decided there into `handover.json` in its f
 | First word | What you do |
 |---|---|
 | `took:` | The document is yours: read `handover.json` in the folder it names whole, and do the steps below. `holds:` counts what stands in it |
-| `none:` | No hub handed anything over under this slug: go on with the start as if this section were not there |
+| `none:` | No hub handed anything over under this slug: go on with the start as if this section were not there. For a stage of a project that is [staging.md](staging.md), "Starting a stage", which looks in the folder of the stage before it |
 | `taken:` | A session took it before. When that was you, before a compaction, go on where you were. Otherwise say so in one sentence, with the time, and ask how to go on: in that session where it is still open, or here, by the steps below, where it is gone. First read `handover.json` there whole again, and the `issue` of each follow-up in its `report.json`: a summary holds neither word for word |
 | `several:`, `cannot read:`, `cannot take:` | Say in one sentence that you cannot take over what the last close decided, and why, and ask how to go on |
 
 Never take over a part of a document by guess. `handover.taken` in that folder says that a session took the document, when, and under which slug.
 
 1. **Say what you took over**, in one or two sentences, by number and kind: how many issues to file, how much to do, and how much is still to decide. Write in the document's language from this message on: `lang`, where `en` stands for every language but Korean, so go by its texts then.
-2. **File the issues.** Read each `note` first: words that ask for something else than the option count as the same words in the chat. The developer decided on each `work` entry that asks for an issue: do not ask again. One that has an `issue` in that folder's `report.json` is filed. File each other one as [cleanup.md](cleanup.md), "Closing the hub", step 5, says, but for this:
+2. **File the issues.** Read each `note` first: its words count as the same words in the chat, and where it asks for something else than its option, ask the developer which of the two they mean before you act on that entry. The developer decided on each `work` entry that asks for an issue: do not ask again. One that has an `issue` in that folder's `report.json` is filed. File each other one as [cleanup.md](cleanup.md), "Closing the hub", step 5, says, but for this:
    - **Its text** goes into a temporary file outside that folder, which you delete once the issue is filed.
    - **The repo and the account** are the same for every command here: the item's own `repo`, when that folder's `state.js` or `archive.js` gives it one, else the `repo` of the document, and the `ghUser` of that `state.js`, when it names one ([start.md](start.md), "Another gh account").
    - **Its last line** is `<!-- hand-over <id>, follow-up <n> -->`, with the id the command printed and the `n` of the entry. Write neither the slug nor a path of this computer into an issue; the place in the repo (`file:line`) stays. On `id: none` write no such line, and before you file any, ask which of the issues are filed already.

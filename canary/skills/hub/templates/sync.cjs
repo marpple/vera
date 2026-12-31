@@ -679,6 +679,11 @@ const ROOM = { // 이 after a digit or letter that is read with a final consonan
   ko: (n, ids) => `동시 작업에 여유가 ${n}자리 있고 ${ids}${/[013678lmnr]$/i.test(ids) ? "이" : "가"} 기다립니다`,
   en: (n, ids) => `There is room for ${n} more worker${n > 1 ? "s" : ""}, and ${ids} wait${ids.includes(",") ? "" : "s"}`
 };
+// By `closing` in state.js a hub waits for the developer at its close: decisions are left on its closing page, or the session it opened did not take
+// its hand-over and they say how it goes on. tookLate: since when that session has it all the same, else 0. Nothing else tells the hub that it can close.
+const waitsAtEnd = S => S.closing?.left > 0 || S.closing?.session === "failed";
+const TOOK = 'the hand-over of this hub, which a new session took (close as references/cleanup.md, "It did not take it", says)';
+const tookLate = S => { try { return S.closing?.session === "failed" ? fs.statSync(path.join(HUB, "handover.taken")).mtimeMs : 0; } catch { return 0; } };
 const UNCLOSED = { ko: "마무리가 끝나지 않았습니다", en: "The close is not finished" };
 function undone(S, hub, found) {
   if (S.closed) return [];
@@ -712,10 +717,12 @@ function undone(S, hub, found) {
   if (ids ? !same : wakes.free && !(same && wakes[FREE + wakes.free.at])) keep("free", ids ? { of, at: Date.now() } : undefined);
   if (ids) add(FREE + wakes.free.at, wakes.free.at, `${free} free place${free > 1 ? "s" : ""} for ${ids}`, (ROOM[S.lang] || ROOM.ko)(free, ids), FREE_MS);
   // The close: every PR item is merged, nobody is at work and no decision is open. The hub closes itself, so nobody else notices one that was cut off.
-  // Not while `closing` in state.js says that it waits for the developer: decisions are left on its closing page, and it closes after the answer.
+  // Not while it waits for the developer (waitsAtEnd): it closes after the answer.
   // A row left of a merged item's worker does not count as work, whatever its tone: cleaning it up is the first step of the close (references/cleanup.md, "Closing the hub").
-  const prs = ownLanes(S).flat(), ends = !(S.closing && S.closing.left > 0) && prs.length > 0 && prs.every(i => i.status === "merged") && !open.length && !rows(S.workers).some(w => w.tone === "active" && !prs.some(i => String(i.id) === String(w.item)));
+  const prs = ownLanes(S).flat(), ends = !waitsAtEnd(S) && prs.length > 0 && prs.every(i => i.status === "merged") && !open.length && !rows(S.workers).some(w => w.tone === "active" && !prs.some(i => String(i.id) === String(w.item)));
   if (ends !== !!wakes.close) keep("close", ends ? Date.now() : undefined);
+  const took = tookLate(S);
+  if (took) add("taken " + took, took, TOOK + ",", UNCLOSED[S.lang] || UNCLOSED.ko);
   if (ends) add(CLOSE + wakes.close, wakes.close, 'the close of this hub, whose every item is merged (finish it as references/cleanup.md, "Closing the hub", says),', UNCLOSED[S.lang] || UNCLOSED.ko, FREE_MS);
   return out.sort((a, b) => a.from - b.from || a.at - b.at);
 }
@@ -1217,6 +1224,7 @@ function waitLines(S, workers, vera, now = Date.now()) {
   // A line this new waits for the next look: an older line of another worker may still be on its way, and lastMsgAt would pass it.
   const isNew = at => ms(at) > after && !(now >= ms(at) && now - ms(at) < APP_SETTLE_MS);
   const out = vera.filter(v => ids.has(v.item) && isNew(v.at)).sort((a, b) => ms(a.at) - ms(b.at)).map(veraLine);
+  if (tookLate(S)) out.push(`${new Date(tookLate(S)).toISOString()} ${TOOK}`);
   // A worker whose turn ended after lastMsgAt without ask, question, or done (turnKind) stopped on its own, whenever that happened,
   // unless a background command, agent, or workflow it started still runs: that one's end starts its next turn.
   // A task with no end stops counting after an hour, and the worker stopped then: the line takes that time, so a hub that
@@ -1917,9 +1925,10 @@ function answerRequest(req, res) {
         if (about === "walk") { if (b.round !== t.i.walkthrough || b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" }); Object.assign(a, { round: b.round, diff: b.diff }); }
         if (about === "merge") { if (b.shownHash !== shownHash(s, about, t.i)) return end(409, { why: "changed" }); a.shownHash = b.shownHash; }
       } else if (b.kind === "close") {
-        const { why, answers } = closeSaid(t.d, b.answers);
+        const { why, answers } = closeSaid(t.d, b.answers), then = b.then === undefined ? "close" : b.then; // how the close goes on: a new session takes what leads to work, or the hub only closes
         if (why) return end(409, { why });
-        a.answers = answers;
+        if (then !== "close" && !(then === "go-on" && answers.some(a => rows(t.d.find(e => e.n === a.n).options).some(o => o.name === a.option && o.does === "work")))) return end(409, { why: "then" });
+        Object.assign(a, { answers, then });
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
         a.text = text;
@@ -2713,7 +2722,7 @@ function writeLive(live) {
     // While the hub waits at its close: the report it takes the decisions for. A page can offer an answer for that one alone, and none with a sync that does not write this.
     // One of the two files cut off in the middle of a write changes nothing of it.
     try { const t = todoFor(readState(), "close", "close"); if (t) live.asked = closeAsked(t.d); else delete live.asked; } catch { if (lastLive?.asked) live.asked = lastLive.asked; }
-    // Once the hub has them: what became of each question, with the link of an issue it filed, for a page that was built before.
+    // Once the hub has them: what became of each question, with the link of its issue once a session filed one, for a page that was built before.
     try { if (readState().closing?.left === 0) live.became = rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).map(({ n, title, issue, answer }) => ({ n, title, issue, answer })); else delete live.became; } catch { if (lastLive?.became) live.became = lastLive.became; }
     lastLive = live;
   }
@@ -2777,7 +2786,7 @@ async function syncOnce(withGh) {
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
   // A hub that waits for the decisions at its close left nothing undone. Once its session is gone, as hubState() noted in an earlier cycle and this one's ps still says, nobody takes the answer: from then on the wait itself is overdue.
-  const alone = S.closing?.left > 0 && wakes.gone && !rows(result(ps).worktrees).some(w => rows(w.agents).some(x => x.address === hubHandle || wakes.pane && x.paneKey === wakes.pane && !x.parentPaneKey)) ? [{ key: "left " + wakes.gone, at: wakes.gone, due: wakes.gone + LATE_MS, from: wakes.gone, what: "", say: UNCLOSED[S.lang] || UNCLOSED.ko }] : [];
+  const alone = waitsAtEnd(S) && wakes.gone && !rows(result(ps).worktrees).some(w => rows(w.agents).some(x => x.address === hubHandle || wakes.pane && x.paneKey === wakes.pane && !x.parentPaneKey)) ? [{ key: "left " + wakes.gone, at: wakes.gone, due: wakes.gone + LATE_MS, from: wakes.gone, what: "", say: UNCLOSED[S.lang] || UNCLOSED.ko }] : [];
   if (ps && S.runId && (runShow || hubHandle)) [hubSession, toWake] = hubState(ps, hubHandle, [...undone(S, hub, discovered), ...alone].sort((a, b) => a.from - b.from), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
   // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
   if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];

@@ -98,6 +98,18 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(h.saved(), []);
   });
 
+  test(`${name}: the answer says how the close goes on: go-on only where an answer leads to work, close without a word of it, and nothing else`, async t => {
+    const h = await hub(t, root), none = said([1, LATER], [2, LATER]);
+    for (const [what, body] of [["another word", { then: "later" }], ["no word", { then: "" }], ["true", { then: true }], ["null", { then: null }], ["no work in any answer", { then: "go-on", answers: none }]]) assert.deepEqual(await h.post(body), [409, "then"], what);
+    assert.deepEqual(h.saved(), []);
+    for (const [then, answers, saved] of [["go-on", BOTH, "go-on"], ["close", BOTH, "close"], ["close", none, "close"], [undefined, BOTH, "close"]]) {
+      assert.deepEqual(await h.post({ then, answers }), [201, undefined], `${then}`);
+      const [a, ...more] = h.feedback();
+      assert.deepEqual([a.then, a.answers, h.read(`answers/${a.id}.json`).then, more], [saved, answers, saved, []], `${then}`);
+      assert.deepEqual([h.build("--answers", a.id), h.run("sync.cjs", "--answered", a.id)], [OK, `answered ${a.id}`]);
+    }
+  });
+
   test(`${name}: a report that cannot be read sets no saved answer aside, and the answer is there as it was once the file is whole`, async t => {
     const h = await hub(t, root), asked = h.asked(), file = h.at("report.json"), whole = fs.readFileSync(file, "utf8"), seen = () => [h.feedback().map(a => [a.answers, a.stale, a.closed]), h.saved().map(f => f.slice(36))];
     assert.deepEqual(await h.post(), [201, undefined]);
@@ -153,7 +165,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: the standard options say what holds at this close, and a report from before still counts as having them`, async t => {
-    for (const [lang, now, before] of [["en", ["Files the issue in the repo. It fixes nothing.", "It stays open, and the hub closes."], ["A new session files the issue in the repo. It fixes nothing.", "It goes into the hand-over as open, and the hub closes."]], ["ko", ["저장소에 이슈를 만듭니다. 고치지는 않습니다.", "정하지 않은 일로 남기고 허브는 닫습니다."], ["새 세션이 저장소에 이슈를 만듭니다. 고치지는 않습니다.", "인계 문서에 미결로 넘기고 허브는 닫습니다."]]]) {
+    for (const [lang, now, before] of [["en", ["A new session files the issue in the repo. It fixes nothing.", "It goes into the hand-over as open, and the hub closes."], ["Files the issue in the repo. It fixes nothing.", "It stays open, and the hub closes."]], ["ko", ["새 세션이 저장소에 이슈를 만듭니다. 고치지는 않습니다.", "인계 문서에 미결로 넘기고 허브는 닫습니다."], ["저장소에 이슈를 만듭니다. 고치지는 않습니다.", "정하지 않은 일로 남기고 허브는 닫습니다."]]]) {
       const h = await hub(t, root, { sync: false, lang }), texts = () => { const o = h.read("report.json").followUps[0].options; return [o[0].text, o.at(-1).text]; };
       h.edit(r => { r.followUps[0].options = []; }); h.build();
       assert.deepEqual(texts(), now, lang);
@@ -360,6 +372,9 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(h.chat(JSON.stringify([{ n: 1, title: "First", option: FIX, by: "self", note: WORDS }])), OK);
     const then = await until("the changed answer in live.js", () => h.live()?.became?.[0].answer.option === FIX && h.live());
     for (const page of [at, other, late]) for (const answers of [[], a]) for (const closed of [false, true]) assert.deepEqual((await shows(page, { ...then, answers: [].concat(answers) }, { closing: { left: 0 }, closed }))[0], [`${SAME} ${WORDS}`, TOOK], `changed in the chat, closed: ${closed}`);
+    // The chat settled the first question alone, while the page had sent both: no tab shows an answer the report does not hold, also while the sync still lists what was sent.
+    const one = { ...then, became: then.became.map(({ answer, ...e }) => e.n === 2 ? e : { ...e, answer }) };
+    for (const page of [at, other, late]) for (const answers of [[], [a]]) assert.deepEqual((await shows(page, { ...one, answers }, { closing: { left: 0 } }))[0], [`${SAME} ${WORDS}`, ""], "settled in the chat");
     // It is about the report the page was built from: one with another question under that number changes nothing there.
     assert.equal((await shows(at, { ...now, became: [{ ...now.became[1], title: "Another", issue: "https://example.com/issues/11" }] }, { closing: { left: 0 } }))[1], true);
     h.write({ closing: { left: 0 }, closed: true });
@@ -427,7 +442,7 @@ for (const { name, root } of copies(NAME)) {
 
   test(`${name}: where the page takes no answer it is to read, says why in one line, and shows no draft as decided`, async t => {
     const h = await hub(t, root, { sync: false }), stored = {}, first = await open(h, { stored }), out = { id: "a", kind: "close", ref: "close", answers: BOTH };
-    assert.match(first.line(), /^Decide them one at a time, or take the hub's recommendation for one, a group or all that is left\. .*files? the issues.*new session/);
+    assert.match(first.line(), /^Decide them one at a time, or take the hub's recommendation for one, a group or all that is left\. .*hand-over document.*issues too.*new session/);
     await first.press(1, "pick", 0);
     for (const [why, o, line, now] of [["no sync", { live: null }, /takes no answer.*in the hub chat/], ["a sync that stopped", { live: { at: new Date(Date.now() - 180000).toISOString() } }, /takes no answer.*in the hub chat/], ["an older sync", { live: { asked: undefined } }, /takes no answer.*in the hub chat/], ["another report", { live: { asked: "0" } }, /newer page/],
       ["sent from another page", { live: { answers: [out] } }, /^Your answers are with the hub/, [FIX, LATER]], ["taken by the hub", { state: { closing: { left: 0 } } }, /^The hub has your answers/], ["closed", { state: { closed: true } }, /^The hub is closed/], ["no close yet", { state: { closing: undefined } }, /^This page is to read only/]]) {

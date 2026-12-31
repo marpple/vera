@@ -36,7 +36,7 @@ window.HUB_STATE = {
   approvals: "",             // "plannotator" | "chat": where the developer approves the spec, the plan, walkthroughs, and merges (references/approvals.md); "" or absent = not asked yet
   lang: "en",                // "ko" or "en": the page's own labels; the hub's sentences follow SKILL.md, "Language"
   // lookAgain: { at: "2026-11-09 17:40", why: "CI of N1's PR" }: only while you wait for something that sends you no message. On Orca sync.cjs wakes you at that local time, once (SKILL.md, "Loop"); remove it when you have looked.
-  // closing: { left: 3 }: only at the close, once closing.html is there: how many decisions wait on it for the developer. The hub stays open while it is above 0 (references/cleanup.md, "A hub that waits").
+  // closing: { left: 3 }: only at the close, once closing.html is there: how many decisions wait on it for the developer. The hub stays open while it is above 0 (references/cleanup.md, "A hub that waits"). After the answer, beside it: then, session, line, why (references/dashboard.md, "The close in state.js").
   closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
   // Every sentence in this file is read by the developer: write it by references/dashboard.md.
   // ask: one sentence saying which of the developer's to-dos comes first and why. Empty with no to-do or only one:

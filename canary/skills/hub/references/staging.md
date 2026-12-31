@@ -95,6 +95,11 @@ A stage's state is not written in the table, because a hub from an older version
 
 A stage can start when every stage it needs is closed and its hub folder does not exist yet or holds no `state.js`, and no other stage of the project is running (unless the developer asks to run both). Stage 1 starts in the session that cut the project, once the developer confirms the stages: that session prepares it and hands it over ([handover.md](handover.md)). If that session ends before stage 1's folder exists, stage 1 starts like a later stage. Start every later stage only in a new session: the developer opens it, or you open it for them when they ask ([Closing a stage](#closing-a-stage)).
 
+**What the stage before it handed over.** Before you hold this stage against that, take the document of the nearest stage before it in `Order:` that was not dropped: `node <this skill's folder>/scripts/takeover.cjs <root>/_hub-canary/ <this stage's folder name> --from <that stage's folder name> --take`. Act on its first word as [handover.md](handover.md), "Taking over from a closed hub", says, but for this:
+- `took:`: that hub closes once it sees that you took it. Wait for that before anything else: `for i in $(seq 20); do node <this skill's folder>/scripts/stagecheck.cjs <project file> | grep -q ' <n> closed' && break; sleep 5; done`, with that stage's number as `<n>`, up to three times. When it is not closed after that, say so, name what that hub shows, and start nothing.
+- The document stands in place of the follow-ups of its `report.md` in step 1 below: what leads to work is a confirmed line of this stage, and only what was put off or not answered goes under open questions. An item that did not merge is asked about as step 1 says. The steps 3 and 6 there do not decide whether this stage is built: it is a hub by decision.
+- `none:`: that hub wrote none, and step 1 reads its `report.md`.
+
 Before you build a stage's folder, run `node <this skill's folder>/scripts/stagecheck.cjs <project file>`, and start only a stage that its `next:` part names: on a `problem:`, fix the project file first, and never start from a refused one.
 
 When the developer asks for a stage that cannot start, name what it waits for (the stages it needs that are not closed, or the stage of the project that is running), offer to resume a running one or start a startable one, and build no folder.
@@ -262,7 +267,9 @@ That `base` is no raise: the one keep of your own is still yours after it.
 
 ## Closing a stage
 
-The last stage can wait for the developer before it closes ([cleanup.md](cleanup.md), "A hub that waits"). Leave `Status:` as it is while `closing` still waits: the project is closed when this hub is.
+A stage waits for the developer before it closes, as every hub does ([cleanup.md](cleanup.md), "A hub that waits"). Leave `Status:` as it is while `closing` still waits: the project is closed when this hub is.
+
+**Going on with the next stage.** Write the verdicts below and run `stagecheck.cjs <project file> --close <n>` before the question of the close. `go-on` hands over to the first stage its `next:` part names, or to the one of them that the developer names. Its session starts with `/vera-canary:hub <project-slug>-s<n>-<stage-slug>`: write that as `line` in place of the document's. That answer is the developer's word to open it. When the part names none, offer only `close` and say what the next stage waits for: a page's `go-on` then counts as `close`. After the last stage the document has a line of its own, as every hub's.
 
 Before you set `closed: true` ([cleanup.md](cleanup.md), "Closing the hub", step 3), update the project file's "Carried forward", checking it against the amendments in `spec.md` and the answered decisions in `state.js`, `archive.js`, and `log.md`. It names every item of this stage that did not merge (parked, dropped), every criterion of its row that is not met, and the follow-ups the final report will list. When every other stage is closed or dropped, set `Status: closed` right before `closed: true`. Otherwise the final report names, before its last sentence, the stages that can start now (when none can, say what each remaining stage waits for) and: "open a new session and run this skill, or ask me to open it". Never start the next stage yourself, at any autonomy level: a new session starts with an empty context, and the developer must confirm the deploys the stage waits for before the items that need them start.
 
