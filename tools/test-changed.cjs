@@ -11,8 +11,9 @@
 // - each test file that changed, and each test that names it: one test file runs another for the preview;
 // - each test that names a changed file: its base name and, for a file in a folder, the top folder of its path. A test
 //   reads or runs the files it names, and reaches a file of canary/ or .github/ only by naming that folder. What a test
-//   requires from this folder (helpers.cjs) counts as its own text;
+//   requires from this folder (helpers.cjs) counts as its own text, but not git-env.cjs, which every test loads;
 // - for a change under tools/canary/, each test that names the packager, which builds the preview from that folder;
+// - each test that lists a folder a changed file is in: it can hold a rule over every file there and name none of them;
 // - the tests that read the repo as a whole, since a file added, removed or renamed is theirs to see.
 // For a file of either runtime this is a first pass. A test also reads files it never names, through a script that loads
 // another one or through the packager: in one traced run on 2026-12-25 the tests read repo files 1,111 times, and this
@@ -27,11 +28,37 @@ const path = require("node:path");
 // What these read is every guide, every template and the size of the skill: they run in a second or two.
 const ALWAYS = ["agents-md", "repo-setup", "readme", "size-budget", "template-copies"].map((name) => `tests/${name}.test.cjs`);
 
+// What each other test lists with readdirSync: a file changed or added below one of these folders is one it reads. The
+// folders are as narrow as the test's own, since some of these tests take most of a minute. A test that lists a folder
+// without a row here fails: tests/git-env.cjs, which every test loads first, stops it.
+const FOLDERS = {
+  "channel": ["tests"], "git-env": ["tests"], "sync-ends": ["tests"],
+  "codex": ["skills/hub/references"], "findhub": ["skills/hub/references"], "worker-model": ["skills/hub/references"],
+  "allow": ["skills/hub/references", "canary/skills/hub/references"],
+  "canary": ["skills", "hooks", "canary/skills/hub", "canary/hooks"],
+  "canary-check-turns": ["skills/hub", "canary/skills/hub"],
+  "canary-doc-page": ["skills/hub/templates", "canary/skills/hub/templates"],
+  "canary-item-servers": ["skills/hub", "canary/skills/hub"],
+  "canary-stage-review": ["skills/hub/references", "canary/skills/hub/references"],
+  "canary-talk-web": ["canary/skills/hub/references"],
+  "doctor": ["skills/hub/templates"],
+  "manifests": ["skills", "canary/skills"],
+  "no-ci": ["skills/hub/references", "canary/skills/hub/references"],
+  "prune": ["skills/hub/references", "skills/hub/scripts", "canary/skills/hub/pages", "canary/skills/hub/references", "canary/skills/hub/scripts"],
+  "sandbox-run": ["skills/hub/templates", "tools/sandbox-seeds"],
+  "skill-text": ["skills", "hooks", "canary/hooks", "canary/skills/hub/references", "canary/skills/hub/scripts", "canary/skills/hub/templates"],
+  "statecheck": ["skills"],
+  "statefile": ["skills/hub/scripts"],
+  "walkthrough": ["skills/hub/templates"],
+  "walkthrough-canary": ["canary/skills/hub/templates"],
+};
+const within = (file, folder) => file === folder || file.startsWith(`${folder}/`);
+
 const PACKAGER = "tools/package-canary.cjs", PACKAGER_READS = "tools/canary/";
 
 // tests: [[path, text]] of every test file. Returns { run: the picked paths in order, unnamed: the changed files that
 // no test names }. tests/ is where the tests are, so it is no folder a test has to name.
-function pick(changed, tests) {
+function pick(changed, tests, folders = FOLDERS) {
   const picked = new Set(), unnamed = [];
   const isTest = (file) => /^tests\/[^/]+\.test\.cjs$/.test(file);
   const names = (text, file) => { const top = file.includes("/") ? file.split("/")[0] : ""; return text.includes(path.posix.basename(file)) && (!top || top === "tests" || text.includes(top)); };
@@ -41,6 +68,7 @@ function pick(changed, tests) {
     const read = file.startsWith(PACKAGER_READS) ? [file, PACKAGER] : [file];
     const naming = tests.filter(([test, text]) => test !== file && read.some((f) => names(text, f))).map(([test]) => test);
     for (const test of naming) picked.add(test);
+    for (const [name, own] of Object.entries(folders)) if (own.some((folder) => within(file, folder))) picked.add(`tests/${name}.test.cjs`);
     if (!naming.length && !isTest(file)) unnamed.push(file);
   }
   if (changed.length) for (const test of ALWAYS) picked.add(test);
@@ -51,7 +79,7 @@ function pick(changed, tests) {
 // A test file's text with the text of what it requires from its own folder.
 function textOf(file) {
   const text = fs.readFileSync(file, "utf8");
-  const local = [...text.matchAll(/require\("(\.\/[\w./-]+)"\)/g)].map((m) => path.join(path.dirname(file), m[1])).filter((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+  const local = [...text.matchAll(/require\("(\.\/[\w./-]+)"\)/g)].map((m) => path.join(path.dirname(file), m[1])).filter((p) => path.basename(p) !== "git-env.cjs" && fs.existsSync(p) && fs.statSync(p).isFile());
   return [text, ...local.map((p) => fs.readFileSync(p, "utf8"))].join("\n");
 }
 
@@ -75,4 +103,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { pick, textOf, ALWAYS };
+module.exports = { pick, textOf, within, ALWAYS, FOLDERS };
