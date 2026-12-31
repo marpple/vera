@@ -510,7 +510,7 @@ test("after the verdict the hub saves it as it came, runs verdict.cjs, and sends
   for (const part of after.split("body=$(").slice(1)) assert.ok(part.includes(") && "), part.slice(0, 80));
   assert.match(after, /A `cannot parse:` line is not a message, so never send it/);
   assert.match(after, /The non-blocking findings stay in the saved verdict, `<hub>\/reviews\/<id>-r<n>\.md`/);
-  assert.match(readSkill("references/cleanup.md"), /the non-blocking findings in the saved verdicts under `<hub>\/reviews\/`/);
+  assert.match(readSkill("references/cleanup.md"), /`followUps` starts with an entry for each finding nobody fixed/); // report.cjs reads them there (tests/report.test.cjs)
   assert.match(after, /Both commands print `ok:` with the verdict and the counts \(`record` adds the rounds the file now holds, `; rounds 1, 2`: when a review round before this one is missing from that list, write it back by hand from its saved verdict in `<hub>\/reviews\/`\), then the number, the place and the first words of every blocking finding \(`1\. <file>:<line> — <first words>…`\): the script prints no more, and the rest of a finding stays in the saved file: on PASS you read no finding, and on CHANGES you read only the blocking lines of that file, and only when you must judge them \(an overrule in steps 5 and 6, or step 7's check\)\./);
   const gate = after.indexOf("First see whether the developer's language is the PR language");
   assert.ok(gate > 0 && gate < after.indexOf("verdict.cjs record"), "the language condition comes before the record command");

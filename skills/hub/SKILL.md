@@ -110,7 +110,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 | `archive.js` | `archive.cjs`: the history it moved out of `state.js` ("Start or resume"); never edited by you; read by the pages, and by you at the close |
 | `state.good.js`, `state.good.1.js`, `state.good.2.js` | `statecheck.cjs`: copies of `state.js` that passed; never edited by you |
 | `starts.json` | `startcheck.cjs`: its `ok:` lines |
-| `report.md` | you, at the close: the final report as given in the chat ([references/cleanup.md](references/cleanup.md), "Closing the hub") |
+| `report.md`, `report.json` | `report.cjs`, at the close: the final report, in your words ([references/cleanup.md](references/cleanup.md)) |
 | `live.js`, `sync.pid`, `sync.log`, `sync.port` | `sync.cjs`: worker activity, prompt waits, and CI, every 15-60 s; `sync.port` is the port on `127.0.0.1` where it takes the dashboard's "Open session" request, which shows a worker's worktree in Orca |
 | `wakes.json` | `sync.cjs`: how often and when it woke you for what was overdue |
 | `md/<path>.js` | `sync.cjs`: a copy of each Markdown file the pages link, which `doc.html?f=<path>` draws; never edited by you |

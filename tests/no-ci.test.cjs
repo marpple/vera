@@ -189,7 +189,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     const waits = files.flatMap(f => read(f).split("\n").filter(l => /green CI|CI is green|green `?worker_done|green parent/.test(l) && !l.includes("no-ci.md")).map(l => [f, l]));
     assert.deepStrictEqual(waits.filter(([f, l]) => !ELSEWHERE.some(([file, start]) => file === f && l.startsWith(start))).map(([f, l]) => `${f}: ${l.slice(0, 80)}`), []);
     const PLACES = [["SKILL.md", "| `worker_done` succeeded, first report"], ["SKILL.md", "| `worker_done` succeeded, follow-up"], ["SKILL.md", "| `worker_done` failed |"], ["SKILL.md", "2. Compute the changed-lines hash at the pushed head"],
-      ["references/splitting.md", "- An item **can start**"], ["references/review.md", "a green `worker_done` at this head"], ["references/cleanup.md", "Final report per item"],
+      ["references/splitting.md", "- An item **can start**"], ["references/review.md", "a green `worker_done` at this head"], ["references/cleanup.md", "names each one no CI ran for"],
       ["references/merging.md", "Ask for approval only for an item"], ["references/merging.md", "- No check has reported on the PR"], ["references/merging.md", "says no check has reported yet"], ["references/merging.md", "the preflight passing on green CI"]];
     assert.deepStrictEqual(PLACES.filter(([f, words]) => !/no-ci\.md/.test(line(f, words))), []);
   });
