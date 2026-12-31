@@ -10,7 +10,7 @@ Vera ships the hub skill for Claude Code and Codex as the stable plugin and a se
 
 ## Check
 
-- Before you push, run `node tools/test-changed.cjs` from the repo root: it runs the test files that changed, those that name a file you changed, and those that read the repo as a whole. The whole suite, `node --test`, is CI's to run. Run it yourself only where CI cannot, or to look for a failure CI showed: beside the test runs of other sessions it takes many minutes and fails in tests your change never touched.
+- Before you push, run `node tools/test-changed.cjs` from the repo root: it runs the test files that changed, those that name a file you changed, those that list a folder you changed a file in, and those that read the repo as a whole. The whole suite, `node --test`, is CI's to run. Run it yourself only where CI cannot, or to look for a failure CI showed: beside the test runs of other sessions it takes many minutes and fails in tests your change never touched.
 - CI runs `node --test` on macOS, where the developers work, with Node 26 alone, in two halves at the same time (`node --test --test-shard`), and there is no build step. The required check, `test`, passes when both passed. No test runs on Linux.
 - Node 26 is the newest LTS line. CI does not run Node 22, the oldest version Vera supports: a second version takes as many of the few macOS runners again, and pull requests wait for them. A fault that only an older Node shows is found by a report, and it is still a bug to fix.
 - The oldest Node Vera supports is the oldest release line Node.js still maintains. `MIN_NODE` in `skills/hub/scripts/preflight.cjs` holds the number and says when it moves; `tests/agents-md.test.cjs` fails until every place that repeats it follows.
