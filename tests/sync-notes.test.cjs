@@ -112,9 +112,11 @@ test("notes ignores other message types and bodies without the line", () => {
 });
 
 test("notes accepts the line indented, in a list, and in bold", () => {
-  for (const body of ["   SUMMARY: 가", "- SUMMARY: 가", "1. SUMMARY: 가", "**SUMMARY:** 가", "intro\n  - **SUMMARY:** 가"]) {
+  for (const body of ["   SUMMARY: 가", "- SUMMARY: 가", "1. SUMMARY: 가", "**SUMMARY:** 가", "**SUMMARY: 가**", "SUMMARY: 가", "intro\n  - **SUMMARY:** 가"]) {
     assert.strictEqual(run([msg(1, "status", "S1", body)]).S1.text, "가", body);
   }
+  for (const [body, text] of [["**SUMMARY: The limit works.** More.", "The limit works."], ["SUMMARY: The **limit** works.", "The **limit** works."], ["SUMMARY: It keeps **ten**", "It keeps **ten**"], ["SUMMARY: It covers src/**", "It covers src/**"]])
+    assert.strictEqual(run([msg(1, "status", "S1", body)]).S1.text, text, body);
 });
 
 test("notes marks fresh only for messages after the given sequence", () => {

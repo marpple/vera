@@ -94,7 +94,8 @@
    node <hub>/sync.cjs --wait   claude-app only: never touches sync.pid and writes only wait.pid; exits 0 once a worker has
                                 something for the hub, printing one line each, after its time: a VERA message newer than state.js
                                 lastMsgAt, or "stopped <item>: <its last text>" for a worker whose turn ended after lastMsgAt
-                                without ask, question, or done, while no background command, agent, or workflow it started
+                                without ask, question, or done (a status after an ask or a question ends no wait for its
+                                answer, one after a done does), while no background command, agent, or workflow it started
                                 still runs (one with no end after an hour counts as gone); exits 1 when state.js stays unreadable, 2 when the hub is not
                                 claude-app. One wait per hub folder (wait.pid): a new one replaces the running one, which exits 3
                                 and prints nothing; one ended from outside exits 143. Each VERA line is followed by its
@@ -483,7 +484,8 @@ const NOT_FOR_CARD = /https?:\/\/|\b(?=[a-f]*\d)(?=\d*[a-f])[\da-f]{7,40}\b/; //
 function firstSentence(line) {
   const text = flat(line, Infinity);
   const end = [...text.matchAll(SENTENCE_END)].find(m => m[0][0] !== "." || !NO_END.test(text.slice(0, m.index)));
-  const first = end ? text.slice(0, end.index + end[0].length) : text;
+  const cut = end ? text.slice(0, end.index + end[0].length) : text;
+  const first = cut.split("**").length % 2 ? cut : cut.replace(/(?<![\s/])\*\*$/, ""); // a mark with no partner: the line was bold from before SUMMARY:. The one of a path (src/**) stays
   return first.length > NOTE_CHARS || NOT_FOR_CARD.test(first) ? "" : first;
 }
 
@@ -909,7 +911,7 @@ function bgEnded(c, text, queued) {
     if (queued) c.notices.set(id, queued); else c.notices.delete(id);
   }
 }
-const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+=\S+)*)\s*(?::\s*(.*))?$/;
+const VERA = /^VERA\s+(status|ask|question|done)\s+([A-Za-z0-9_-]+)((?:\s+[a-z]+=[^\s:]+)*)\s*(?::\s*(.*))?$/;
 const VERA_TYPE = { status: "status", ask: "ask", question: "question", done: "worker_done" }; // VERA kind → Orca type
 const ms = t => { const v = Date.parse(t || ""); return Number.isFinite(v) ? v : 0; };
 
@@ -921,7 +923,7 @@ function parseVera(text, at) {
   if (from < 0) return null;
   const lines = all.slice(from);
   const m = lines[0].trim().match(VERA);
-  const opts = Object.fromEntries((m[3].match(/[a-z]+=\S+/g) || []).map(kv => kv.split("=")));
+  const opts = Object.fromEntries((m[3].match(/[a-z]+=[^\s:]+/g) || []).map(kv => kv.split("=")));
   const hit = SUMMARY_LINE.exec(lines.slice(1).join("\n"));
   const raw = m[4] || "";
   const subject = raw.startsWith(`${m[2]}:`) ? raw.slice(m[2].length + 1).trim() : raw; // Orca subjects already start with the id
@@ -966,7 +968,8 @@ function transcriptOf(worktree) {
 const transcripts = new Map();
 // A turn ends with at most one ask, question, or done for an item, so a second one in the same turn is that message written
 // again (a Stop hook asked it to rewrite its text, say), whatever its subject: keep the first one's time, so a hub that
-// handled it is not woken again, and take the later body. A status is never a rewrite: a turn can wait at two prompts.
+// handled it is not woken again, and take the later body. A status is never a rewrite: a turn can wait at two prompts. Nor is
+// a done with another outcome: the background check of a worker that reported success can end later, and red.
 const ENDS_TURN = new Set(["ask", "question", "done"]);
 // One assistant message can hold a status twice: in the echo call of rule 0 and as a text, which a worker on the old rule 0
 // writes and which may be the model's summary of the call. It counts once, in the call's words, and at the call's time when the
@@ -976,14 +979,16 @@ const ENDS_TURN = new Set(["ask", "question", "done"]);
 // of it, so it joins nothing.
 function addVera(c, v, call = false) {
   const t = c.turnVera;
-  if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
-  const near = call === null ? [] : c.heard.filter(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase);
+  if (t && ENDS_TURN.has(v.kind) && t.kind === v.kind && t.item === v.item && (!v.outcome || t.outcome === v.outcome)) { if (v.body) { t.body = v.body; t.summary = v.summary; } return; }
+  const near = call === null ? [] : c.heard.filter(h => h.call !== call && h.v.kind === v.kind && h.v.item === v.item && h.v.phase === v.phase && h.v.outcome === v.outcome);
   const copy = near.find(h => h.v.subject === v.subject && h.v.body === v.body) // the one with the same words
     || (call && near.length > 1 ? null : near[0]); // else a call takes the only one there is
   if (copy) { c.heard.splice(c.heard.indexOf(copy), 1); const twin = copy.v; if (call && (twin.subject !== v.subject || twin.body !== v.body)) c.joined.push(Object.assign(twin, { subject: v.subject, body: v.body, summary: v.summary, at: ms(v.at) > ms(twin.at) ? v.at : twin.at })); return; }
   if (call !== null && !near.length) c.heard.push({ v, call }); // a call that joined none of several is no copy of a later text either
   c.vera.push(v);
   c.turnVera = v;
+  // It waits on the hub, also while it reports a status in between. After a done such a status says that it works again: no answer is owed to it.
+  if (ENDS_TURN.has(v.kind)) c.waits = v; else if (c.waits && c.waits.kind === "done") c.waits = null;
 }
 // A line that starts a turn (never a message into the turn that runs, which is an attachment), an interrupt or a resume ends every
 // call before it: one still without a result then gets none (its session ended during the command, say), so it neither runs nor waits.
@@ -992,7 +997,7 @@ const TURN_GOES_ON = new Set(["tool_use", "pause_turn"]); // any other stop_reas
 function readTranscript(file) {
   let c = transcripts.get(file);
   const size = fs.statSync(file).size;
-  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null, heard: [], joined: [], lost: [], runs: new Set(), msg: null, msgVera: [] };
+  if (!c || size < c.offset) c = { offset: 0, rest: Buffer.alloc(0), at: 0, say: null, ended: false, endedAt: 0, open: new Map(), sent: new Map(), bg: new Map(), notices: new Map(), vera: [], turnVera: null, waits: null, heard: [], joined: [], lost: [], runs: new Set(), msg: null, msgVera: [] };
   if (size > c.offset) {
     const fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(size - c.offset);
@@ -1009,7 +1014,7 @@ function readTranscript(file) {
         const from = a.origin && a.origin.kind;
         // A message that arrives while a turn runs (the hub's reply to a worker its own task woke, or the developer's words) comes as this
         // attachment and not as a user line. It starts a new turn as one does: the next ask is a new one, not the last one written again.
-        if (a.type === "queued_command" && (from === "peer" || (a.commandMode === "prompt" && !a.isMeta))) { c.ended = false; c.turnVera = null; }
+        if (a.type === "queued_command" && (from === "peer" || (a.commandMode === "prompt" && !a.isMeta))) { c.ended = false; c.turnVera = c.waits = null; }
         if (a.type === "queued_command") bgEnded(c, typeof a.prompt === "string" ? a.prompt : JSON.stringify(a.prompt || ""), 0);
         if (a.type === "task_status" && a.taskId && a.status && a.status !== "running") c.bg.delete(String(a.taskId));
         continue;
@@ -1050,7 +1055,7 @@ function readTranscript(file) {
         const from = typeof o.origin === "string" ? o.origin : o.origin && o.origin.kind;
         if (from === "task-notification") bgEnded(c, text, 0);
         if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; c.stop = undefined; dropCalls(c); } // an interrupt ends the turn
-        else if (from === "peer") { c.ended = false; c.turnVera = null; dropCalls(c); } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
+        else if (from === "peer") { c.ended = false; c.turnVera = c.waits = null; dropCalls(c); } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
         else if (o.isMeta && /^Continue from where you left off\./.test(text)) dropCalls(c); // the line Claude Code writes when it resumes a session: no prompt, but no call before it runs
         else if (!o.isMeta && !/^\s*<(command-name|local-command-)/.test(text)) {
           c.ended = false; // local slash commands start no turn
@@ -1058,7 +1063,7 @@ function readTranscript(file) {
           // A compaction's summary is no prompt either: the worker still waits on what it asked.
           if (!o.isCompactSummary && !arr(content).some(b => b.type === "tool_result")) {
             dropCalls(c);
-            if (from !== "task-notification") c.turnVera = null;
+            if (from !== "task-notification") c.turnVera = c.waits = null;
           }
         }
         c.heard = []; // the assistant message before this line is over
@@ -1134,7 +1139,7 @@ function syncAppWorkers(S, errors) {
         at: c.at ? new Date(c.at).toISOString() : null,
         endedAt: c.ended && c.endedAt ? new Date(c.endedAt).toISOString() : null,
         state: open || !c.ended ? "working" : "idle",
-        turnKind: c.turnVera && c.turnVera.item === w.item ? c.turnVera.kind : null, // the last VERA kind of its latest turn: ask, question, or done means it waits on the hub
+        turnKind: c.waits && c.waits.item === w.item ? c.waits.kind : null, // its last ask, question or done since the hub or the developer wrote to it: it waits on the hub
         say: sayOf(c.say, !!open || !c.ended),
         stop: open || !c.ended ? undefined : c.stop,
         background: bg.length - gone.length, // background commands, agents, and workflows still running
@@ -1182,7 +1187,7 @@ function waitLines(S, workers, vera, now = Date.now()) {
   // A line this new waits for the next look: an older line of another worker may still be on its way, and lastMsgAt would pass it.
   const isNew = at => ms(at) > after && !(now >= ms(at) && now - ms(at) < APP_SETTLE_MS);
   const out = vera.filter(v => ids.has(v.item) && isNew(v.at)).sort((a, b) => ms(a.at) - ms(b.at)).map(veraLine);
-  // A worker whose turn ended after lastMsgAt without ask, question, or done stopped on its own, whenever that happened,
+  // A worker whose turn ended after lastMsgAt without ask, question, or done (turnKind) stopped on its own, whenever that happened,
   // unless a background command, agent, or workflow it started still runs: that one's end starts its next turn.
   // A task with no end stops counting after an hour, and the worker stopped then: the line takes that time, so a hub that
   // handled another worker's line in that hour (lastMsgAt past the turn's end) still hears of it.
