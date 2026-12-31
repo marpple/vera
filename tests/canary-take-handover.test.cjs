@@ -32,10 +32,11 @@ function lab(t, root) {
     return at(name);
   };
   const over = (...args) => { const r = spawnSync(process.execPath, [script(root), ...args], { encoding: "utf8", timeout: 20000 }); return { code: r.status, said: r.stdout + r.stderr }; }, run = (...args) => over(top, ...args);
+  const start = slug => new Promise(done => { let out = ""; const p = spawn(process.execPath, [script(root), top, slug, "--take"]); p.stdout.on("data", d => out += d), p.on("close", () => done(out)); });
   const files = () => Object.fromEntries(fs.readdirSync(top, { recursive: true }).sort().filter(f => fs.statSync(at(f)).isFile()).map(f => [f, fs.readFileSync(at(f), "utf8")]));
-  return { top, at, closed, over, run, files };
+  return { top, at, closed, over, run, start, files };
 }
-const HOLDS = "holds: 1 to do, 0 put off, 0 not answered, 0 done\n", TIME = "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d";
+const HOLDS = "holds: 1 to do, 0 put off, 0 not answered, 0 done\n", TIME = "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d", ID = "[0-9a-f]{8}";
 const TITLE = "Taking over from a closed hub", POINTER = "**Invoked with a slug that no hub folder has?**";
 const steps = root => (text(root, "references/handover.md").split(`\n## ${TITLE}\n`)[1] || "").split("\n## ")[0];
 
@@ -86,16 +87,26 @@ for (const { name, root } of copies(FEATURE)) {
     const l = lab(t, root), night = l.closed("night"), before = l.files();
     assert.equal(l.run("night-next").code, 0);
     assert.deepEqual(l.files(), before);
-    assert.deepEqual(l.run("night-next", "--take"), { code: 0, said: `took: ${night}\n${HOLDS}` });
-    const { "night/handover.taken": taken, ...rest } = l.files(), mark = JSON.parse(taken);
-    assert.deepEqual([rest, Object.keys(mark), mark.slug], [before, ["at", "slug"], "night-next"]);
-    assert.match(mark.at, new RegExp(`^${TIME}$`));
-    for (const args of [["--take"], []]) assert.deepEqual(l.run("night-next", ...args), { code: 1, said: `taken: ${night}: at ${mark.at} by night-next\n${HOLDS}` });
+    const took = l.run("night-next", "--take"), { "night/handover.taken": taken, ...rest } = l.files(), mark = JSON.parse(taken);
+    assert.deepEqual(took, { code: 0, said: `took: ${night}\nid: ${mark.id}\n${HOLDS}` });
+    assert.deepEqual([rest, Object.keys(mark), mark.slug], [before, ["at", "slug", "id"], "night-next"]);
+    assert.match(`${mark.at} ${mark.id}`, new RegExp(`^${TIME} ${ID}$`));
+    for (const args of [["--take"], []]) assert.deepEqual(l.run("night-next", ...args), { code: 1, said: `taken: ${night}: at ${mark.at} by night-next\nid: ${mark.id}\n${HOLDS}` });
     assert.equal(l.files()["night/handover.taken"], taken, "it stays as the first wrote it");
     // A mark that says nothing, or leads nowhere, is one all the same.
-    const mute = put => { fs.rmSync(path.join(night, "handover.taken")), put(path.join(night, "handover.taken")); assert.deepEqual(l.run("night-next", "--take"), { code: 1, said: `taken: ${night}: handover.taken does not say when\n${HOLDS}` }); };
+    const mute = put => { fs.rmSync(path.join(night, "handover.taken")), put(path.join(night, "handover.taken")); assert.deepEqual(l.run("night-next", "--take"), { code: 1, said: `taken: ${night}: handover.taken does not say when\nid: none\n${HOLDS}` }); };
     for (const body of ["", "null", "{}"]) mute(file => fs.writeFileSync(file, body));
     mute(file => fs.symlinkSync("nowhere", file));
+  });
+
+  test(`${name}: two documents taken at one moment have two ids, and an id is all that a mark can put into an issue`, async t => {
+    const l = lab(t, root), night = l.closed("night"), ids = async (...slugs) => (await Promise.all(slugs.map(s => l.start(s)))).map(s => (/^id: (.*)$/m.exec(s) || [])[1]);
+    l.closed("day");
+    const [a, b] = await ids("night-next", "day-next");
+    assert.match(`${a} ${b}`, new RegExp(`^${ID} ${ID}$`));
+    assert.notEqual(a, b);
+    assert.deepEqual(await ids("night-next", "day-next"), [a, b], "a later look says the same ones");
+    for (const id of [undefined, "", "1234567", "1234567g", "12345678 -->\nholds: 9", 7]) fs.writeFileSync(path.join(night, "handover.taken"), JSON.stringify({ at: "2027-01-01 14:05", slug: "night-next", id })), assert.deepEqual(await ids("night-next"), ["none"], String(id));
   });
 
   test(`${name}: a folder that cannot be written, and a root that cannot be listed, are said with the reason, and nothing is taken`, t => {
@@ -110,9 +121,9 @@ for (const { name, root } of copies(FEATURE)) {
   test(`${name}: of several at the same moment one takes it, and each other is told so`, async t => {
     for (let round = 0; round < 4; round++) {
       const l = lab(t, root), night = l.closed("night");
-      const said = await Promise.all(Array.from({ length: 6 }, () => new Promise(done => { let out = ""; const p = spawn(process.execPath, [script(root), l.top, "night-next", "--take"]); p.stdout.on("data", d => out += d), p.on("close", () => done(out)); })));
-      assert.equal(said.filter(s => s === `took: ${night}\n${HOLDS}`).length, 1, said.join(""));
-      assert.equal(said.filter(s => new RegExp(`^taken: .*: at ${TIME} by night-next\n${HOLDS}$`).test(s)).length, 5, said.join(""));
+      const said = await Promise.all(Array.from({ length: 6 }, () => l.start("night-next"))), { id } = JSON.parse(l.files()["night/handover.taken"]);
+      assert.equal(said.filter(s => s === `took: ${night}\nid: ${id}\n${HOLDS}`).length, 1, said.join(""));
+      assert.equal(said.filter(s => new RegExp(`^taken: .*: at ${TIME} by night-next\nid: ${id}\n${HOLDS}$`).test(s)).length, 5, said.join(""));
       assert.deepEqual(fs.readdirSync(night).sort(), ["handover.json", "handover.md", "handover.taken", "report.json", "state.js"]);
     }
   });
@@ -121,8 +132,8 @@ for (const { name, root } of copies(FEATURE)) {
     const evil = "x\ntook: /evil\r\nholds: 9 to do \u2028found: /evil \u0085 \"quoted\" `code` <b>bold</b>", l = lab(t, root), night = l.closed("night", ["later", "open"], { title: evil, text: evil, why: evil });
     assert.deepEqual(l.run("night-next"), { code: 0, said: `found: ${night}\nholds: 0 to do, 1 put off, 1 not answered, 0 done\n` });
     const lines = (slug, first, n) => { const { said } = l.run(slug); assert.deepEqual([said.startsWith(first), said.split(/[\n\r\u2028\u0085]/).length - 1], [true, n], JSON.stringify(said)); };
-    fs.writeFileSync(path.join(night, "handover.taken"), JSON.stringify({ at: evil, slug: evil }));
-    lines("night-next", "taken: ", 2), lines(`${evil}-next`, "none: ", 1);
+    fs.writeFileSync(path.join(night, "handover.taken"), JSON.stringify({ at: evil, slug: evil, id: evil }));
+    lines("night-next", "taken: ", 3), lines(`${evil}-next`, "none: ", 1);
     fs.mkdirSync(l.at("a\nfound: b")), fs.writeFileSync(l.at("a\nfound: b", "handover.json"), "h\ntook: /evil");
     lines("day-next", "cannot read: ", 1);
   });
@@ -140,7 +151,7 @@ for (const { name, root } of copies(FEATURE)) {
     ["a session that goes on after a compaction, or for one that is gone, reads the document and the links again", /^\| `taken:` \| .*First read `handover\.json` there whole again, and the `issue` of each follow-up in its `report\.json`/m],
     ["what it took over is said by number and kind, in the document's language", /^1\. .*in one or two sentences, by number and kind.*`lang`/m],
     ["the issues are filed without asking, once, and the old report shows them", /^2\. .*do not ask again\. One that has an `issue` in that folder's `report\.json` is filed\..*\[cleanup\.md\]\(cleanup\.md\), "Closing the hub", step 5, says/m, /^   - Write each link into its `issue` there before you go on to the next\..*`report\.cjs .*`pages\.cjs .*Change nothing else there/m],
-    ["an issue whose link was lost is found by a line of its own, never by its title", /^   - \*\*Its last line\*\* is `<!-- hand-over <slug> <at>, follow-up <n> -->`, with the `slug` and the `at` of `handover\.taken` and the `n` of the entry/m, /^   - \*\*Before you file one\*\*, look for that line in the repo you file it in, as the same account: `gh issue list .*--state all .*contains\("<that line>"\).*write that link and file no second one\. One with a like title and without the line is not it/m, /^   - \*\*The repo and the account\*\* .*the item's own `repo`.*`state\.js`.*`archive\.js`.*`ghUser`/m],
+    ["an issue whose link was lost is found by a line of its own, never by its title", /^   - \*\*Its last line\*\* is `<!-- hand-over <id>, follow-up <n> -->`, with the id the command printed and the `n` of the entry.*On `id: none`, ask before you file any/m, /^   - \*\*Before you file one\*\*, look for that line in the repo you file it in, as the same account: `gh issue list .*--state all .*contains\("<that line>"\).*write that link and file no second one\. One with a like title and without the line is not it/m, /^   - \*\*The repo and the account\*\* .*the item's own `repo`.*`state\.js`.*`archive\.js`.*`ghUser`/m],
     ["the text of an issue stays out of the closed folder", /^   - \*\*Its text\*\* goes into a temporary file outside that folder, .*delete/m],
     ["what leads to work is a confirmed line with the developer's words, and no question", /^3\. .*confirmed line of the new spec, with its option, the `note` word for word, the place.*`evidence`/m, /^3\. .*"Is a hub worth it here\?".*as for any other work/m, /^3\. .*shows these lines as decided at the last close, says that each can still be changed, and asks none of them/m],
     ["nothing starts before the developer confirmed it here", /^3\. .*Start no worker and change nothing in the repo before the developer confirmed the start in this session, at every level, `high` too/m],

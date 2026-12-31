@@ -5,16 +5,18 @@
 // <hub root> holds the hub folders. <slug> is the name the session was started with, so of the hub that takes over. It looks for that name as
 // `begin.slug` in the handover.json of each folder (handover.cjs writes it). A stage's document names no slug, so no slug finds it: an option
 // that names its folder can take the place of the search, and <slug> stays the one that takes.
-// Without --take it writes nothing. With it, it writes <folder>/handover.taken, { at, slug }, and no other file, for one session only.
+// Without --take it writes nothing. With it, it writes <folder>/handover.taken, { at, slug, id }, and no other file, for one session only.
 //   found: <folder>                         it is there, and nobody took it
 //   took: <folder>                          this run took it
 //   taken: <folder>: at <time> by <slug>    a session took it before
-//   holds: <n> to do, <n> put off, <n> not answered, <n> done      after each of these three. What was decided against is not counted
+//   id: <8 hexadecimal characters>, or none    after took and taken: random, so it marks an issue of this hand-over and says nothing of the machine
+//   holds: <n> to do, <n> put off, <n> not answered, <n> done      last, after each of these three. What was decided against is not counted
 //   none: <what>                            no document names the slug
 //   several: <n> <what>: <folder>, ...      more than one names it, and none is taken
 //   cannot read: <file>: <why>              no document that can be read names it, so this one may
 //   cannot take: <folder>: <why>            nothing was taken
 // Exit 0: found, took or none. Exit 1: taken or several. Exit 2: cannot, or the usage on stderr.
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { writeTemp } = require("./statefile.cjs");
@@ -36,19 +38,19 @@ function documentOf(dir) {
   } catch (e) { return ["ENOENT", "ENOTDIR"].includes(e.code) ? null : { dir, why: e.code || e.message }; }
 }
 
-// Who took it: what the line says after the folder, or "" while nobody did. A mark that cannot be read is one all the same.
+// Who took it, { by, id }: what the lines say of it, or null while nobody did. A mark that cannot be read is one all the same.
 function takenBy(dir) {
   try {
-    const { at, slug } = JSON.parse(fs.readFileSync(path.join(dir, "handover.taken"), "utf8"));
-    return [at, slug].every(v => typeof v === "string") ? `at ${at} by ${slug}` : MUTE;
-  } catch (e) { return e.code === "ENOENT" ? "" : MUTE; }
+    const { at, slug, id } = JSON.parse(fs.readFileSync(path.join(dir, "handover.taken"), "utf8"));
+    return { by: [at, slug].every(v => typeof v === "string") ? `at ${at} by ${slug}` : MUTE, id: /^[0-9a-f]{8}$/.test(id) ? id : "none" };
+  } catch (e) { return e.code === "ENOENT" ? null : { by: MUTE, id: "none" }; }
 }
 
-// The mark gets its name with its content in it, and only where the name is free: one run alone takes the document, and none reads half a mark.
+// The mark gets its name with its content in it, and only where the name is free: one run alone takes the document, and none reads half a mark. It returns the id, or "".
 function take(dir, slug) {
-  const file = path.join(dir, "handover.taken"), now = new Date(), at = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", " "), temps = [];
-  try { fs.linkSync(writeTemp(file, JSON.stringify({ at, slug }) + "\n", temps), file); return true; }
-  catch (e) { if (e.code === "EEXIST") return false; throw e; }
+  const file = path.join(dir, "handover.taken"), id = crypto.randomBytes(4).toString("hex"), now = new Date(), at = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", " "), temps = [];
+  try { fs.linkSync(writeTemp(file, JSON.stringify({ at, slug, id }) + "\n", temps), file); return id; }
+  catch (e) { if (e.code === "EEXIST") return ""; throw e; }
   finally { for (const tmp of temps) fs.rmSync(tmp, { force: true }); }
 }
 
@@ -64,14 +66,15 @@ function main(root, slug, wants) {
     return unread.length ? 2 : 0;
   }
   const [{ dir, data }] = mine;
-  let by = takenBy(dir), took = false;
-  if (wants && !by) {
+  let mark = takenBy(dir), took = "";
+  if (wants && !mark) {
     try { took = take(dir, slug); } catch (e) { say(`cannot take: ${dir}: ${e.code || e.message}`); return 2; }
-    if (!took) by = takenBy(dir) || MUTE;
+    if (!took) mark = takenBy(dir) || { by: MUTE, id: "none" };
   }
-  say(by ? `taken: ${dir}: ${by}` : `${took ? "took" : "found"}: ${dir}`);
+  say(mark ? `taken: ${dir}: ${mark.by}` : `${took ? "took" : "found"}: ${dir}`);
+  if (mark || took) say(`id: ${mark ? mark.id : took}`);
   say(`holds: ${Object.entries(STATES).filter(([, word]) => word).map(([state, word]) => `${data.entries.filter(e => e.state === state).length} ${word}`).join(", ")}`);
-  return by ? 1 : 0;
+  return mark ? 1 : 0;
 }
 
 const [root, slug, flag, ...more] = process.argv.slice(2);
