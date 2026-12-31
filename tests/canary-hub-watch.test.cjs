@@ -113,8 +113,9 @@ test("a hub at a prompt or a question for the developer waits", t => {
   for (const state of ["waiting", "working"]) assert.strictEqual(seen(t, agent("term_hub", { state, stateStartedAt: min(2) }, { agentWait, lastAssistantMessage: "Exit code 1\nfatal: not a git repository" })).say, null, "its turn has not ended: that is a tool's output");
 });
 
-// Orca 1.4.327 lists these rows for Claude Code: at a permission prompt and at a question the row and the hub's own turn say waiting, and at the prompt of a
-// subagent the row says it alone, with the subagent's tool, whether the hub's turn goes on or ended. No other text of the prompt is taken over: a tool's input is a piece of a command.
+// Read from Orca 1.4.327 with Claude Code: at a permission prompt and at a question the row and the hub's own turn say waiting, and at the prompt of a
+// subagent after the hub's turn ended the row says it alone, with the subagent's tool. Assumed: the same row while the hub's turn goes on, and Codex's
+// question. No other text of the prompt is taken over: a tool's input is a piece of a command.
 test("a hub at a prompt says so as the cause, since the prompt came up and of which kind where Orca tells it, and one that rests has no cause", t => {
   const hook = { source: "hook", since: min(4) }, prompt = (o = {}) => ({ state: "waiting", since: "2026-12-24T08:04:00.000Z", say: null, wakes: NO_WAKES, cause: "prompt", ...o });
   const row = (main, o) => seen(t, agent("term_hub", { state: main, stateStartedAt: min(2) }, { state: "waiting", stateStartedAt: min(4), agentWait: hook, toolInput: "rm -rf build", ...o }));

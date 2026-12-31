@@ -1,0 +1,50 @@
+about above absolute accepted act action active activity actual add added adding additive adds admin after afterapproval afterwards again against agent agents agree ai algorithm
+all allow allows alone alphabetical already also alternative amend amount amounts an and another answer answered answering answers any anybody anyone anything anywhere api append
+appended applied applies apply approval approvals approve approved approves approving archive archived are area args argument arguments around arrive arrived as ascii aside ask
+asked askid asking asks assert assertion asserts assignee at authored autonomy awaited back background backticks bad bare base basebranch based basesha bash be became because
+becomes before began behalf behaviour behind belong below beside between beyond bin binary blank blob blocked blockers blocking bodies body bookkeeping borders both branch branched
+break bring broke broken budget bug build built bundle but by bypass bypasses byte bytes cached call called calls can cancelled cannot captured card carries case cases catch cedis
+change changed changes chapter chapters character characters chat check checked checking checkpoint checks cherry child choices chose chosen ci cjs claude clean cleanly cleans
+clear clever cli clipped closed closes cloud cmd co code codes codex colleague column com come comes command commands comment comments commit commits committed compaction compare
+compares comparing compile completion compute concern concurrency concurrent confirm confirmed conflict conflicting conflicts console const constraints content context continue
+contract contracts coordinator copied copies corrected correcting could count counted countflag counting countnotes counts countsaspr cover coverage covers create created creates
+criteria criterion ctx currency current cut dashboard data database date dd decide decided decides decision decisions default defaults delete deleting deletion delivered delivers
+depend dependencies deployed deploys described design dev developer developers devmarpple did diff differ differed differs diffhash digit digits direct directly directories
+dispatch dispatches do doc docs does done down draws drop dropped drops duplicate during each earlier easiest edge edges edit edits effort either else empty en end ended endings
+ends english enoent entry environment equal equals error errors event every everyday everything everywhere evidence exact exactly example except exception excluded exist existed
+existing exit exits expanded expected expects explained explaining explains expression ext extra extracting fact fail failed failing fails failure false far fast feat feature feed
+fetch few fewer field fields file files filled fills filter final find finding findings finds fine finished first fits fix fixed fixes fixing fixture fixtures flag flight flow
+flows flowsummary focus folder folders follow followed follows followups for force foreground form formal forms forward found four fresh from fs fu full function gates gave
+generated get gets gh git github give given gives go goal goes gone good green guard guards guess guide had haiku han hand handed handled handoff handover hands hangul happens hard
+has hash hashform hassnippetsword have head help helper helpers here heredoc high higher history hit hold holding holds home honest hook hours how however href html https hub
+huboldtitle hubs hubsession hubworktree hubworktreeoldname hubworktreeoldnamemode iam id ids if ignore ignored ignores impact imperative implement implementation implements import
+in included including independent index injection injections input inserted inside install installed instead intact into invent irreversible is it item items its itself js json
+judgment just kana keep keeps kept key kind kinds know known knows korean kwacha kwachas label labels lacked lane lanes lang language last lastmsgat lastmsgid later layer layers
+leading lease leave leaves left length less let lets letter letters level like limit limits line lines link links list listed listing lists literals live load loaded loads local
+locally lockfiles log login lone long longer longest looked lookup lost low lower lowercasing machine made mail main make makes manats many map markdown marked marking marpple
+master matched matches matching matters maximum may md means meanwhile measures mechanical medium memory mention menu merge mergeasked merged merges message messages migration
+migrations minus minutes miss misses missing mixed mm mnida model modelled module modules money more most moved moves ms msg must myers myr mysnippets name named names naming near
+necessary need needs neighbour neighbours neither neutral never new newer newest next night nm no nobody node nodes non none nor not note notes notesfile nothere nothing notice
+noun now nowarn null number numstat object occurrence occurs of off often ok old on once one ones only onto open opened opens operand operator operators option optional options or
+orca orchestration order origin other others otherwise out outcome output outside over overlap overlapping overlaps own owned owner owners ownership page pair parent parked parse
+parsecountargs part parts pass passed passes passing passive paste patch path paths pending per permission permissions person personal phase phases phrase phrases pick piece pieces
+pinned pipe place plain plan planlimit planned planning plannotator plus point points policies policy polite pop pr pre preamble prefix present previous prices print printcount
+printed prints procedure process processes product production progress promises prompt prompts proposal protect protocol protocolfrom proves prs prurl pull pulled punctuation
+purpose push pushed pushes qa question questions quirks quoted quotes ran re reach reached reaches read reader readers readfilesync readme reads ready real really reason rebase
+recommend recommendation record recorded records recovered recovery recurse red redirect reduce ref references refs refusal refused refuses regard register registered registers
+registration regular rejected rejects remains remote removal remove removed renames renderer repeated repeats replaced reply repo report reported repository reproduces request
+requested requests require required requires reset resolution resolved response rest restore restored result resume retargeted retried return returns reuse rev revert review
+reviewed revieweddiff reviewer reviewers reviewhead reviewround rewrite rewritten rewrote riels right ringgit ringgits risk risks rm rmrm role root round row rows rule rules
+ruleset run runid runner running runs runtime safe said same sandbox sat save saved saves saw say saying says scenarios schema scope scopes screen script scripts second secret
+secrets section see seen sees send sends sent sentence sentences separate service session sessions set sets settings settled several sha shape share shared shell short shorter
+should show showed shown shownhash shows side sign signs since singular size skill skip skipped skips slashes sleep slug small snapshots snippet snippets so someone source space
+spare spec spends split splitting squash squashed src stack stacked staged standing stands start started starting starts stash stashed stat state statecheck statements states
+status stay stays stderr stdin step steps still stood stop stopped stops storage store stored stores strict stringify stripped stripping structure stub style subagent subject
+submodules succeeded such suggested suite sum summary support symlinks sync syntax system tab table take taken takes target task tdd technical tell tells temp template term
+terminal terms terraform test tests text texts than that the their them then there these they thing things think this those thread three threshold through throughout throw tickets
+time timeout times title titles to todo tone too tool top total touch touches touppercase trace trademark trademarks tree trouble true try turn twice two type typed ui unauthorised
+uncertain unchanged uncommit uncommitted unconfirmed under understand unique unit unknown unless until unverified up update updated updatedat upper uppercased upstream url usage
+use used user users uses utf valid value variable variables variant vera verbatim verdict verification verified verify version very wait waited waiting waits walk walkapproved
+walkcheck walkdiff walks walkthrough walkthroughs want wants warning was watch way weaken well went were what whatever when whenever where wherever whether which while whitespace
+who whoever whole whose why width will window with within without word wording words work workaround worker workercap workerpath workers workflow workflows working workspaces
+worktree worktrees would write writefilesync writes writing written wrong wrote yet yml you your yours yourself yyyy zero zk ｒｍ
