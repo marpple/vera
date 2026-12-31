@@ -554,3 +554,193 @@ index ca5bd10..e5c6867 100644
 +</script>
  </body>
  </html>
+diff --git a/skills/hub/templates/doc.html b/skills/hub/templates/doc.html
+index d310f13..cc437dc 100644
+--- a/skills/hub/templates/doc.html
++++ b/skills/hub/templates/doc.html
+@@ -4,6 +4,17 @@
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Document</title>
++<script id="vw-first">
++/* The display settings chosen on a dashboard of this browser: how much moves, and the view. This page has no panel of its own and only reads them, put on
++   <html> before anything is drawn. The code is the dashboard's, which says what each part does. */
++const VIEW = { key: "vera-view", first: { motion: "high", view: "m" }, all: { motion: ["high", "mid", "off"], view: ["s", "m", "r", "l"] }, kept: {}, less: matchMedia("(prefers-reduced-motion: reduce)"),
++  of: k => k === "motion" && VIEW.less.matches ? "off" : VIEW.kept[k] || VIEW.first[k],
++  put() { for (const k in VIEW.all) document.documentElement.dataset[k] = VIEW.of(k); },
++  read() { try { const kept = JSON.parse(localStorage.getItem(VIEW.key)); return kept && Object.fromEntries(Object.keys(VIEW.all).filter(k => VIEW.all[k].includes(kept[k])).map(k => [k, kept[k]])); } catch {} },
++  take() { const kept = VIEW.read(), seen = JSON.stringify(kept), other = seen !== VIEW.seen; VIEW.seen = seen; if (other && kept !== undefined) VIEW.kept = kept || {}; return other; } };
++VIEW.take();
++VIEW.put();
++</script>
+ <style>
+ :root {
+   color-scheme: dark;
+@@ -104,6 +115,31 @@ h1 { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.
+ #toTop:hover { background: var(--soft); } #toTop:hover .edge + svg { transform: translateY(-2px); }
+ @media (prefers-reduced-motion: reduce) { #toTop, #toTop * { transform: none !important; transition: none !important; } }
+ </style>
++<style id="vw-views">
++/* The display settings, in a sheet of its own. How much moves, as on the dashboard: "off" is the page of who asked for less motion, and under "mid" only what waits for the
++   developer moves, which is nothing here. Both hold against rules of every weight, hence !important. */
++html[data-motion="mid"] { scroll-behavior: auto; }
++html[data-motion="mid"] * { &, &::before, &::after { animation: none !important; } }
++html[data-motion="off"] { scroll-behavior: auto; *, *::before, *::after { animation: none !important; transition: none !important; } }
++
++/* The views, as on the walkthrough's page: "m" (Regular) is the page as the sheet above lays it out, and no rule of a view reaches it. In the others every part stands where it
++   stood, its words in the dashboard's sizes (--f13 to --f17); --v is what the view makes of the height around a part. :where() gives a rule the weight of its last part alone. */
++html[data-view="s"] { --f13: 12px; --f14: 13px; --f15: 14px; --f17: 14px; --h1: 21px; --h2: 18px; --fig: 16px; --lh: 1.5; --v: .6; --pad: 13px; }
++html[data-view="r"] { --f13: 14px; --f14: 14px; --f15: 15px; --f17: 17px; --h1: 27px; --h2: 23px; --fig: 19px; --lh: 1.65; --v: 1.25; --pad: 21px; --gap: 4px; }
++html[data-view="l"] { --f13: 14px; --f14: 15px; --f15: 16px; --f17: 18px; --h1: 30px; --h2: 25px; --fig: 21px; --lh: 1.65; --v: 1.5; --pad: 24px; --gap: 4px; }
++:where(html:not([data-view="m"])) {
++  .mono, .figs span, .cb > i, .cb code { font-size: var(--f13); } .kind, .facts, .act a, .mini .home, .toc a, .md h4, .md h5, .md table { font-size: var(--f14); } body { font-size: var(--f15); line-height: var(--lh); } .home, .md h3 { font-size: var(--f17); }
++  h1 { font-size: var(--h1); margin-bottom: calc(12px * var(--v)); } .md h2 { font-size: var(--h2); margin-bottom: calc(9px * var(--v)); } .figs span b { font-size: var(--fig); }
++  .about { padding-block: calc(12px * var(--v)); } .sec-b, .calm, .cb pre { padding-block: calc(14px * var(--v)); } .md th, .md td { padding-block: calc(8px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-bottom: calc(14px * var(--v)); }
++  .md h3 { margin-block: calc(21px * var(--v)) calc(6px * var(--v)); } .md h4, .md h5 { margin-block: calc(16px * var(--v)) calc(5px * var(--v)); } .md hr { margin-block: calc(25px * var(--v)); }
++  .md p, .md .ls, .md .cb, .md .tw, .md blockquote { margin-top: calc(12px * var(--v)); } .ls > li + li, .ls .ls { margin-top: calc(7px * var(--v)); }
++}
++@media (max-width: 600px) { html[data-view="s"] { --h1: 19px; } html[data-view="r"] { --h1: 23px; --pad: 16px; } html[data-view="l"] { --h1: 25px; --pad: 16px; } :where(html:not([data-view="m"])) { .figs .home { font-size: var(--f15); } } }
++@media (min-width: 601px) {
++  :where(html:not([data-view="m"])) { .sec { --rail: var(--rl); } .ticket { --stub: var(--tk); } }
++  html[data-view="s"] { --rl: 54px; --tk: 150px; .figs > b { font-size: 46px; } } html[data-view="r"] { --rl: 64px; --tk: 162px; } html[data-view="l"] { --rl: 70px; --tk: 178px; }
++}
++</style>
+ </head>
+ <body>
+ <main id="app"></main>
+@@ -437,5 +473,25 @@ setInterval(tick, POLL_MS);
+   b.addEventListener("click", () => scrollTo({ top: 0 }));
+ })();
+ </script>
++<script id="vw-follow">
++// What a dashboard in another tab chose holds here too, from its event on; a page that got none, as one the browser had put to sleep, looks again once it is
++// shown or has the focus. Nothing is drawn again: the sheets alone change, so a text that is being typed, the focus and an open form stay as they are.
++(() => {
++  // What the reader looks at stays where it is in the window: what has the focus while it is in sight, else what stands under the bar. Of a tall part, that is the
++  // point at the same share of its height. A page at its top stays there.
++  const bar = 72, box = e => e.getBoundingClientRect(), ours = e => !!e && e !== app && app.contains(e) && !e.closest(".mini");
++  const follow = () => {
++    if (!VIEW.take()) return;
++    const had = document.activeElement, own = ours(had) && box(had).bottom > bar && box(had).top < innerHeight;
++    const e = own ? had : scrollY > 0 && document.elementsFromPoint(innerWidth / 2, bar + 18).find(ours), was = e && box(e), y = own ? was.top + was.height / 2 : bar + 18;
++    VIEW.put();
++    if (e) { const now = box(e), by = now.top + (y - was.top) / was.height * now.height - y; if (Math.abs(by) >= 1) scrollBy({ top: by, behavior: "instant" }); }
++    peek();
++  };
++  for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, follow);
++  document.addEventListener("visibilitychange", follow);
++  VIEW.less.addEventListener("change", VIEW.put);
++})();
++</script>
+ </body>
+ </html>
+diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
+index d2c32cb..466bcc3 100644
+--- a/skills/hub/templates/walkthrough.html
++++ b/skills/hub/templates/walkthrough.html
+@@ -4,6 +4,17 @@
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>PR walkthrough</title>
++<script id="vw-first">
++/* The display settings chosen on a dashboard of this browser: how much moves, and the view. This page has no panel of its own and only reads them, put on
++   <html> before anything is drawn. The code is the dashboard's, which says what each part does. */
++const VIEW = { key: "vera-view", first: { motion: "high", view: "m" }, all: { motion: ["high", "mid", "off"], view: ["s", "m", "r", "l"] }, kept: {}, less: matchMedia("(prefers-reduced-motion: reduce)"),
++  of: k => k === "motion" && VIEW.less.matches ? "off" : VIEW.kept[k] || VIEW.first[k],
++  put() { for (const k in VIEW.all) document.documentElement.dataset[k] = VIEW.of(k); },
++  read() { try { const kept = JSON.parse(localStorage.getItem(VIEW.key)); return kept && Object.fromEntries(Object.keys(VIEW.all).filter(k => VIEW.all[k].includes(kept[k])).map(k => [k, kept[k]])); } catch {} },
++  take() { const kept = VIEW.read(), seen = JSON.stringify(kept), other = seen !== VIEW.seen; VIEW.seen = seen; if (other && kept !== undefined) VIEW.kept = kept || {}; return other; } };
++VIEW.take();
++VIEW.put();
++</script>
+ <style>
+ :root {
+   color-scheme: dark;
+@@ -230,6 +241,43 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
+ #toTop:hover { background: var(--soft); } #toTop:hover .edge + svg { transform: translateY(-2px); }
+ @media (prefers-reduced-motion: reduce) { #toTop, #toTop * { transform: none !important; transition: none !important; } }
+ </style>
++<style id="vw-views">
++/* The display settings, in a sheet of its own. How much moves, as on the dashboard: "off" is the page of who asked for less motion, and "mid" leaves only what is the
++   developer's turn, the sheet of an answer and the count after it. Both hold against rules of every weight, hence !important. */
++html[data-motion="mid"] { scroll-behavior: auto; }
++html[data-motion="mid"] *:not(#composer, #composer *) { &, &::before, &::after { animation: none !important; } }
++html[data-motion="off"] { scroll-behavior: auto; *, *::before, *::after { animation: none !important; transition: none !important; } }
++
++/* The views. "m" (Regular) is the page as the sheet above lays it out: no rule of a view reaches it. In the others every part stands where it stood, its words in the dashboard's
++   sizes (--f13 to --f17) and with its own room: --v is what the view makes of the height around a part. :where() gives a rule the weight of its last part alone, that of the rule
++   above that it follows, so the page's own exceptions stay exceptions. */
++html[data-view="s"] { --f13: 12px; --f14: 13px; --f15: 14px; --f17: 14px; --h1: 21px; --h2: 17px; --fig: 16px; --lh: 1.45; --v: .6; --pad: 13px; }
++html[data-view="r"] { --f13: 14px; --f14: 14px; --f15: 15px; --f17: 17px; --h1: 27px; --h2: 22px; --fig: 19px; --lh: 1.6; --v: 1.25; --pad: 21px; --gap: 4px; }
++html[data-view="l"] { --f13: 14px; --f14: 15px; --f15: 16px; --f17: 18px; --h1: 30px; --h2: 24px; --fig: 21px; --lh: 1.6; --v: 1.5; --pad: 24px; --gap: 4px; }
++:where(html:not([data-view="m"])) {
++  .mono, .pill, .figs span, .h, .h small, .areas, .fx, .key, .rel i, .fh, .cd, .id, .kv dt, .st, .stats span, .pf > summary::before, .fcs > small, .ifc > small, .lrow .ifc, .where, .tools [role=status], #composer .count, kbd, .tk dl { font-size: var(--f13); }
++  button, .crumb, .in, .end, .facts, .pr, .mini a, #tip, .chips, .skipped, .nodiff, .log, .ifc, .rel b, .nb, .cm, .fcs, .lhd > div, .lead small, .lead span, .chh .tt.mono, .chf button, .cmd button, details > summary, .pfs > summary,
++  #reviewDock p, #reviewDock [role=status], #reviewDock .meter, #composer p, #composer [role=alert]:not(:empty), #composer .aim, #composer .aim button, .tk dd, .tk ol, #composer .tk p, #composer .tk .skipped { font-size: var(--f14); }
++  body, .tt, .gt, .stub.long, .mini > div > .home, #reviewDock .commands button, #composer .commands .go { font-size: var(--f15); }
++  .home, .bye strong, .tk strong, #composer .kinds button { font-size: var(--f17); }
++  h1 { font-size: var(--h1); margin-bottom: calc(12px * var(--v)); } .figs span b { font-size: var(--fig); } body { line-height: var(--lh); } .cd { line-height: calc(var(--lh) + .05); }
++  .about, .gt, .nt1 { padding-block: calc(12px * var(--v)); } .sec-b, .calm { padding-block: calc(14px * var(--v)); } .in, .end { padding-block: calc(11px * var(--v)); } .fcs > span, .chf, .cm, .ifc { padding-block: calc(9px * var(--v)); }
++  .stub { padding-block: calc(14px * var(--v)) calc(9px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-block: calc(12px * var(--v)); } .h, .bar { margin-block: calc(16px * var(--v)) calc(6px * var(--v)); } .lead, .areas { margin-bottom: calc(9px * var(--v)); } .pl { gap: calc(6px * var(--v)); }
++}
++html:is([data-view="r"], [data-view="l"]) .r > :is(u, button) { padding-right: 4px; } /* a line number of four digits keeps to its column */
++@media (max-width: 600px) { html[data-view="s"] { --h1: 19px; } html[data-view="r"] { --h1: 23px; --pad: 16px; } html[data-view="l"] { --h1: 25px; --pad: 16px; } :where(html:not([data-view="m"])) { .rail-h h2 { font-size: var(--f14); } .figs .home { font-size: var(--f15); } }
++  html[data-view="l"] #reviewDock .commands button { font-size: 15px; } } /* narrow, what stands side by side in one line keeps to it */
++@media (max-width: 460px) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: 13px; } }
++@media (max-width: 800px) { html[data-view="l"] .rel b { font-size: 14px; } }
++@media (min-width: 601px) {
++  :where(html:not([data-view="m"])) { .sec { --rail: var(--rl); } .ticket { --stub: var(--tk); } .rail-h h2 { font-size: var(--f13); } .lead b { font-size: var(--h2); } }
++  html[data-view="s"] { --rl: 54px; --tk: 150px; .figs > b { font-size: 46px; } } html[data-view="r"] { --rl: 64px; --tk: 162px; } html[data-view="l"] { --rl: 70px; --tk: 178px; }
++}
++@media (min-width: 641px) {
++  :where(html:not([data-view="m"])) { .rows > li:not(.ch, .fi), .chh { grid-template-columns: var(--st) minmax(0, 1fr) auto; } .fold > summary { grid-template-columns: var(--st) minmax(0, 1fr); } .gt { padding-left: calc(var(--st) + 20px); } .stub small { font-size: var(--f13); } .stub.word, .fi.eg .stub { font-size: var(--f14); } }
++  html[data-view="s"] { --st: 80px; } html[data-view="r"] { --st: 86px; } html[data-view="l"] { --st: 92px; }
++}
++</style>
+ </head>
+ <body>
+ <main id="app"></main><aside id="reviewDock" hidden></aside><dialog id="composer"></dialog>
+@@ -1086,7 +1134,7 @@ function repaint(n) { // one section again, so that a click neither moves the pa
+ }
+ 
+ // Motion, for who did not ask for less of it. Nothing here changes what the page says.
+-const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
++const lessMotion = () => typeof matchMedia !== "function" || document.documentElement.dataset?.motion === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.2, .7, .2, 1)";
+ let booted = false, shutT;
+ // The first drawing of a round: the ticket comes down and the sections rise in turn.
+ function boot() {
+@@ -1403,7 +1451,7 @@ function toCode(path) {
+   const row = app.querySelector("#b4 .r.pick, #b4 .r.lit"), box = row || app.querySelector(`#b4 .ch.open`) || [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path);
+   box?.scrollIntoView({ block: row ? "center" : "start" });
+   row?.querySelector("button")?.focus({ preventScroll: true });
+-  if (!lessMotion()) app.querySelectorAll("#b4 .r.lit").forEach((r, k) => r.animate?.([{ backgroundColor: "#ffdc0073", boxShadow: "inset 3px 0 #ffdc00" }], { duration: 1100, delay: Math.min(k, 12) * 45, fill: "backwards", easing: EASE }));
++  if (!lessMotion() && document.documentElement.dataset?.motion !== "mid") app.querySelectorAll("#b4 .r.lit").forEach((r, k) => r.animate?.([{ backgroundColor: "#ffdc0073", boxShadow: "inset 3px 0 #ffdc00" }], { duration: 1100, delay: Math.min(k, 12) * 45, fill: "backwards", easing: EASE }));
+ }
+ // #s<section> of this page. #<n> is a step of the seven-step page, which the dashboard and older messages link to: it leads to the section
+ // that holds the step now. Step 1, the purpose, is the ticket at the top: #1, the link that opens the page, leaves it at its top and
+@@ -1580,5 +1628,25 @@ setInterval(tick, POLL_MS);
+   b.addEventListener("click", () => scrollTo({ top: 0 }));
+ })();
+ </script>
++<script id="vw-follow">
++// What a dashboard in another tab chose holds here too, from its event on; a page that got none, as one the browser had put to sleep, looks again once it is
++// shown or has the focus. Nothing is drawn again: the sheets alone change, so a text that is being typed, the focus and an open form stay as they are.
++(() => {
++  // What the reader looks at stays where it is in the window: what has the focus while it is in sight, else what stands under the bar. Of a tall part, that is the
++  // point at the same share of its height. A page at its top stays there.
++  const bar = 72, box = e => e.getBoundingClientRect(), ours = e => !!e && e !== app && app.contains(e) && !e.closest(".mini");
++  const follow = () => {
++    if (!VIEW.take()) return;
++    const had = document.activeElement, own = ours(had) && box(had).bottom > bar && box(had).top < innerHeight;
++    const e = own ? had : scrollY > 0 && document.elementsFromPoint(innerWidth / 2, bar + 18).find(ours), was = e && box(e), y = own ? was.top + was.height / 2 : bar + 18;
++    VIEW.put();
++    if (e) { const now = box(e), by = now.top + (y - was.top) / was.height * now.height - y; if (Math.abs(by) >= 1) scrollBy({ top: by, behavior: "instant" }); }
++    peek();
++  };
++  for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, follow);
++  document.addEventListener("visibilitychange", follow);
++  VIEW.less.addEventListener("change", VIEW.put);
++})();
++</script>
+ </body>
+ </html>

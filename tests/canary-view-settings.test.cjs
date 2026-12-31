@@ -67,8 +67,8 @@ test("Stable's page has none of it before a promotion", () => {
   for (const mark of ["vw-first", 'id="vw"', "vw-b", KEY, "data-view", "data-motion", "min-width: 360px"]) assert.equal(html.includes(mark), stableHas(NAME), mark);
 });
 
-whileExperiment(NAME, "the experiment changes the dashboard alone, in the preview alone", () => {
-  assert.deepEqual([...read("tools/canary", `${NAME}.patch`).matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].map(m => m.slice(1)), [[DASHBOARD, DASHBOARD]]);
+whileExperiment(NAME, "the experiment changes the three pages alone, in the preview alone", () => {
+  assert.deepEqual([...read("tools/canary", `${NAME}.patch`).matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].map(m => m.slice(1)), ["dashboard", "doc", "walkthrough"].map(page => Array(2).fill(`skills/hub/templates/${page}.html`)));
   assert.match(read("canary/README.md"), /^`view-settings` /m, "the preview's guide says what it does");
 });
 
