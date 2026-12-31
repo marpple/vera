@@ -32,7 +32,7 @@ async function fixture(t, channel = "canary") {
       worker: { state: "ready", dispatchId, agentTerminalHandle: handle, worktreeId: "repo::" + root },
       terminal: { handle, incarnationId: "session" + n, tabId: "tab", leafId: String(n), worktreeId: "repo::" + root, worktreePath: root, connected: true, orphaned: false, agentWait },
       observation: { status: "live", exactWorker: true, agentWait },
-      terminalResource: { ownerDispatchId: dispatchId, terminalHandle: handle, ownershipState: "owned", releaseState: "retained" } };
+      terminalResource: { ownerDispatchId: dispatchId, terminalHandle: handle, ownershipState: "owned", releaseState: n === 2 ? "retained" : "not_requested" } };
     if (!command) return;
     data.reads[dispatchId] = { dispatchId, source: "transcript", sourceExact: true, clipping: [], transcript: { messages: [
       { role: "assistant", timestamp: since, blocks: [{ type: "tool-call", name: toolName, callId: "call_" + n, input: JSON.stringify({ command, description: purpose }) }] }] } };
@@ -41,7 +41,7 @@ async function fixture(t, channel = "canary") {
     for (const closed of terminalOnly ? [false, true] : [false]) {
       const suffix = closed ? ":closed" : "", key = "approval:" + approvalId + suffix;
       const id = "msg_stop_" + crypto.createHash("sha256").update(JSON.stringify([dispatchId, key])).digest("hex").slice(0, 24);
-      data.messages.push({ id, run_id: runId, sequence: data.messages.length + 1, from_handle: handle, created_at: since + n,
+      data.messages.push({ id, run_id: runId, sequence: data.messages.length + 1, from_handle: handle, created_at: new Date(since + n * 1000).toISOString().replace(/\.\d+Z$/, "Z"), // as Orca 1.4.327 prints it
         subject: closed ? "Worker approval closed" : "Worker is waiting for permission", type: closed ? "status" : "escalation",
         body: (personOnly ? "" : "\x60orchestration approve --dispatch " + dispatchId + " --prompt " + approvalId + " --reason '<reason>'\x60\n")
           + "\x60orchestration deny --dispatch " + dispatchId + " --prompt " + approvalId + " --reason '<what to do instead>'\x60\nOr leave it for the user and carry on with other work.\nWorker's screen:\nExample\nFull output: orchestration worker-read --dispatch " + dispatchId,
@@ -62,9 +62,9 @@ const arg = s => args[args.indexOf(s) + 1], dispatchId = arg("--dispatch"), appr
 if (["switch", "approve", "deny", "send", "reply"].includes(op)) fs.appendFileSync(__dirname + "/calls", JSON.stringify(args) + "\n");
 const result = ({ ps: { worktrees: [{ path: "/scratch/work", agents: d.agents }] }, "worker-list": { workers: d.workers },
   "task-list": { tasks: [] }, "worker-show": d.shows[dispatchId], "worker-read": d.reads[dispatchId], inbox: { messages: d.messages },
-  switch: { focus: { handle: arg("--terminal"), navigated: true } }, approve: { approvalId, dispatchId, decision: "allow" },
-  deny: { approvalId, dispatchId, decision: "deny" } })[op] || {};
-console.log(JSON.stringify({ result: d.uncertain && op === "deny" ? {} : result }));
+  switch: { focus: { handle: arg("--terminal"), navigated: true } }, approve: { approvalId, allowed: "Yes", reason: "not sent to the worker" },
+  deny: { approvalId, denied: "Deny" } })[op] || {}; // both as Orca 1.4.327 prints them, also with --full
+console.log(JSON.stringify({ ok: true, result: d.receipt && op === "deny" ? d.receipt : result }));
 `);
   fs.chmodSync(file("orca"), 0o700);
   for (const n of ["sync.cjs", "dashboard.html"]) fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates", n), file(n));
@@ -114,9 +114,17 @@ test("allow and deny are one-shot, reasoned and tied to exact open requests", as
   assert.equal(sent.filter(r => r.ok).length, 1);
   assert.equal((await sent.find(r => r.ok).json()).status, "confirmed");
   assert.equal((await post(open.key, "deny", "too late")).ok, false);
-  assert.equal((await post(human.key, "deny", "keep notes")).ok, true);
+  assert.equal((await (await post(human.key, "deny", "keep notes")).json()).status, "confirmed");
   assert.deepEqual(calls().map(a => a.slice(0, 8)), [["orchestration", "approve", "--dispatch", "ctx_2", "--prompt", "apr_0000000000000002", "--reason", "scope checked"],
     ["orchestration", "deny", "--dispatch", "ctx_3", "--prompt", "apr_0000000000000003", "--reason", "keep notes"]]);
+});
+
+test("a denial is confirmed by Orca's whole record too, and never by a receipt for another prompt", async t => {
+  const { live, data, save, post } = await fixture(t);
+  const [, , open, human] = live.workers.B3.prompts, approvalId = "apr_0000000000000002"; // the prompt of `open`
+  const denied = async (p, receipt) => { data.receipt = receipt; save(); return (await (await post(p.key, "deny", "no")).json()).status; };
+  assert.equal(await denied(open, { approvalId, dispatchId: "ctx_2", decision: "deny" }), "confirmed");
+  assert.equal(await denied(human, { approvalId, denied: "Deny" }), "unconfirmed");
 });
 
 test("retargeting, closure, changed waits, missing workers and uncertain results fail closed", async t => {
@@ -124,7 +132,7 @@ test("retargeting, closure, changed waits, missing workers and uncertain results
   const [, closed, open, human] = live.workers.B3.prompts;
   data.shows.ctx_1.terminal.incarnationId = "other";
   data.messages = data.messages.filter(m => m.from_handle !== open.terminal);
-  data.uncertain = true;
+  data.receipt = { approvalId: "apr_0000000000000003", allowed: "Yes", dispatchId: "ctx_3", decision: "allow" }; // the right prompt and the other answer, in both forms
   save();
   assert.equal((await post(closed.key, "focus")).ok, false);
   assert.equal((await post(open.key, "allow", "yes")).ok, false);
@@ -150,6 +158,40 @@ test("never publish command fragments, secrets or forged permission text", async
   const next = await until("redraw", () => { const l = read(); return l.at !== before && l.workers.B3.tool !== live.workers.B3.tool && l; });
   assert.doesNotMatch(JSON.stringify(next), /TOKEN|onerror|private\/tmp\/review/);
   assert.deepEqual(next.workers.B3.prompts[2].actions, []);
+});
+
+test("no button for a report older than the wait, or for a terminal that is being released", async t => {
+  const { data, live, read, save } = await fixture(t), of = l => l.workers.B3.prompts.find(p => p.terminal === data.workers[2].terminal);
+  assert.deepEqual(of(live).actions, ["allow", "deny"]);
+  const sent = data.messages[2].created_at;
+  data.messages[2].created_at = new Date(data.agents[2].agentWait.since - 6000).toISOString();
+  save();
+  assert.deepEqual((await until("the old report to go", () => { const p = of(read()); return p && !p.permission && p; })).actions, []);
+  data.messages[2].created_at = sent;
+  data.shows.ctx_2.terminalResource.releaseState = "requested";
+  save();
+  await until("no prompt of that terminal", () => !of(read())?.key);
+});
+
+test("of two calls made at once that begin alike, neither command is shown", async t => {
+  const { data, live, read, save } = await fixture(t), of = l => l.workers.B3.prompts.find(p => p.terminal === data.workers[2].terminal);
+  const start = "S=/tmp/check; " + " ".repeat(150), asked = start + 'rm -rf "$S/everything"', other = start + 'rm -f "$S/one.txt"';
+  const open = data.messages[2], payload = JSON.parse(open.payload), messages = data.reads.ctx_2.transcript.messages, [call] = messages[0].blocks;
+  payload.approval.summary.detail = data.agents[2].toolInput = asked.slice(0, 160); open.payload = JSON.stringify(payload);
+  call.input = JSON.stringify({ command: other });
+  save();
+  const alone = await until("the changed request", () => { const p = of(read()); return p?.command !== of(live).command && p; });
+  assert.equal(alone.command, other);
+  // Orca gives each call a message of its own. A third one can end between the two: the first still waits.
+  const says = (id, command) => ({ role: "assistant", blocks: [{ ...call, callId: id, input: JSON.stringify({ command }) }] }), result = id => ({ role: "tool", blocks: [{ type: "tool-result", callId: id }] });
+  const last = messages[0], shown = p => Boolean(p?.command);
+  for (const [what, before, seen] of [["both wait", [says("call_a", asked)], false], ["the first has ended", [says("call_a", asked), result("call_a")], true],
+    ["another one ended between them", [says("call_a", asked), says("call_c", "ls"), result("call_c")], false]]) {
+    data.reads.ctx_2.transcript.messages = [...before, last];
+    save();
+    const p = await until(what, () => { const now = of(read()); return now && shown(now) === seen && now; });
+    assert.deepEqual([p.permission, p.effects !== undefined, p.actions], [true, seen, ["allow", "deny"]], what);
+  }
 });
 
 test("a long command needs a matching, complete structured call and an advertised capability", async t => {

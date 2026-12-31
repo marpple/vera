@@ -198,7 +198,8 @@ function approvalFor(messages, target) {
   if (!first || latest.slice(1).some(x => x.a.state === "open")) return null;
   const { a, m } = first;
   if (a.state !== "open" && a.outcome?.by !== "terminal-only") return null;
-  if (a.outcome?.decision || !Number.isFinite(m.created_at) || m.created_at < since - 5000) return null;
+  const sentAt = typeof m.created_at === "string" ? Date.parse(m.created_at) : m.created_at; // Orca prints an ISO time, to the second
+  if (a.outcome?.decision || !Number.isFinite(sentAt) || sentAt < since - 5000) return null;
   // An open report also lists allow when coordinator approvals are disabled. Only Orca's
   // generated instruction advertises that capability. Orca rechecks it atomically on use.
   const actions = [];
@@ -229,9 +230,12 @@ function describeCommand(read, target, summary) {
   if (message?.role !== "assistant") return {};
   const call = rows(message.blocks).at(-1);
   if (call?.type !== "tool-call" || call.name !== target.tool || !call.callId) return {};
-  let input;
-  try { input = typeof call.input === "string" ? JSON.parse(call.input) : call.input; } catch { return {}; }
-  const command = input?.command ?? input?.cmd;
+  const inputOf = c => { try { return typeof c.input === "string" ? JSON.parse(c.input) : c.input; } catch { return undefined; } };
+  const input = inputOf(call), command = input?.command ?? input?.cmd;
+  // Calls without a result yet can begin with the same 160 characters: which of them the prompt is for cannot be told.
+  const all = rows(read.transcript.messages).flatMap(m => rows(m.blocks)), ended = new Set(all.filter(b => b.type === "tool-result").map(b => b.callId));
+  const others = all.filter(b => b !== call && b.type === "tool-call" && b.name === target.tool && !ended.has(b.callId));
+  if (others.map(inputOf).some(i => String(i?.command ?? i?.cmd ?? target.preview).replace(/[\r\n]/g, " ").startsWith(target.preview))) return {};
   if (typeof command !== "string" || !command || command.length > 2048 ||
       (summary.detail !== target.preview && summary.detail !== command) || !command.replace(/[\r\n]/g, " ").startsWith(target.preview) ||
       (target.preview.length < 160 && command.replace(/[\r\n]/g, " ") !== target.preview) ||
@@ -281,7 +285,7 @@ async function inspectWait(w, runId, worktree, agents, messages) {
       !t.tabId || !t.leafId || d.assigneePaneKey !== `${t.tabId}:${t.leafId}` ||
       worker?.dispatchId !== dispatchId || worker.agentTerminalHandle !== terminal || worker.worktreeId !== w.workspace ||
       resource?.ownerDispatchId !== dispatchId || resource.terminalHandle !== terminal ||
-      resource.ownershipState !== "owned" || resource.releaseState !== "retained" ||
+      resource.ownershipState !== "owned" || !["not_requested", "retained"].includes(resource.releaseState) || // a worker at work, and one that is told to stay open after its task
       o?.status !== "live" || !o.exactWorker) return;
   const matches = agents.filter(a => a.paneKey === d.assigneePaneKey);
   if (matches.length !== 1 || matches[0].address !== terminal || agents.filter(a => a.address === terminal).length !== 1) return;
@@ -395,7 +399,9 @@ function workerAction(req, res) {
       try {
         const r = result(await run("orca", ["orchestration", action === "allow" ? "approve" : "deny", "--dispatch", dispatchId,
           "--prompt", id, "--reason", reason, "--json", "--full"]));
-        if (r.dispatchId === dispatchId && r.approvalId === id && r.decision === action) return end(200, "confirmed");
+        // Orca 1.4.327 prints the option it chose, as `allowed` or `denied`, also with --full. An answer it refused ends with an error.
+        const took = typeof r[action === "allow" ? "allowed" : "denied"] === "string" || r.dispatchId === dispatchId && r.decision === action;
+        if (took && r.approvalId === id) return end(200, "confirmed");
       } catch {}
       return end(202, "unconfirmed");
     } catch { return end(409); }
