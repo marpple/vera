@@ -251,7 +251,7 @@ function destination(hub, to) {
   if (rows.length !== 1) return { why: `${P.name} has ${rows.length ? "more than one row" : "no row"} for stage ${to}` };
   const [row] = rows, line = order(T.above);
   if (row.own) return { why: `stage ${to} is this hub's own row in ${P.name}` };
-  if (dropped(P.text, to)) return { why: `stage ${to} is dropped: "Carried forward" in ${P.name} says so under its subheading` };
+  if (dropped(P.text, to, T.rows)) return { why: `stage ${to} is dropped: "Carried forward" in ${P.name} says so under its subheading` };
   if (!line) return { why: `${P.name} has no \`Order:\` line: write it above the table, the stages in the order they run` };
   if (!line.includes(to)) return { why: `the \`Order:\` line of ${P.name} does not hold stage ${to}: a stage that is out of the order takes no item` };
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(row.folder)) return { why: `the row of stage ${to} in ${P.name} names no hub folder` };

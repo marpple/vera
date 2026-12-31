@@ -679,6 +679,14 @@ test("the case: --moved refuses a stage that is closed or dropped, an item that 
   assert.deepStrictEqual(run(to(4), without(to(4)), NEW), no('stage 4 is dropped: "Carried forward" in shop.project.md says so under its subheading'));
   fs.writeFileSync(file, `${inOrder}\n### Stage 4\n\nIt waits for the audit.\n\n### Stage 5\n\n- Dropped: taken back\n`);
   assert.deepStrictEqual(run(to(4), without(to(4)), NEW), [0, OK(without(to(4)))], "the line under another stage's subheading drops that stage");
+  // A subheading that names a stage's hub folder is that stage's, whatever number stands before it, as stagecheck.cjs reads
+  // it. A project whose slug holds a number (checkout-2-s5-reports) has one in every folder's name.
+  fs.writeFileSync(file, `${inOrder}\n### The 4 reports, \`shop-s5-reports\`\n\nDropped: the reports are not needed.\n`);
+  for (const from of [HUB, STABLE]) {
+    const moved = n => { anew(); put(dir, to(n)); check(dir, [], from); put(dir, without(to(n))); return check(dir, ["--moved", NEW.join(",")], from); };
+    assert.deepStrictEqual(moved(4), [0, OK(without(to(4)))], "stage 4 is not dropped");
+    assert.deepStrictEqual(moved(5), no('stage 5 is dropped: "Carried forward" in shop.project.md says so under its subheading'));
+  }
   assert.deepStrictEqual(run(to(5), without(to(5)), NEW), no('stage 5 is dropped: "Carried forward" in shop.project.md says so under its subheading'));
   assert.deepStrictEqual(run(to(6, { status: "open" }), without(to(6, { status: "open" })), NEW), no(`no answered CUT-<k> decision with the verdict move or insert names it in moved: write the record first (${READ})`), "the developer has not answered");
   assert.deepStrictEqual(run(to(6, { verdict: "keep", by: undefined }), without(to(6, { verdict: "keep", by: undefined })), NEW), no(`no answered CUT-<k> decision with the verdict move or insert names it in moved: write the record first (${READ})`));
