@@ -1323,6 +1323,11 @@ function outstanding() {
     return !answered(rounds.get(m.round), m);
   });
 }
+// A PR request whose page showed another PR than the item has now, or none, approves nothing: --feedback lists it with why, and no page
+// counts it as the round's approval. Not once the round is approved: the request without a PR is then the one that opened it.
+const PR_CHANGED = "the item's pull request changed";
+const overtaken = (s, m) => m.action === "proceed" && itemsOf(s).some(i => i.walkthrough === m.round && i.walkApproved !== m.round && !samePr(m, i));
+const walkMail = s => outstanding().map(m => overtaken(s, m) ? { ...m, stale: PR_CHANGED } : m);
 // The requests this hub session was told about, by a wait or by --feedback: a wait ends once for each, not again while it is
 // open. The file names the session, so the wait of one that resumed the hub still ends for a request the last one left.
 // It holds ids and no time, since a clock that is set back would hide a new request.
@@ -1337,12 +1342,12 @@ const noticeWalks = (S, list) => tellIn(WALKS_NOTICED, S.hubSession || "", list)
 function walkAsked(S) {
   const asked = {};
   const items = ["low", "very-low"].includes(S.autonomy || "low") ? arr(S.lanes).flatMap(l => arr(l.items))
-    .filter(i => i.status === "walk" && !i.walkApproved && !i.pr && !i.reviewPending && !i.hold) : [];
+    .filter(i => i.status === "walk" && !i.walkApproved && !i.reviewPending && !i.hold) : [];
   if (!items.length) return asked;
   let mail = [];
   try { mail = messages(); } catch {}
   for (const m of mail) {
-    const i = m.action === "proceed" && ["low", "very-low"].includes(m.level) && items.find(x => x.walkthrough === m.round && x.reviewedDiff && x.reviewedDiff === m.diff);
+    const i = m.action === "proceed" && ["low", "very-low"].includes(m.level) && items.find(x => x.walkthrough === m.round && x.reviewedDiff && x.reviewedDiff === m.diff && !overtaken(S, m));
     if (!i) continue;
     try { const d = roundData(m.round); if (d.head === m.head && !answered(d, m)) asked[i.id] = { round: m.round, ...(late(MAIL, m.id) ? { late: true } : {}) }; } catch {}
   }
@@ -1353,12 +1358,12 @@ function feedback(wait) {
   voidHeld(s);
   if (s.closed) { // sent between the hub's last look and the close: listed once, whatever a notice or a wait said of it
     const unread = (dir, list) => list.filter(m => !marked(m.id, "read", dir)).map(m => ({ ...m, closed: "the hub closed before you read it" }));
-    const walk = unread(MAIL, outstanding()), answers = [...unread(ANSWERS, answerMail()), ...unhandled(s)];
+    const walk = unread(MAIL, walkMail(s)), answers = [...unread(ANSWERS, answerMail()), ...unhandled(s)];
     console.log(JSON.stringify([...walk, ...answers]));
     for (const m of walk) mark(m.id, "read", MAIL);
     return answers.forEach(a => mark(a.id, "read"));
   }
-  const walk = outstanding(), answers = unhandled(s);
+  const walk = walkMail(s), answers = unhandled(s);
   if (!wait || freshWalks(s).length || freshAnswers(s).length) {
     console.log(JSON.stringify([...walk, ...answers]));
     notice(answers); noticeWalks(s, walk);
@@ -1367,10 +1372,14 @@ function feedback(wait) {
   }
   setTimeout(() => feedback(true), 1500);
 }
-// A round the developer can approve: Low or Very low, reviewed with PASS on this head, no PR yet, not approved before, not on hold.
+// The approval of a round opens its PR, or, when that is open already, lets the worker push what it holds: the page says which, so an
+// approval counts only for the PR, or for none, that its page showed.
+const samePr = (a, i) => (a.pr || null) === (i.pr || null);
+// A round the developer can approve: Low or Very low, reviewed with PASS on this head, not approved before, not on hold, and its PR, if
+// one is open already, neither merged nor closed on GitHub.
 function walkReady(s, i, d) {
   const pass = rows(d.review).at(-1);
-  return ["low", "very-low"].includes(s.autonomy || "low") && !i.pr && i.status === "walk" && !i.hold && !i.walkApproved && !!i.reviewedDiff &&
+  return ["low", "very-low"].includes(s.autonomy || "low") && !["MERGED", "CLOSED"].includes(lastPr(i)?.state) && !i.reviewPending && i.status === "walk" && !i.hold && !i.walkApproved && !!i.reviewedDiff &&
     pass?.verdict === "PASS" && String(i.reviewHead || "").startsWith(d.head) && String(pass.head || "").startsWith(d.head);
 }
 // The items whose walkthrough row takes an approval, for the dashboard: a round the sync would refuse gets no button.
@@ -1437,7 +1446,7 @@ function walkRequest(req, res) {
       if (!i || s.closed || i.walkthrough !== b.round || b.head !== d.head || i.status === "merged" || i.reviewPending) return end(409);
       const level = s.autonomy || "low";
       voidHeld(s);
-      const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m));
+      const mail = messages().filter(m => m.round === b.round && m.head === d.head && !answered(d, m) && !overtaken(s, m));
       // A round takes one approval, from either page: this one looks into the dashboard's inbox, and answerRequest into this one.
       const clicked = openAnswers(s).some(a => !a.stale && a.kind === "walk" && a.round === b.round);
       const approved = clicked || i.walkApproved === b.round || mail.some(m => m.action === "proceed"), ready = !approved && walkReady(s, i, d);
@@ -1470,13 +1479,13 @@ function walkRequest(req, res) {
       if (!["very-low","low","medium"].includes(level) || !["ask","change","proceed"].includes(b.action)) return end(403);
       if (b.diff !== i.reviewedDiff || (b.level != null && b.level !== level)) return end(409);
       if (b.action === "proceed" && approved) return end(409, { why: "approved" });
-      if (b.action === "proceed" && (!ready || mail.length)) return end(409);
+      if (b.action === "proceed" && (!ready || mail.length || !samePr(b, i))) return end(409);
       if (typeof b.text !== "string" || !b.text.trim() || b.text.length > 2000) return end(400);
       if (mail.length >= 30) return end(429);
       if (mail.some(m => m.action === b.action && m.file === (file || undefined) &&
           (!file || m.line === line) && m.text === b.text.trim())) return end(200);
       const m = { id: crypto.randomUUID(), at: Date.now(), round: b.round, head: d.head, level, action: b.action,
-        diff: i.reviewedDiff, text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : shown } : {}) };
+        diff: i.reviewedDiff, ...(b.action === "proceed" && i.pr ? { pr: i.pr } : {}), text: b.text.trim(), ...(file ? { file, line, code: f ? String(f.code).split("\n")[line - f.line] : shown } : {}) };
       fs.mkdirSync(MAIL, { recursive: true, mode: 0o700 });
       const tmp = path.join(MAIL, m.id);
       fs.writeFileSync(tmp, JSON.stringify(m), { flag: "wx", mode: 0o600 });
@@ -1568,6 +1577,7 @@ function staleWhy(s, a, t) {
   if (a.kind === "decision" && a.ref === "PLAN" && a.plan !== planOf(s)) return "the plan changed";
   if (a.kind === "decision" && !sameChange(a, t.d)) return "the change that waits for its commit is another one";
   if (a.kind === "walk" && (t.i.walkthrough !== a.round || t.i.reviewedDiff !== a.diff)) return "the walkthrough round or the reviewed code changed";
+  if (a.kind === "walk" && !samePr(a, t.i)) return PR_CHANGED;
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
   // One stored before the pages sent the hash has none, and is read as it was.
   if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
@@ -1841,10 +1851,10 @@ function answerRequest(req, res) {
         // The round and the code the page showed must be the ones state.js holds now, reviewed and not approved yet.
         if (b.round !== t.i.walkthrough || d.item !== t.i.id || !walkReady(s, t.i, d)) return end(409, { why: "changed" });
         if (b.diff == null) return end(400, { why: "old" }); // as above
-        if (b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" });
+        if (b.diff !== t.i.reviewedDiff || !samePr(b, t.i)) return end(409, { why: "changed" });
         if (walkAsked(s)[t.i.id]) return end(409, { why: "approved" });
         if (outstanding().some(m => m.round === b.round && m.action !== "proceed")) return end(409, { why: "questions" }); // an open question or change request comes first
-        Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff });
+        Object.assign(a, { round: b.round, head: d.head, diff: t.i.reviewedDiff, ...(t.i.pr ? { pr: t.i.pr } : {}) });
       } else if (b.kind === "merge") {
         // The head the page showed must be the one state.js holds now; the hub checks the PR itself before it merges.
         if (b.head !== t.i.head || mergeStopped(t.i)) return end(409, { why: "changed" });
@@ -2283,7 +2293,7 @@ function talkAbout(s, k) {
   return [`${i.id}: ${i.title || ""} · ${i.status}${i.branch ? ` · branch ${i.branch}` : ""}${i.base ? ` · base ${i.base}` : ""}`,
     code ? `The change of ${i.id} that waits for its commit${k.d.unit ? `, number ${k.d.unit}` : ""}. The record of what was shown is code-review/${i.id}/ in the hub folder.` : "",
     k.kind === "merge" ? `The merge of pull request ${i.pr ? "#" + i.pr : "(no number)"}${i.prUrl ? ` (${i.prUrl})` : ""} at head ${i.head}.${i.ext ? ` What the merge sets off: ${i.ext}` : ""}${p ? ` GitHub said last: ${[p.state, p.ci && "checks " + p.ci, p.merge].filter(Boolean).join(", ")}.` : ""}` : "",
-    k.kind === "walk" ? `The change as reviewed, before its pull request${i.reviewHead ? `, at head ${i.reviewHead}` : ""}.` : "",
+    k.kind === "walk" ? `The change as reviewed, ${i.pr ? `with its pull request #${i.pr} open already` : "before its pull request"}${i.reviewHead ? `, at head ${i.reviewHead}` : ""}.` : "",
     walk ? `Its walkthrough: walkthroughs/${walk}.js in the hub folder, and its lines file by file in walkthroughs/${walk}.diff.js.` : "",
     spec ? `\n[Its task spec, specs/${i.id}.md]\n${spec}` : "", review ? `\n[Its last review, ${round}]\n${review}` : ""].filter(Boolean).join("\n");
 }

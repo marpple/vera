@@ -14,7 +14,7 @@ const path = require("node:path");
 const hubDir = path.join(__dirname, "..", "skills", "hub");
 
 const CEILING = {
-  skillBytes: 67463,
+  skillBytes: 67693,
   referenceBytes: 49003,
   lineChars: 3675,
   longLines: 18,
