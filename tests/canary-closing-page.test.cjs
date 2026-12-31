@@ -52,8 +52,8 @@ test("the script and the template are in the preview, and in Stable only after a
   assert.deepEqual(["canary/", ""].map(root => read(`${root}skills/hub/scripts/prune.cjs`).includes('"closing.html"')), [true, stableHas(NAME)], "the name in prune.cjs");
 });
 
-whileExperiment(NAME, "the experiment adds its two files, changes what a hub reads, writes and checks at its close beside them, and stands on view-settings", () => {
-  assert.deepEqual([...read(`tools/canary/${NAME}.patch`).matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].map(m => m[2]), ["pages/closing.html", ...["claude-app", "cleanup", "dashboard", "staging"].map(name => `references/${name}.md`), ...["doctor", "pages", "prune", "report", "statecheck"].map(name => `scripts/${name}.cjs`), "templates/dashboard.html", "templates/state.js", "templates/sync.cjs"].map(file => `skills/hub/${file}`));
+whileExperiment(NAME, "the experiment adds its three files, changes what a hub reads, writes and checks at its close beside them, and stands on view-settings", () => {
+  assert.deepEqual([...read(`tools/canary/${NAME}.patch`).matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].map(m => m[2]), ["pages/closing.html", ...["claude-app", "cleanup", "dashboard", "staging"].map(name => `references/${name}.md`), ...["doctor", "pages", "handover", "prune", "report", "statecheck"].map(name => `scripts/${name}.cjs`), "templates/dashboard.html", "templates/state.js", "templates/sync.cjs"].map(file => `skills/hub/${file}`));
   assert.match(read("canary/README.md"), /^`closing-page` /m, "the preview's guide says what it does");
   const { features } = require("../tools/canary/profile.json");
   if (features.includes("view-settings")) assert.ok(features.indexOf("view-settings") < features.indexOf(NAME), "vw-first, which it takes, is a part of view-settings");
