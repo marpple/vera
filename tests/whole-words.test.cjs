@@ -80,6 +80,12 @@ for (const root of COPIES) {
     const end = walk.find(r => r.selector === ".chh > .end" && r.at[0] === "@media (min-width: 641px)")?.body ?? "";
     assert.match(end, /white-space: normal/, "in a window up to 640px every row's end wraps already");
     assert.match(end, /max-width: 24em/, "the title keeps its room, and a usual name is not wider than this");
+    const under = Object.fromEntries(walk.filter(r => r.at[0] === "@media (min-width: 641px) and (max-width: 760px)").map(r => [r.selector, r.body]));
+    assert.match(under[".ch > .chh"] ?? "", /grid-template-columns: var\(--st, 80px\) minmax\(0, 1fr\);/, "up to 760px the title has the whole row, in a view with a stub of its own width too");
+    assert.match(under[".ch > .chh > .stub"], /grid-row: 1 \/ 3/);
+    assert.match(under[".ch > .chh > .end"], /grid-column: 2; max-width: none;.*text-align: left/, "and the names stand under it");
+    assert.match(under[".rows > li:not(.ch, .fi) > .end"] ?? "", /max-width: 13em; white-space: normal/, "the link and the button of a finding stand one under the other, so that its words keep their room");
+    assert.match(under[".rows > li:not(.ch, .fi) > .end > .fx"] ?? "", /margin-left: 0/, "and the button stays inside that column");
   });
 
   test(`${what}: a line of code goes on after a mark between two names, not inside a name`, async () => {
