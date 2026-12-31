@@ -1,0 +1,148 @@
+"use strict";
+// Keeps true, in both channels: at `high` a shell line that no rule can approve does not wait at Claude Code's permission
+// prompt. The plugin's hook (hooks/hooks.json, PermissionRequest) runs noprompt.cjs, which refuses it with the way to write
+// it again, in the session of an open hub, in its subagents and in its workers. It never approves, and everywhere else, and
+// for whatever the developer asked to be asked about, it prints nothing, writes nothing and exits 0.
+require("./git-env.cjs");
+const { test, describe, after } = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFile, execFileSync } = require("node:child_process");
+
+const ROOT = path.join(__dirname, ".."), RUN = "run_0123456789ab";
+const CHANNELS = [["Stable", "", "vera-hubs"], ["Canary", "canary/", "vera-canary-hubs"]];
+const dirs = [];
+after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+const tmp = name => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name))); dirs.push(d); return d; };
+const git = (dir, ...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { encoding: "utf8" });
+const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+const ask = (file, ...rules) => put(file, JSON.stringify({ permissions: { ask: rules } }));
+
+// A line Claude Code cannot check: a loop over an expansion only zsh knows. Nothing here runs it.
+const LINE = "for x in ${(f)P}; do kill -0 $x; done";
+
+// A repo with an open hub at high in its own folder, a worker's worktree, a home without settings, and an `orca` that names
+// the Run of the calling terminal. `fire` starts the script as the hook does, in the hub's session unless told otherwise.
+function lab(prefix, list) {
+  const at = tmp("noprompt-"), l = { repo: path.join(at, "repo"), hub: path.join(at, "hub"), home: path.join(at, "home"), worker: path.join(at, "worker"), bin: path.join(at, "bin") };
+  for (const d of [l.repo, l.home, l.bin]) fs.mkdirSync(d);
+  for (const args of [["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "first"], ["worktree", "add", "-q", "-b", "work", l.worker]]) git(l.repo, ...args);
+  l.state = (fields = {}) => put(path.join(l.hub, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, hubWorktree: l.repo, autonomy: "high", runId: RUN, closed: false, ...fields }, null, 2)};\n`);
+  l.record = (level, dir = l.worker) => put(path.join(git(dir, "rev-parse", "--absolute-git-dir").trim(), "vera-hub-allow.json"), JSON.stringify({ level }));
+  l.orca = script => { put(path.join(l.bin, "orca"), `#!/bin/sh\n${script}\n`); fs.chmodSync(path.join(l.bin, "orca"), 0o755); };
+  l.run = id => l.orca(`[ "$1 $2 $3" = "orchestration run-current --json" ] && printf '%s' '${JSON.stringify({ ok: true, result: { runId: id } })}'`);
+  l.state(); l.record("high"); l.run(RUN);
+  put(path.join(l.repo, ".git", list), l.hub + "\n");
+  l.fire = (over = {}, { dir = l.repo, late = 0, stdin, script = path.join(ROOT, prefix, "skills/hub/scripts/noprompt.cjs"), PATH = `${l.bin}${path.delimiter}${process.env.PATH}` } = {}) => {
+    const input = { session_id: "s1", cwd: dir, permission_mode: "bypassPermissions", hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: LINE }, permission_suggestions: [], ...over };
+    const env = { ...process.env, HOME: l.home, CLAUDE_CONFIG_DIR: "", CLAUDE_PROJECT_DIR: dir, PATH };
+    return new Promise(done => {
+      const child = execFile(process.execPath, [script], { cwd: os.tmpdir(), env, timeout: 20000 }, (e, stdout, stderr) => done({ status: e ? e.code : 0, stdout, stderr }));
+      child.stdin.on("error", () => {}); // it may end before it reads
+      setTimeout(() => child.stdin.end(stdin ?? JSON.stringify(input)), late);
+    });
+  };
+  l.refused = async (what, ...how) => {
+    const res = await l.fire(...how), out = res.stdout && JSON.parse(res.stdout);
+    assert.strictEqual(out && out.hookSpecificOutput.decision.behavior, "deny", `${what}: not refused`);
+    assert.deepStrictEqual([res.status, res.stderr, Object.keys(out), Object.keys(out.hookSpecificOutput)], [0, "", ["hookSpecificOutput"], ["hookEventName", "decision"]], what);
+    return out.hookSpecificOutput.decision.message;
+  };
+  l.silent = async (what, ...how) => assert.deepStrictEqual(await l.fire(...how), { status: 0, stdout: "", stderr: "" }, `${what}: not left as it is`);
+  return l;
+}
+
+// Each test waits on processes most of the time, so they run beside each other.
+for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency: true }, () => {
+  const doc = name => fs.readFileSync(path.join(ROOT, prefix, "skills/hub", name), "utf8");
+
+  test(`${channel}: at high the line is refused in the hub, in its subagent and in its worker, with the way to write it again`, async () => {
+    const l = lab(prefix, list), sub = { agent_id: "a1", agent_type: "general-purpose" };
+    const said = await l.refused("the hub");
+    assert.strictEqual(await l.refused("a subagent of the hub", sub), said);
+    // The shell's folder moves with a `cd`, the session's own does not: the hub works in its hub folder, outside the repo.
+    await l.refused("the hub after a cd", { cwd: l.hub });
+    await l.refused("a client that sends its input late", {}, { late: 300 });
+    l.run(null); // a worker's terminal holds no Run
+    for (const permission_mode of ["bypassPermissions", "default", "acceptEdits"]) await l.refused(`a worker in ${permission_mode}`, { permission_mode }, { dir: l.worker });
+    await l.refused("a subagent of a worker", sub, { dir: l.worker });
+    const moved = l.worker + "-renamed";
+    git(l.repo, "worktree", "move", l.worker, moved);
+    await l.refused("a worker whose worktree was renamed", {}, { dir: moved });
+    for (const part of [/^Vera hub: /, /nobody is there to answer/, /Do not send the line again as it is/, /one simple command a call/, /script file that you write with your file tool/, /A removal[^\n]*goes into no script/,
+      /each path written out/, /leave it undone/, /stop list/, /Never change a permission mode/, /"Precedence"[^\n]*rule 13/]) assert.match(said, part);
+  });
+
+  test(`${channel}: every other session, level, mode and tool is left as it is`, async () => {
+    const l = lab(prefix, list), worker = { dir: l.worker };
+    for (const autonomy of ["medium", "low", "very-low", undefined]) { l.state({ autonomy }); await l.silent(`a hub at ${autonomy}`); await l.silent(`a worker of a hub at ${autonomy}`, {}, worker); }
+    l.state({ closed: true }); await l.silent("a closed hub"); await l.silent("a worker of a closed hub", {}, worker);
+    l.state();
+    for (const permission_mode of ["default", "acceptEdits", "auto", "plan", undefined]) await l.silent(`the hub in ${permission_mode}`, { permission_mode });
+    for (const permission_mode of ["auto", "plan"]) await l.silent(`a worker in ${permission_mode}`, { permission_mode }, worker);
+    for (const tool_name of ["Edit", "Write", "WebFetch", "mcp__x__y", "AskUserQuestion"]) await l.silent(tool_name, { tool_name });
+    await l.silent("another event", { hook_event_name: "PreToolUse" });
+    await l.silent("Codex, which reads the same hooks.json", { turn_id: "t1" });
+    const other = tmp("noprompt-other-"), third = l.worker + "-third";
+    git(other, "init", "-q");
+    git(l.repo, "worktree", "add", "-q", "-b", "third", third);
+    for (const [what, dir] of [["another repo", other], ["no repo", l.home], ["another folder of the repo", third]]) await l.silent(what, {}, { dir });
+    l.record("medium"); l.run(null); await l.silent("a worker below high", {}, worker);
+    for (const id of ["run_ba9876543210", null]) { l.run(id); await l.silent(`a session with the Run ${id} in the hub's folder`); }
+  });
+
+  test(`${channel}: what the developer asked to be asked about still asks`, async () => {
+    const l = lab(prefix, list), main = path.join(l.repo, ".claude", "settings.json"), worker = { dir: l.worker };
+    // An ask rule and a hook of theirs that asks leave the field out, an ordinary command fills it: only a line no rule can approve has it empty.
+    for (const permission_suggestions of [undefined, [{ type: "addRules" }]]) await l.silent(JSON.stringify(permission_suggestions), { permission_suggestions });
+    for (const file of [main, path.join(l.repo, ".claude", "settings.local.json"), path.join(l.home, ".claude", "settings.json")]) {
+      ask(file, "Bash(kill *)");
+      await l.silent(`an ask rule in ${file}`); await l.silent(`a worker, an ask rule in ${file}`, {}, worker);
+      fs.rmSync(file);
+    }
+    for (const rule of ["Bash", "Bash(kill:*)", "Bash(*kill*)", "*"]) { ask(main, rule); await l.silent(rule); }
+    ask(main, "Edit(deploy/keys/**)"); await l.silent("a rule for a file the line names", { tool_input: { command: LINE + " > deploy/keys/a" } });
+    await l.refused("rules that name nothing of the line");
+    ask(main, "Bash(git push *)", "WebFetch"); await l.refused("rules for other commands and tools");
+    put(main, "{ not json"); await l.silent("settings that cannot be read");
+  });
+
+  test(`${channel}: what is missing, broken or slow prints nothing and exits 0, and nothing is written`, async () => {
+    const l = lab(prefix, list), state = path.join(l.hub, "state.js"), at = path.join(l.repo, ".git", list), whole = fs.readFileSync(state, "utf8");
+    const bytes = () => [state, at].map(f => fs.readFileSync(f, "utf8")).concat(fs.readdirSync(path.dirname(l.hub))), before = bytes();
+    await l.refused("the hub"); assert.deepStrictEqual(bytes(), before);
+    for (const stdin of ["", "{not json", "null", "[]", "42"]) await l.silent(`stdin ${stdin}`, {}, { stdin });
+    for (const tool_input of [undefined, null, {}, { command: 42 }]) await l.silent(`a call with ${JSON.stringify(tool_input)}`, { tool_input });
+    put(state, "window.HUB_STATE = { hubWorktree: "); await l.silent("a broken state.js");
+    fs.rmSync(state); await l.silent("no state.js");
+    put(state, whole); fs.rmSync(at); await l.silent("no list of hubs"); await l.silent("a worker, no list of hubs", {}, { dir: l.worker });
+    put(at, l.hub + "\n"); put(path.join(git(l.worker, "rev-parse", "--absolute-git-dir").trim(), "vera-hub-allow.json"), "{ not json");
+    l.run(null); await l.silent("a worker with a broken record", {}, { dir: l.worker });
+    for (const [what, script] of [["fails", "exit 1"], ["prints no JSON", "echo no"], ["prints null", "echo null"], ["hangs", "exec sleep 30"]]) { l.orca(script); await l.silent(`an orca that ${what}`); }
+    fs.rmSync(path.join(l.bin, "orca"));
+    const bare = tmp("noprompt-bin-");
+    fs.symlinkSync(execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), path.join(bare, "git"));
+    await l.silent("no orca", {}, { PATH: bare });
+    const alone = path.join(tmp("noprompt-alone-"), "noprompt.cjs");
+    fs.copyFileSync(path.join(ROOT, prefix, "skills/hub/scripts/noprompt.cjs"), alone);
+    l.run(RUN); await l.silent("a copy with no statefile.cjs beside it", {}, { script: alone });
+  });
+
+  test(`${channel}: the hook runs for the shell alone, and the texts say how to write a line and what the refusal is`, () => {
+    const entries = JSON.parse(fs.readFileSync(path.join(ROOT, prefix, "hooks/hooks.json"), "utf8")).hooks.PermissionRequest;
+    assert.deepStrictEqual(entries, [{ matcher: "Bash", hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/skills/hub/scripts/noprompt.cjs"', timeout: 30 }] }]);
+    const spec = doc("references/worker-spec.md"), rule13 = spec.slice(spec.indexOf("\n13. AUTONOMY: "), spec.indexOf("\n14. ")), review = doc("references/review.md");
+    for (const [name, text] of [["rule 13", rule13], ["the reviewer's brief", review.slice(review.indexOf("\n## Brief"), review.indexOf("\n## After the verdict"))]]) for (const part of [
+      /\n *Send your shell commands in a form Claude Code can check[^\n]*one simple command a call/, /\n *Send your shell[^\n]*goes into a script file that you write with your file tool/, /\n *Send your shell[^\n]*A removal goes into no script/,
+      /\n *Send your shell[^\n]*begins with `Vera hub:`[^\n]*once/]) assert.match(text, part, name);
+    const allow = doc("references/allow-list.md"), part = allow.slice(allow.indexOf("\n**A prompt nobody answers.**"), allow.indexOf("\n**What a rule is compared with.**"));
+    for (const said of [/approves nothing/, /not one of the refusals of \[SKILL\.md\]\(\.\.\/SKILL\.md\), "Precedence", or of protocol rule 13/, /\n- A worker[^\n]*every mode but auto and plan[^\n]*already allow/,
+      /\n- Your own session[^\n]*only in `bypassPermissions` mode[^\n]*still waits/, /\n- In auto mode[^\n]*classifier/, /\n- What the developer asked to be asked about still asks/, /\n- [^\n]*Claude app/]) assert.match(part, said);
+  });
+});
+
+test("a change to the script always asks for a run of a real hub", () => {
+  assert.ok(require("../.github/scripts/sandboxcheck.cjs").RISKY.includes("skills/hub/scripts/noprompt.cjs"));
+});
