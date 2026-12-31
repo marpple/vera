@@ -58,6 +58,9 @@ for (const root of COPIES) {
       assert.deepEqual(says(rules, "body", "overflow-wrap"), ["break-word"], `${page}: a box counts its longest word as the least it needs`);
       assert.deepEqual(says(rules, ".hy", "white-space"), ["nowrap"], `${page}: a hyphen of a name holds the letter after it`);
     }
+    // Code wraps between its words too: no box sets back the rule that keeps a Korean word whole.
+    assert.deepEqual([walk, doc].map(rules => rules.flatMap(r => [...r.body.matchAll(/word-break: ([\w-]+)/g)].map(m => m[1])).filter(v => v !== "keep-all")), [[], []]);
+    assert.deepEqual(says(walk, ".cd", "word-break"), ["keep-all"]);
     // A card beside the flow is as wide as its longest word; a name in it does not count, or the card would leave its column.
     assert.deepEqual([setBy(walk, /./, "overflow-wrap", "anywhere"), setBy(doc, /./, "overflow-wrap", "anywhere")], [[".lrow .ifc :is(code, .mono)", ".r > code"], []]);
     assert.deepEqual(says(walk, ".lrow .ifc", "min-width"), ["min-content"]);
