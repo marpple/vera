@@ -332,6 +332,24 @@ test("each state a hub folder was left in has its line", async t => {
   assert.strictEqual(of(longer, "warn").length, 8);
 });
 
+// The stages of a project shown in Plannotator before it has a hub (staging.md, "The stages in Plannotator"): the folder then
+// holds approvals/ alone, and stays as the record when the project runs in stages.
+test("the folder that keeps a project's stages as Plannotator showed them is a note that says what it is, and no warning", async () => {
+  const m = machine();
+  const folder = (name, ...files) => { const dir = path.join(m.root, name); for (const f of files) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), "x\n"); } return dir; };
+  const shown = folder("shop", "approvals/STAGES.md", "approvals/STAGES/r1.json", ".DS_Store");
+  const is = `note: ${shown}: it holds approvals/ alone, with the stages of a project as Plannotator showed them: the record of what the developer was shown, and of any answer they gave (staging.md, "The stages in Plannotator"). It stays as it is`;
+  let r = await doctor(m, [m.root]);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(r.lines, ["ok: 1 install and 0 hub folders checked, nothing to look at", NOT_LOOKED_UP, is]);
+  // Anything beside it, and approvals/ without the stages, is a folder to read, as before.
+  const more = folder("shop-more", "approvals/STAGES.md", "notes.txt"), other = folder("shop-other", "approvals/PLAN.md");
+  r = await doctor(m, [m.root]);
+  assert.strictEqual(r.lines[0], "found: 0 problems and 2 warnings in 1 install and 0 hub folders");
+  assert.deepStrictEqual(of(r, "warn").map(l => l.slice(0, l.indexOf(", so it is"))), [more, other].map(dir => `warn: ${dir}: it holds no state.js, state.good.js, or spec.md`));
+  assert.deepStrictEqual(of(r, "note"), [NOT_LOOKED_UP, is]);
+});
+
 // On the Claude app a closed hub's sync serves its pages for CLOSED_CYCLES more cycles after the one that saw the close, and
 // then ends. The numbers are read from the template, so that the doctor's limit cannot drift from the period they give.
 test("a Claude app hub's sync within its closing period is a note, and one that runs longer is a warning", async t => {
