@@ -274,8 +274,8 @@ test("walkcheck asks no guide of a mechanical or a docs round", () => {
 const page = read("templates/walkthrough.html");
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 // The page's own script with a document that only holds what it writes, as in walkthrough-lang.test.cjs. `click` presses a
-// button with that data, `follow` a link; each returns what section 4 then shows.
-async function open(walk, { diff, state, live, library, id = "S9-w1", hash = "" } = {}) {
+// button with that data, `follow` a link; each returns what section 4 then shows. rounds: the files of other rounds, by id.
+async function open(walk, { diff, state, archive, live, rounds = {}, library, id = "S9-w1", hash = "" } = {}) {
   const given = { state, live }, polls = [], parts = {}, heard = {}, scrolled = [], copied = [], app = { drawn: 0, now: "", get innerHTML() { return this.now; }, set innerHTML(v) { this.now = v; this.drawn++; }, querySelector: () => null, querySelectorAll: () => [] };
   const part = k => parts[k] ||= { innerHTML: "", querySelector: () => null, querySelectorAll: () => [], scrollIntoView: () => scrolled.push(k) };
   const ctx = { console: { ...console, error() {} }, queueMicrotask, URLSearchParams, setInterval: f => { polls.push(f); }, addEventListener: (k, f) => { heard[k] = f; }, CSS: { escape: x => x },
@@ -285,7 +285,7 @@ async function open(walk, { diff, state, live, library, id = "S9-w1", hash = "" 
     title: "", documentElement: {}, addEventListener: (k, f) => { heard[k] = f; }, createElement: () => ({ remove() {} }),
     getElementById: k => k === "app" ? app : /^(s|b|ch)\d+$/.test(k) ? part(k) : null,
     head: { appendChild(el) {
-      const file = el.src.split("?")[0], [name, v] = file.endsWith(".diff.js") ? ["HUB_DIFF", diff] : file.startsWith("walkthroughs/") ? ["HUB_WALK", walk] : file === "state.js" ? ["HUB_STATE", given.state] : file === "live.js" ? ["HUB_LIVE", given.live] : [];
+      const file = el.src.split("?")[0], [name, v] = file.endsWith(".diff.js") ? ["HUB_DIFF", diff] : file.startsWith("walkthroughs/") ? ["HUB_WALK", file === `walkthroughs/${id}.js` ? walk : rounds[file.slice(13, -3)]] : file === "state.js" ? ["HUB_STATE", given.state] : file === "archive.js" ? ["HUB_ARCHIVE", archive] : file === "live.js" ? ["HUB_LIVE", given.live] : [];
       queueMicrotask(() => { if (!v) return el.onerror?.(); ctx[name] = JSON.parse(JSON.stringify(v)); el.onload(); });
     } },
   };
@@ -848,6 +848,72 @@ test("the line follows GitHub on an open page, and keeps what it said when live.
   assert.equal(text(await page.next({ live: live("MERGED") })), "PR #7 Merged.");
 });
 
+// The top of the page: the review figure, the pull request (its link, or what stands in its place) and the line under the title.
+const STOPPED = { en: "The work of this round was stopped. When the item starts again, a new worker begins from scratch.", ko: "이 회차의 작업은 중단되었습니다. 항목을 다시 시작하면 새 작업자가 처음부터 다시 만듭니다." };
+const LEVELS = ["very-low", "low", "medium", "high"], PR7 = { pr: 7, prUrl: "https://example.com/pull/7" }, WAITS = { en: "Waiting", ko: "대기" }, PASSED = { en: "Passed", ko: "통과" };
+const verdict = (round, head, v = "PASS") => ({ round, verdict: v, head, findings: [] });
+const reviewOf = html => html.match(/<span>(?:Review|리뷰)<b>(.*?)<\/b><\/span>/)[1];
+const prsOf = html => [...html.matchAll(/<(?:a|span) class="pr(?: none)?".*?<\/svg>(.*?)<\/(?:a|span)>/g)].map(m => m[1]);
+const topOf = (o, change, more = {}) => render(walk(d => { Object.assign(d, change); }), { diff: DIFF, id: `S9-w${change.round || 1}`, ...more, state: { ...stateAt(more.level, more.lang, o), workers: more.workers || [] } });
+// What scripts/archive.cjs leaves of a merged item in state.js, and what it moves.
+const archived = ({ status, pr, ...rest }) => [{ status, pr, prUrl: undefined, walkthrough: undefined }, { archive: { items: { S9: rest }, decisions: [], workers: [] } }];
+
+test("the header says that a review passed only of a round whose own review did, in every status of its item", async () => {
+  const first = walk(d => { d.head = "aaa1111"; d.review = [verdict(1, "aaa1111aaa1111", "CHANGES"), verdict(2, "aaa1111aaa1111")]; }), rounds = { "S9-w1": first };
+  for (const lang of ["en", "ko"]) for (const level of LEVELS) for (const [name, o, more] of [["under way", { status: "active", pr: undefined }], ["in review", { status: "review" }], ["on hold", { status: "pr", hold: "later" }], ["parked", { status: "todo" }], ["its PR open", { status: "pr", walkApproved: "S9-w1" }], ["merged", { status: "merged" }], ["archived", ...archived({ status: "merged", ...PR7, walkthrough: "S9-w2" })]]) {
+    const figure = async (change, files = rounds) => reviewOf(await topOf(o, change, { level, lang, rounds: files, ...more })), at = `${level}, ${lang}, ${name}`;
+    // The second round's file holds the reviews of the first one: its history, and none of its own.
+    for (const afterApproval of [false, true]) assert.equal(await figure({ round: 2, afterApproval, review: first.review }), WAITS[lang], `${at}: only the round before was reviewed`);
+    assert.equal(await figure({ round: 2, review: [] }), WAITS[lang], `${at}: no review`);
+    // Its own verdict counts beside them, by its commit, and after a rebase that moved the round's commit too.
+    for (const head of ["abc1234abc1234", "bbb2222bbb2222"]) {
+      assert.equal(await figure({ round: 2, review: [...first.review, verdict(3, head)] }), PASSED[lang], `${at}: its own review passed at ${head}`);
+      assert.equal(await figure({ round: 2, review: [...first.review, verdict(3, head, "CHANGES")] }), { en: "Fixing", ko: "수정 중" }[lang], `${at}: its own review asked for changes at ${head}`);
+      assert.equal(await figure({ review: [verdict(1, head)] }), PASSED[lang], `${at}: a first round passed at ${head}`);
+    }
+    // Without the file of the round before, a verdict on another commit cannot be told from an old one.
+    assert.deepEqual([await figure({ round: 2, review: [verdict(3, "abc1234abc1234")] }, {}), await figure({ round: 2, review: first.review }, {})], [PASSED[lang], WAITS[lang]], `${at}: the round before is gone`);
+  }
+  // It counts as soon as that file can be read.
+  const files = {}, page = await open(walk(d => { d.round = 2; d.review = [verdict(3, "bbb2222bbb2222")]; }), { id: "S9-w2", diff: DIFF, state: EN, rounds: files });
+  assert.equal(reviewOf(page.html), WAITS.en);
+  Object.assign(files, rounds);
+  assert.equal(reviewOf(await page.next({})), PASSED.en, "the round before can be read now");
+});
+
+// A new worker does an item afresh (worker-model.md, "A replacement worker"): the hub takes the round and its PR out of the item, sets it to todo, and names the new branch once the new worker starts.
+test("the page of a round whose work was given up promises no review, no approval and no pull request", async () => {
+  const gone = { status: "todo", pr: undefined, walkthrough: undefined, branch: "old" }, workers = [{ item: "S9", tone: "done" }];
+  const replaced = { en: "This round belongs to a worker that was replaced. A new worker started the item again on another branch.", ko: "교체된 작업자의 회차입니다. 새 작업자가 다른 브랜치에서 항목을 처음부터 다시 시작했습니다." };
+  for (const lang of ["en", "ko"]) for (const level of LEVELS) for (const afterApproval of [false, true]) {
+    const top = async (o, change) => { const html = await topOf({ ...gone, ...o }, { afterApproval, ...change }, { level, lang, workers }); return [saysOf(html), ...prsOf(html)]; }, at = `${level}, ${lang}, ${afterApproval}`;
+    assert.deepEqual(await top({}, { branch: "old" }), [STOPPED[lang]], `${at}: before the new worker starts`);
+    for (const status of ["active", "review", "walk", "blocked"]) assert.deepEqual(await top({ status, branch: "new" }, { branch: "old" }), [replaced[lang]], `${at}, ${status}: the new worker has started`);
+    // The new worker's first round waits for its first review: the item has no round yet either, and what the page says of it stays.
+    const own = await top({ status: "review", branch: "new" }, { round: 2, branch: "new" });
+    assert.ok(own.length === 2 && ![STOPPED[lang], replaced[lang]].includes(own[0]), `${at}: the new worker's own round: ${own}`);
+    assert.deepEqual(await top({ status: "review", branch: undefined }, { round: 2, branch: "new" }), own, `${at}: an item that names no branch`);
+  }
+  // An open page follows the item once it names the new worker's branch, whatever else stays.
+  const at = o => stateAt("high", "en", { ...gone, status: "active", ...o }), page = await open(walk(d => { d.branch = "old"; }), { diff: DIFF, state: at({}) });
+  assert.equal(saysOf(await page.next({ state: at({ branch: "new" }) })), replaced.en);
+});
+
+test("a round links the pull request it belongs to, or none", async () => {
+  for (const lang of ["en", "ko"]) for (const level of LEVELS) for (const [name, o, more] of [["open", { status: "pr" }], ["merged", { status: "merged" }], ["archived", ...archived({ status: "merged", ...PR7, walkthrough: "S9-w3", walkApproved: "S9-w2", branch: "new" })]]) {
+    const item = { ...PR7, walkthrough: "S9-w3", walkApproved: "S9-w2", branch: "new", ...o }, at = `${level}, ${lang}, ${name}`;
+    const html = (round, branch, p = {}) => topOf(more ? o : { ...item, ...p }, { round, branch }, { level, lang, ...more });
+    const old = await html(1, "old");
+    assert.ok(!old.includes("PR #7") && !old.includes("pull/7") && !prsOf(old).length, `${at}: the replaced worker's round`);
+    assert.ok(!(await topOf(more ? o : item, { branch: "old", map: undefined }, { level, lang, ...more, diff: undefined, hash: "#4:0:0" })).includes({ en: "See it on the PR page.", ko: "PR 화면에서 보세요." }[lang]), `${at}: a diff the page does not hold`);
+    assert.ok(saysOf(old).startsWith({ en: "This is an earlier round.", ko: "이전 회차입니다." }[lang]), `${at}: ${saysOf(old)}`);
+    // Every round of the worker that opened it does, the approved one and an earlier one too, in the header and in the bar at the top.
+    for (const round of [1, 2, 3]) assert.deepEqual(prsOf(await html(round, "new")), ["PR #7 ↗", "PR #7 ↗"], `${at}: round ${round} of the same worker`);
+    // The round the item itself names is its own, whatever the branch is called there; an item without a branch tells nothing apart.
+    if (!more) for (const [round, p] of [[3, {}], [2, {}], [1, { branch: undefined }]]) assert.equal(prsOf(await html(round, "renamed", p)).length, 2, `${at}: round ${round}, a branch that cannot be compared`);
+  }
+});
+
 test("the first section of a round speaks of an approval to come only at a level where the developer gives one", async () => {
   const before = { en: "Only what you must judge yourself before you approve.", ko: "승인하기 전에 직접 판단해야 하는 내용만 모았습니다." }, done = { en: "What to keep in mind about this PR.", ko: "이 PR을 읽을 때 주의할 내용입니다." };
   const leadOf = async (level, lang, afterApproval, o) => (await render(walk(d => { d.afterApproval = afterApproval; }), { diff: DIFF, state: stateAt(level, lang, o) })).match(/<div class="lead"><b>.*?<\/b><span>(.*?)<\/span>/)[1];
@@ -866,18 +932,18 @@ test("a round not approved yet asks for an approval of the PR only at a level wh
   // A PR that is open before the round is approved: one the worker pushed early, or of a hub that an older version left (walkthrough.md, "An open PR without an approved walkthrough").
   // It names no round: after a change the developer asked for, the hub asks about the round after this page's.
   const askOpen = { en: `Once the independent review passes, the hub explains the walkthrough and asks for your approval. ${PR} is already open and is not merged before you approve.`, ko: `독립 리뷰를 통과하면 허브가 워크스루로 설명하고 승인을 요청합니다. 이미 열려 있는 ${PR}도 승인 전에는 병합하지 않습니다.` };
-  // An item at todo with a PR is one the developer parked or dropped (cleanup.md): its review and its approval wait too.
+  // An item at todo with a PR is one the developer parked or dropped (cleanup.md): its review and its approval wait too. Without one, the round goes no further, and nothing is promised of it.
   const onHold = { en: `This item is on hold. ${PR} stays as it is until the item goes on.`, ko: `보류 중인 항목입니다. ${PR}도 항목을 다시 시작할 때까지 그대로 둡니다.` };
   const chip = { own: { en: "PR opens once approved", ko: "PR은 승인 후 생성" }, hub: { en: "PR opens once the review passes", ko: "PR은 리뷰 통과 후 생성" } };
   const wrong = [];
   for (const lang of ["en", "ko"]) for (const level of ["high", "medium", "low", "very-low", undefined]) for (const status of ["todo", "ready", "active", "review", "walk", "blocked", "pr", "merged"]) for (const pr of status === "pr" || status === "merged" ? [7] : [undefined, 7]) {
     const hub = level === "high" || level === "medium", html = await render(walk(), { diff: DIFF, state: stateAt(level, lang, { status, pr, prUrl: pr && "https://example.com/pull/7" }) });
     const says = saysOf(html).trim(), at = `${level}, ${lang}, ${status}, ${pr ? "PR open" : "no PR"}`;
-    const want = status === "merged" ? `${PR} ${merged[lang]}` : status === "todo" && pr ? onHold[lang] : hub ? pr ? `${isOpen[lang]} ${PR}` : opens[lang] : pr ? askOpen[lang] : ask[lang];
+    const want = status === "merged" ? `${PR} ${merged[lang]}` : status === "todo" ? (pr ? onHold : STOPPED)[lang] : hub ? pr ? `${isOpen[lang]} ${PR}` : opens[lang] : pr ? askOpen[lang] : ask[lang];
     // At the levels where the developer approves, an item that waits for them asks them by name.
     if (!hub && status === "walk") assert.ok(says.startsWith("<b>Dev</b>") && says.includes(pr ? { en: "is not merged before you approve", ko: "승인 전에는 병합하지 않습니다" }[lang] : { en: "The PR is not created before you approve.", ko: "승인 전에는 PR이 만들어지지 않습니다." }[lang]), `${at}: ${says}`);
     else if (says !== want) wrong.push(`${at}: ${says}`);
-    const none = html.match(/<span class="pr none">.*?<\/svg>(.*?)<\/span>/)?.[1], label = pr ? undefined : chip[hub ? "hub" : "own"][lang];
+    const none = html.match(/<span class="pr none">.*?<\/svg>(.*?)<\/span>/)?.[1], label = pr || status === "todo" ? undefined : chip[hub ? "hub" : "own"][lang];
     if (none !== label) wrong.push(`${at}: ${none}`);
   }
   assert.deepEqual(wrong, []);

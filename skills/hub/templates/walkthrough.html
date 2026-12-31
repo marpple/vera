@@ -263,6 +263,8 @@ const L10N = {
     changedLater: " 승인 뒤 코드가 바뀌었습니다.",
     askAnytime: " 궁금한 점은 언제든 허브 대화에서 물어보세요.",
     older: "이전 회차입니다.",
+    stopped: "이 회차의 작업은 중단되었습니다. 항목을 다시 시작하면 새 작업자가 처음부터 다시 만듭니다.",
+    replaced: "교체된 작업자의 회차입니다. 새 작업자가 다른 브랜치에서 항목을 처음부터 다시 시작했습니다.",
     afterMerged: "워크스루 승인 뒤 바뀐 코드를 보여 주는 회차입니다.",
     afterOpen: "워크스루가 승인된 뒤 코드가 바뀌었습니다. ‘먼저 볼 것’의 바뀐 것을 보고 병합 승인 때 함께 판단해 주세요.",
     afterOpenHigh: "워크스루가 승인된 뒤 코드가 바뀌었습니다. 바뀐 것은 ‘먼저 볼 것’에 있습니다.",
@@ -449,6 +451,8 @@ const L10N = {
     changedLater: " The code changed after approval.",
     askAnytime: " Ask anything in the hub chat at any time.",
     older: "This is an earlier round.",
+    stopped: "The work of this round was stopped. When the item starts again, a new worker begins from scratch.",
+    replaced: "This round belongs to a worker that was replaced. A new worker started the item again on another branch.",
     afterMerged: "This round shows the code that changed after the walkthrough was approved.",
     afterOpen: "The code changed after the walkthrough was approved. Read what changed under \"Look first\" and weigh it when you approve the merge.",
     afterOpenHigh: "The code changed after the walkthrough was approved. What changed is under \"Look first\".",
@@ -622,7 +626,7 @@ const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const arr = x => Array.isArray(x) ? x : [];
 const id = new URLSearchParams(location.search).get("w") || "";
-let D = null, S = null, DIFF = null, broken = false, hubGone = false, lastKey = "", raw = null, A = null;
+let D = null, S = null, DIFF = null, broken = false, hubGone = false, lastKey = "", raw = null, A = null, EARLIER = null; // EARLIER: `review` of the round before this page's
 
 // archive.js (scripts/archive.cjs) holds the fields a merged item's stub in state.js no longer carries: the page reads the
 // item as its archived fields with the stub's over them. Without archive.js, state.js as it is.
@@ -647,6 +651,12 @@ function load(src, global) {
 
 const allItems = () => arr(S && S.lanes).flatMap(l => arr(l.items));
 const me = () => allItems().find(i => i.id === (D && D.item)) || null;
+const nth = w => Number(String(w).split("-w").pop());
+// A new worker does an item afresh (worker-model.md, "A replacement worker"). The hub sets the item back to todo without its round and its PR, as it
+// does an item it parks before the PR: a round of either goes no further. From the new worker's start on, the item names another branch than this round
+// does. The round the item itself records is its own, whatever the branch is called there, and an item that names no branch tells nothing.
+const stopped = i => i?.status === "todo" && !i.pr;
+const replaced = i => !!i?.branch && !!D.branch && i.branch !== D.branch && i.walkthrough !== id && i.walkApproved !== id;
 const walkHref = (w, n) => ID_RE.test(String(w || "")) ? `walkthrough.html?w=${w}${n ? "#" + n : ""}` : "";
 const prLink = i => i && i.pr ? (/^https:\/\//.test(i.prUrl || "") ? `<a href="${esc(i.prUrl)}" target="_blank" rel="noopener">PR #${esc(i.pr)}</a>` : `PR #${esc(i.pr)}`) : "";
 
@@ -764,6 +774,11 @@ const onPage = f => /(?:^|\/)walkthroughs\/[^/]+-w\d+\.js$/.test(String(f.file ?
 const pairs = s => { const t = [...claim(s).toLowerCase().replace(/[\s`'".,:;()\[\]]+/gu, "")], m = new Map(); for (let i = 0; i + 1 < t.length; i++) m.set(t[i] + t[i + 1], (m.get(t[i] + t[i + 1]) || 0) + 1); return m; };
 const alike = (a, b) => { const x = pairs(a), y = pairs(b); let both = 0, n = 0; for (const [k, v] of x) { n += v; both += Math.min(v, y.get(k) || 0); } for (const v of y.values()) n += v; return n ? 2 * both / n : 0; };
 const reviewRounds = () => { const num = r => !!r && typeof r.round === "number"; return arr(D.review).slice().sort((a, b) => num(a) && num(b) ? a.round - b.round : num(a) ? -1 : num(b) ? 1 : 0); };
+// The last verdict on this round itself. The file of a later round also holds the verdicts of the rounds before it (verdict.cjs, --from): one that the
+// file of the round before holds too is no verdict on this one. A commit alone does not tell, since a rebase moves a round's commit after its review:
+// it decides only while the file of the round before cannot be read.
+const sameCommit = (a, b) => { a = String(a ?? ""); b = String(b ?? ""); return a.length > 6 && b.length > 6 && (a.startsWith(b) || b.startsWith(a)); };
+const ownVerdict = () => reviewRounds().filter(r => !(nth(id) > 1) || sameCommit(r.head, D.head) || !!EARLIER && !EARLIER.some(e => e.round === r.round && e.head === r.head)).pop();
 const verdicts = () => {
   const rs = reviewRounds(), last = rs.length - 1, soft = f => !f.fix && f.level === "non-blocking", later = (k, f) => rs.slice(k + 1).some(r => arr(r.findings).some(x => sameNote(x, f)));
   // The round that took a finding up is named only when it has a number of its own.
@@ -836,10 +851,12 @@ function banner() {
   // What GitHub says of the item's PR (live.js) holds before state.js does: a dropped item keeps its `pr`, and one can be merged there before the hub recorded it.
   const i = me(), on = prOf(i)?.state, merged = i && (i.status === "merged" || on === "MERGED"), shut = !merged && on === "CLOSED", line = (t, stop) => `<div class="say${stop ? " stop" : ""}">${t}</div>`;
   // The worker writes the next round before the hub records it as the item's, which before the approval waits for its review: a page newer than the recorded round is no earlier one, and nobody can approve it yet.
-  const nth = w => Number(String(w).split("-w").pop()), newer = !!i && ID_RE.test(String(i.walkthrough || "")) && nth(id) > nth(i.walkthrough);
+  const newer = !!i && ID_RE.test(String(i.walkthrough || "")) && nth(id) > nth(i.walkthrough);
   const latest = i && i.walkthrough && i.walkthrough !== id && !newer && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
   if (i && i.walkApproved === id) return line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : shut ? T.closedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
   if (latest) return line(`${T.older}${latest}`);
+  if (replaced(i)) return line(T.replaced);
+  if (stopped(i)) return line(T.stopped);
   // A dropped item is over with its PR. Any other goes on without it, so what is said of an item with no PR follows, the request to approve included.
   const open = i?.pr && !shut, gone = shut ? `${prLink(i)} ${T.closedDot} ` : "";
   if (gone && (i.status === "todo" || D.afterApproval)) return line(gone.trim());
@@ -1008,7 +1025,7 @@ function chapter(c, k, cs, open) {
 }
 function fileItem(f, told) {
   const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
-  const onPr = me()?.pr ? T.diffOnPr : "";
+  const onPr = me()?.pr && !replaced(me()) ? T.diffOnPr : "";
   const body = !on ? "" : !d ? (D.map === undefined ? T.diffOld + onPr : T.diffNotYet) : d.omitted ? T.diffOmitted(esc(d.omitted)) + onPr
     : !Array.isArray(d.lines) ? (d.note === "binary" ? T.diffBinary : d.note === "added" ? T.diffAdded : d.note === "deleted" ? T.diffDeleted : T.diffMode) : null;
   const side = (note, says) => d.note === note ? `<p class="nodiff">${says}</p>` : ""; // a binary or an empty file that became a link, or a link that became one, and a file that is there on both sides and empty on one
@@ -1340,6 +1357,7 @@ const fact = (k, title, html) => `<span title="${esc(title)}"><svg viewBox="0 0 
 const GH = '<svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>';
 const repoUrl = () => /^[\w.-]+\/[\w.-]+$/.test(S?.repo || "") ? "https://github.com/" + S.repo : "";
 function prChip(i, small) {
+  if (replaced(i) || stopped(i)) return ""; // the item's PR is another worker's, and none opens for this round
   const url = i?.pr && (/^https:\/\//.test(i.prUrl || "") ? i.prUrl : repoUrl() && /^\d+$/.test(String(i.pr)) ? repoUrl() + "/pull/" + i.pr : "");
   return url ? `<a class="pr" href="${esc(url)}" target="_blank" rel="noopener">${GH}PR #${esc(i.pr)} ↗</a>` : small ? "" : `<span class="pr none">${GH}${hubApproves() ? T.noPrHub : T.noPr}</span>`;
 }
@@ -1351,7 +1369,7 @@ function render() {
   if (!ID_RE.test(id)) { app.innerHTML = `<div class="warn">${T.badAddress}</div>`; return; }
   if (!D) { app.innerHTML = `<div class="warn">${T.noWalk(esc(id))}</div>`; return; }
   document.title = T.docTitle(D.item, D.round);
-  const files = arr(D.files), sum = k => files.reduce((s, f) => s + (Number(f[k]) || 0), 0), i = me(), reviews = reviewRounds(), last = reviews[reviews.length - 1], p = D.purpose || {};
+  const files = arr(D.files), sum = k => files.reduce((s, f) => s + (Number(f[k]) || 0), 0), i = me(), last = ownVerdict(), p = D.purpose || {};
   const latest = Math.min(99, Math.max(Number(D.round) || 1, i && ID_RE.test(String(i.walkthrough || "")) ? Number(String(i.walkthrough).split("-w").pop()) : 0)); // a wrong number must not draw a link per round
   const rounds = `<span class="rounds">${T.roundL}<b>${latest > 1 ? Array.from({ length: latest }, (_, k) => k + 1 === Number(D.round) ? `<u>${k + 1}</u>` : `<a href="walkthrough.html?w=${esc(D.item)}-w${k + 1}">${k + 1}</a>`).join("") : esc(D.round)}</b></span>`;
   const name = String(D.item), size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length))}px` : "", kind = Object.hasOwn(T.kinds, String(D.kind)) ? T.kinds[D.kind] : "";
@@ -1460,6 +1478,8 @@ async function tick() {
     if (d) { D = tidy(d); broken = false; } else if (d === null && D) broken = true;
     const x = await load(`walkthroughs/${id}.diff.js`, "HUB_DIFF");
     if (x) DIFF = x;
+    const before = !EARLIER && nth(id) > 1 && await load(`walkthroughs/${id.slice(0, id.lastIndexOf("-w"))}-w${nth(id) - 1}.js`, "HUB_WALK");
+    if (before) EARLIER = tidy(before).review;
   }
   const s = await load("state.js", "HUB_STATE");
   if (s) raw = s;
@@ -1472,7 +1492,7 @@ async function tick() {
   S = withArchive(raw, A);
   const live = ID_RE.test(id) ? await load("live.js", "HUB_LIVE") : null;
   if (live) prs = live.prs || {}; // one that cannot be read now keeps the last answer, or the line under the title would change back for a moment
-  const key = JSON.stringify([D, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new
+  const key = JSON.stringify([D, EARLIER, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, me()?.branch, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new
   if (dock && ID_RE.test(id)) {
     bridge = live?.walk;
     const next = Array.isArray(live?.answers) ? live.answers : null;
