@@ -97,6 +97,22 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(fs.readFileSync(path.join(__dirname, "..", folder, "scripts", "startcheck.cjs"), "utf8"), /const HOLD_MS = Number\(process\.env\.STARTCHECK_HOLD_MS\) \|\| 60000,/);
   });
 
+  // #721: workerCap is worked out once, and startcheck.cjs holds what the machine does not carry later on (tests/startcheck.test.cjs). It
+  // knows a number the developer named by workerCapBy alone, so each place that writes the one names the other.
+  test(`${channel}: who set the ceiling stands beside it, and a start the machine holds is looked at again without a message`, () => {
+    const text = read("references/splitting.md"), now = text.slice(text.indexOf("\n- **What the machine carries now.**"), text.indexOf("\n## Writing the plan"));
+    assert.match(line("references/splitting.md", "  - Without a number from the developer"), /Write it as `workerCap`, with `workerCapBy: "machine"`, when you fill `state\.js` \(start\.md, step 5\)\.$/);
+    assert.match(line("references/splitting.md", "  - A number the developer names"), /write it as `workerCap`, with `workerCapBy: "developer"`, and, in their words, as an S line of `spec\.md`/);
+    assert.match(line("references/splitting.md", "  - A `workerCap` that `state.js` already holds"), /One without `workerCapBy` is from an older version: add nothing, and the machine holds no start of that hub\./);
+    assert.match(read("references/start.md"), /`workerCap` and `workerCapBy` by \[splitting\.md\]\(splitting\.md\), "How many workers at once", never the template's number/);
+    assert.match(read("references/start.md"), /the number of workers \(`workerCap`, with `workerCapBy: "developer"`\) is an approval of the plan with that change/);
+    assert.match(read("templates/state.js"), /\n  workerCapBy: "machine", +\/\/ [^\n]*"developer"[^\n]*absent/);
+    for (const words of ['With `workerCapBy: "machine"`', "a `machine:` part", "Write into the item's `ext` what it waits for, with the numbers of that line", "Nothing tells you when the machine has room again",
+      "set `lookAgain` 30 minutes ahead, unless an earlier one stands", "With no worker of yours at work, one may always start"]) assert.ok(now.includes(words), words);
+    assert.ok(text.indexOf("\n- **What the machine carries now.**") > text.indexOf("\n- **Holding back under the ceiling.**"));
+    assert.match(read("scripts/startcheck.cjs"), /splitting\.md, "What the machine carries now"/, "the line of the script leads here");
+  });
+
   test(`${channel}: an item starts once, and a free place is no reason to make work or pass over a rule`, () => {
     const once = sub("Once each."), never = sub("Never to fill a place.");
     assert.match(once, /An item starts only from `todo`/);

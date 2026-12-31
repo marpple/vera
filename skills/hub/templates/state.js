@@ -13,6 +13,7 @@ window.HUB_STATE = {
   updatedAt: "2026-11-09 14:20",   // local time read from the clock in the command that writes this file, or in one right before the edit that writes it; never a guess (references/dashboard.md, Sentences, rule 7)
   baseSha: "a1b2c3d",
   workerCap: 2,
+  workerCapBy: "machine",    // who set workerCap: "machine" (scripts/ceiling.cjs; scripts/startcheck.cjs then also holds a start that the machine does not carry at that moment) or "developer" (a number they named: the machine holds no start). In a state.js from an older version it is absent, and the machine holds none either
   planLimit: 15,             // how many PR items may pass through this hub: startcheck.cjs holds the start that would be one more. It moves only with a CUT-<k> decision (references/staging.md, "Stage review")
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading
   // project, stage, stages: only in a stage hub (references/staging.md): the project's name, this stage's number, and how many stages there are. The header shows them.

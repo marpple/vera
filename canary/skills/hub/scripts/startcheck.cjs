@@ -3,11 +3,12 @@
 // The check right before a worker starts, as one command: may this item start, and when it stacks on an open pull request,
 // does that PR's head hold the lines a review passed?
 //   node <this skill's folder>/scripts/startcheck.cjs <hub folder> <item-id> <repo path>
-// With the hub folder alone it counts the places, from state.js and nothing else, for the look after every event:
+// With the hub folder alone it counts the places, for the look after every event:
 //   node <this skill's folder>/scripts/startcheck.cjs <hub folder>
 //   Exit 0: "places: <free> of <workerCap> free; taken by <ids or nobody>; next: <ids or none>". The count and the items that
 //   come next are `capacity` of this skill's templates/sync.cjs, the one the sync wakes the hub by; a closed hub has none free.
-//   After the items that come next it says "; plan: ..." when the plan needs a look (references/staging.md, "Stage review"): more
+//   After the items that come next it says "; machine: ..." when the machine leaves fewer places free than workerCap does (below).
+//   Then it says "; plan: ..." when the plan needs a look (references/staging.md, "Stage review"): more
 //   PR items are planned through this hub than its planLimit, a move to another stage is half done, a STAGE-REVIEW decision
 //   marks a review (it then says whether the record that mark names is not written yet, waits for the developer, or is
 //   answered and not finished), or a hub from an older version has more than 15 planned and no planLimit. It counts as
@@ -19,11 +20,19 @@
 //     for the last place. An `ok:` says how long it holds; the item's own `ok:` never holds it, and a second run renews it.
 //   - a worker the sync found in the Run that state.js does not name (`discovered` in live.js, when the sync wrote that file in
 //     the last 5 minutes): it takes a place, and its item is `held:`, since the item has started.
+// Both hold to what the machine carries at that moment (ceiling.cjs), since workerCap is worked out once, at the start: the free
+// places are the fewer of the two, and never none while no worker of the hub is at work or about to start. Every place taken
+// counts, so a start under way, whose memory no reading shows yet, takes its share. The machine decides nothing when:
+//   - state.js does not say `workerCapBy: "machine"`: the developer named the number, or the hub is from before that field.
+//   - live.js is older than LIVE_MS or not there, or its sync could not read the workers (`workersStale`): which of them have their
+//     memory already is then unknown. One the sync lists with a sign of life has it, however long ago that was.
+//   - the memory cannot be read: the other hubs and the cores still decide.
 // Exit 0: one "ok:" line. "<id> waits for no unmerged item: it starts from <baseBranch>", or "<id> can stack on <dep> (#<n>)
 //   at <S>: ...", S being the head GitHub shows for the PR of its one unmerged dependency. S is the dependency's `reviewHead`,
 //   or it moved (a rebase, a base update) and the changed lines at S still hash to its `reviewedDiff`.
-// Exit 1: one "held: <reason>" per reason. The item stays in todo: it has started before, the Run holds a worker for it, it is on hold, no place under the ceiling is free, it has two or more
-//   unmerged dependencies, its dependency has no PR, no passed review or a review or walkthrough to come, the PR is not open,
+// Exit 1: one "held: <reason>" per reason. The item stays in todo: it has started before, the Run holds a worker for it, it is on
+//   hold, no place under the ceiling is free, the machine has no room for one more worker, it has two or more unmerged
+//   dependencies, its dependency has no PR, no passed review or a review or walkthrough to come, the PR is not open,
 //   or its head holds lines no review passed.
 //   Two reasons are the plan's (references/staging.md, "Stage review"): "<id> is leaving for stage <to> (CUT-<k>)", for an item
 //   that a CUT-<k> decision names in `moved` while it is open or once it is answered as a move or a new stage, and "<id> would be PR <n> through this hub, over its limit of <m>", for the start
@@ -44,6 +53,7 @@ const { spawnSync } = require("node:child_process");
 const { run } = require("./statefile.cjs");
 const { capacity } = require("../templates/sync.cjs");
 const plan = require("./stageplan.cjs");
+const { ceiling } = require("./ceiling.cjs");
 
 const DIFFHASH = path.join(__dirname, "..", "templates", "diffhash.cjs");
 const TIMEOUT_MS = Number(process.env.STARTCHECK_TIMEOUT_MS) || 120000;
@@ -81,13 +91,24 @@ function read() {
   try { given = JSON.parse(fs.readFileSync(STARTS, "utf8")).ok; } catch {}
   const oks = Object.entries(given && typeof given === "object" ? given : {}).filter(([k, at]) => status.get(k) === "todo" && !found[k] && Number.isFinite(at) && at <= now && now - at < HOLD_MS);
   const { free, next } = capacity(state, found);
-  return { state, lanes, items, rows, live, seen, found, oks, now, free, next, cap: Number(state.workerCap) || 0, archive: plan.archive(hub) };
+  // The hub's own workers at work whose memory a reading of the machine holds, or null when the sync could not tell.
+  const listed = seen.workers && typeof seen.workers === "object" ? seen.workers : {}, atWork = [...live.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(found).filter(k => status.get(k) !== "merged")];
+  const own = seen.at && !seen.workersStale ? [...new Set(atWork)].filter(k => listed[k] && listed[k].at).length : null;
+  return { state, lanes, items, rows, live, seen, own, found, oks, now, free, next, cap: Number(state.workerCap) || 0, archive: plan.archive(hub) };
 }
-// The places left for `id`: the free ones, less the `ok:` lines of other items.
-const room = (r, id) => { const others = r.oks.filter(([k]) => k !== id); return { others, left: r.free - others.length }; };
+// The places left for `id`, or for any item: the free ones, less the `ok:` lines of other items, and no more than the machine
+// carries beside the workers at work or about to start (`machine` says so when that is fewer). It is read only where that can matter.
+const room = (r, id) => {
+  const others = r.oks.filter(([k]) => k !== id), left = r.free - others.length, busy = r.cap - left;
+  if (left <= 0 || r.state.workerCapBy !== "machine" || r.own === null) return { others, left, machine: "" };
+  const { carries, why } = r.carried = r.carried || ceiling(hub, 0, r.own);
+  if (carries - busy >= left) return { others, left, machine: "" };
+  return { others, left: carries - busy, machine: `it carries ${carries} worker${carries === 1 ? "" : "s"} for this hub now, and ${busy || "none"} ${busy > 1 ? "are" : "is"} at work or about to start: ${why}` };
+};
 const full = (r, id) => {
-  const { others, left } = room(r, id);
+  const { others, left, machine } = room(r, id);
   if (left > 0) return "";
+  if (machine) return `the machine has no room for one more worker: ${machine}. ${id} starts when a worker ends or the machine has room again (references/splitting.md, "What the machine carries now")`;
   if (!r.free) return `no place under the ceiling is free (workerCap ${r.cap}): ${id} starts when a worker ends`;
   const [k, at] = others[others.length - 1];
   return `no place under the ceiling is free (workerCap ${r.cap}): ${k} holds the last one by its ok of ${secs(r.now - at)} s ago, which stands for ${secs(at + HOLD_MS - r.now)} s more. ${id} starts when a worker ends or that ok runs out`;
@@ -127,7 +148,8 @@ if (pos.length === 1) {
   let same = false;
   try { same = new Date(fs.statSync(path.join(hub, "state.js")).mtimeMs).toISOString() === R.seen.stateAt; } catch {}
   const ended = same ? [...new Set(active)].filter(k => sent[k] && sent[k].last && sent[k].last.type === "worker_done") : [];
-  say(0, "places", [`${Math.max(R.free - R.oks.length, 0)} of ${R.cap} free; taken by ${taken.join(", ") || "nobody"}; next: ${R.next.map(i => i.id).join(", ") || "none"}` + owed(R) +
+  const { left, machine } = room(R);
+  say(0, "places", [`${Math.max(left, 0)} of ${R.cap} free; taken by ${taken.join(", ") || "nobody"}; next: ${R.next.map(i => i.id).join(", ") || "none"}` + (machine && `; machine: ${machine}`) + owed(R) +
     ended.map(k => `; ${k} sent worker_done and state.js still counts its worker: write its end into state.js, then count again`).join("")]);
 }
 const one = r => { const found = r.items.filter(i => String(i.id) === id); if (found.length !== 1) cannot(`state.js holds ${found.length} items with the id ${id}, not one`); return found[0]; };

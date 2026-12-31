@@ -2201,13 +2201,13 @@ test("the hub sets the ceiling on workers itself and never asks for it, and a nu
   assert.match(many, /\*\*The cap\*\* \(`workerCap`\) is a ceiling on the workers at work at once, and you never ask for it/);
   assert.match(many, /half its cores, at least 2 and at most 4, and fewer when the memory that is available or the workers of other open hubs leave less room/);
   assert.match(many, /A number the developer names, before the start \(an S line in `spec\.md`\), in their answer to the plan, or at any time later, is the ceiling from then on/);
-  assert.match(many, /write it as `workerCap` and, in their words, as an S line of `spec\.md`, and say so/);
+  assert.match(many, /write it as `workerCap`, with `workerCapBy: "developer"`, and, in their words, as an S line of `spec\.md`, and say so/);
   assert.match(many, /A `workerCap` that `state\.js` already holds when you resume is the ceiling in force: keep it, and do not work it out again\. A new stage takes over only a number that the developer named \(\[staging\.md\]/);
   assert.match(many, /Never go over the ceiling or change it by yourself, at any level/);
   assert.match(many, /\*\*Holding back under the ceiling\.\*\* At every level, without asking, start no new worker/);
   assert.doesNotMatch(many, /only when the developer agrees|Propose it with the standing choices/);
   // #721: one script works the number out, and says what set it (tests/ceiling.test.cjs runs it).
-  assert.match(many, /Without a number from the developer, the ceiling comes from the machine: `node <this skill's folder>\/scripts\/ceiling\.cjs <hub>` prints it[^\n]*Write it as `workerCap` when you fill `state\.js`/);
+  assert.match(many, /Without a number from the developer, the ceiling comes from the machine: `node <this skill's folder>\/scripts\/ceiling\.cjs <hub>` prints it[^\n]*Write it as `workerCap`, with `workerCapBy: "machine"`, when you fill `state\.js`/);
   assert.doesNotMatch(many, /node -p/, "a second way to work the ceiling out");
   assert.match(many, /A number the developer names[^\n]*Run the script with `--named <n>` then: it never lowers the number, and where its line says "above", tell the developer once, with its reason, and keep their number/);
   const plan = section(startText(), "The work plan");
@@ -2219,7 +2219,7 @@ test("the hub sets the ceiling on workers itself and never asks for it, and a nu
   assert.match(settingsText, /How many workers run at a time is not in it either: you set the ceiling yourself, and the plan message shows it/);
   assert.match(section(startText(), "The work plan"), /how many workers run at a time: at most the ceiling \(`workerCap`[^\n]*which they change by naming another number, now or at any time/);
   // The value reaches state.js: step 5 names the field, a number named before a handover is an S line, and a stage keeps the closed stage's only when they named it.
-  assert.match(startText(), /`workerCap` by \[splitting\.md\]\(splitting\.md\), "How many workers at once", never the template's number/);
+  assert.match(startText(), /`workerCap` and `workerCapBy` by \[splitting\.md\]\(splitting\.md\), "How many workers at once", never the template's number/);
   assert.match(startText(), /and the number of workers at a time when they named one\)/);
   assert.match(read(path.join(refDir, "staging.md")), /That `workerCap` is not a setting to ask about, and this stage takes it over only when the developer named it: an S line of that stage's `spec\.md`, or the answer to its plan \(`plan`\), gives the number in their words\. Write it then, with those words, as an S line in `spec\.md`\. Otherwise it came from the machine as it was at that time: write no S line, and step 5 works it out again with `ceiling\.cjs`/);
   assert.match(read(path.join(skillDir, "SKILL.md")), /add the ceiling on workers at a time, `workerCap`\)/);
