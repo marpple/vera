@@ -137,11 +137,11 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: a text opens no heading, no link and no HTML, and stays as it was in the data`, t => {
-    const evil = "a\r# Head\n\n## Two\n[x](https://evil.test/1) ![y](evil.md) <b>bold</b> <!-- gone --> <https://evil.test/2> www.evil.test";
-    const h = hub(t, root, { entries: [entry(1, 0, { title: `T ${evil}`, text: evil, answer: { option: "Fix it right away", by: "self", note: evil } }), entry(2, 0, { title: "One ` tick", text: "`[x](https://evil.test/3)`, and `a[0](b)`" }), entry(3, 0, { text: "Run `f<T>(x)` twice." })] });
+    const evil = "a\r# Head\n\n## Two\n[x](https://evil.test/1) ![y](evil.md) <b>bold</b> <!-- gone --> <https://evil.test/2> www.evil.test ftp://evil.test/4 me@evil.test";
+    const h = hub(t, root, { entries: [entry(1, 0, { title: `T ${evil}`, text: evil, answer: { option: "Fix it right away", by: "self", note: evil } }), entry(2, 0, { title: "One ` tick", text: "`[x](https://evil.test/3)`, and `a[0](b)`" }), entry(3, 0, { text: "Run `f<T>(x)` twice." }), entry(4, null, { issue: "# Big" }), entry(5, null, { issue: evil })] });
     const { data, md } = h.written(), bare = md.replace("[report.md](report.md)", "").replace(/`[^`\n]*`/g, "");
-    assert.equal(md.match(/^\s*(?:[-*]\s+)?#/gm).length, 3, "the title and the two parts");
-    assert.doesNotMatch(bare, /\]\(|<[a-z!\/]|https?:|www\./i);
+    assert.equal(md.match(/^\s*(?:[-*]\s+)?#/gm).length, 4, "the title and the three parts");
+    assert.doesNotMatch(bare, /\]\(|<[a-z!\/]|https?:|ftp:|www\.|@/i);
     assert.doesNotMatch(md, /\r/);
     assert.ok(md.includes("Run `f<T>(x)` twice."), "code that is written as code stays");
     assert.deepEqual([data.entries[0].text, data.entries[0].answer.note], [evil, evil]);

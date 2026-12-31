@@ -26,13 +26,13 @@ const WORDS = {
     title: (f, date) => `${f}: hand-over (${date})`, repo: "Repo", report: "Report", work: n => `Left to do: ${n}`, part: (name, n) => `${name} (${n})`, nothing: "Nothing is left.",
     begin: b => `How to begin: in a new session, type ${b.claude} (in Codex: ${b.codex})`, next: "The next stage", last: "No stage follows. For what is left to do, give the new session this document.",
     later: name => `Not decided, put off: ${name}`, open: "Not decided, nobody answered", undecided: "Nothing is decided here: the next start has to ask.", done: "Done, it has an issue",
-    place: "Place", note: "The developer's words", by: "It follows the hub's recommendation.", sets: "What happens",
+    place: "Place", issue: "Issue", note: "The developer's words", by: "It follows the hub's recommendation.", sets: "What happens",
   },
   ko: {
     title: (f, date) => `${f}: 인계 (${date})`, repo: "저장소", report: "보고서", work: n => `이어서 할 일: ${n}건`, part: (name, n) => `${name} (${n}건)`, nothing: "남은 일이 없습니다.",
     begin: b => `시작하는 법: 새 세션에서 ${b.claude} (Codex에서는 ${b.codex})`, next: "다음 단계", last: "이어지는 단계가 없습니다. 남은 일은 새 세션에 이 문서를 주고 시작합니다.",
     later: name => `미결, 나중으로 미룸: ${name}`, open: "미결, 답이 없음", undecided: "아직 정한 것이 없습니다. 다음에 시작할 때 다시 여쭤야 합니다.", done: "끝남, 이슈가 있음",
-    place: "위치", note: "개발자가 남긴 말", by: "허브의 추천을 따른 답입니다.", sets: "이렇게 됩니다",
+    place: "위치", issue: "이슈", note: "개발자가 남긴 말", by: "허브의 추천을 따른 답입니다.", sets: "이렇게 됩니다",
   },
 };
 
@@ -45,7 +45,7 @@ const code = s => `\`${flat(s).replace(/`/g, "'")}\``;
 // opening, and an address stands as code. What is written as code stays, unless its marks could pair with others than their own.
 function plain(s) {
   const text = flat(s), paired = !/\\`|``/.test(text) && text.split("`").length % 2;
-  const shut = t => t.replace(/\](?=[(\[])/g, "] ").replace(/<(?=[a-z/!?])/gi, "< ").replace(/(?:https?:\/\/|www\.)[^\s`]*[^\s`.,;:!?)\]'">]/gi, "`$&`");
+  const shut = t => t.replace(/\](?=[(\[])/g, "] ").replace(/<(?=[a-z/!?])/gi, "< ").replace(/(?:(?:https?|ftp):\/\/|www\.)[^\s`]*[^\s`.,;:!?)\]'">]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi, "`$&`");
   return paired ? text.split("`").map((t, i) => i % 2 ? `\`${t}\`` : shut(t)).join("") : shut(text.replace(/`/g, "'"));
 }
 
@@ -89,7 +89,7 @@ function markdown(d, w) {
   }
   for (const o of of(true)) part(w.later(o.name), w.undecided, chosen(o), () => []);
   part(w.open, w.undecided, d.entries.filter(e => e.state === "open"), () => []);
-  part(w.done, "", d.entries.filter(e => e.state === "done"), e => [/^https:\/\/[^\s<>()`]+$/.test(e.issue.trim()) ? e.issue.trim() : plain(e.issue)]);
+  part(w.done, "", d.entries.filter(e => e.state === "done"), e => [`${w.issue}: ${/^https:\/\/[^\s<>()`]+$/.test(e.issue.trim()) ? e.issue.trim() : plain(e.issue)}`]);
   if (!d.entries.length) md.push(w.nothing);
   return md.join("\n\n") + "\n";
 }
