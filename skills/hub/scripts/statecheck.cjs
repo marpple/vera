@@ -53,6 +53,8 @@
 //   - an item whose `id` is not letters, digits, - and _ only, or is the id of another item;
 //   - an item's `status` outside the eight, a `phases` that is not a whole number from 0 to 8, and a `walkthrough` or
 //     `walkApproved` that is not "<the item's id>-w<n>";
+//   - an item's `risk` that is neither empty nor a list of texts, a single text too: the dashboard of an older version, which an
+//     open hub may still hold, draws no card at all for a text;
 //   - a worker row's `tone` outside the three, a decision's `status` outside the three, a `closed` that is not true or
 //     false, and a `runtime` that is not "orca" or "claude-app";
 //   - an item past todo in state.good.js that is now in neither state.js nor archive.js, unless --gone names it: an item
@@ -396,6 +398,7 @@ function main() {
       oneOf(where, "status", item.status, STATUS);
       const p = item.phases;
       if (p !== undefined && !(Number.isInteger(p) && p >= 0 && p <= 8)) problem(where, "phases", p, "a whole number from 0 to 8");
+      if (filled(item.risk) && !(Array.isArray(item.risk) && item.risk.every(r => r && typeof r === "string"))) problem(where, "risk", item.risk, 'a list of texts, such as ["migration"]');
       // An empty one is not set, as the page reads it.
       for (const k of named(id) ? ["walkthrough", "walkApproved"] : []) {
         const round = item[k];

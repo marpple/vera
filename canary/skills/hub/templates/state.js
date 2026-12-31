@@ -81,7 +81,7 @@ window.HUB_STATE = {
       //         | merged | blocked (something stops the work)
       // phases: checkpoints reached, 0-8 (red, green, verified, reviewed, walkthrough approved, pr-open, ci-green, merged)
       // done: what this PR does so far, one sentence (from the worker's SUMMARY line; at the merge, what the PR delivered).
-      // pr, prUrl (https only, rendered as a link), risk, mergeSha (on a merged card): rendered. base: not shown; an item on baseBranch waits for merge approval. ext: one short sentence on why the item is where it is.
+      // pr, prUrl (https only, rendered as a link), risk (a list of short words, also for one), mergeSha (on a merged card): rendered. base: not shown; an item on baseBranch waits for merge approval. ext: one short sentence on why the item is where it is.
       // after: ids of items in other lanes that must finish first (rendered as links to their cards).
       // waiting: set while the item's worker waits on the hub or the developer ("Decision: <short question>");
       //   rendered as a pill, and the page then does not mark the worker as stopped. Remove it when answered.
