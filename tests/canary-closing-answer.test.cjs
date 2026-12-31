@@ -33,7 +33,8 @@ async function hub(t, root, { sync = true, ...top } = {}) {
     await until("the sync to take answers", () => live()?.walk && live().answers);
   }
   const post = async (more = {}) => { const { port, token } = live().walk, r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", body: JSON.stringify({ token, kind: "close", ref: "close", ...("shownHash" in more ? {} : { shownHash: asked() }), answers: BOTH, ...more }) }); return [r.status, (await r.json()).why]; };
-  return { at, run, read, write, build, asked, live, post, edit: change => { const r = read("report.json"); change(r); fs.writeFileSync(at("report.json"), JSON.stringify(r)); }, feedback: () => JSON.parse(run("sync.cjs", "--feedback")), saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")).filter(f => f.endsWith(".json")) : [], calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "" };
+  const next = async () => { const { at } = live(); await until("the sync's next cycle", () => live()?.at > at); return live(); };
+  return { at, run, read, write, build, asked, live, next, post, edit: change => { const r = read("report.json"); change(r); fs.writeFileSync(at("report.json"), JSON.stringify(r)); }, feedback: () => JSON.parse(run("sync.cjs", "--feedback")), saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")).filter(f => f.endsWith(".json")) : [], calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "" };
 }
 
 for (const { name, root } of copies(NAME)) {
@@ -47,6 +48,8 @@ for (const { name, root } of copies(NAME)) {
     const [a, ...more] = h.feedback();
     assert.deepEqual([a.kind, a.ref, a.answers, a.shownHash, a.stale, more], ["close", "close", BOTH, asked, undefined, []]);
     assert.equal(h.calls().split("page answer").length, 2, "one notice");
+    // The hub writes it into the report while it still waits. That asks nothing new: the answer stays good, and the sync takes answers for the same report.
+    assert.deepEqual([h.build("--answers", a.id), h.asked(), h.feedback().map(x => [x.id, x.stale]), (await h.next()).asked], [OK, asked, [[a.id, undefined]], asked]);
     // The report changes before the hub acted: the answer is about other questions, and a new page may send its own.
     h.edit(r => { r.followUps[0].title = "Another"; });
     assert.equal(h.feedback()[0].stale, "the report changed after they answered");
