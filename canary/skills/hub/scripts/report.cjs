@@ -360,10 +360,12 @@ function write(file, text) {
 }
 
 // The developer's decisions, each written under its follow-up, or none of them when one does not fit. `given` is the id of an answer that the sync saved, whose
-// file has another end once the hub closed or marked it, or the answers of the chat as JSON: [{ n, option, by, note }], for those they decided and no other.
+// file has another end once the hub closed or marked it, or the answers of the chat as JSON: [{ n, title, option, by, note }], for those they decided and no other.
+// The title is held against the report: a wrong number would settle another follow-up. A page's answers are held by the hash of what it showed.
 function decide(hub, given, report) {
+  const chat = given.trim().startsWith("[");
   let answers = null;
-  if (given.trim().startsWith("[")) { try { answers = JSON.parse(given); } catch (e) { cannot(`--answers is no JSON (${e.message})`); } }
+  if (chat) { try { answers = JSON.parse(given); } catch (e) { cannot(`--answers is no JSON (${e.message})`); } }
   else {
     const file = /^[a-f0-9-]{36}$/.test(given) && ["", ".gone", ".done"].map(end => path.join(hub, "answers", `${given}${end}.json`)).find(f => fs.existsSync(f)), saved = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
     if (saved.kind !== "close") cannot(`no answers of the close are saved as ${given}`);
@@ -373,8 +375,9 @@ function decide(hub, given, report) {
   if (!answers.length) cannot("--answers names no follow-up");
   const done = new Set();
   for (const a of answers) {
-    const { n, option, by, note = "" } = isObj(a) ? a : {}, e = report.followUps.find(e => e.n === n && !said(e.issue)), names = list(e?.options).map(o => o.name);
-    const why = !e ? "no follow-up without an issue has this number" : done.has(n) ? "it stands there twice" : !names.includes(option) ? `"option" is "${option}", and its options are ${names.map(x => `"${x}"`).join(", ")}`
+    const { n, title = "", option, by, note = "" } = isObj(a) ? a : {}, e = report.followUps.find(e => e.n === n && !said(e.issue)), names = list(e?.options).map(o => o.name);
+    const why = !e ? "no follow-up without an issue has this number" : chat && flat(title) !== flat(e.title) ? `"title" is "${flat(title)}", and the follow-up with this number is "${flat(e.title)}"`
+      : done.has(n) ? "it stands there twice" : !names.includes(option) ? `"option" is "${option}", and its options are ${names.map(x => `"${x}"`).join(", ")}`
       : by !== "self" && !(by === "recommended" && option === e.recommend) ? '"by" is "self", or "recommended" with the option that "recommend" names' : typeof note !== "string" ? '"note" holds their own words, or ""' : "";
     if (why) cannot(`--answers, ${n}: ${why}`);
     done.add(n);
