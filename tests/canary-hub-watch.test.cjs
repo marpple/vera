@@ -1345,6 +1345,25 @@ test("a hub that waits for the developer's decisions at its close is neither wok
   assert.deepStrictEqual([await cut.see(10), cut.wakes().length], [late(1, 10, UNCLOSED), 1]);
 });
 
+// Nobody else would take the answer the developer gives then. It counts from the time the session went, and no wake can reach it.
+test("a hub that waits at its close and whose session is gone is late and then stalled for that, and for nothing once the session is there again", { timeout: 180000 }, async t => {
+  const waits = closing({ closing: { left: 3 } }), h = await undone(t, IDLE, waits), gone = since => ({ ...GONE, say: "The close is not finished", since: isoAt(since) });
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(30)).state, h.wakes().length], ["waiting", 0]);
+  h.is(OTHER);
+  await h.see(31);
+  assert.deepStrictEqual([await h.see(34), await h.see(43, 59), await h.notices()], [late(0, 0, gone(31)), late(0, 0, gone(31)), []]);
+  assert.deepStrictEqual([await h.see(44), h.wakes().length], [stalled(0, 0, gone(31)), 0]);
+  h.is(done(45));
+  assert.deepStrictEqual([(await h.see(45)).state, (await h.see(90)).state, h.wakes().length], ["waiting", "waiting", 0], "the session is there again, and is not woken for it");
+  // An answer that comes meanwhile starts no clock of its own: the developer reads the same as before it.
+  h.is(OTHER);
+  await h.see(91);
+  h.page("answers", 1, 100, YES("Q1"));
+  h.write({ ...waits, ...decision("Q1") });
+  assert.deepStrictEqual(await h.see(104), stalled(0, 0, gone(91)));
+});
+
 // ---- A stage review that is owed ----
 // More PR items are planned through the hub than its planLimit, or a STAGE-REVIEW marks a review that was cut off (references/staging.md, "Stage review"). Every place is
 // taken, so that no free one wakes the hub first: N1 is at work, and the others wait.

@@ -37,6 +37,8 @@ When GitHub shows another head for an approved item's PR than the `head` you rec
 
 An owed stage review makes you `late` after 10 minutes too.
 
+The wait for decisions at your close makes you `late` only once your session is gone, and `stalled` 13 minutes after it went: nobody takes the answer then, so the dashboard and the closing page ask for a new session.
+
 When the sync stops, the page keeps what `live.js` last said, a worker's words apart, and stops flagging workers by the age of that data. When `gh` cannot read a PR, its CI stays on the card in grey with the time it was read. When Orca does not answer `orca worktree ps`, none counts as running, stopped, or long on one step. None of these needs a field from you. The sync's to-do asks the developer to have you start it again: do it with the command of [SKILL.md](../SKILL.md), "Start or resume", the last Resume bullet.
 
 **What moves.** A state is a sign with its words under the pointer. An agent's line and a card's reached checkpoint say the same, from `status`, `hold`, `askId`, `waiting`, and `live.js`:
