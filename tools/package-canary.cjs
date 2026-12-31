@@ -65,7 +65,8 @@ function namespace(target) {
     // The channel mark: small, on the left edge of the page's content. At the right, the preview's version is a link to the repository.
     // On the dashboard, the place before that link is where the page's own script shows a newer version (live.js update).
     const repo = require("../.claude-plugin/plugin.json").repository, place = /dashboard\.html$/.test(target) ? '<span id="vera-update"></span>' : "";
-    const css = "#vc{display:flex;align-items:center;gap:8px;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 11px/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}" +
+    // The walkthrough and a document follow the text size set in the browser, and the strip with them; the dashboard does not yet.
+    const css = "#vc{display:flex;align-items:center;gap:8px;max-width:1200px;height:36px;margin:0 auto;padding:0 20px;font:800 " + (place ? "11px" : ".6875rem") + "/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}" +
       "#vc i{width:7px;height:7px;background:#ffdc00}#vc span{text-box:trim-both cap alphabetic}" +
       "#vc a{display:inline-flex;align-items:center;gap:7px;height:100%;margin-left:auto;color:#bcbeb5;text-decoration:none;letter-spacing:.1em;transition:color .12s}" +
       "#vc a:hover,#vc a:focus-visible{color:#ffdc00}#vc svg{width:15px;height:15px;fill:currentColor}" +

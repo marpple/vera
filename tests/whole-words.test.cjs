@@ -31,9 +31,9 @@ const open = (root, round = {}, o = {}) => draw(root + WALK, { search: "?w=N1-w1
 for (const root of COPIES) {
   const walk = rulesOf(root + WALK), doc = rulesOf(root + DOC), what = root ? "the preview" : "Stable";
 
-  test(`${what}: the chapter number of an exception's row is set at 13px, whatever the size of the row around it`, async () => {
+  test(`${what}: the chapter number of an exception's row is set at 13px at the usual text size, whatever the size of the row around it`, async () => {
     assert.match((await open(root)).html(), /<li class="fi eg"><button class="chh" data-e="0">.*?<span class="end"><small>ch\. 1<\/small><\/span><\/button><\/li>/, "the number stands bare in the row's end");
-    assert.deepEqual(says(walk, ".end > small", "font-size"), ["13px"]);
+    assert.deepEqual(says(walk, ".end > small", "font-size"), [".8125rem"]);
     assert.deepEqual(walk.filter(r => /\.end (?:> )?small/.test(r.selector) && /font/.test(r.body)).length, 1, "no other rule, and none of a view, gives it a size");
   });
 
