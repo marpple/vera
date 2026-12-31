@@ -122,6 +122,9 @@ test("sync.cjs reads the documented approval line, skips local slash commands, a
     const sync = require(path.join(skillDir, "templates", "sync.cjs"));
     const at = "2026-11-18T00:00:00Z";
     assert.strictEqual(sync.parseVera("VERA status S1 phase=approval\ngit push -u origin HEAD", at).phase, "approval");
+    // Words with "=" in the subject are no options: these end at the colon.
+    assert.deepStrictEqual((({ phase, outcome, subject }) => [phase, outcome, subject])(sync.parseVera("VERA done S1 outcome=failed: exit=1", at)), [null, "failed", "exit=1"]);
+    assert.deepStrictEqual((({ phase, outcome, subject }) => [phase, outcome, subject])(sync.parseVera("VERA status S1 phase=green: tests=12 fail=0", at)), ["green", null, "tests=12 fail=0"]);
     const line = o => JSON.stringify({ timestamp: at, ...o });
     const send = (id, message) => line({ type: "assistant", message: { stop_reason: "tool_use", content: [{ type: "tool_use", id, name: "SendMessage", input: { message } }] } });
     const result = (id, is_error) => line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error, content: "" }] } });
@@ -993,6 +996,47 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
       assert.strictEqual(waitNow(l).stdout, lines, what);
     })();
   });
+
+  test(`${channel}: a done with another outcome, after a background check ended, reaches the hub, and one with the same outcome is the first one written again`, () => {
+    for (const [handled, second, lines] of [
+      ["2026-11-23T00:02:00Z", "outcome=failed: the suite is red\n3 tests fail", ["2026-11-23T00:05:00Z VERA done S1 outcome=failed: the suite is red", "    3 tests fail"]],
+      ["2026-11-23T00:01:00Z", "outcome=failed: the suite is red\n3 tests fail", ["2026-11-23T00:02:00Z VERA done S1 outcome=succeeded: PR 7 is ready", "2026-11-23T00:05:00Z VERA done S1 outcome=failed: the suite is red", "    3 tests fail"]],
+      ["2026-11-23T00:02:00Z", "outcome=succeeded: PR 7 is ready, checks too", []],
+      ["2026-11-23T00:02:00Z", ": PR 7 is ready", []] // the outcome left out: written again
+    ]) inLab(handled, l => {
+      l.add("2026-11-23T00:02:00Z", "VERA done S1 outcome=succeeded: PR 7 is ready", "end_turn");
+      l.note("2026-11-23T00:04:00Z", notice("bg0"));
+      l.add("2026-11-23T00:05:00Z", `VERA done S1 ${second}`.replace(" :", ":"), "end_turn");
+      assert.deepStrictEqual(waitNow(l).stdout.split("\n").filter(Boolean), lines, `${handled} ${second}`);
+    })();
+  });
+
+  test(`${channel}: a worker that waits for its answer and reports a status in between has not stopped, until the hub writes to it`, () => {
+    const into = a => l => l.s1(queued("2026-11-23T00:03:00Z", a)); // while a turn runs, words come as an attachment
+    for (const [what, answer, stopped] of [["no answer", null, false], ["the hub's message", l => l.peer("2026-11-23T00:03:00Z", "Ten."), true],
+      ["the hub's message into a turn", into({ prompt: "Ten.", commandMode: "prompt", isMeta: true, origin: { kind: "peer" } }), true], ["the developer's words into a turn", into({ prompt: "Ten.", commandMode: "prompt" }), true]
+    ]) inLab("2026-11-23T00:05:00Z", l => {
+      l.add("2026-11-23T00:02:00Z", "VERA question S1: Which limit?", "end_turn");
+      if (answer) answer(l);
+      l.note("2026-11-23T00:04:00Z", notice("bg0"));
+      l.add("2026-11-23T00:05:00Z", "VERA status S1 phase=ci-green: checks pass");
+      l.add("2026-11-23T00:06:00Z", "Nothing more to do now.", "end_turn");
+      assert.strictEqual(/ stopped S1: /.test(waitNow(l).stdout), stopped, what);
+    })();
+  });
+
+  test(`${channel}: a worker that reported done, then works on what its background check showed, and ends without a message has stopped`, inLab("2026-11-23T00:05:00Z", l => {
+    l.add("2026-11-23T00:02:00Z", "VERA done S1 outcome=succeeded: PR 7 is ready", "end_turn");
+    l.note("2026-11-23T00:04:00Z", notice("bg0"));
+    l.add("2026-11-23T00:05:00Z", "VERA status S1 phase=red: the suite is red, I am fixing it");
+    l.add("2026-11-23T00:07:00Z", "I could not finish.", "end_turn");
+    assert.match(waitNow(l).stdout, /^2026-11-23T00:07:00\.000Z stopped S1: I could not finish\.$/m);
+  }));
+
+  test(`${channel}: a done in one message, as a text and in the echo call, with two outcomes is no copy: the hub gets both`, inLab("2026-11-23T00:01:00Z", l => {
+    l.s1(part("2026-11-23T00:02:00Z", "m1", { type: "text", text: "VERA done S1 outcome=succeeded: PR 7 is ready" }), part("2026-11-23T00:02:01Z", "m1", bash("a", "echo 'VERA done S1 outcome=failed: the suite is red'")), resultOf("2026-11-23T00:02:02Z", "a"));
+    assert.deepStrictEqual(waitNow(l).stdout.split("\n").filter(x => x && !x.startsWith("  ")).map(x => x.replace(/^\S+ /, "")), ["VERA done S1 outcome=succeeded: PR 7 is ready", "VERA done S1 outcome=failed: the suite is red"]);
+  }));
 
   test(`${channel}: sync.cjs --wait prints a status once that was written after the hub handled a newer message of another worker`, () => {
     const file = { type: "tool_use", id: "w", name: "Write", input: { file_path: "night.js", content: "long" } }, status = "VERA status S1 phase=red: red";
