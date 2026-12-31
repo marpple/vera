@@ -1946,6 +1946,42 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   });
 }
 
+// "Go on with it." after a hold on a walkthrough was read as its approval too, and the pull request opened (#852). The row of the
+// lifted hold left open which words approve something, and no approval's own rule named them.
+for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]]) {
+  const doc = (name) => read(path.join(dir, "references", name)), LEAD = "**A lifted hold approves nothing.**";
+  test(`${channel}: a lifted hold approves nothing, and one paragraph says what the hub does then`, () => {
+    const homes = fs.readdirSync(path.join(dir, "references")).flatMap((n) => doc(n).split("\n").filter((l) => l.includes(LEAD)).map((l) => [n, l]));
+    assert.deepStrictEqual(homes.map(([n]) => n), ["walkthrough.md"], "the rule stands once, in walkthrough.md");
+    const rule = homes[0][1];
+    assert.ok(section(doc("walkthrough.md"), "The answer").includes(`\n${rule}\n`), "it is a paragraph of \"The answer\"");
+    for (const clause of [
+      "This is so for every approval: a plan, a change before its commit, a walkthrough, a merge, a stop-list step.",
+      "Words that only end a wait the developer asked for (\"go on with it\", \"go ahead\", \"continue\", or the same in any language) are no approval, also when you had asked for one before the wait.",
+      "What waited for their approval waits again as before: say that the hold is lifted and that this approval is still missing, ask for it as its own file says, and start nothing it would set off.",
+      "Only words that also name the approval give it, by that approval's own rule: \"go on, and open the PR\", \"lift the hold and merge N1\".",
+      "In doubt they only lifted the hold.",
+      // An approval from before the hold is void: the sync, the row of an answer taken back and "Taken back" of merging.md say the same.
+      "An approval that the hold took back stays taken back.",
+      "An item that waits for no approval (its worker was at work, or the level asks for none) goes on.",
+    ]) assert.ok(rule.includes(clause), `the rule lacks: ${clause}`);
+  });
+
+  test(`${channel}: every place where a hub reads that a hold is lifted, or what an approval is, points to that rule`, () => {
+    const POINTER = '[walkthrough.md](walkthrough.md), "A lifted hold"';
+    const line = (name, start) => doc(name).split("\n").find((l) => l.startsWith(start)) || "";
+    const missing = [
+      ["dashboard.md", "| They lift a hold |", `\`hold\` removed. This approves nothing: ${POINTER}.`],
+      ["merging.md", "**Taken back.**", `Lifting the hold approves nothing: below \`high\`, ask for the merge again (${POINTER}).`],
+      ["code-review.md", "| `held:` |", `until they lift it, then \`approve\` only when the same words also approve this change (${POINTER}), otherwise \`start\` |`],
+      ["approvals.md", "| `dismissed` or `none` |", `a hold lasts until they lift it, and lifting it is no answer to this approval (${POINTER}).`],
+      ["start.md", "- **Anything else.**", `Neither are words that only end a wait they asked for, "go ahead" included (${POINTER}).`],
+      ["walkthrough.md", "After answering, end that message with the four choices again", '"looks good", silence, words that only lift a hold ("A lifted hold" below), or approval of a different item is not approval: ask.'],
+    ].filter(([name, start, says]) => !line(name, start).includes(says)).map(([name, start]) => `${name}: ${start}`);
+    assert.deepStrictEqual(missing, [], "each of these says what counts, and sends the hub to the rule");
+  });
+}
+
 // Run twice, the rebase replays commits of others onto the child, and a `REVIEW:` leaves no `reply` to look for: its mark is the verdict.
 test("a hub cut off after a `REVIEW:` that carried a held rebase looks before it sends the rebase again", () => {
   const ref = (name, heading) => section(read(path.join(refDir, name)), heading), arrives = ref("dashboard.md", "When an answer arrives");
