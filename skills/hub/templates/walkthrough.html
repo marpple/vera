@@ -80,7 +80,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 /* walk-focus */
 .areas { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 9px; font: 600 .8125rem/1.4 var(--sans); color: var(--text-2); } .areas b { margin-right: 4px; color: var(--text); } .areas a { text-decoration: none; max-width: 100%; } .areas a.pill:hover { color: var(--on-solid); text-decoration: underline; }
 .fx { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 2px 9px; font-size: .8125rem; vertical-align: 1px; white-space: nowrap; } .end > .fx:first-child { margin-left: 0; }
-.pl.few > li.fxr { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 14px; } .pl.few > li.fxr > span { flex: 1 1 12em; } .pl.few > li.fxr > .fx { flex: none; margin: 0; }
+.pl.few > li.fxr { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 14px; } .pl.few > li.fxr > span { flex: 1 1 12em; max-width: 100%; } .pl.few > li.fxr > .fx { flex: none; margin: 0; }
 .pl.few { margin-top: 7px; color: var(--text-2); } .pl.few .dim { list-style: none; color: var(--text-3); }
 .in > .pfs { max-width: none; } .pfs > summary { cursor: pointer; font: 600 .875rem/1.5 var(--sans); color: var(--good); } .pfs.un > summary { color: var(--text-3); } .pfs > .ok { display: grid; gap: 5px; margin-top: 5px; } .pfs + .ok { margin-top: 7px; }
 .skipped { color: var(--text-2); font-size: .875rem; }
@@ -102,7 +102,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 /* guide */
 .pn { display: inline-grid; place-items: center; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: var(--clay); color: var(--on-solid); font: 800 .8125rem/1 var(--sans); } .r code > .pn { margin-left: 8px; vertical-align: 1px; text-indent: 0; } .r.pt { box-shadow: inset 3px 0 var(--clay); }
 /* code */
-.fh { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 7px var(--pad); background: var(--idle-bg); font: 600 .8125rem/1.5 var(--mono); width: 100%; text-align: left; border: 0; border-radius: 0; } .fh > b { font: inherit; } .fh > span { color: var(--text-3); font-weight: 400; } .fh .pm { font-style: normal; margin-left: auto; white-space: nowrap; } .fh .a { color: var(--good); } .fh .d { color: var(--bad); font-style: normal; margin-left: 6px; } .fh .a { font-style: normal; }
+.fh { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 7px var(--pad); background: var(--idle-bg); font: 600 .8125rem/1.5 var(--mono); width: 100%; text-align: left; border: 0; border-radius: 0; } .fh > b { min-width: 0; font: inherit; } .fh > span { min-width: 0; color: var(--text-3); font-weight: 400; } .fh .pm { font-style: normal; margin-left: auto; white-space: nowrap; } .fh .a { color: var(--good); } .fh .d { color: var(--bad); font-style: normal; margin-left: 6px; } .fh .a { font-style: normal; }
 .cd { background: var(--code-bg); font: .8125rem/1.65 var(--mono); padding: 7px 0; word-break: keep-all; tab-size: 2; }
 .r { display: grid; grid-template-columns: 2.625rem 2.625rem 1rem minmax(0, 1fr); } .cd.new .r { grid-template-columns: 2.625rem 1rem minmax(0, 1fr); } .cd.new .r > .o { display: none; }
 .r > :is(u, button) { all: unset; box-sizing: border-box; text-align: right; padding-right: 9px; color: #8b8d84; user-select: none; } .r > button { cursor: pointer; align-self: start; } .r > button:hover, .r.pick > button { color: var(--clay); font-weight: 700; } .r > button:focus-visible { outline: 2px solid var(--clay); }
@@ -189,7 +189,7 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
 .r.lit { background-image: linear-gradient(#ffffff12, #ffffff12); box-shadow: inset 3px 0 var(--text); } .r.lit > button { color: var(--text); font-weight: 700; }
 .fi .stub { font-size: 1.1875rem; padding-top: 15px; } .fi .stub b { display: block; font: inherit; } .fi .stub .a { color: var(--good); } .fi .stub .d { color: var(--bad); margin-top: 3px; }
 .ans { white-space: pre-wrap; } .refs { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 9px; } .refs > a { min-width: 0; } .log { margin: 9px 0; font-size: .875rem; color: var(--good); }
-@media (max-width: 40em) { .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 4rem minmax(0, 1fr); } .stub { grid-row: 1 / 3; } .end { grid-column: 2; padding: 0 var(--pad) 10px 14px; text-align: left; white-space: normal; } .end > a { margin-right: 8px; } .end > .fx { margin-left: 0; } .cd.two .nb { grid-column: 1 / -1; } .end:empty, .rows > li > span:empty { display: none; } .stats > div { padding: 10px 12px 9px; display: block; } .stats span { display: block; } .pf > summary { grid-template-columns: minmax(0, 1fr); gap: 0; } .st { justify-self: start; }
+@media (max-width: 40em) { .rows > li:not(.ch, .fi), .chh, .fold > summary { grid-template-columns: 4rem minmax(0, 1fr); } .stub { grid-row: 1 / 3; } .end { grid-column: 2; padding: 0 var(--pad) 10px 14px; text-align: left; white-space: normal; } .end > a { margin-right: 8px; } .end > .fx { margin-left: 0; } .cd.two { grid-template-columns: minmax(0, 1fr); } .cd.two .lt { border-right: 0; } .cd.two :is(.void, .lt:not(.del)) { display: none; } .end:empty, .rows > li > span:empty { display: none; } .stats > div { padding: 10px 12px 9px; display: block; } .stats span { display: block; } .pf > summary { grid-template-columns: minmax(0, 1fr); gap: 0; } .st { justify-self: start; }
   /* a name in place of a number or a label stands over its text, as wide as the row */
   .rows > li:not(.ch, .fi):has(> .stub:is(.word, .long)) { grid-template-columns: minmax(0, 1fr); > .stub { grid-row: auto; border-right: 0; border-bottom: 1px dashed var(--perf); padding: 9px 14px 7px 20px; text-align: left; } > .end { grid-column: 1; } } }
 @media (max-width: 37.5em) { main { padding: 0 12px 24px; } h1 { font-size: 1.375rem; } .whys { grid-template-columns: minmax(0, 1fr); gap: 0; } .nb { margin-left: 12px; } .nb.bare { min-width: 0; } .rel li { grid-template-columns: minmax(0, 1fr); gap: 5px; } .rel i { transform: none; border: 0; padding: 0; } .rel i::before { content: '↓ '; } .rel i::after { display: none; } .mini > div { padding-right: 14px; }
@@ -642,7 +642,7 @@ const arr = x => Array.isArray(x) ? x : [];
 // Where a text may wrap. A path goes on after a slash, and a hyphen of a name holds the next letter (.hy): `unbroken` takes a path, a file or code as it is, `wraps` escaped prose, where
 // only a word with a slash is such a path. `hold` takes what the page is about to write: a Korean particle keeps to the mark before it, where the browser would part them. All of it is
 // text in the line, so a search in the page finds a path whole.
-const cutPath = h => h.replace(/(?<!&lt;)\/+(?=[^\/])/g, "$&<wbr>").replace(/-+(?:&\w+;|[^\s<&-])?/g, '<span class="hy">$&</span>'), unbroken = s => cutPath(esc(s)), wraps = h => h.replace(/(<[^>]*>)|[^\s<>]*\/[^\s<>]+/g, (run, tag) => tag || cutPath(run));
+const cutPath = h => h.replace(/(?<!&lt;)\/+(?=[^\/])/g, "$&<wbr>").replace(/-(?!-)(?:&\w+;|[^\s<&-])?/g, '<span class="hy">$&</span>'), unbroken = s => cutPath(esc(s)), wraps = h => h.replace(/(<[^>]*>)|[^\s<>]*\/[^\s<>]+/g, (run, tag) => tag || cutPath(run));
 const hold = h => h.replace(/(<[^>]*>)|[)\]}’”%][\uAC00-\uD7A3]/g, (run, tag) => tag || `<span class="hy">${run}</span>`);
 const id = new URLSearchParams(location.search).get("w") || "";
 let D = null, S = null, DIFF = null, broken = false, hubGone = false, lastKey = "", raw = null, A = null, EARLIER = null; // EARLIER: `review` of the round before this page's
@@ -697,8 +697,8 @@ function paintLines(text, file) {
   (function walk(n, c) { for (const x of n.childNodes) x.nodeType === 3 ? put(c, x.data) : walk(x, KIND[(x.classList[0] || "").replace("hljs-", "")] || c); })(t.content, "");
   return out;
 }
-// A line that is too long goes on after a mark that joins two names, so that a name stays whole.
-const code = s => esc(s.replace(/[.,;:=(\[{|&\/](?=[\p{L}_$]|$)/gu, "$&\0")).replaceAll("\0", "<wbr>");
+// A line that is too long goes on after a mark that joins two names, after a tag and between two quoted words, so that a name stays whole.
+const code = s => esc(s.replace(/[.,;:=(\[{|&\/>](?=[\p{L}_$]|$)|,(?=["'`])/gu, "$&\0")).replaceAll("\0", "<wbr>");
 const pieces = (ps, m) => {
   let at = 0, h = "";
   for (const [c, t] of ps || []) {
@@ -774,7 +774,7 @@ const sayIn = (s, self) => say(s, self).replaceAll(' tabindex="0"', "");
 // Prose of the walkthrough: `code` is set as code, and a spec id or an item's id says what it stands for.
 function say(s, self) {
   const spec = new Map(arr(D.purpose && D.purpose.spec).map(x => [String(x.id), x.text])), item = new Map(allItems().map(i => [String(i.id), i.title]));
-  return esc(s).split(/(`[^`]+`)/).map((t, i) => i % 2 ? `<code class="q">${cutPath(t.slice(1, -1))}</code>` : wraps(apart(t).replace(/(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g, w => { const name = w !== self && !spec.has(w) && inlineTerm(w); if (name) return name; const tip = w === self || w === D.item ? "" : (self !== "*" && spec.get(w)) || item.get(w); return tip ? `<span class="tip" tabindex="0" data-tip="${esc(w + " · " + tip)}">${w}</span>` : w; }))).join("").replace(/<code class="q">[^<]{1,24}[)\]}’”%]<\/code>[\uAC00-\uD7A3]/g, '<span class="hy">$&</span>');
+  return esc(s).split(/(`[^`]+`)/).map((t, i) => i % 2 ? `<code class="q">${cutPath(t.slice(1, -1))}</code>` : wraps(apart(t).replace(/(?<![\w.\/#-])[A-Z][A-Z0-9_-]*(?![\w\/-])/g, w => { const name = w !== self && !spec.has(w) && inlineTerm(w); if (name) return name; const tip = w === self || w === D.item ? "" : (self !== "*" && spec.get(w)) || item.get(w); return tip ? `<span class="tip" tabindex="0" data-tip="${esc(w + " · " + tip)}">${w}</span>` : w; }))).join("").replace(/<code class="q">[^<]{1,24}[)\]}’”%]<\/code>[\uAC00-\uD7A3]/g, q => q.replace(/<[^>]*>/g, "").replace(/[\uAC00-\uD7A3]/g, "$&$&").length > 27 ? q : `<span class="hy">${q}</span>`);
 }
 const claim = s => String(s ?? "").split(" — ")[0], proof = s => String(s ?? "").split(" — ").slice(1).join(" — ");
 // What became of a finding, by the round it stands in, with the rounds in the order `verdict.cjs record` keeps them: by number. One with a
@@ -830,7 +830,7 @@ function noteBox(path, line) {
 // A wrapped line goes on under its own indent, two characters further in.
 const hang = r => /^[ \t]*/.exec((r.p || []).map(x => x[1]).join(""))[0].replace(/\t/g, "  ").length + 2;
 function rowHtml(r, path, side) {
-  if (r.k === "hunk") return `<div class="r hunk">${side ? "<u></u>" : "<u class=\"o\"></u><u></u>"}<s></s><code>${esc(r.t)}</code></div>`;
+  if (r.k === "hunk") return `<div class="r hunk">${side ? "<u></u>" : "<u class=\"o\"></u><u></u>"}<s></s><code>${code(r.t)}</code></div>`;
   const on = picked(r, path) && side !== "lt";
   const num = r.n ? `<button data-line="${r.n}" data-path="${esc(path)}" aria-pressed="${on}" aria-label="${T.lineNo(r.n)}">${r.n}</button>` : "<u></u>";
   const nums = side === "lt" ? `<u>${r.o || ""}</u>` : side ? num : `<u class="o">${r.o || ""}</u>${num}`;

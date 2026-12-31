@@ -62,7 +62,7 @@ for (const root of COPIES) {
     assert.deepEqual([walk, doc].map(rules => rules.flatMap(r => [...r.body.matchAll(/word-break: ([\w-]+)/g)].map(m => m[1])).filter(v => v !== "keep-all")), [[], []]);
     assert.deepEqual(says(walk, ".cd", "word-break"), ["keep-all"]);
     // A card beside the flow is as wide as its longest word; a name in it does not count, or the card would leave its column.
-    assert.deepEqual([setBy(walk, /./, "overflow-wrap", "anywhere"), setBy(doc, /./, "overflow-wrap", "anywhere")], [[".lrow .ifc :is(code, .mono)", ".r > code"], []]);
+    assert.deepEqual([setBy(walk, /./, "overflow-wrap", "anywhere"), setBy(doc, /./, "overflow-wrap", "anywhere")], [[".lrow .ifc :is(code, .mono)", ".r > code"], [".md td code"]]);
     assert.deepEqual(says(walk, ".lrow .ifc", "min-width"), ["min-content"]);
   });
 
@@ -72,7 +72,7 @@ for (const root of COPIES) {
       ["a file's row", `<span class="tt mono">${NAME}</span>`], ["a rule", 'docs/<wbr>saved<span class="hy">-s</span>earches/<wbr>limits.md'], ["a question", `Why ${CUT}?</summary>`], ["a reference", `:3">${NAME}:3</a>`], ["the head of a column", `<span class="mono">${NAME}</span>`]])
       assert.ok(html.includes(part), where);
     assert.ok(!html.includes('class="warn"'), "every section is drawn");
-    for (const [where, part] of [["the command that ran", `>node <span class="hy">--t</span>est ${CUT}</p>`], ["a test's name", `<dd>other ${CUT}</dd>`], ["a chapter's files", `<span class="mono">${NAME}</span></span></button>`]]) assert.ok(html.includes(part), where);
+    for (const [where, part] of [["the command that ran", `>node -<span class="hy">-t</span>est ${CUT}</p>`], ["a test's name", `<dd>other ${CUT}</dd>`], ["a chapter's files", `<span class="mono">${NAME}</span></span></button>`]]) assert.ok(html.includes(part), where);
     assert.ok(html.replace(/<[^>]*>/g, "").includes(`See ${LONG} first.`), "the text is the path as it was");
     assert.deepEqual([p.run('unbroken("a.js")'), p.run('unbroken("a < b")')], ["a.js", "a &lt; b"], "a name that has no place to wrap stays as it is");
   });
@@ -133,5 +133,34 @@ for (const root of COPIES) {
     p.ctx.near = { type: "mouseover", target: { closest: () => ({ dataset: { tip: "C1 · a promise" }, getBoundingClientRect: () => ({ left: 280, top: 300, bottom: 320 }) }) } };
     p.run("hint(near)");
     assert.equal(box.style.left, "82px");
+  });
+
+  test(`${what}: what has no place to wrap stays in the window: a long file name, a long run of hyphens, wide code before a particle, a path in a document's table`, async () => {
+    for (const part of [".fh > b", ".fh > span"]) assert.deepEqual(says(walk, part, "min-width"), ["0"], part);
+    assert.deepEqual(says(walk, ".pl.few > li.fxr > span", "max-width"), ["100%"], "beside its button, or alone on the line");
+    const p = await open(root), d = await draw(root + DOC, { search: "?f=a.md", more: { "md/a.md.js": ["HUB_DOC", { path: "a.md", at: "", text: "`-----a --b c-`\n" }] } }), cut = '----<span class="hy">-a</span> -<span class="hy">-b</span> c<span class="hy">-</span>';
+    assert.equal(p.run('unbroken("-----a --b c-")'), cut, "only the last hyphen of a run holds the letter after it");
+    assert.ok(d.html().includes(`<code>${cut}</code>`), "in a document too");
+    const held = text => p.run(`say(${JSON.stringify("`" + text + "`를")})`).startsWith('<span class="hy">');
+    assert.deepEqual([held("abcdefghijklmnopqrstuvwx)"), held("abcdefghijklmnopqrstuvwxy)"), held("가나다라마바사아자차카타)"), held("가나다라마바사아자차카타파)")], [true, false, true, false], "a letter of Hangul is as wide as two others");
+    assert.deepEqual(doc.filter(r => r.selector === ".md td code").map(r => [r.at[0], r.body.trim()]), [["@media (max-width: 43.75em)", "overflow-wrap: anywhere;"]], "up to 700px a table shows every column; in a wider window a name stays whole");
+  });
+
+  test(`${what}: a line of code goes on before a quote and after a tag too, and the line over a hunk like any other`, async () => {
+    const p = await open(root);
+    assert.equal(p.run("code('[\"가\",\"나\", \"다\"]')"), "[&quot;가&quot;,<wbr>&quot;나&quot;, &quot;다&quot;]");
+    assert.equal(p.run("code('<b class=\"x\">words</b>')"), "&lt;b class=&quot;x&quot;&gt;<wbr>words&lt;/<wbr>b&gt;<wbr>");
+    assert.match(p.run('rowHtml({ k: "hunk", t: "@@ -1 +1 @@ require(\\"node:assert/strict\\")" }, "a.js")'), /node:<wbr>assert\/<wbr>strict/);
+  });
+
+  test(`${what}: both forms of a diff have one column in a window up to 640px`, () => {
+    const one = Object.fromEntries(walk.filter(r => r.at[0] === "@media (max-width: 40em)").map(r => [r.selector, r.body]));
+    assert.match(one[".cd.two"] ?? "", /grid-template-columns: minmax\(0, 1fr\)/);
+    assert.match(one[".cd.two :is(.void, .lt:not(.del))"] ?? "", /display: none/, "a line that did not change is there once, and nothing stands for a line that is missing");
+    assert.match(one[".cd.two .lt"] ?? "", /border-right: 0/);
+  });
+
+  test(`${what}: the first line of a document's code starts under the name of its language`, () => {
+    assert.deepEqual(says(doc, ".cb > i + pre", "padding-top"), ["calc(1.25rem + 2px)"], "the label is 1.5 lines of its 13px and 4px high, and a letter starts 3px into its line");
   });
 }

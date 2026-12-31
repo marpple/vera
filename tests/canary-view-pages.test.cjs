@@ -167,3 +167,8 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(await moved({ calm: true }), []);
   });
 }
+
+test("the largest view keeps the link to the pull request in the bar at the top of a window of 360px", () => {
+  const page = fs.readFileSync(path.join(__dirname, "../canary/skills/hub/templates/walkthrough.html"), "utf8");
+  assert.match(page, /@media \(max-width: 28\.75em\) \{[^\n]*html\[data-view="l"\] \.mini > div \{ gap: 8px; \} \}/);
+});

@@ -85,9 +85,10 @@ h1 { font-size: 1.5625rem; font-weight: 800; letter-spacing: -.025em; line-heigh
 .ls > li.todo > i, .ls > li.done > i { align-self: start; width: .875rem; min-width: .875rem; height: .875rem; margin-top: .375rem; border: 1.5px solid var(--text-3); } .ls > li.done > i { border-color: var(--good); background: var(--good) linear-gradient(var(--on-solid), var(--on-solid)) center / .375rem .375rem no-repeat; } .ls > li.done > div { color: var(--text-3); }
 /* code: its lines never wrap; a longer one scrolls sideways inside the box */
 .cb { position: relative; background: var(--code-bg); border: 1px solid var(--line); } .cb > i { position: absolute; top: 0; right: 0; padding: 2px 8px; background: var(--line); color: var(--text-2); font: 700 .8125rem/1.5 var(--sans); letter-spacing: .06em; text-transform: uppercase; }
-.cb pre { padding: .875rem 16px 14px; overflow-x: auto; } .cb code { display: block; width: max-content; min-width: 100%; padding: 0; background: none; font: .8125rem/1.6 var(--mono); color: var(--text-2); white-space: pre; tab-size: 2; }
+.cb pre { padding: 14px 16px; overflow-x: auto; } .cb > i + pre { padding-top: calc(1.25rem + 2px); } .cb code { display: block; width: max-content; min-width: 100%; padding: 0; background: none; font: .8125rem/1.6 var(--mono); color: var(--text-2); white-space: pre; tab-size: 2; }
 .k { color: #ff9ecb; } .s { color: #b6e88d; } .n { color: #ffb77a; } .c { color: #999c91; font-style: italic; } .f { color: #8cc4ff; } .t { color: #7fdcd0; } .at { color: #ffdc7a; } .v { color: #d9c4ff; }
 .tw { overflow-x: auto; } .md table { border-collapse: collapse; font-size: .875rem; } .md th, .md td { padding: 8px 14px; border: 1px solid var(--line); text-align: left; vertical-align: top; min-width: 7em; } .md th { background: var(--soft); color: var(--text); font-weight: 800; white-space: nowrap; }
+@media (max-width: 43.75em) { .md td code { overflow-wrap: anywhere; } }
 @media (max-width: 37.5em) {
   main { padding: 0 12px 24px; } h1 { font-size: 1.375rem; } .mini > div { padding-right: 12px; } .mini .home { display: none; }
   .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 21px; padding: 0 14px 9px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 7px; padding: 14px; font-size: .9375rem; } .figs > b { grid-row: 2 / span 3; align-self: center; margin: 0; padding: 7px 0 0; font-size: 2.75rem; text-align: left; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; }
@@ -131,7 +132,7 @@ html[data-view="l"] { --f13: .875rem; --f14: .9375rem; --f15: 1rem; --f17: 1.125
 :where(html:not([data-view="m"])) {
   .mono, .figs span, .cb > i, .cb code { font-size: var(--f13); } .kind, .facts, .act a, .mini .home, .toc a, .md h4, .md h5, .md table { font-size: var(--f14); } body { font-size: var(--f15); line-height: var(--lh); } .home, .md h3 { font-size: var(--f17); }
   h1 { font-size: var(--h1); margin-bottom: calc(12px * var(--v)); } .md h2 { font-size: var(--h2); margin-bottom: calc(9px * var(--v)); } .figs span b { font-size: var(--fig); }
-  .about { padding-block: calc(12px * var(--v)); } .sec-b, .calm { padding-block: calc(14px * var(--v)); } .cb pre { padding-block: calc(.875rem * var(--v)) calc(14px * var(--v)); } .md th, .md td { padding-block: calc(8px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-bottom: calc(14px * var(--v)); }
+  .about { padding-block: calc(12px * var(--v)); } .sec-b, .calm, .cb pre { padding-block: calc(14px * var(--v)); } .md th, .md td { padding-block: calc(8px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-bottom: calc(14px * var(--v)); }
   .md h3 { margin-block: calc(21px * var(--v)) calc(6px * var(--v)); } .md h4, .md h5 { margin-block: calc(16px * var(--v)) calc(5px * var(--v)); } .md hr { margin-block: calc(25px * var(--v)); }
   .md p, .md .ls, .md .cb, .md .tw, .md blockquote { margin-top: calc(12px * var(--v)); } .ls > li + li, .ls .ls { margin-top: calc(7px * var(--v)); }
 }
@@ -177,7 +178,7 @@ const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const arr = x => Array.isArray(x) ? x : [];
 // Where a text may wrap, as on the walkthrough page: `unbroken` for a path or code, `words` for prose, where a word with a slash is a path and a Korean particle keeps to the mark before it.
-const cutPath = h => h.replace(/(?<!&lt;)\/+(?=[^\/])/g, "$&<wbr>").replace(/-+(?:&\w+;|[^\s<&-])?/g, '<span class="hy">$&</span>'), unbroken = s => cutPath(esc(s)), words = s => esc(s).replace(/\S*\/\S+|[)\]}’”%][\uAC00-\uD7A3]/g, run => run.includes("/") ? cutPath(run) : `<span class="hy">${run}</span>`);
+const cutPath = h => h.replace(/(?<!&lt;)\/+(?=[^\/])/g, "$&<wbr>").replace(/-(?!-)(?:&\w+;|[^\s<&-])?/g, '<span class="hy">$&</span>'), unbroken = s => cutPath(esc(s)), words = s => esc(s).replace(/\S*\/\S+|[)\]}’”%][\uAC00-\uD7A3]/g, run => run.includes("/") ? cutPath(run) : `<span class="hy">${run}</span>`);
 // The file this page draws: a path inside the hub folder, as the dashboard's own check of a link reads it.
 const F = new URLSearchParams(location.search).get("f") || "";
 const OK = /^[A-Za-z0-9_.\/-]+\.md$/.test(F) && !/^\/|\.\.|\/\//.test(F);
