@@ -16,6 +16,7 @@
 //
 // What its sheets say is read apart: `cssRules(css)` gives a sheet's rules, `everyView(css)` leaves out those of a view, and `hidesAnswer(rule)` says
 // whether one hides what an answer is given with. `ASKS` is a hub with a to-do of every kind, and `answers(p)` gives every answer its page can send.
+// `draw` runs the walkthrough's and a document's page too, with `search`, `parts` and `more`; `noViews(html)` is such a page without the display settings.
 //
 // The stand-in has no layout and no elements: what a step measures or looks up in the document it does not show. A
 // change that needs those is looked at in a browser, as before.
@@ -35,9 +36,10 @@ const STATE = { v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "e
 // state, live: keys over the defaults, or null for a file that is not there; `more`: other files the page loads, by name
 // and global, such as { "reading.js": ["HUB_READING", value] }. now: the page's clock, which then stands still until
 // tick(); random: its Math.random; calm: whether the reader asked for less motion; stored: what localStorage holds;
-// fetch(url, options): the reply to a request, in place of an empty 202.
-async function draw(file, { state = {}, live = {}, more = {}, now, random = () => 0, visible = "visible", calm = false, stored = {}, fetch, height = 800 } = {}) {
-  const el = () => ({ innerHTML: "", textContent: "", scrollTop: 0, querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {}, remove() {} }), app = el();
+// fetch(url, options): the reply to a request, in place of an empty 202. For the other two pages, which run the same way: search: the address
+// after the page's name; parts: the elements that stand beside #app, by id; early(html): a script of the head, run before the page's own.
+async function draw(file, { state = {}, live = {}, more = {}, now, random = () => 0, visible = "visible", calm = false, stored = {}, fetch, height = 800, search = "", parts = {}, early } = {}) {
+  const el = () => ({ innerHTML: "", textContent: "", scrollTop: 0, querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {}, remove() {}, classList: { add() {}, remove() {}, toggle() {} } }), app = el(), ask = { matches: calm, addEventListener: (type, fn) => { ask[type] = fn; } };
   const at = { now: now === undefined ? null : +new Date(now) }, time = () => at.now === null ? Date.now() : at.now, iso = () => new Date(time()).toISOString();
   const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(time()); } static now() { return time(); } };
   const given = { state, live }, posts = [], loads = [], listeners = [], heard = [], timers = [], intervals = [];
@@ -45,19 +47,20 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
     "state.js": ["HUB_STATE", () => given.state && { ...STATE, ...given.state }],
     "live.js": ["HUB_LIVE", () => given.live && { at: iso(), stateAt: iso(), prs: {}, workers: {}, discovered: {}, answers: [], focus: { port: 4321, token: TOKEN }, walk: { port: 4321, token: TOKEN }, ...given.live }] };
   const body = text => { try { return JSON.parse(text); } catch { return text; } };
-  const ctx = { console, performance, AbortSignal, URL, URLSearchParams, queueMicrotask, Date: Clock, navigator: { platform: "" }, location: { pathname: "/dashboard.html", search: "", hash: "" }, innerHeight: height,
+  const ctx = { console, performance, AbortSignal, URL, URLSearchParams, queueMicrotask, Date: Clock, navigator: { platform: "" }, location: { pathname: "/" + path.basename(file), search, hash: "" }, innerHeight: height,
     setTimeout: (fn, ms = 0) => timers.push({ fn, ms }), clearTimeout() {}, setInterval: (fn, ms) => intervals.push({ fn, ms }), clearInterval() {}, addEventListener: (type, fn) => heard.push({ type, fn }),
-    matchMedia: () => ({ matches: calm }), localStorage: { getItem: k => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
+    matchMedia: () => ask, localStorage: { getItem: k => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
     fetch: (url, o = {}) => { posts.push({ url, method: o.method, body: body(o.body) }); return Promise.resolve(fetch ? fetch(url, o) : { ok: true, status: 202, json: async () => ({}) }); } };
-  ctx.document = { title: "", activeElement: null, visibilityState: visible, documentElement: { style: {}, lang: "en" }, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ remove() {} }),
-    getElementById: k => k === "app" ? app : null, addEventListener: (type, fn, capture) => listeners.push({ type, fn, capture: capture === true }),
+  ctx.document = { title: "", activeElement: null, visibilityState: visible, documentElement: { style: {}, dataset: {}, lang: "en" }, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ remove() {} }),
+    getElementById: k => k === "app" ? app : parts[k] ?? null, addEventListener: (type, fn, capture) => listeners.push({ type, fn, capture: capture === true }),
     head: { appendChild: e => queueMicrotask(() => { const name = e.src.split("?")[0], [global, get] = files[name] || [], value = get && get(); loads.push(name); if (!value) return e.onerror(); ctx[global] = structuredClone(value); e.onload(); }) } };
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext("Math", ctx).random = random;
-  const script = fs.readFileSync(path.join(ROOT, file), "utf8").match(/<script>([\s\S]*?)<\/script>/);
+  const html = fs.readFileSync(path.join(ROOT, file), "utf8"), script = html.match(/<script>([\s\S]*?)<\/script>/);
+  if (early) vm.runInContext(early(html), ctx);
   if (!script) throw Error(`tests/page.cjs: ${file} holds no script`);
-  vm.runInContext(script[1], ctx, { filename: file });
+  vm.runInContext(script[1].split("\n// The page's own scrollbars")[0], ctx, { filename: file }); // those need a real window
   const settle = async () => { for (let k = 0; k < 40; k++) await new Promise(r => setImmediate(r)); };
   await settle();
   // A click as the browser hands it on: the listeners of the capture phase first, and none after one that stops it.
@@ -75,7 +78,7 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
     if (found.length !== 1) throw Error(`tests/page.cjs: ${found.length} ${type} listeners of ${file} hold ${has}`);
     return found[0].fn;
   };
-  return { html: () => app.innerHTML, app, ctx, posts, loads, stored, listeners, press, listener, settle,
+  return { html: () => app.innerHTML, app, ask, ctx, posts, loads, stored, listeners, press, listener, settle,
     tell: type => { for (const l of [...heard, ...listeners]) if (l.type === type) l.fn({ type }); },
     run: code => vm.runInContext(code, ctx),
     set: o => { Object.assign(given, o); },
@@ -111,6 +114,7 @@ function cssRules(css) {
 }
 // The views of the display settings (view-settings) that a rule is for, by the outermost selector it is nested in: null for a rule of every view.
 function viewsOf({ first }) {
+  first = first.replace(/^:where\((.*)\)$/, "$1"); // written so on the walkthrough's and the document's page
   const named = first.match(/^html(?::is\()?((?:\[data-view="\w"\](?:, )?)+)/);
   return first.startsWith('html:not([data-view="m"])') ? ["s", "r", "l"] : named ? [...named[1].matchAll(/"(\w)"/g)].map(m => m[1]) : null;
 }
@@ -125,6 +129,9 @@ const hidesAnswer = r => HIDES.test(r.body) && ANSWER.test(lastPart(r.selector))
 // The page without what the preview's fold-sections adds to one with no section folded: the button and the mark on each section's stub, and the list of the to-dos there.
 const noFolds = html => html.replace(/<button type="button" class="fd-b"[^>]*><\/button>|<i class="fd-m"[^>]*><\/i>/g, "")
   .replace(/<div class="rail-t">(<h2>.*?<\/h2>)<nav class="td-nav"[^>]*>(?:<button [^>]*><b>[^<]*<\/b><\/button>)+<\/nav><\/div>/, "$1");
+
+// The walkthrough's or a document's page without what the preview's view-settings adds: a script in the head, a sheet, a script at the end, and the two places of the walkthrough's own script that ask how much may move.
+const noViews = html => html.replace(/\n<(script|style) id="vw-(?:first|views|follow)">[\s\S]*?<\/\1>/g, "").replace(' || document.documentElement.dataset?.motion === "off"', "").replace(' && document.documentElement.dataset?.motion !== "mid"', "");
 
 // A hub with a to-do of every kind that is answered with buttons or words, and a permission prompt.
 const item = (id, status, phases, o = {}) => ({ id, title: `Item ${id}`, status, phases, base: "main", ...o }), KEY32 = "5".repeat(32), CLOCK = "2026-12-30T10:01:00.000Z";
@@ -154,4 +161,4 @@ async function answers(p) {
   return sent;
 }
 
-module.exports = { draw, cssRules, viewsOf, everyView, HIDES, hidesAnswer, noFolds, item, ASKS, controls, answers, DASHBOARD, DASHBOARDS, STATE, TOKEN };
+module.exports = { draw, cssRules, viewsOf, everyView, HIDES, hidesAnswer, noFolds, noViews, item, ASKS, controls, answers, DASHBOARD, DASHBOARDS, STATE, TOKEN };

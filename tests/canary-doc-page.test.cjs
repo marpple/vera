@@ -13,6 +13,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
 const { until, atEnd } = require("./helpers.cjs");
+const { noViews } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -278,8 +279,8 @@ for (const [channel, HUB] of [["the preview", CANARY], ["Stable", STABLE]]) test
   for (const names of lists) assert.deepEqual(names.filter(n => n !== "state.js").sort(), templates.filter(n => n !== "state.js"), `a copy list names every template: ${names.join(", ")}`);
   assert.match(read(HUB, "SKILL.md"), /^\| `md\/<path>\.js` \| `sync\.cjs`: a copy of each Markdown file the pages link, which `doc\.html\?f=<path>` draws; never edited by you \|$/m);
   assert.match(read(HUB, "references/dashboard.md"), /^- \*\*A document's page\*\*: a link to a Markdown file of the hub folder .* opens `doc\.html\?f=<path>`/m);
-  // The page is one text for both channels: the packager adds the preview's strip under the body tag, and nothing else.
-  assert.equal(read(CANARY, "templates/doc.html").replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), read(STABLE, "templates/doc.html"));
+  // The page is one text for both channels but for the display settings (canary-view-pages): the packager adds the preview's strip under the body tag, and nothing else.
+  assert.equal(noViews(read(CANARY, "templates/doc.html")).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), read(STABLE, "templates/doc.html"));
 });
 
 test("the page holds the other pages' palette, type and room, and carries the channel's mark", () => {
@@ -290,6 +291,6 @@ test("the page holds the other pages' palette, type and room, and carries the ch
   assert.deepEqual(rules, ["20px", "0"], "its own room over the header, which the strip takes on the preview");
   assert.ok(PAGE.includes("color-scheme: dark") && PAGE.includes("scrollbar-width: none") && PAGE.includes('id="toTop"'), "dark in both themes, its own scrollbar, and the way back to the top");
   // No motion for who asked for less: every animation and every smooth scroll stands in the block for the others.
-  const calm = PAGE.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/, "");
+  const calm = noViews(PAGE).replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/, "");
   assert.doesNotMatch(calm, /animation|scroll-behavior/);
 });
