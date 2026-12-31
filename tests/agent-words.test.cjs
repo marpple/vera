@@ -98,13 +98,16 @@ for (const channel of [".", "canary"]) {
 
   test(`${channel}: live.js says that an error or a usage limit ended a worker's turn`, t => {
     const failed = (error, message) => ({ ...agent("t", ""), mainAgent: { state: "done", stateStartedAt: at, outcome: "failure", failure: { error, message } } });
-    // Orca drops how the turn ended after a while: then its last words tell. A worker's report about an error is none.
-    const rows = [[failed("rate_limit", LIMIT), "limit"], [failed("server_error", "529"), "error"], [agent("t", LIMIT), "limit"], [agent("t", "API Error: 529 Overloaded"), "error"], [agent("t", "The API Error: 529 is handled."), undefined], [{ ...failed("server_error", "529"), state: "working", mainAgent: { state: "working", outcome: "failure" } }, undefined]];
+    // Orca drops how the turn ended after a while: only then its last words tell. A worker's report about an error or a limit is none.
+    const reports = ["API Error responses now carry a code, and the tests pass.", "You've hit your limit message is now translated.", "API Error: 529 is what the page shows now."], well = text => ({ ...agent("t", text), mainAgent: { state: "done", stateStartedAt: at, outcome: "success" } });
+    const rows = [[failed("rate_limit", LIMIT), "limit"], [failed("server_error", "529"), "error"], [agent("t", LIMIT), "limit"], [agent("t", "API Error: 529 Overloaded"), "error"], [agent("t", "The API Error: 529 is handled."), undefined], [{ ...failed("server_error", "529"), state: "working", mainAgent: { state: "working", outcome: "failure" } }, undefined],
+      ...reports.map(text => [well(text), undefined]), [agent("t", reports[0]), undefined], [agent("t", "API Error (529): Overloaded"), "error"]];
     const l = live(t, { workers: workers.slice(0, rows.length) }, { ps: { result: { worktrees: rows.map(([a], i) => ({ path: "/w/" + i, agents: [a] })) } } });
     assert.deepStrictEqual(rows.map((_, i) => l.workers["N" + i].stop), rows.map(([, stop]) => stop));
     const line = (text, o) => ({ type: "assistant", timestamp: new Date(at).toISOString(), ...o, message: { stop_reason: "stop_sequence", content: [{ type: "text", text }] } });
     const app = [[[line(LIMIT, { isApiErrorMessage: true, error: "rate_limit" })], "limit"], [[line("API Error: 529", { isApiErrorMessage: true })], "error"], [[line("API Error: 529", { isApiErrorMessage: true }), line("Done.")], undefined],
-      [[line("API Error: 529", { isApiErrorMessage: true }), ...["Go on.", "[Request interrupted by user]"].map(content => ({ type: "user", timestamp: new Date(at).toISOString(), message: { content } }))], undefined]];
+      [[line("API Error: 529", { isApiErrorMessage: true }), ...["Go on.", "[Request interrupted by user]"].map(content => ({ type: "user", timestamp: new Date(at).toISOString(), message: { content } }))], undefined],
+      ...reports.map(text => [[line(text)], undefined])];
     const a = live(t, { runtime: "claude-app", workers: workers.slice(0, app.length) }, {}, Object.fromEntries(app.map(([lines], i) => ["/w/" + i, lines])));
     assert.deepStrictEqual(app.map((_, i) => a.workers["N" + i].stop), app.map(([, stop]) => stop), "on the Claude app");
   });

@@ -553,9 +553,9 @@ const saidLast = a => ended(a) && a.lastAssistantMessage || "";
 // What live.js holds of a worker's words. In a turn that runs they are what the page shows (wordsOf in dashboard.html): the first sentence, by the
 // rule of the SUMMARY line, and checked before the cut, which can halve an address. Once the turn ended they are the hub's alone, and whole ("stopped", --wait).
 const sayOf = (text, runs) => (runs ? firstSentence(plain(text)).slice(0, 200) : flat(plain(text), 200)) || null;
-// What ended a turn that did not end well, for the page to say in its own words: "limit", "error", or undefined. Orca drops the failure after a while: then the words tell.
+// What ended a turn that did not end well, for the page to say in its own words: "limit", "error", or undefined. Where the source says how the turn ended, that decides. Orca drops it after a while: only then the words tell, by the form of the error itself.
 const failedTurn = a => (a.mainAgent || {}).outcome === "failure" || (a.programStatus || {}).state === "error" || (a.activity || {}).status === "failed";
-const stopOf = (failed, failure, said) => isLimit(failed ? failure : {}, said) ? "limit" : failed || /^API Error\b/.test(said) ? "error" : undefined;
+const stopOf = (failed, failure, said) => isLimit(failed ? failure : {}, said) ? "limit" : failed || /^API Error(?::| \()/.test(said) ? "error" : undefined;
 async function syncWorkers(S, ps, discovered, errors) {
   const watched = [
     ...arr(S.workers).filter(w => w.tone !== "done" && w.path),
@@ -585,7 +585,10 @@ async function syncWorkers(S, ps, discovered, errors) {
       catch (e) { errors.push(errLine(`orca worker-read ${w.item}`, e)); }
     }
     entry.say = sayOf(said, entry.state === "working");
-    if (!waiting.length && ["done", "idle"].includes(entry.state)) { const failure = (a.mainAgent || {}).failure || {}; entry.stop = stopOf(failedTurn(a), failure, String(failure.message || said).trim()); }
+    if (!waiting.length && ["done", "idle"].includes(entry.state)) {
+      const { failure, outcome } = a.mainAgent || {}, failed = failedTurn(a);
+      if (failed || !outcome) entry.stop = stopOf(failed, failure || {}, String(failed && failure && failure.message || said).trim());
+    }
     if (entry.wait && ["Bash", "exec", "exec_command"].includes(a.toolName)) {
       entry.tool = a.toolName;
       entry.say = null;
@@ -1084,7 +1087,7 @@ function readTranscript(file) {
       // Each content block is its own line, carrying its message's stop_reason. The turn is over unless the model goes on to a
       // tool (tool_use) or the line is cut off (none yet); an API error ends the turn whatever stop_reason it carries.
       c.ended = o.isApiErrorMessage === true || (!!msg.stop_reason && !TURN_GOES_ON.has(msg.stop_reason));
-      c.stop = c.ended ? stopOf(o.isApiErrorMessage === true, { error: o.error }, String(c.say || "").trim()) : undefined;
+      c.stop = o.isApiErrorMessage === true ? stopOf(true, { error: o.error }, String(c.say || "").trim()) : undefined;
       if (c.ended) c.endedAt = t; // when the turn ended: later lines that open no turn (a local /cost) do not move it
     }
   }
