@@ -54,6 +54,7 @@
 //     `walkApproved` that is not "<the item's id>-w<n>";
 //   - a worker row's `tone` outside the three, a decision's `status` outside the three, a `closed` that is not true or
 //     false, and a `runtime` that is not "orca" or "claude-app";
+//   - a `closing` that is not { left: <a whole number from 0> }, and in an open hub an item of a lane with countsAsPr beside it that is not merged;
 //   - an item past todo in state.good.js that is now in neither state.js nor archive.js, unless --gone names it: an item
 //     the developer cut. Only a copy of the same run counts (its runId, or its hubSession on the Claude app), so a copy
 //     of the template's sample, saved before start.md step 5 filled it, refuses nothing.
@@ -292,7 +293,7 @@ function standing(S, src, A, dir) {
   const words = v => typeof v === "string" && v.trim() !== "", level = ["medium", "high"].includes(S.autonomy) ? S.autonomy : "low";
   const waitsMerge = i => i.status === "ready" && i.base === (typeof S.baseBranch === "string" && S.baseBranch || "main") && !i.walkPending && !i.reviewPending;
   const hubLed = i => !i.hold && ((level !== "low" && i.status === "walk") || (waitsMerge(i) && (level === "high" || (!!i.mergeApproved && i.mergeApproved === i.reviewedDiff))));
-  const theirs = (typeof S.needs === "string" ? [S.needs] : list(S.needs)).some(n => words(isObj(n) ? n.text : n)) || objs(S.decisions).some(d => d.status === "open")
+  const theirs = (typeof S.needs === "string" ? [S.needs] : list(S.needs)).some(n => words(isObj(n) ? n.text : n)) || objs(S.decisions).some(d => d.status === "open") || (isObj(S.closing) && S.closing.left > 0)
     || objs(S.lanes).flatMap(lane => objs(lane.items)).some(i => i.status === "blocked") || [...own].some(i => (i.status === "walk" || waitsMerge(i)) && !hubLed(i));
   if (String(S.ask || "").trim() !== "" && !theirs) out.push(`warn: ask: it is ${show(S.ask)}, and state.js holds nothing the page lists for the developer (a needs row, an open decision, a blocked item, a walkthrough or a merge that waits for them at this level): the page counts it as one to-do. Empty it, or move what only they can do to needs or an open decision`);
   if (S.approvals && !["plannotator", "chat"].includes(S.approvals)) out.push(`warn: approvals: it is ${show(S.approvals)}, not "plannotator", "chat", or "": the developer counts as not asked`);
@@ -363,6 +364,8 @@ function main() {
   for (const k of ["lanes", "workers", "decisions", "log"]) if (!Array.isArray(S[k])) problem(k, "it", S[k], "a list");
   if ("closed" in S && typeof S.closed !== "boolean") problem("closed", "it", S.closed, "true or false");
   if ("runtime" in S) oneOf("runtime", "it", S.runtime, RUNTIME);
+  if ("closing" in S && !(isObj(S.closing) && Number.isInteger(S.closing.left) && S.closing.left >= 0)) problem("closing", "it", S.closing, "{ left: <how many decisions wait for the developer> }");
+  else if ("closing" in S && S.closed !== true) for (const i of list(S.lanes).filter(l => isObj(l) && l.countsAsPr).flatMap(l => list(l.items)).filter(i => isObj(i) && i.status !== "merged")) problem(name(i.id), "status", i.status, '"merged" while closing stands: take closing out before work goes on');
 
   const used = new Map();
   let items = 0;

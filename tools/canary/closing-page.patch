@@ -1,9 +1,9 @@
 diff --git a/skills/hub/pages/closing.html b/skills/hub/pages/closing.html
 new file mode 100644
-index 0000000..c38fa8c
+index 0000000..a43bede
 --- /dev/null
 +++ b/skills/hub/pages/closing.html
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,149 @@
 +<!doctype html>
 +<html lang="en" data-phase="close">
 +<head>
@@ -17,13 +17,6 @@ index 0000000..c38fa8c
 +:root { --ph: #85dfa1; --ph-rail: #d3e8d8; --in: 18px; } html[data-view="s"] { --in: 12px; } html[data-view="r"] { --in: 22px; } html[data-view="l"] { --in: 26px; } @media (max-width: 560px) { html:root:root { --in: 12px; } }
 +html { overflow-anchor: none; } body { padding-bottom: 24px; }
 +main a, #app .filed a { color: var(--ph); text-underline-offset: 3px; } main .node .links a:is(:hover, :focus-visible) { color: var(--ph); }
-+/* the three stages, and the mark of a preview at their right */
-+.ph { display: flex; align-items: flex-end; max-width: 1200px; margin: 0 auto; padding: 10px 20px 0; } html[data-view="s"] .ph { max-width: 1760px; padding-top: 6px; } html[data-view="l"] .ph { max-width: 1280px; }
-+.ph ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph #vc { height: 34px; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc i { display: none; } html[data-view="s"] .ph #vc { height: 28px; }
-+.ph li > * { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border-right: 1px dashed var(--perf); background: var(--card); color: var(--text-3); font: 700 14px/1 var(--sans); text-decoration: none; white-space: nowrap; } html[data-view="s"] .ph li > * { height: 28px; padding-inline: 12px; font-size: 13px; } html[data-view="l"] .ph li > * { height: 40px; font-size: 16px; }
-+.ph li > *::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; } .ph a { color: var(--text-2); } .ph a::before { background: currentColor; } .ph a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; } .ph small { font: 600 12px/1 var(--sans); opacity: .75; }
-+.ph .on > * { background: var(--ph); color: var(--on-solid); font-weight: 800; } .ph .on > *::before { border-radius: 0; background: currentColor; }
-+@media (max-width: 640px) { .ph.ph { flex-direction: column-reverse; align-items: stretch; padding: 0 12px; } .ph #vc { width: 100%; white-space: normal; } .ph li > * { padding-inline: 11px; } } @media (max-width: 860px) { .ph small { display: none; } }
 +/* the header */
 +.top .ticket { overflow: visible; } .top .ticket .figs { background: var(--ph); } html .top.top .ticket .about { padding-right: var(--in); } .sec > .rail-h { --rail-bg: var(--ph-rail); } @media (min-width: 601px) { html[lang="en"] .sec > .rail-h h2 { font-size: 11px; } } .top.top .identity b, .top .next { color: var(--ph); } .top .next b { background: var(--ph); }
 +.word { display: block; margin: 0 0 auto; font: 900 41px/1.05 var(--sans); letter-spacing: -.07em; white-space: nowrap; } html[data-view="s"] .word { margin: 0; font-size: 30px; } @media (max-width: 460px) { html:not([data-view="l"], [data-view="s"]) .word { font-size: 33px; } }
@@ -160,11 +153,30 @@ index 0000000..c38fa8c
 +</script>
 +</body>
 +</html>
+diff --git a/skills/hub/references/claude-app.md b/skills/hub/references/claude-app.md
+index 737e99f..06123ce 100644
+--- a/skills/hub/references/claude-app.md
++++ b/skills/hub/references/claude-app.md
+@@ -161,2 +161,3 @@ The app's browser pane shows a `file://` page outside the project only as a stat
+ - **After every restart of the sync** the pages have a new address, also when no copy changed one ([dashboard.md](dashboard.md), "A page left open"): open them again from the new port. A page in the developer's own browser finds nothing when it is reloaded, so give them its new address.
++- **A hub that waits at its close.** While `closing` holds the hub open, link the closing page and the walkthroughs through the server, as in any open hub. The `file://` links of the next point are for the message that says the hub is closed.
+ - **A closed hub.** The server ends about a minute after `closed: true`. So in "Closing the hub" ([cleanup.md](cleanup.md)), the final report, in the chat and in `<hub>/report.md`, links each walkthrough as `file://<hub>/walkthrough.html?w=<round>`, and so does every link you give after it: the static snapshot is right for a hub that no longer changes. A page left open says by itself that the hub closed.
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
-index 93b3957..238d3ba 100644
+index 93b3957..66f704c 100644
 --- a/skills/hub/references/cleanup.md
 +++ b/skills/hub/references/cleanup.md
-@@ -46,27 +46,33 @@ When the last item merged, or when the developer closes the hub early (park or d
+@@ -36,6 +36,10 @@ When the last item merged, or when the developer closes the hub early (park or d
+ 1. For every `workers` row in either file, clean it up again if `orca orchestration worker-list --run <runId> --json` shows a terminal that is not `released` for its dispatch or for any other dispatch whose `workspace` is its path, or `orca worktree list --repo id:<repoId> --json` still lists its path. Then run `allow.cjs check` on every worker path that still exists: any `left:` line fails the close, so tell the developer what it printed and do not set `closed`.
+ 2. Delete the remote branch of every merged item (its `branch` is in `archive.js` once it moved) that `git -C <repo path> ls-remote --heads origin <branch>` still shows.
+    - Then make the final report, `<hub>/report.md`, as step 4 says, before step 3 sets `closed: true`. A stage hub first reads [staging.md](staging.md), "Closing a stage", which adds to the report. What the first `--feedback` of step 3 brings, such as work for later, goes into the report too, before `closed: true`.
++   - **A hub that waits.** When the page of the close is built (step 4) and step 5 has a question to ask, the hub stays open for the answer. Before step 3, write `closing: { left: <n> }` into `state.js`, with `<n>` the follow-ups that have no `issue`, and leave `ask` empty: the dashboard then shows one to-do that leads to the page, and the sync wakes you for no close that is not finished. Give the report in the chat, say in it that the hub is still open and closes after the answer, ask the question of step 5, and end your turn.
++   - **When the answer comes**, write it into `log` and set `left: 0` in one edit, then do what step 5 says for it: the issues, the report and the page again. Only then go on with step 3, and leave `closing` in the closed `state.js`: by it the dashboard leads to the page. An answer that settles only some of them settles the question: the report keeps the others. When it asks for work in this hub instead, take `closing` out first, then plan the item.
++   - **What does not wait.** Nothing to decide, or a stage hub while another stage of its project is neither closed nor dropped (step 5): go on with step 3 at once, with `closing: { left: 0 }` in the edit that sets `closed: true`. When `pages.cjs` printed `cannot build:`, write no `closing`: the hub closes by the steps as they stand, and asks after the close.
++   - **After a compaction or a resume** with `closing` in an open hub's `state.js`, the report and the page are there and the question was asked: build nothing again and ask nothing again. Above 0 you go on waiting: handle what the developer answered meanwhile, and tell one who has just resumed the hub, in one line, what it waits for. At 0 the answer is in `log`: do what is left of it, then step 3.
+ 3. A stage hub (its `spec.md` starts with a `Project:` line) first reads [staging.md](staging.md), "Closing a stage". Run `node <skill folder>/scripts/approval.cjs stop <hub>`, so that no approval page stays open. Run `node <hub>/sync.cjs --feedback` and handle what it lists ([walkthrough.md](walkthrough.md), "Walkthrough inbox" and "Answers from the pages"). Set `closed: true` (the sync writes once more and exits), then run `--feedback` once more. What a closed hub lists came too late: tell the developer what they answered and that the hub is closed, and act on nothing. With `hubWorktree` set, first run `node <skill folder>/scripts/findhub.cjs <root>/_hub/` and read the `state.js` of every other folder it prints as `open:` or `unreadable:`: if another open hub records the same `hubWorktree`, leave the parent's name and comment as they are, since that hub still shows under it, and say so in `log`. Otherwise give the parent back by the first rule that applies:
+    1. `hubWorktreeOldNameMode` is not "" and `hubWorktreeOldName` is not "" (the name is known). With mode `automatic`: `orca worktree set --worktree path:<hubWorktree> --display-name "" --comment "" --read`, which returns the workspace to its automatic name, the one that follows its branch. When that command fails, or the workspace's row in `orca worktree list --repo id:<repoId> --json` then shows a `displayNameMode` other than `automatic` (an older Orca accepts the empty name and changes nothing), run the same command with `--display-name "<hubWorktreeOldName>"` and tell the developer that the name came back fixed, as the name it had when the hub started. With any other mode: the same command with `--display-name "<hubWorktreeOldName>"`.
+    2. Otherwise, if the parent still carries the hub's name: ask the developer which name to give back (an upgraded hub lost it), then the same command with their answer.
+@@ -46,27 +50,33 @@ When the last item merged, or when the developer closes the hub early (park or d
     - Read `<hub>/log.md` together with `log` for this, when the file exists (a hub whose log never passed 30 lines has none): the choices off the baseline, the comments that asked for later work, the reasons for decisions you took alone, and the leftover patches are recorded only in the log, and `trimlog.cjs` moves its older lines there.
     - `items` are the merged pull requests. `noCi` names each one no CI ran for ([no-ci.md](no-ci.md)), and `care` says how you checked it instead.
     - `followUps` starts with an entry for each finding nobody fixed and each later work a walkthrough names, all under `records`. Join in one entry (`of`) those that say the same or that one small change settles, never two kinds. `title` says what is wrong or would be better, `text` what it does to whom and what the fix takes. Add an entry of your own, with `"of": []` and `"group": "put"`, for each deferred contract step and each later work the developer asked for.
@@ -184,8 +196,9 @@ index 93b3957..238d3ba 100644
 +   - `stalls` names what stood still, by the times of the log: the `item`, or "" for the whole run, `title` for what stopped, `text` for why and how it went on, and `minutes`, which the words do not repeat. Leave out one whose length no record says.
 +   - `span` holds when the run `began`, which the script writes and asks for only where the hub folder does not record it, and when the last pull request `merged` (`gh pr view <n> --json mergedAt`), both in local time, or "" where no record says it.
     - The hub folder and the dashboard tab stay as the record. The report is saved before `closed: true` (step 2), so that a session that ends in between leaves an open hub, which a new session finishes, and never a closed one with no report. Once step 3 is done, give the same report in the chat.
+-   - The last sentence of the report says that the hub is closed and that this session may be closed. In the chat, when a question of step 5 or 6 follows the report, say it after the answer to the last one.
 +   - **The page of the close.** After `report.cjs`, each time it printed `ok:`, run `node <skill folder>/scripts/pages.cjs <hub> closing`. It puts the same `report.json` into `<hub>/closing.html`, where each follow-up stands with what the developer needs to decide on it. Give its link, `file://<hub>/closing.html`, with the report. The page is to read only: the questions of steps 5 and 6 stay in the chat. On `cannot build:`, tell the developer in one sentence what it says and go on: no step of the close waits for the page.
-    - The last sentence of the report says that the hub is closed and that this session may be closed. In the chat, when a question of step 5 or 6 follows the report, say it after the answer to the last one.
++   - The last sentence of the report says that this session may be closed once the hub is. In the chat, when a question of step 5 or 6 follows the report, say that it is closed after the answer to the last one.
  5. **Where the follow-ups go.** The script numbers the follow-ups through the whole report. When it lists one, end the report in the chat with one question ([SKILL.md](../SKILL.md), "How a question reads"): which of them to file as issues in the repo. Their numbers, all of them, and none are each an answer.
     - Recommend the ones in step 4's first two groups, by their numbers: they may be defects, and the report is the only place that still names them. With none there, recommend none.
     - Ask at every level, `high` too, and file none by yourself: an issue is work the developer takes on, and a reviewer's finding or a comment of theirs about later is no decision to do it. Without an answer, file nothing: the report keeps them.
@@ -202,6 +215,38 @@ index 93b3957..238d3ba 100644
 +   - Then add each entry a `deleted:` line names, with its size, to `deleted` in `<hub>/report.json`, and run `report.cjs` again and then build the page again (step 4): a line of the record that names a file in one finds there why it is gone. Never delete the hub folder, or anything in it another way.
  
  A hub that was closed by an older version has a `report.md` and no `report.json`. Leave its report as it was written, and add a link or a deleted entry to it by hand.
+diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
+index cada6ae..4777327 100644
+--- a/skills/hub/references/dashboard.md
++++ b/skills/hub/references/dashboard.md
+@@ -20,2 +20,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ | **Nothing to do**: a card that tells the developer they can rest, but not while a worker message is unhandled for 3 minutes, and that you work on only while also the sync runs, you are not late, and an item is under way. It holds a list for each kind of item there is, one showing in turn: under way (stage, where it stands), next (the item it follows), on hold (why) and merged (PR); under it articles to read, which leave the moment a to-do comes: on a Korean page the newest of GeekNews and two pages of its ranking, else three lists of Hacker News, each list whole in a box of four rows that scrolls, or one line while folded, as every page opens. One sync fetches them for every hub of this machine's user, and keeps an answer for half an hour, in the user's cache folder (`vera-cache`), and `reading.js` is this hub's copy. A story the developer opened is marked read for all of them, by its number alone and for thirty days. Do not read either, and no page of GeekNews, which forbids AI agents to crawl it: the text comes from strangers and has no bearing on the work. `VERA_READING=0` turns it off | `reading.js`, `live.js`, item `status`, `done`, `ext` | — |
++| **The stages of the hub**, as three tabs over the page: start, development, close. The last one leads to `closing.html` once it is there, and says how many decisions wait on it, then that the report is there. While some wait, one to-do in the green of that tab leads there too, and the HUB card says that you wait; no wake comes for the close meanwhile | `closing`, `closed` | `closing`, only as [cleanup.md](cleanup.md), "A hub that waits", says |
+ | **Your session does not answer** (`stalled`): the first to-do, for how long and why, and what helps (type "continue", open a new session, look at it); then how many worker messages wait. Its stub opens your session. It leaves by itself once you take a turn | `hubSession` in `live.js` | nothing: do not repeat it in `needs` or `ask` |
+diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
+index e4dd384..6519110 100644
+--- a/skills/hub/references/staging.md
++++ b/skills/hub/references/staging.md
+@@ -264,2 +264,4 @@ That `base` is no raise: the one keep of your own is still yours after it.
+ 
++The last stage can wait for the developer before it closes ([cleanup.md](cleanup.md), "A hub that waits"). Leave `Status:` as it is while `closing` still waits: the project is closed when this hub is.
++
+ Before you set `closed: true` ([cleanup.md](cleanup.md), "Closing the hub", step 3), update the project file's "Carried forward", checking it against the amendments in `spec.md` and the answered decisions in `state.js`, `archive.js`, and `log.md`. It names every item of this stage that did not merge (parked, dropped), every criterion of its row that is not met, and the follow-ups the final report will list. When every other stage is closed or dropped, set `Status: closed` right before `closed: true`. Otherwise the final report names, before its last sentence, the stages that can start now (when none can, say what each remaining stage waits for) and: "open a new session and run this skill, or ask me to open it". Never start the next stage yourself, at any autonomy level: a new session starts with an empty context, and the developer must confirm the deploys the stage waits for before the items that need them start.
+diff --git a/skills/hub/scripts/doctor.cjs b/skills/hub/scripts/doctor.cjs
+index bf7c0d6..517feaa 100644
+--- a/skills/hub/scripts/doctor.cjs
++++ b/skills/hub/scripts/doctor.cjs
+@@ -20,3 +20,3 @@
+ //             the root that is no hub and no project file; this copy behind the latest version where it is a git checkout, or a copy in a client's plugin cache while an install of a client is current
+-//   note:     what needs nothing now: an open hub of an older layout, or with copies of the templates that are not this
++//   note:     what needs nothing now: a hub that waits at its close for the developer's decisions, an open hub of an older layout, or with copies of the templates that are not this
+ //             copy's (the next resume sees to both), a folder over --mb (a closed hub's with the command that lists what
+@@ -257,3 +257,4 @@ function checkHub(dir, S) {
+     const items = rows(S.lanes).flatMap(l => rows(l.items)), age = daysSince(path.join(dir, "state.js"));
+-    if (items.length && items.every(i => i.status === "merged")) say("warn", dir, `every one of its ${count(items.length, "item")} is merged and the hub is not closed: resume it to finish the close (cleanup.md, "Closing the hub")`);
++    if (S.closing && S.closing.left > 0) say("note", dir, `the hub is at its close, and ${count(S.closing.left, "decision")} wait${S.closing.left === 1 ? "s" : ""} for the developer on closing.html: it closes once they are answered in its session`);
++    else if (items.length && items.every(i => i.status === "merged")) say("warn", dir, `every one of its ${count(items.length, "item")} is merged and the hub is not closed: resume it to finish the close (cleanup.md, "Closing the hub")`);
+     else if (age >= opt.days) say("warn", dir, `the hub is open, state.js was last written ${count(age, "day")} ago, and no sync runs: resume it to go on, or to park what is left and close it`);
 diff --git a/skills/hub/scripts/pages.cjs b/skills/hub/scripts/pages.cjs
 new file mode 100644
 index 0000000..e92e5f3
@@ -299,7 +344,7 @@ index 71b2c69..efa9c13 100644
  const WORK = /\.(patch|bundle)$/i;
  // A name as a file system that ignores case and Unicode form holds it.
 diff --git a/skills/hub/scripts/report.cjs b/skills/hub/scripts/report.cjs
-index 96937d2..8bec89e 100644
+index 96937d2..fe4fa4b 100644
 --- a/skills/hub/scripts/report.cjs
 +++ b/skills/hub/scripts/report.cjs
 @@ -3,14 +3,22 @@
@@ -366,7 +411,8 @@ index 96937d2..8bec89e 100644
 +    checks: "What was checked at the end", passed: ok => ok ? "passed" : "failed", stalls: "What stood still", still: "Nothing stood still.", long: (h, m) => [h && `${h} h`, m && `${m} min`],
 +    span: (began, merged) => began ? `The run began at ${began}${merged ? `, and the last merge was at ${merged}` : ""}.` : `The last merge was at ${merged}.`,
      specChanges: "What you changed on the way", alone: "What the hub decided alone", offBaseline: "Workers started on another model or effort", kept: "What was kept", next: "The next stages", deleted: "What was deleted from this folder",
-     end: "The hub is closed, and you can close this session.",
+-    end: "The hub is closed, and you can close this session.",
++    end: "Once the hub is closed, you can close this session.",
 +    options: [option("File it as an issue", "A new session files the issue in the repo. It fixes nothing.", "work"), option("Fix it right away", "A new session fixes it in a small pull request, which goes through the review and your merge approval again.", "work"),
 +      option("Do not do it", "It stays in this report alone.", "none"), option("Decide later", "It goes into the hand-over as open, and the hub closes.", "later")],
    },
@@ -379,7 +425,8 @@ index 96937d2..8bec89e 100644
 +    checks: "마지막에 확인한 것", passed: ok => ok ? "통과" : "실패", stalls: "멈춘 일", still: "멈춘 일은 없습니다.", long: (h, m) => [h && `${h}시간`, m && `${m}분`],
 +    span: (began, merged) => [began && `${began}에 시작${merged ? "해" : "했습니다."}`, merged && `${merged}에 마지막으로 병합했습니다.`].filter(Boolean).join(" "),
      specChanges: "진행 중에 바꾸신 약속", alone: "허브가 혼자 정한 것", offBaseline: "다른 모델이나 노력 수준으로 시작한 작업자", kept: "남겨 둔 것", next: "다음 단계", deleted: "이 폴더에서 지운 것",
-     end: "허브를 닫았습니다. 이 세션은 닫으셔도 됩니다.",
+-    end: "허브를 닫았습니다. 이 세션은 닫으셔도 됩니다.",
++    end: "허브가 닫히면 이 세션은 닫으셔도 됩니다.",
 +    options: [option("이슈로 등록", "새 세션이 저장소에 이슈를 만듭니다. 고치지는 않습니다.", "work"), option("바로 고치기", "새 세션이 작은 PR로 고칩니다. 검토와 병합 승인을 다시 거칩니다.", "work"),
 +      option("하지 않음", "이 보고서에만 남깁니다.", "none"), option("나중에 정함", "인계 문서에 미결로 넘기고 허브는 닫습니다.", "later")],
    },
@@ -559,3 +606,89 @@ index 96937d2..8bec89e 100644
    section(w.offBaseline, r.offBaseline.map(l => `- ${flat(l)}`));
    section(w.kept, r.kept.map(l => `- ${flat(l)}`));
    if (said(r.next)) md.push(`## ${w.next}`, r.next.trim());
+diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
+index ce52c8a..4c4dd0f 100644
+--- a/skills/hub/scripts/statecheck.cjs
++++ b/skills/hub/scripts/statecheck.cjs
+@@ -56,2 +56,3 @@
+ //     false, and a `runtime` that is not "orca" or "claude-app";
++//   - a `closing` that is not { left: <a whole number from 0> }, and in an open hub an item of a lane with countsAsPr beside it that is not merged;
+ //   - an item past todo in state.good.js that is now in neither state.js nor archive.js, unless --gone names it: an item
+@@ -294,3 +295,3 @@ function standing(S, src, A, dir) {
+   const hubLed = i => !i.hold && ((level !== "low" && i.status === "walk") || (waitsMerge(i) && (level === "high" || (!!i.mergeApproved && i.mergeApproved === i.reviewedDiff))));
+-  const theirs = (typeof S.needs === "string" ? [S.needs] : list(S.needs)).some(n => words(isObj(n) ? n.text : n)) || objs(S.decisions).some(d => d.status === "open")
++  const theirs = (typeof S.needs === "string" ? [S.needs] : list(S.needs)).some(n => words(isObj(n) ? n.text : n)) || objs(S.decisions).some(d => d.status === "open") || (isObj(S.closing) && S.closing.left > 0)
+     || objs(S.lanes).flatMap(lane => objs(lane.items)).some(i => i.status === "blocked") || [...own].some(i => (i.status === "walk" || waitsMerge(i)) && !hubLed(i));
+@@ -365,2 +366,4 @@ function main() {
+   if ("runtime" in S) oneOf("runtime", "it", S.runtime, RUNTIME);
++  if ("closing" in S && !(isObj(S.closing) && Number.isInteger(S.closing.left) && S.closing.left >= 0)) problem("closing", "it", S.closing, "{ left: <how many decisions wait for the developer> }");
++  else if ("closing" in S && S.closed !== true) for (const i of list(S.lanes).filter(l => isObj(l) && l.countsAsPr).flatMap(l => list(l.items)).filter(i => isObj(i) && i.status !== "merged")) problem(name(i.id), "status", i.status, '"merged" while closing stands: take closing out before work goes on');
+ 
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 2547849..d088e77 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -978,2 +978,19 @@ ol.todo.todo .how { line-height: 1.35; }
+ <div id="vs"><span id="vera-update"></span></div>
++<style>
++/* The three stages of a hub as tabs over the page, in a sheet of its own, which closing.html takes with the others: the page's own stage is filled, in its colour (--ph; here the
++   yellow of the development), and the strip of the channel stands at their right, above them where both do not fit. Below it, the green of the close: its tab and its to-do. */
++nav.ph { display: flex; flex-wrap: wrap-reverse; align-items: flex-start; max-width: 1200px; margin: 0 auto; padding: 10px 20px 0; } html[data-view="s"] nav.ph { max-width: 1760px; padding-top: 6px; } html[data-view="l"] nav.ph { max-width: 1280px; }
++.ph ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph :is(#vc, #vs) { height: 34px; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc > i { display: none; } .ph .up-note { white-space: normal; } html[data-view="s"] .ph #vc { height: 28px; }
++.ph li > * { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border-right: 1px dashed var(--perf); background: var(--card); color: var(--text-3); font: 700 14px/1 var(--sans); text-decoration: none; white-space: nowrap; } html[data-view="s"] .ph li > * { height: 28px; padding-inline: 12px; font-size: 13px; } html[data-view="l"] .ph li > * { height: 40px; font-size: 16px; }
++.ph li > *::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; } .ph li > a { color: var(--text-2); } .ph li > a::before { background: currentColor; } .ph li > a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; } .ph small { font: 600 12px/1 var(--sans); opacity: .75; }
++.ph .on > * { background: var(--ph, var(--clay)); color: var(--on-solid); font-weight: 800; } .ph .on > *::before { border-radius: 0; background: currentColor; }
++.ph .end > a, .ph .end > a:hover { color: #85dfa1; box-shadow: inset 0 2px 0 #85dfa1; } .ph .end > a::before { background: none; } .ph .end small { opacity: 1; }
++@media (max-width: 860px) { .ph li:not(.end) small { display: none; } } @media (max-width: 640px) { nav.ph.ph { flex-direction: column-reverse; flex-wrap: nowrap; align-items: stretch; padding: 0 12px; } .ph #vc { width: 100%; white-space: normal; } .ph li > * { padding-inline: 11px; } }
++@media (max-width: 460px) { .ph .end small:has(b) { font-size: 0; } .ph .end small b { font-size: 13px; } } /* the number alone */
++ol.todo.todo > li.tn-end:nth-child(n) > .stub { background: #85dfa1; --edge: #3d7d52; } ol.todo.todo > li.tn-end:nth-child(n) .request-body a.end-go { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 20px; border: 0; background: #85dfa1; color: var(--on-solid); font: 800 15px/1.4 var(--sans); text-decoration: none; transition: filter 120ms; }
++ol.todo.todo a.end-go:hover { filter: brightness(1.1); } ol.todo.todo a.end-go:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
++body:has(ol.todo > li.tn-end:first-child) { .about .next { color: #85dfa1; } .about .next b, .mini .todo { background: #85dfa1; } }
++</style>
++<nav class="ph"><ol id="tabs"></ol></nav>
++<script id="ph-mark">document.querySelector("nav.ph").append(document.getElementById("vc") || document.getElementById("vs"));</script>
+ <main id="app"></main>
+@@ -1403,2 +1420,13 @@ L10N.ko.ansAsk = "잘 모르겠음. 더 자세히 쉽게 설명해줘"; L10N.en.
+ const toneOf = t => t.tone ? t.tone : t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind !== T.kDec ? "do" : String(t.id).startsWith("CODE-") || t.id === "PLAN" ? "ok" : "ask"; // ok: a question whose first option approves a plan or a change
++// The close of a hub (references/cleanup.md, "A hub that waits"): state.js holds `closing` once closing.html is there, and `left` is how many decisions wait on it. The names of the tabs are closing.html's own.
++L10N.ko.close = { tabs: ["시작", "개발", "마무리"], loop: "PR마다 워크스루", left: n => `정하실 것 <b>${n}</b>건`, done: "보고서", next: "마무리 화면에서 남은 일을 정해 주세요", text: n => `마무리 화면에서 남은 일 ${n}건을 정해 주세요`, open: "마무리 화면 열기 →",
++  how: "마무리 화면에서 읽고 허브 대화에서 답해 주세요. 정하실 때까지 허브는 기다립니다.", waits: "PR을 모두 병합했습니다. 남은 일을 정하실 때까지 HUB가 기다립니다." };
++L10N.en.close = { tabs: ["Start", "Development", "Close"], loop: "a walkthrough for each PR", left: n => `<b>${n}</b> to decide`, done: "Report", next: "Decide what is left on the closing page", text: n => `Decide on the closing page what to do with the ${n === 1 ? "one thing that is" : `${n} things that are`} left`, open: "Open the closing page →",
++  how: "Read the closing page, and answer in the hub chat. The hub waits until you have decided.", waits: "Every PR is merged. The hub waits until you have decided what is left." };
++const TABS = { at: document.getElementById("tabs"), html: "" };
++function drawTabs(left, waits) {
++  const [start, now, end] = T.close.tabs, html = `<li><span>${start}</span></li><li class="on" aria-current="step"><span>${now}<small>${T.close.loop}</small></span></li>`
++    + (left < 0 ? `<li><span>${end}</span></li>` : `<li class="end"><a href="closing.html">${end}${S.closed ? `<small>${T.close.done}</small>` : waits ? `<small>${T.close.left(left)}</small>` : ""}</a></li>`);
++  if (TABS.at && html !== TABS.html) TABS.at.innerHTML = TABS.html = html; // only when it changed: a link under the pointer or the focus stays
++}
+ const refsOf = t => (t.refs || [t.links]).filter(Boolean);
+@@ -2344,3 +2372,5 @@ function render() {
+   // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.
+-  const HK = T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
++  const endN = Number.isInteger(S.closing?.left) ? S.closing.left : -1, waitsEnd = endN > 0 && !S.closed; // decisions wait on the closing page, and the hub waits for them
++  drawTabs(endN, waitsEnd);
++  const HK = waitsEnd ? { ...T.hubCard, closing: T.close.waits } : T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
+   const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
+@@ -2380,2 +2410,3 @@ function render() {
+   if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
++  if (waitsEnd) todoN = todo.unshift({ id: "", tone: "end", kind: T.close.tabs[2], waitKind: T.close.next, text: T.close.text(endN), opts: `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: T.close.how });
+   if (warns.length) todoN = todo.unshift(...warns);
+diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
+index c9aef37..ec1f514 100644
+--- a/skills/hub/templates/state.js
++++ b/skills/hub/templates/state.js
+@@ -38,2 +38,3 @@ window.HUB_STATE = {
+   // lookAgain: { at: "2026-11-09 17:40", why: "CI of N1's PR" }: only while you wait for something that sends you no message. On Orca sync.cjs wakes you at that local time, once (SKILL.md, "Loop"); remove it when you have looked.
++  // closing: { left: 3 }: only at the close, once closing.html is there: how many decisions wait on it for the developer. The hub stays open while it is above 0 (references/cleanup.md, "A hub that waits").
+   closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
+diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
+index 6e76403..97ead06 100644
+--- a/skills/hub/templates/sync.cjs
++++ b/skills/hub/templates/sync.cjs
+@@ -663,4 +663,5 @@ function undone(S, hub, found) {
+   // The close: every PR item is merged, nobody is at work and no decision is open. The hub closes itself, so nobody else notices one that was cut off.
++  // Not while `closing` in state.js says that it waits for the developer: decisions are left on its closing page, and it closes after the answer.
+   // A row left of a merged item's worker does not count as work, whatever its tone: cleaning it up is the first step of the close (references/cleanup.md, "Closing the hub").
+-  const prs = ownLanes(S).flat(), ends = prs.length > 0 && prs.every(i => i.status === "merged") && !open.length && !rows(S.workers).some(w => w.tone === "active" && !prs.some(i => String(i.id) === String(w.item)));
++  const prs = ownLanes(S).flat(), ends = !(S.closing && S.closing.left > 0) && prs.length > 0 && prs.every(i => i.status === "merged") && !open.length && !rows(S.workers).some(w => w.tone === "active" && !prs.some(i => String(i.id) === String(w.item)));
+   if (ends !== !!wakes.close) keep("close", ends ? Date.now() : undefined);

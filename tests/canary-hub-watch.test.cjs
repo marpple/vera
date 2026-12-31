@@ -1330,6 +1330,21 @@ test("a hub whose session is closed before its close finished is named as gone a
   assert.deepStrictEqual([(await answered.see(90)).state, answered.wakes().length], ["waiting", 2]);
 });
 
+test("a hub that waits for the developer's decisions at its close is neither woken nor stalled for that, and an answer or a message wakes it all the same", { timeout: 180000 }, async t => {
+  const h = await undone(t, IDLE, closing({ closing: { left: 3 } }));
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(10)).state, (await h.see(90)).state, h.wakes().length, h.tried(), h.running()], ["waiting", "waiting", 0, 0, true], "nobody is told, and the sync goes on");
+  h.page("answers", 1, 90, YES("Q1"));
+  h.write(closing({ closing: { left: 3 }, ...decision("Q1") }));
+  assert.deepStrictEqual([(await h.see(94)).state, h.wakes().length], ["late", 1], "an answer from a page");
+  const mailed = await undone(t, IDLE, closing({ closing: { left: 3 }, lastMsgId: "" }));
+  assert.deepStrictEqual([(await mailed.see(4)).state, mailed.wakes().length], ["late", 1], "a worker's message");
+  // The answer came, and the hub ended before it closed.
+  const cut = await undone(t, IDLE, closing({ closing: { left: 0 } }));
+  await cut.see(0);
+  assert.deepStrictEqual([await cut.see(10), cut.wakes().length], [late(1, 10, UNCLOSED), 1]);
+});
+
 // ---- A stage review that is owed ----
 // More PR items are planned through the hub than its planLimit, or a STAGE-REVIEW marks a review that was cut off (references/staging.md, "Stage review"). Every place is
 // taken, so that no free one wakes the hub first: N1 is at work, and the others wait.

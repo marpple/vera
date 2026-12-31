@@ -11,13 +11,6 @@
 :root { --ph: #85dfa1; --ph-rail: #d3e8d8; --in: 18px; } html[data-view="s"] { --in: 12px; } html[data-view="r"] { --in: 22px; } html[data-view="l"] { --in: 26px; } @media (max-width: 560px) { html:root:root { --in: 12px; } }
 html { overflow-anchor: none; } body { padding-bottom: 24px; }
 main a, #app .filed a { color: var(--ph); text-underline-offset: 3px; } main .node .links a:is(:hover, :focus-visible) { color: var(--ph); }
-/* the three stages, and the mark of a preview at their right */
-.ph { display: flex; align-items: flex-end; max-width: 1200px; margin: 0 auto; padding: 10px 20px 0; } html[data-view="s"] .ph { max-width: 1760px; padding-top: 6px; } html[data-view="l"] .ph { max-width: 1280px; }
-.ph ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph #vc { height: 34px; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc i { display: none; } html[data-view="s"] .ph #vc { height: 28px; }
-.ph li > * { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border-right: 1px dashed var(--perf); background: var(--card); color: var(--text-3); font: 700 14px/1 var(--sans); text-decoration: none; white-space: nowrap; } html[data-view="s"] .ph li > * { height: 28px; padding-inline: 12px; font-size: 13px; } html[data-view="l"] .ph li > * { height: 40px; font-size: 16px; }
-.ph li > *::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; } .ph a { color: var(--text-2); } .ph a::before { background: currentColor; } .ph a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; } .ph small { font: 600 12px/1 var(--sans); opacity: .75; }
-.ph .on > * { background: var(--ph); color: var(--on-solid); font-weight: 800; } .ph .on > *::before { border-radius: 0; background: currentColor; }
-@media (max-width: 640px) { .ph.ph { flex-direction: column-reverse; align-items: stretch; padding: 0 12px; } .ph #vc { width: 100%; white-space: normal; } .ph li > * { padding-inline: 11px; } } @media (max-width: 860px) { .ph small { display: none; } }
 /* the header */
 .top .ticket { overflow: visible; } .top .ticket .figs { background: var(--ph); } html .top.top .ticket .about { padding-right: var(--in); } .sec > .rail-h { --rail-bg: var(--ph-rail); } @media (min-width: 601px) { html[lang="en"] .sec > .rail-h h2 { font-size: 11px; } } .top.top .identity b, .top .next { color: var(--ph); } .top .next b { background: var(--ph); }
 .word { display: block; margin: 0 0 auto; font: 900 41px/1.05 var(--sans); letter-spacing: -.07em; white-space: nowrap; } html[data-view="s"] .word { margin: 0; font-size: 30px; } @media (max-width: 460px) { html:not([data-view="l"], [data-view="s"]) .word { font-size: 33px; } }

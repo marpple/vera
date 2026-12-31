@@ -702,8 +702,9 @@ function undone(S, hub, found) {
   if (ids ? !same : wakes.free && !(same && wakes[FREE + wakes.free.at])) keep("free", ids ? { of, at: Date.now() } : undefined);
   if (ids) add(FREE + wakes.free.at, wakes.free.at, `${free} free place${free > 1 ? "s" : ""} for ${ids}`, (ROOM[S.lang] || ROOM.ko)(free, ids), FREE_MS);
   // The close: every PR item is merged, nobody is at work and no decision is open. The hub closes itself, so nobody else notices one that was cut off.
+  // Not while `closing` in state.js says that it waits for the developer: decisions are left on its closing page, and it closes after the answer.
   // A row left of a merged item's worker does not count as work, whatever its tone: cleaning it up is the first step of the close (references/cleanup.md, "Closing the hub").
-  const prs = ownLanes(S).flat(), ends = prs.length > 0 && prs.every(i => i.status === "merged") && !open.length && !rows(S.workers).some(w => w.tone === "active" && !prs.some(i => String(i.id) === String(w.item)));
+  const prs = ownLanes(S).flat(), ends = !(S.closing && S.closing.left > 0) && prs.length > 0 && prs.every(i => i.status === "merged") && !open.length && !rows(S.workers).some(w => w.tone === "active" && !prs.some(i => String(i.id) === String(w.item)));
   if (ends !== !!wakes.close) keep("close", ends ? Date.now() : undefined);
   if (ends) add(CLOSE + wakes.close, wakes.close, 'the close of this hub, whose every item is merged (finish it as references/cleanup.md, "Closing the hub", says),', UNCLOSED[S.lang] || UNCLOSED.ko, FREE_MS);
   return out.sort((a, b) => a.from - b.from || a.at - b.at);
