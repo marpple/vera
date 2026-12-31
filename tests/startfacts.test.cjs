@@ -25,7 +25,7 @@ const GH = {
   repo: ['*" repos/acme/app"', say({ default_branch: "main" })],
   ref: ['*"/git/ref/heads/"*', say({ ref: "refs/heads/main", object: { sha: SHA } })],
   head: ['*"/commits?"*', say([{ sha: SHA, commit: { message: "Keep the total (#38)\n\nMore.", committer: { date: "2027-01-01T00:00:00Z" } } }])],
-  rules: ['*"/rules/branches/"*', say([{ type: "deletion" }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "test" }] } }, { type: "workflows", parameters: { workflows: [{ path: "audit.yml" }] } }])],
+  rules: ['*"/rules/branches/"*', say([{ type: "deletion" }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "test" }] } }, { type: "workflows", parameters: { workflows: [{ path: "audit.yml" }] } }, { type: "code_scanning", parameters: { code_scanning_tools: [{ tool: "CodeQL" }] } }])],
   classic: ['*"/branches/"*', say({ protection: { enabled: true, required_status_checks: { enforcement_level: "everyone", contexts: ["lint", "test"] } } })],
   workflows: ['*" e=refs/heads/main:.github/workflows"*', say(repository({ object: { entries: [{ ...text("on:\n  pull_request:\n  push:\n"), name: "ci.yml" }, { ...text("on: push # not pull_request\njobs: {}\n"), name: "ship.yml" },
     { ...text("'on': [push, pull_request]\n"), name: "list.yaml" }, { ...text("on:\n- push\n- pull_request_target\n"), name: "rows.yml" }, { ...text("on: pull_request_review\nenv:\n  pull_request: 1\n"), name: "review.yml" }, { ...text("on: pull_request"), name: "README.md" },
@@ -44,7 +44,7 @@ const WELL = {
   startBranch: { ok: true, name: "main", exists: true },
   head: { ok: true, sha: SHA, short: "a1b2c3d", subject: "Keep the total (#38)", pr: 38, at: "2027-01-01T00:00:00Z" },
   folder: { ok: true, branch: "mine", tracked: 1, untracked: 2, unpushed: 1 },
-  ci: { ok: true, required: ["test", "audit.yml", "lint"], workflows: ["ci.yml", "list.yaml", "rows.yml", "flow0.yml", "flow1.yml"], lastRun: { name: "ci", conclusion: "success", at: "2027-01-01T01:00:00Z" } },
+  ci: { ok: true, required: ["test", "audit.yml", "CodeQL", "lint"], workflows: ["ci.yml", "list.yaml", "rows.yml", "flow0.yml", "flow1.yml"], lastRun: { name: "ci", conclusion: "success", at: "2027-01-01T01:00:00Z" } },
   pullRequests: { ok: true, count: 2, cut: false, limit: 50, list: [{ number: 41, title: "Change 41", author: "kim", branch: "b41", files: ["a.js"], filesCut: false }, { number: 40, title: "Change 40", author: "ghost", branch: "b40", files: ["b.js", "c d.js"], filesCut: false }] },
 };
 
@@ -71,16 +71,17 @@ for (const [channel, folder] of [["stable", "skills/hub"], ["canary", "canary/sk
   const SCRIPT = path.join(__dirname, "..", folder, "scripts", "startfacts.cjs"), OWN = fs.readFileSync(path.join(__dirname, "..", folder, "VERSION"), "utf8").trim();
   const well = { ...WELL, vera: { ok: true, version: OWN, channel, newer: null } };
   // Runs the script with the stand-ins, some of them replaced: `gh` by the name of a call above, a tool by its own; null leaves it out.
-  function facts({ gh = {}, args = [repo], env = {}, ...tools } = {}) {
+  function facts({ gh = {}, args = [repo], env = {}, script = SCRIPT, ...tools } = {}) {
     const bin = path.join(dir, `bin${++made}`), calls = Object.entries(GH).map(([name, [match, body]]) => `${match}) ${gh && gh[name] || body}\n;;`);
     fs.mkdirSync(bin);
-    for (const [name, body] of Object.entries({ ...TOOLS, gh: gh && `case "$*" in\n${gh.first || NO_LOGIN}\n${calls.join("\n")}\n*) exit 9 ;; esac`, ...tools })) if (body !== null) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    for (const [name, body] of Object.entries({ ...TOOLS, gh: gh && `echo "$*" >> "$0.asked"\ncase "$*" in\n${gh.first || NO_LOGIN}\n${calls.join("\n")}\n*) exit 9 ;; esac`, ...tools })) if (body !== null) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     const latest = `${url}${OWN}`;
-    return new Promise(done => execFile(process.execPath, [SCRIPT, ...args], { env: { PATH: bin, HOME: dir, VERA_LATEST_URL: latest, VERA_CANARY_LATEST_URL: latest, ...env }, timeout: 40000 }, (e, stdout, stderr) => {
-      let json = {};
+    return new Promise(done => execFile(process.execPath, [script, ...args], { env: { PATH: bin, HOME: dir, VERA_LATEST_URL: latest, VERA_CANARY_LATEST_URL: latest, ...env }, timeout: 40000 }, (e, stdout, stderr) => {
+      let json = {}, log = "";
       assert.doesNotMatch(stdout + stderr, /private\.example|Secret Org|secret/i);
       try { json = JSON.parse(stdout); } catch {}
-      done({ code: e ? e.code : 0, stdout, stderr, json });
+      try { log = fs.readFileSync(path.join(bin, "gh.asked"), "utf8"); } catch {}
+      done({ code: e ? e.code : 0, stdout, stderr, json, asked: [...new Set([...log.matchAll(/ repos\/([^/\s]+\/[^/\s]+)/g)].map(m => m[1]))].join() }); // asked: the repositories gh was asked about
     }));
   }
 
@@ -183,19 +184,44 @@ for (const [channel, folder] of [["stable", "skills/hub"], ["canary", "canary/sk
       assert.deepEqual([code, FACTS.filter(f => json[f]?.ok)], [0, ["agents", "folder", "vera"]], String(why));
       for (const f of ["account", "startBranch", "head", "ci", "pullRequests"]) assert.match(json[f].why, why);
     }));
-    // Two remotes, as a fork's clone has: the second is taken only once the first was answered as not on GitHub, never for one nobody could look up.
-    execFileSync(GIT, ["-C", other, "remote", "add", "upstream", "https://github.com/upstream/app.git"]);
-    const asked = path.join(dir, `asked ${channel}`), log = first => ({ gh: { first: `*/upstream/app*|*" o=upstream "*) echo "$*" >> '${asked}'; exit 9 ;;\n${first}` } });
-    for (const over of [{ ssh: "exit 255" }, { ssh: named2, gh: FAILS }]) {
-      const { json } = await facts({ args: [other], ...over, ...log(over.gh ? `*"auth token"*) ${FAILS} ;;` : NO_LOGIN) });
-      assert.deepEqual([FACTS.filter(f => json[f]?.ok), fs.existsSync(asked)], [["agents", "folder", "vera"], false], JSON.stringify(over));
-      assert.match(json.account.why, over.gh ? /gh failed$/ : /ssh failed$/);
-    }
-    await facts({ args: [other], ssh: named2, ...log(NO_LOGIN) });
-    assert.match(fs.readFileSync(asked, "utf8"), /repos\/upstream\/app/);
     const sandboxed = { env: { CODEX_SANDBOX: "seatbelt" } };
     await harmed({ ...sandboxed, gh: { head: FAILS } }, { head: /inside Codex's sandbox/ }, "gh in the sandbox");
     await harmed({ ...sandboxed, claude: say({ loggedIn: false }) }, { agents: /inside Codex's sandbox/ }, "a sign-in the sandbox may hide");
+  });
+
+  test(`${channel}: each form of a remote's address is looked up, skipped for having no host, or told as unread, and none is passed over for the next remote`, async () => {
+    const mine = "acme/app", none = null, ssh = 'case "$2" in github_work|Work_Hub) echo "hostname github.com" ;; down) exit 255 ;; *) echo "hostname $2" ;; esac';
+    const forms = [["git@github.com:acme/app.git", mine], ["github.com:/acme/app/", mine], ["ssh://git@ssh.github.com:443/acme/app.git", mine], ["https://me:gho_secret@github.com/acme/app", mine], ["https://www.github.com/acme/app", mine], ["git+ssh://git@github_work/acme/app.git", mine], ["git@github_work:acme/app.git", mine],
+      ["git@Work_Hub:acme/app.git", mine], ["git@[github_work:22]:acme/app.git", mine], ["git@gitlab.com:acme/team/app.git", none], ["https://gitlab.com/acme/team/app.git", none], ["ssh://git@[::1]:22/acme/app.git", none], ["/srv/acme/app.git", none], ["../acme/app", none], ["file:///srv/acme/app.git", none], ["", none],
+      ["https://github.com/acme/team/app.git", /names no owner and repository$/], ["git@github_work:app.git", /names no owner and repository$/], ["git@down:acme/app.git", /ssh failed$/], ["https://broken.example/acme/app.git", /gh failed$/], ["ext::sh -c acme/app", /in a form this script does not know$/], ["https:///acme/app", /in a form this script does not know$/], ["git@-x:acme/app.git", /in a form this script does not know$/]];
+    for (const [i, [address, want]] of forms.entries()) {
+      const [alone, beside] = await Promise.all([false, true].map(async two => {
+        const at = path.join(dir, `form ${channel} ${i} ${two}`);
+        execFileSync(GIT, ["init", "-q", at]); fs.appendFileSync(path.join(at, ".git", "config"), `[remote "origin"]\n\turl = "${address}"\n${two ? '[remote "a"]\n\turl = https://github.com/upstream/app.git\n' : ""}`);
+        return facts({ args: [at], ssh, gh: { first: `*"auth token --hostname broken.example"*) ${FAILS} ;;\n${NO_LOGIN}` } });
+      }));
+      if (want instanceof RegExp) for (const r of [alone, beside]) { assert.deepEqual([r.code, r.asked], [0, ""], address); assert.match(r.json.account.why, want, address); }
+      else assert.deepEqual([alone.code, alone.asked, beside.code, beside.asked], [want ? 0 : 2, want || "", 0, want || "upstream/app"], address);
+    }
+  });
+
+  test(`${channel}: a fact that could not be read whole keeps what was read of it`, async () => {
+    const { ok: _, ...A } = WELL.account, seen = (repository, errors) => `${say({ data: { viewer: { login: "octo" }, repository }, errors })}${errors ? "\nexit 1" : ""}`, lone = path.join(dir, `lone ${channel}`, "scripts");
+    fs.mkdirSync(lone, { recursive: true }); for (const f of ["startfacts.cjs", "latest.cjs"]) fs.copyFileSync(path.join(path.dirname(SCRIPT), f), path.join(lone, f));
+    const commit = more => say([{ sha: SHA, commit: { message: "Keep the total (#38)", ...more } }]), git = stops => `case "$*" in *${stops}*) exit 1 ;; esac\n${TOOLS.git}`, one = { data: { repository: { pullRequests: { totalCount: 2, nodes: [pull(41), null] } } } };
+    const cases = [["account", { gh: { account: seen(null, [{ type: "FORBIDDEN" }]) } }, /^the right on the repository could/, { login: A.login }], ["account", { gh: { account: seen({ viewerPermission: "NEW", defaultBranchRef: null }) } }, /^the right on/, { login: A.login }],
+      ["agents", { codex: FAILS }, /^whether Codex/, { claude: { installed: true, signedIn: true }, codex: { installed: true } }], ["startBranch", { gh: { ref: FAILS } }, /^whether the start branch is on GitHub could/, { name: "main" }],
+      ["head", { gh: { head: commit({}) } }, /^the time of the newest commit could/, { sha: SHA, short: "a1b2c3d", subject: "Keep the total (#38)", pr: 38 }], ["head", { gh: { head: say([{ sha: SHA }]) } }, /^the subject .* and the time/, { sha: SHA, short: "a1b2c3d" }],
+      ["folder", { git: git("rev-list") }, /^the commits on no remote could/, { branch: "mine", tracked: 1, untracked: 2 }], ["folder", { git: git("status") }, /^the branch and the files not committed could/, { unpushed: 1 }],
+      ...["x: &x [push]\non: *x\n", "on:\n  - *x\n", "{ on: pull_request }\n"].map(on => ["ci", { gh: { workflows: say(repository({ object: { entries: [{ ...text(on), name: "a.yml" }] } })) } }, /^the workflows could/, { required: WELL.ci.required, lastRun: WELL.ci.lastRun }]),
+      ["ci", { gh: { rules: FAILS } }, /^the required checks could/, { workflows: WELL.ci.workflows, lastRun: WELL.ci.lastRun }], ["pullRequests", { gh: { pulls: `${say(one)}\nexit 1` } }, /^the list of open pull requests could/, { count: 2, cut: false, limit: 50 }], ["pullRequests", { gh: { pulls: say(one) } }, /^the list of/, { count: 2, cut: false, limit: 50 }],
+      ["pullRequests", { gh: { pulls: say(repository({ pullRequests: { nodes: [] } })) } }, /^the number of/, { list: [] }],
+      ["vera", { env: { VERA_UPDATE_CHECK: "0" } }, /^the newest version could/, { version: OWN, channel }], ["vera", { script: path.join(lone, "startfacts.cjs") }, /^the version of this copy could/, { channel }]];
+    await Promise.all(cases.map(async ([name, over, why, kept]) => {
+      const { why: said, ...rest } = (await facts(over)).json[name] || {};
+      assert.deepEqual(rest, { ok: false, ...kept }, `${name}: ${said}`);
+      assert.match(said, why);
+    }));
   });
 
   test(`${channel}: a run changes nothing in the clone`, async () => {
