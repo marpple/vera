@@ -1348,8 +1348,13 @@ function walkAsked(S) {
   }
   return asked;
 }
-function feedback(wait) {
-  const s = readState();
+function feedback(wait, misses = 0) {
+  let s;
+  try { s = readState(); } catch (e) {
+    console.error(`state.js: ${oneLine(e.message, 120)}`);
+    if (!wait || misses >= 3) process.exit(1); // as --wait does: a file being written is whole again at the next look
+    return setTimeout(() => feedback(true, misses + 1), 1500);
+  }
   voidHeld(s);
   if (s.closed) { // sent between the hub's last look and the close: listed once, whatever a notice or a wait said of it
     const unread = (dir, list) => list.filter(m => !marked(m.id, "read", dir)).map(m => ({ ...m, closed: "the hub closed before you read it" }));
