@@ -135,6 +135,15 @@ for (const { name, root } of copies(FEATURE)) {
     assert.match(r.out, /^note: disabledMcpjsonServers in .* is the developer's own and stays as it is; it keeps db off; Claude Code may ask about web when the worker starts$/m);
     l.undone(answered);
 
+    const approved = '{"enabledMcpjsonServers":["web"]}';
+    fs.writeFileSync(l.file, approved);
+    for (const [list, off, why] of [["none", ["web", "db"], ""], ["db", ["web"], "; Claude Code may ask about db when the worker starts"]]) {
+      const { out } = l.allow("write", "low", "--servers", list);
+      assert.deepEqual(l.keys(), { allowedMcpServers: named(...(list === "none" ? [] : [list])), disabledMcpjsonServers: off, enabledMcpjsonServers: ["web"] }, list);
+      assert.ok(out.includes(`note: enabledMcpjsonServers in ${l.file} is the developer's own and stays as it is${why}\n`), out);
+    }
+    l.undone(approved);
+
     fs.writeFileSync(l.file, "{ not json");
     assert.match(l.allow("write", "low", "--servers", "none").out, /^servers: every one: the file for Claude Code was not written$/m);
     assert.deepEqual([l.allow("remove").code, fs.readFileSync(l.file, "utf8")], [0, "{ not json"]);
