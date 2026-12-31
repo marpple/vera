@@ -3624,6 +3624,7 @@ function qaAllSync() {
 }
 // After a redraw: every ticket that can have a talk gets its button, its line or its talk back. A talk whose decision left the list is forgotten.
 function qaDraw() {
+  qaIme = null; // a redraw takes the field out for a moment, which ends a composition without a word
   if (!qaAt()) return;
   // The tickets that can have a talk: an open decision the page can answer, the approval of a plan and of a change before its
   // commit among them, and the approval of a change after its review and of a merge, each by the item it is about.
@@ -3709,11 +3710,21 @@ async function qaAsk(id, text) {
   } catch { x.error = true; kept = false; }
   x.live = false; x.now = ""; x.a = x.a.trim(); t.busy = false;
   // A question that got no answer at all is not part of the talk: it goes back into the field, and the line under it says why.
-  if (!kept && !x.a) { t.turns.pop(); t.n = t.turns.length; const box = QA_BOX.get(id), ta = box && box.querySelector("textarea"); if (ta && !ta.value) { ta.value = text; qaGrow(ta); } if (box) { box._why = x.why || T.qaFailed; } }
+  if (!kept && !x.a) { t.turns.pop(); t.n = t.turns.length; const box = QA_BOX.get(id); if (box) { qaBack(box.querySelector("textarea"), text); box._why = x.why || T.qaFailed; } }
   t.unread = !QA_OPEN.has(id) && !!x.a;
   const box = QA_BOX.get(id); if (box) delete box.dataset.key;
   qaBox(id); qaCard(id); qaAllSync();
   if (box && box._why) { const f = box.querySelector(".qa-form"); let w = f.querySelector(".qa-end"); if (!w) { w = document.createElement("div"); w.className = "qa-end bad"; w.setAttribute("role", "alert"); f.appendChild(w); } w.textContent = box._why; box._why = ""; }
+}
+// Before what they began to write meanwhile, which keeps its place and its caret. A letter that is being composed (Korean) is over first.
+let qaIme = null;
+for (const type of ["compositionstart", "compositionend"]) document.addEventListener(type, e => { qaIme = type === "compositionstart" ? e.target : null; }, true);
+function qaBack(ta, text) {
+  if (qaIme === ta) { ta.addEventListener("compositionend", () => qaBack(ta, text), { once: true }); return; }
+  const rest = ta.value, from = text.length + 2 + ta.selectionStart, to = text.length + 2 + ta.selectionEnd;
+  ta.value = rest ? `${text}\n\n${rest}` : text;
+  if (rest) ta.setSelectionRange(from, to);
+  qaGrow(ta);
 }
 const qaGrow = ta => { ta.style.height = "auto"; ta.style.height = Math.min(160, ta.scrollHeight + 2) + "px"; };
 document.addEventListener("click", e => {
