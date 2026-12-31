@@ -234,6 +234,8 @@ When something new lands on that to-do list, such as a walkthrough to approve, a
 
 The plugin also runs a hook after every compaction, in Claude Code and in Codex: it reminds the hub of the steps it takes after a compaction, which include trimming its log. The hook itself changes no file, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
 
+In a hub at High and its workers, a second hook refuses a shell command that Claude Code cannot check and would ask about, and tells the agent how to write it again, so the run does not wait for you there. It never approves a command, and what your own rules ask about still asks.
+
 ### More that the pages and the hub do
 
 These came through the [preview](canary/README.md) and are part of Vera now.

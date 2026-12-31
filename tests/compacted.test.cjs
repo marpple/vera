@@ -146,9 +146,9 @@ test("outside an open hub it prints nothing, writes nothing, and exits 0", () =>
 // A session that Orca opened again (after a usage limit, under another account) starts with the source "resume", or "fork" when
 // it is a branch of the conversation, as a sandbox hub showed, and with no compaction, in a terminal the hub's Run does not
 // name (#533): the same script reminds the hub of that.
-test("hooks/hooks.json runs compacted.cjs on SessionStart after a compaction and after a session was opened again, and nothing else", () => {
+test("hooks/hooks.json runs compacted.cjs on SessionStart after a compaction and after a session was opened again, and on no other event", () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(ROOT, "hooks", "hooks.json"), "utf8"));
-  assert.deepStrictEqual(Object.keys(hooks.hooks), ["SessionStart"]);
+  assert.deepStrictEqual(Object.keys(hooks.hooks).filter(event => JSON.stringify(hooks.hooks[event]).includes("compacted.cjs")), ["SessionStart"]);
   assert.deepStrictEqual(hooks.hooks.SessionStart.map(e => e.matcher), ["compact", "resume", "fork"], "one entry for each source, each a plain name");
   for (const entry of hooks.hooks.SessionStart) {
     assert.strictEqual(entry.hooks.length, 1);
