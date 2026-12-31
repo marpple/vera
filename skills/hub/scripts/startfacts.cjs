@@ -92,7 +92,7 @@ async function fact(...parts) {
 function addressOf(address) {
   if (/^file:\/\//i.test(address) || !/^[^\/]*:/.test(address)) return null;
   const url = address.match(/^([a-z][\w+.-]*):\/\/(?:[^\/]*@)?(?:\[([^\]\/]+)\]|([^\/:]*))(?::\d*)?(?:\/(.*))?$/i);
-  const scp = !url && !/^[\w+.-]+::/.test(address) && address.match(/^(?:[^\/:[]*@)?(?:\[(?:([^\]\/:]+)(?::\d+)?|([^\]\/]+))\]|([^\/:[\]]+)):(.*)$/);
+  const scp = !/^[\w+.-]+::|:\/\//.test(address) && address.match(/^(?:[^\/:[]*@)?(?:\[(?:([^\]\/:]+)(?::\d+)?|([^\]\/]+))\]|([^\/:[\]]+)):(.*)$/);
   const host = url ? url[2] || url[3] : scp && (scp[1] || scp[2] || scp[3]);
   if (!host || !/^[^\s-]\S*$/.test(host)) throw new Unread("the address of a remote is in a form this script does not know");
   return { host, ssh: !url || /ssh/i.test(url[1]), path: (url || scp)[4] || "" };
@@ -131,7 +131,7 @@ async function repoOf() {
 // items at the first indent under it, or the first level of a flow list or map. An input or a branch of that name stands deeper and is none.
 function forPulls(text) {
   const lines = text.split(/\r?\n/).map(l => l.replace(/(^|\s)#.*$/, "").trimEnd()).filter(Boolean), at = lines.findIndex(l => /^(["']?)on\1\s*:/.test(l));
-  if (at < 0) return !is(!/^\s*{/.test(text));
+  is(at >= 0); // every workflow has an `on`: this one is written in a way that this does not read
   const end = lines.findIndex((l, i) => i > at && /^[^\s\-\]}]/.test(l)), under = lines.slice(at + 1, end < 0 ? undefined : end), value = lines[at].replace(/^[^:]*:\s*/, "");
   let names = [value];
   if (/^\s*[[{]/.test(value || under[0])) {
