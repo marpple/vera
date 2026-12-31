@@ -41,6 +41,31 @@ test("Claude gauges, reset windows and optional usage reconciliation", () => {
     resets_at: "2030-01-01", scope: { model: { display_name: "Fable" } } }] });
   assert.equal(result.scoped[0].label, "Fable");
 });
+// What Claude HUD 0.23.1 prints for one usage (45% of the context used, 70% of the five hours and 10% of the week left) at a
+// width of 120 columns and of 76. Under 100 columns its bars have six cells or fewer in place of ten. Where they no longer
+// fit on one line, their labels are padded to one width, and the bar of the five hours loses its name.
+test("Claude gauges read the same in a narrow terminal, where the HUD draws short bars with padded labels", () => {
+  const D = "\x1b[2m", R = "\x1b[0m", G = "\x1b[32m", B = "\x1b[94m", E = "\x1b[31m";
+  const wide = `${R}${D}Context${R} ${G}▰▰▰▰▰${D}▱▱▱▱▱${R} ${G}45%${R} │ ${D}Usage${R} ${D}5h${R} ${B}▰▰▰${D}▱▱▱▱▱▱▱${R} ${B}70%${R} (1h 57m) | ${D}Weekly${R} ${E}▰▰▰▰▰▰▰▰▰${D}▱${R} ${E}10%${R} (4d 15h)`;
+  const narrow = `${R}${D}Context${R} ${G}▰▰▰${D}▱▱▱${R} ${G}45%${R}\n${R}${D}Usage  ${R} ${B}▰▰${D}▱▱▱▱${R} ${B}70%${R} (1h 57m) | ${D}Weekly ${R} ${E}▰▰▰▰▰${D}▱${R} ${E}10%${R} (4d 15h)`;
+  assert.equal(clean(filter(wide)), "Context ▰▰▰▱▱▱ 45% │ 5h ▰▰▰▰▱▱ 70% (1h 57m) | Weekly ▰▱▱▱▱▱ 10% (111h)");
+  assert.equal(clean(filter(narrow)), "Context ▰▰▰▱▱▱ 45%\n5h ▰▰▰▰▱▱ 70% (1h 57m) | Weekly ▰▱▱▱▱▱ 10% (111h)");
+  // The bridge's newer numbers reach the narrow bars too, each by its own window.
+  const resets_at = Date.now() + 60000;
+  assert.equal(clean(filter(narrow, { five_hour: { used: 50, resets_at }, weekly: { used: 95, resets_at } })),
+    "Context ▰▰▰▱▱▱ 45%\n5h ▰▰▰▱▱▱ 50% (1h 57m) | Weekly ▰▱▱▱▱▱ 5% (111h)");
+  // A HUD with a color of its own for the labels, or in one of its other languages: the context is still no usage window, so it
+  // keeps its number, and its bar is red when it is nearly full.
+  const full = label => filter(`${R}${label}${R} ${E}▰▰▰▰▰${D}▱${R} ${E}90%${R}`, { five_hour: { used: 95, resets_at } }), red = /\x1b\[38;2;255;89;86m▰/;
+  for (const label of [`${D}Context`, "\x1b[38;5;208mContext", `${D}Contexto`, `${D}上下文`]) {
+    assert.equal(clean(full(label)), `${clean(label)} ▰▰▰▰▰▱ 90%`);
+    assert.match(full(label), red, label);
+  }
+  assert.ok(full("\x1b[38;5;208mContext").includes("\x1b[38;5;208mContext"), "the label keeps its color");
+  assert.equal(clean(filter(narrow.replaceAll(D + "Weekly", "\x1b[36mWeekly"), { five_hour: { used: 95, resets_at }, weekly: { used: 20, resets_at } })).split(" | ")[1], "Weekly ▰▱▱▱▱▱ 10% (111h)");
+  // With no five hours, their label leaves nothing before the week.
+  assert.equal(clean(filter(`${D}Usage  ${R} ${D}Weekly${R} ${E}▰▰▰▰▰${D}▱${R} ${E}10%${R}`)), "Weekly ▰▱▱▱▱▱ 10%");
+});
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera statusline "));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -52,6 +77,27 @@ function call(client, dir, action, env = {}) {
   });
 }
 function ok(run) { assert.equal(run.status, 0, run.stderr || run.stdout); }
+// The settings start the statusline with the Node that ran the install, by its full path. An update of Node can remove that
+// one, and the statusline is then empty: both checks say so, and an install with the Node of today repairs it. `config` is
+// the client's settings file; it and Vera's record are written here as an install with another Node wrote them.
+function nodeGone(client, dir, config, env) {
+  const files = [config, path.join(dir, "vera-statusline", "state.json")], good = files.map(file => fs.readFileSync(file, "utf8"));
+  const gone = path.join(dir, "it's gone", "node"), blocked = path.join(dir, "node that cannot run"), broken = path.join(dir, "node that ends at once");
+  fs.writeFileSync(blocked, "", { mode: 0o644 });
+  fs.writeFileSync(broken, "#!/bin/sh\nexit 134\n", { mode: 0o755 });
+  for (const node of [gone, blocked, broken]) {
+    const written = client === "claude" ? node.replaceAll("'", "'\\''") : node; // Claude Code's setting is a shell command
+    files.forEach((file, i) => fs.writeFileSync(file, good[i].replaceAll(process.execPath, () => JSON.stringify(written).slice(1, -1))));
+    for (const action of ["status", "doctor"]) {
+      const run = call(client, dir, action, env);
+      assert.deepEqual([run.status, run.stdout, run.stderr],
+        [1, "", `error: doctor: the Node that starts the statusline is gone or cannot run (${node}); run install again\n`], action);
+    }
+  }
+  ok(call(client, dir, "install", env));
+  ok(call(client, dir, "doctor", env));
+  assert.deepEqual(files.map(file => JSON.parse(fs.readFileSync(file))), good.map(text => JSON.parse(text)));
+}
 test("Claude install is repeatable, preserves settings, detects conflicts and restores", t => {
   const dir = fixture(t), settings = path.join(dir, "settings.json"), hud = path.join(dir, "claude-hud.json");
   const prior = { statusLine: { type: "command", command: "old" }, theme: "dark" };
@@ -65,6 +111,7 @@ test("Claude install is repeatable, preserves settings, detects conflicts and re
   ok(call("claude", dir, "install"));
   ok(call("claude", dir, "install"));
   ok(call("claude", dir, "doctor"));
+  nodeGone("claude", dir, settings);
   const current = JSON.parse(fs.readFileSync(settings));
   assert.equal(current.theme, "dark");
   assert.equal(JSON.parse(fs.readFileSync(hud)).other, true);
@@ -108,6 +155,7 @@ readline.createInterface({input:process.stdin}).on("line", line => {
   ok(call("codex", dir, "install", env));
   ok(call("codex", dir, "install", env));
   ok(call("codex", dir, "doctor", env));
+  nodeGone("codex", dir, data, env);
   const installed = JSON.parse(fs.readFileSync(data));
   assert.equal(installed.tui.status_line_provider.server, "vera_statusline");
   assert.deepEqual(installed.mcp_servers.another, previous.mcp_servers.another);
