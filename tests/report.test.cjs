@@ -1,6 +1,7 @@
 "use strict";
 // Keeps true: report.cjs builds the final report from the hub's own records. It names every record the hub has said nothing about and writes
 // no report.md until none is left; it keeps the hub's words and takes the facts anew; and it writes report.json and report.md alone.
+require("./git-env.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
