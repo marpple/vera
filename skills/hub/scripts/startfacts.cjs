@@ -131,7 +131,8 @@ async function repoOf() {
 // items at the first indent under it, or the first level of a flow list or map. An input or a branch of that name stands deeper and is none.
 function forPulls(text) {
   const lines = text.split(/\r?\n/).map(l => l.replace(/(^|\s)#.*$/, "").trimEnd()).filter(Boolean), at = lines.findIndex(l => /^(["']?)on\1\s*:/.test(l));
-  is(at >= 0); // every workflow has an `on`: this one is written in a way that this does not read
+  if (!lines.length) return false; // empty, or all comments, as a workflow is kept that is switched off
+  is(at >= 0); // every other one has an `on`: this one is written in a way that this does not read
   const end = lines.findIndex((l, i) => i > at && /^[^\s\-\]}]/.test(l)), under = lines.slice(at + 1, end < 0 ? undefined : end), value = lines[at].replace(/^[^:]*:\s*/, "");
   let names = [value];
   if (/^\s*[[{]/.test(value || under[0])) {
@@ -222,7 +223,7 @@ async function main() {
   }
   async function workflows() {
     const { object } = json(await graph("", ",$e:String!", "object(expression:$e){... on Tree{entries{name object{... on Blob{text isTruncated}}}}}", "-f", `e=refs/heads/${await named}:.github/workflows`)).data.repository;
-    return { workflows: object === null ? [] : object.entries.filter(e => /\.ya?ml$/.test(e.name)).filter(e => is(e.object.isTruncated === false) && forPulls(str(e.object.text))).map(e => e.name) };
+    return { workflows: object === null ? [] : object.entries.filter(e => /\.ya?ml$/.test(e.name)).filter(e => is(e.object.isTruncated === false) && is(typeof e.object.text === "string") && forPulls(e.object.text)).map(e => e.name) };
   }
   async function lastRun() { // GitHub gives a fork's runs too, when the fork's branch has the same name
     const { workflow_runs: runs, total_count: total } = json(await rest(`/actions/runs?branch=${encodeURIComponent(await named)}&status=completed&per_page=${RUNS}`));
