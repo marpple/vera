@@ -29,7 +29,8 @@
 //   checks       [{ title, text, ok }]   what was checked at the end of the run, what came out, and whether it passed
 //   stalls       [{ item, title, text, minutes }]   what stood still during the run and for how long. item: its id, or "" for the whole run
 //   span         { began, merged }   when the run began and the last pull request merged, as "YYYY-MM-DD HH:MM", "" when no record says it. The
-//                script takes began from live.js, where the dashboard has it from; the hub writes it only where it is not there
+//                script takes began from live.js, where the dashboard has it from; the hub writes it only where it is not there. merged is
+//                null while no pull request merged
 //   next         text: in a stage hub, the stages that can start now, and what the others wait for
 //   deleted      [text]   what the developer had deleted of the folder after the close
 // A list that is null was not answered yet; [] says there is nothing.
@@ -281,10 +282,10 @@ function merge(old, now) {
   }
   const nowhere = list(out.stalls).filter(e => said(e.item) && ![...now.items, ...now.other].some(i => i.id === e.item));
   if (nowhere.length) miss("stalls", `no item is called ${nowhere.map(e => e.item).join(", ")}`);
-  // Where no pull request merged, there is no time of the last one.
+  // Where no pull request merged, there is no time of the last one yet: it stays open, for one that merges after this run.
   const { began = null, merged = null } = old.span || {};
-  out.span = { ...old.span, began: now.began ?? began, merged: merged ?? (now.items.some(i => i.pr) ? null : "") };
-  for (const [key, what] of Object.entries(SPAN)) if (out.span[key] === null) miss("span", `write "${key}", ${what}, as "YYYY-MM-DD HH:MM", or "" when no record says it`);
+  out.span = { ...old.span, began: now.began ?? began, merged };
+  for (const [key, what] of Object.entries(SPAN)) if (out.span[key] === null && (key === "began" || now.items.some(i => i.pr))) miss("span", `write "${key}", ${what}, as "YYYY-MM-DD HH:MM", or "" when no record says it`);
   const strange = list(out.noCi).filter(id => !now.items.some(i => i.id === id));
   if (strange.length) miss("noCi", `no merged item is called ${strange.join(", ")}`);
   // The whole name: one can end like another.

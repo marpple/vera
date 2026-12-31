@@ -187,6 +187,9 @@ for (const { name, root } of copies(NAME)) {
     h.put("state.js", js("HUB_STATE", { title: "Night", lang: "en", lanes: [] }));
     h.say(r => { delete r.span; });
     assert.ok(h.run().lines.some(l => l.includes('"began"')) && !h.run().lines.some(l => l.includes('"merged"')));
+    // One that merges after that run has a time, and what the script left open does not stand for it.
+    h.put("state.js", js("HUB_STATE", { title: "Night", lang: "en", lanes: [{ id: "a", items: [{ id: "N1", title: "Add the table", status: "merged", pr: 41 }] }] }));
+    assert.ok(h.run().lines.some(l => l.includes('"merged"')), "a merge after the first run is asked for");
   });
 
   test(`${name}: the run began when the dashboard says it did, and the hub is asked only where no record holds it`, t => {
@@ -235,6 +238,8 @@ for (const { name, root } of copies(NAME)) {
       assert.match(head, new RegExp(`\\b${field}\\b`), `the head: ${field}`);
       assert.ok(step.includes(`\`${field}\``), `cleanup.md, step 4: ${field}`);
     }
+    assert.match(step, /`fact` \(/, "each value of mark says when it fits");
+    assert.doesNotMatch(step, /nothing but step 5/, "step 6 has a question of its own");
     assert.doesNotMatch(head + step, /`seen` to true|\bseen, for a bug/, "nothing asks for the old field");
   });
 }
