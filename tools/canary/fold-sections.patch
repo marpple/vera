@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index e5c6867..c7da97a 100644
+index 1edf72f..b05638e 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -17,6 +17,28 @@ const VIEW = { key: "vera-view", first: { motion: "high", view: "m" }, all: { mo
@@ -31,7 +31,7 @@ index e5c6867..c7da97a 100644
  </script>
  <style>
  :root {
-@@ -1001,6 +1023,22 @@ const SUM = {}; // the lanes of the work flow the developer summarized, by name:
+@@ -1007,6 +1029,22 @@ const SUM = {}; // the lanes of the work flow the developer summarized, by name:
  let FLOW = []; // the lanes the work flow drew last, which a summary button names by its place
  // The display settings as they stand on <html> (VIEW, in the head of the page): how much moves, and the view. At a glance (view "s") a lane starts summarized.
  const chosen = k => document.documentElement?.dataset?.[k], summed = l => SUM[l.name] ?? chosen("view") === "s";
@@ -54,7 +54,7 @@ index e5c6867..c7da97a 100644
  let lastBeat = "";
  // Something to read while there is no to-do, under the card that says so while the hub works on: on a Korean page the newest stories of
  // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
-@@ -1187,7 +1225,9 @@ const L10N = {
+@@ -1193,7 +1231,9 @@ const L10N = {
      toTop: "맨 위로",
      view: { name: "화면 설정", first: "기본값으로", still: "시스템에서 움직임을 줄이도록 설정했습니다. 그동안에는 아무것도 움직이지 않습니다.", next: p => `다음: ${p}`, all: "모두 끝났습니다", unsure: "잘 모르겠음",
        motion: ["움직임", { high: ["많이", "상태 아이콘과 진행 표시가 모두 움직입니다."], mid: ["조금", "내 차례인 항목과 마스코트만 움직입니다."], off: ["없음", "아무것도 움직이지 않습니다. 가장 가볍습니다."] }],
@@ -65,7 +65,7 @@ index e5c6867..c7da97a 100644
      phases: ["테스트 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
      st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
      badge: { todo: "대기", hold: "보류", active: "작업중", hub: "허브진행", review: "리뷰중", pr: "PR열림", walk: "워크스루", sent: "승인보냄", merge: "병합대기", reread: "재확인", rereview: "재리뷰", input: "입력대기", ready: "병합준비", merged: "병합됨", blocked: "막힘" }, // on a card: at most four letters
-@@ -1273,7 +1313,9 @@ const L10N = {
+@@ -1282,7 +1322,9 @@ const L10N = {
      toTop: "Back to top",
      view: { name: "Display settings", first: "Reset", still: "Your system asks for less motion. While it does, nothing moves.", next: p => `Next: ${p}`, all: "All done", unsure: "Not sure",
        motion: ["Motion", { high: ["Full", "The signs of the states and the progress all move."], mid: ["Some", "Only what waits for you and the mascot move."], off: ["None", "Nothing moves. The lightest for your computer."] }],
@@ -76,7 +76,7 @@ index e5c6867..c7da97a 100644
      phases: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"],
      st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
      badge: { todo: "Waiting", hold: "On hold", active: "Working", hub: "Hub goes on", review: "In review", pr: "PR open · CI", walk: "Walkthrough", sent: "Sent", merge: "Merge OK?", reread: "Read again", rereview: "Review again", input: "Needs input", ready: "Ready", merged: "Merged", blocked: "Blocked" },
-@@ -2425,7 +2467,8 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2504,7 +2546,8 @@ function render(still = false) { // still: nothing slides to its new place
      flow: part("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M6.7 6H11q3 0 3 3t3 3", "i-draw") + part("M6.7 18H11q3 0 3-3", "i-draw") + part("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0", "i-peer"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
      decision: part("M3 4h18v13H9l-5 4v-4H3z") + part("M7 10l3 3 6-6", "i-draw"), log: part("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0") + part("M12 12V6", "i-hand") + part("M12 12l4 2", "i-hand slow"),
    };
@@ -86,7 +86,7 @@ index e5c6867..c7da97a 100644
    // The project (or the repo) stands above the feature, so a feature named "<project> · <feature>" does not say it twice.
    // A hyphen or a slash cuts only with a space on both sides: "Vera-canary" and "auth/login" are names of their own.
    const CUT = /^(?:\s*[·:|–—]\s*|\s+[-\/]\s+)(?=\S)/;
-@@ -2517,14 +2560,45 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2597,8 +2640,39 @@ function render(still = false) { // still: nothing slides to its new place
    // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
    if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
    readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
@@ -127,14 +127,7 @@ index e5c6867..c7da97a 100644
      // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
      : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
  
-   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
-   const was = still ? null : seen();
--  const had = document.activeElement, spot = had && had !== app && app.contains(had) && had.matches("a[href], button") ? spotOf(had) : "";
-+  const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason]", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
-   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
- <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
- <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
-@@ -2554,9 +2628,12 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -2633,9 +2707,12 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    drawLevel();
    clock();
    inPhase();
@@ -142,13 +135,12 @@ index e5c6867..c7da97a 100644
 +  fitFolds();
    columns();
    moved(was);
--  if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
-+  if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
+   if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
 +  litTodo();
    selectBack(picked);
  }
  // At a glance, a wide page is two columns: the to-dos and the work flow at the left (data-col), the others at the right in their order. Its rows are 1px high, and each section is
-@@ -2581,17 +2658,141 @@ function columns() {
+@@ -2660,6 +2737,89 @@ function columns() {
    if (grown) grown.disconnect();
    for (const e of stack()) if (grown) grown.observe(e);
  }
@@ -235,13 +227,13 @@ index e5c6867..c7da97a 100644
 +  if (!["Enter", " ", "Shift", "Control", "Alt", "Meta"].includes(e.key)) chipKeyed = 0;
 +  else if (e.timeStamp < chipKeyed && ["Enter", " "].includes(e.key) && e.target.closest && e.target.closest("ol.todo")) { e.preventDefault(); e.stopImmediatePropagation(); }
 +}, true);
-+// The page itself gives the focus, to a field too: that holds no redraw as a text being typed does, before a letter comes. The focus sets the time of the last letter (lastInput), which goes back to `since`.
-+function giveFocus(e, caret, since = lastInput) {
-+  if (!e) return;
-+  e.focus({ preventScroll: true });
-+  lastInput = since;
-+  if (caret) e.setSelectionRange(...caret);
-+}
+ // The page itself gives the focus, to a field too: that holds no redraw as a text being typed does, before a letter comes. The focus sets the time of the last letter (lastInput), which goes back to `since`.
+ function giveFocus(e, caret, since = lastInput) {
+   if (!e) return;
+@@ -2667,11 +2827,44 @@ function giveFocus(e, caret, since = lastInput) {
+   lastInput = since;
+   if (caret) e.setSelectionRange(...caret);
+ }
 +// The to-do in view has its chip lit: the first one with a good part of it under the bar. Where the end of the page stops the way to a later one, it is the one that was asked for (litAt).
 +// A list longer than the window follows, but only once another to-do is lit (litNow) and never under a pointer that is on it; else it stays where it was scrolled to (navTop), also over a
 +// redraw. A chip that the keyboard is on is in sight before that.
@@ -273,26 +265,17 @@ index e5c6867..c7da97a 100644
 +addEventListener("scroll", litTodo, { passive: true });
 +addEventListener("resize", litTodo);
 +document.addEventListener("scroll", e => { const l = e.target; if (l && l.classList && l.classList.contains("td-nav") && l.clientHeight) cutTodo(l); }, true);
- // Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
+ // Which button, link or field this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
  // next to-do's button could stand there by now, and Enter would approve that one.
  function spotOf(e) {
    if (e.dataset.worker) return JSON.stringify(["worker", e.dataset.key, e.dataset.worker]);
 +  if (e.dataset.fold) return JSON.stringify(["fold", e.dataset.fold]);
-+  if (e.dataset.reason) return JSON.stringify(["reason", e.dataset.reason]);
+   if (e.dataset.reason) return JSON.stringify(["reason", e.dataset.reason]);
 +  if (e.dataset.to) return JSON.stringify(["to", e.textContent, txt(todoRow(e), ".q")]); // two to-dos can stand under one id
    if (e.dataset.drop) return JSON.stringify(["drop", e.dataset.drop]); // also once the reason over it is gone
    const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
    // All that the to-do says above its buttons: the next change that waits under the same name is another question.
--  for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
-+  for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts, form.say")) break; said.push(n.textContent); }
-   const sec = e.closest("section");
-   return JSON.stringify([e.closest(".mini") ? "bar" : sec ? sec.id || sec.getAttribute("aria-label") : "", id ? id.textContent : "", said.join(""),
--    e.dataset.open || e.dataset.focus || e.dataset.board || e.dataset.sum || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
-+    e.dataset.open || e.dataset.focus || e.dataset.board || e.dataset.sum || (e.matches("a[href]") ? e.getAttribute("href") : e.matches("textarea") ? "field" : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
- }
- // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
- // that would shrink below 12 px wraps instead.
-@@ -2754,7 +2955,7 @@ function fitIds() {
+@@ -2842,7 +3035,7 @@ function fitIds() {
      b.style.fontSize = "";
      if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
    }
@@ -301,7 +284,7 @@ index e5c6867..c7da97a 100644
      Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
      const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
      if (size < full) b.style.fontSize = Math.max(12, size) + "px";
-@@ -2767,7 +2968,7 @@ function placeMini() {
+@@ -2855,7 +3048,7 @@ function placeMini() {
    if (top && mini) mini.classList.toggle("on", BAR = top.getBoundingClientRect().bottom <= 0);
  }
  addEventListener("scroll", placeMini, { passive: true });
@@ -310,7 +293,7 @@ index e5c6867..c7da97a 100644
  // The documents and the folded lists: what is open is the page's own, so it is not in state.js and ends with the tab.
  document.addEventListener("click", e => {
    const b = e.target && e.target.closest ? e.target.closest("button[data-open]") : null, key = b && b.dataset.open;
-@@ -3029,7 +3230,8 @@ async function sendAnswer(n, body, label, el, quick) {
+@@ -3119,7 +3312,8 @@ async function sendAnswer(n, body, label, el, quick) {
    if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
    sending = null;
@@ -320,7 +303,7 @@ index e5c6867..c7da97a 100644
    // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
    if (why === "changed") {
      lastKey = ""; movedAt = Infinity;
-@@ -3821,6 +4023,47 @@ html[data-view="s"] {
+@@ -3931,6 +4125,47 @@ html[data-view="s"] {
  }
  </style>
  <style>
@@ -368,7 +351,7 @@ index e5c6867..c7da97a 100644
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
-@@ -3896,18 +4139,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -4006,18 +4241,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    // What a view does to the page, drawn small: two columns of lines, a list beside its field, the question over them, large cards.
    const art = { s: [[1, 1, 21, 4], [1, 7, 21, 4], [1, 13, 21, 4], [1, 19, 21, 4], [25, 1, 14, 4], [25, 7, 14, 4], [25, 13, 14, 4], [25, 19, 14, 4]], m: [[4, 1, 19, 6], [25, 1, 11, 6], [4, 9, 19, 6], [25, 9, 11, 6], [4, 17, 19, 6], [25, 17, 11, 6]],
      r: [[4, 1, 32, 3], [4, 6, 19, 2.5], [4, 10, 19, 2.5], [25, 6, 11, 6.5], [4, 15, 32, 3], [4, 20, 19, 2.5], [25, 20, 11, 5]], l: [[4, 1, 32, 5], [4, 9, 15, 7], [21, 9, 15, 7], [4, 19, 32, 5]] };
@@ -394,7 +377,7 @@ index e5c6867..c7da97a 100644
    };
    const place = () => {
      const b = button();
-@@ -3945,8 +4190,12 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -4055,8 +4292,12 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    // What another tab chose holds here too, from its event on. A page that got none, as one the browser had put to sleep, looks again once it is shown or has the focus. It keeps nothing in answer,
    // and only another view is drawn anew: what they write is in DRAFT, and the drawing gives the field its focus back.
    const follow = () => {
@@ -409,7 +392,7 @@ index e5c6867..c7da97a 100644
    };
    for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, follow);
    document.addEventListener("visibilitychange", follow);
-@@ -3954,8 +4203,10 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -4064,8 +4305,10 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
      const b = e.target.closest("button"), { k, v } = b?.dataset || {};
      if (!b) return;
      follow(); // a choice is made beside what is kept by now

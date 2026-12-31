@@ -103,6 +103,20 @@ test("simultaneous reviewer prompts and plain input on one path have separate, s
   assert.deepEqual(calls().map(c => c[1]), ["switch", "switch"]);
 });
 
+// A redraw waits for a text in use two minutes at most. After that it replaced the field, and what they went on to type went nowhere.
+test("a field they write an answer or a reason in has the focus again after a redraw, with its caret, and by its to-do", async () => {
+  const { draw, DASHBOARDS, ASKS } = require("./page.cjs");
+  for (const file of DASHBOARDS) for (const [tag, data] of [["textarea", {}], ["input[data-reason]", { reason: "5".repeat(32) }]]) {
+    const p = await draw(file, { state: ASKS.state, live: ASKS.live, now: ASKS.clock, calm: true }), doc = p.ctx.document, went = [];
+    const field = text => { const e = { dataset: data, style: {}, textContent: text, selectionStart: 1, selectionEnd: 2, closest: () => null, matches: q => q.split(", ").some(one => one.endsWith(tag) || one === tag.split("[")[0]), focus: () => { doc.activeElement = e; }, setSelectionRange: (...a) => went.push(a) }; return e; };
+    const old = field("Go"), drawn = field("Go on"), others = p.app.querySelectorAll;
+    p.app.contains = e => e === old; p.app.querySelectorAll = q => q.includes(tag) ? [drawn] : others ? others(q) : [];
+    doc.activeElement = old; p.run("lastInput = 5"); p.run("render()");
+    assert.equal(doc.activeElement === drawn, true, `${file}: ${tag}`);
+    assert.deepEqual([went, p.run("lastInput")], [[[1, 2]], 5], "the page's own focus holds no redraw");
+  }
+});
+
 test("allow and deny are one-shot, reasoned and tied to exact open requests", async t => {
   const { live, calls, post } = await fixture(t);
   const [, , open, human] = live.workers.B3.prompts;

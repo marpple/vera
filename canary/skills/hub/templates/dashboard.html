@@ -2688,7 +2688,7 @@ function render(still = false) { // still: nothing slides to its new place
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
     : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
-  // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
+  // The redraw replaces what has the keyboard's focus: the same button, link or field gets it back, a field with its caret.
   const was = still ? null : seen();
   const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason]", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
@@ -2870,7 +2870,7 @@ function cutTodo(nav) {
 addEventListener("scroll", litTodo, { passive: true });
 addEventListener("resize", litTodo);
 document.addEventListener("scroll", e => { const l = e.target; if (l && l.classList && l.classList.contains("td-nav") && l.clientHeight) cutTodo(l); }, true);
-// Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
+// Which button, link or field this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
 // next to-do's button could stand there by now, and Enter would approve that one.
 function spotOf(e) {
   if (e.dataset.worker) return JSON.stringify(["worker", e.dataset.key, e.dataset.worker]);
