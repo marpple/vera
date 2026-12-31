@@ -6,9 +6,150 @@
 <title>Hub</title>
 <!--SETTINGS-->
 <!--SHEETS-->
+<style id="closing">
+/* What this page adds to the dashboard's sheets. Its colour is the green of the close, beside it the rail is the paper of that green, and yellow marks only what the hub recommends. */
+:root { --ph: #85dfa1; --ph-rail: #d3e8d8; --in: 18px; } html[data-view="s"] { --in: 12px; } html[data-view="r"] { --in: 22px; } html[data-view="l"] { --in: 26px; } @media (max-width: 560px) { html:root:root { --in: 12px; } }
+html { overflow-anchor: none; } body { padding-bottom: 24px; }
+main a, #app .filed a { color: var(--ph); text-underline-offset: 3px; } main .node .links a:is(:hover, :focus-visible) { color: var(--ph); }
+/* the three stages, and the mark of a preview at their right */
+.ph { display: flex; align-items: flex-end; max-width: 1200px; margin: 0 auto; padding: 10px 20px 0; } html[data-view="s"] .ph { max-width: 1760px; padding-top: 6px; } html[data-view="l"] .ph { max-width: 1280px; }
+.ph ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph #vc { height: 34px; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc i { display: none; }
+.ph li > * { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; border-right: 1px dashed var(--perf); background: var(--card); color: var(--text-3); font: 700 14px/1 var(--sans); text-decoration: none; white-space: nowrap; } html[data-view="s"] .ph li > * { height: 28px; padding-inline: 12px; font-size: 13px; } html[data-view="l"] .ph li > * { height: 40px; font-size: 16px; }
+.ph li > *::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; } .ph a { color: var(--text-2); } .ph a::before { background: currentColor; } .ph a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; } .ph small { font: 600 12px/1 var(--sans); opacity: .75; }
+.ph .on > * { background: var(--ph); color: var(--on-solid); font-weight: 800; } .ph .on > *::before { border-radius: 0; background: currentColor; }
+@media (max-width: 640px) { .ph.ph { flex-direction: column-reverse; align-items: stretch; padding: 0 12px; } .ph #vc { width: 100%; white-space: normal; } .ph li > * { padding-inline: 11px; } } @media (max-width: 860px) { .ph small { display: none; } }
+/* the header */
+.top .ticket { overflow: visible; } .top .ticket .figs { background: var(--ph); } html .top.top .ticket .about { padding-right: var(--in); } .sec > .rail-h { --rail-bg: var(--ph-rail); } @media (min-width: 601px) { html[lang="en"] .sec > .rail-h h2 { font-size: 11px; } } .top.top .identity b, .top .next { color: var(--ph); } .top .next b { background: var(--ph); }
+.word { display: block; margin: 0 0 auto; font: 900 41px/1.05 var(--sans); letter-spacing: -.07em; white-space: nowrap; } html[data-view="s"] .word { margin: 0; font-size: 30px; } @media (max-width: 460px) { html:not([data-view="l"], [data-view="s"]) .word { font-size: 33px; } }
+.top .lead-s { margin: -6px 0 16px; max-width: 62ch; color: var(--text-2); font-size: var(--f15, 15px); line-height: 1.55; } html[data-view="s"] .top .lead-s { order: 5; grid-column: 1 / -1; margin: 0; }
+.mark { position: absolute; z-index: 2; right: var(--in); top: 24px; display: grid; place-items: center; min-width: 118px; padding: 9px 14px 8px; border: 3px solid var(--ph); border-radius: 4px; color: var(--ph); font: 900 25px/1.15 var(--sans); letter-spacing: -.04em; transform: rotate(-7deg); opacity: .92; } .mark small { font: 700 12px/1.3 var(--sans); letter-spacing: 0; }
+html[data-view="s"] .mark { display: none; } @media (max-width: 760px) { .mark { display: none; } } @media (min-width: 761px) { html:not([data-view="s"]) .mark ~ .about > :is(.identity, .lead-s) { padding-right: 170px; } }
+@media (min-width: 701px) { html[data-view="s"] .top.top .about > .next { grid-column-end: -1; justify-self: end; } html[data-view="s"] .top.top .about > .pulse { justify-self: end; } } @media (min-width: 1000px) { html[data-view="s"] .top.top .about > .lead-s { grid-row: 2; grid-column: 1 / -1; } html[data-view="s"] .top.top .about > .next { grid-row: 2; align-self: start; } }
+@media (max-width: 460px) { .about.about .pulse.pulse .sync.sync { white-space: normal; } } .foot-r { margin: 14px 0 0; color: var(--text-3); font-size: 14px; }
+/* a band over a group, and the rows under it, on the first column of the tickets */
+.lane-t.gb.gb { position: static; margin-bottom: 6px; padding-inline: var(--in); } .gb:not(:first-child) { margin-top: 14px; } .gb b small { margin-left: 8px; font: 400 var(--f14, 14px)/1.4 var(--sans); color: var(--text-3); letter-spacing: 0; } .gb + .cards { margin-top: calc(var(--gap) - 6px); }
+.rw { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); background: var(--card); } .rw + .rw, .none + .none { margin-top: var(--gap); }
+.rw > .s { display: grid; place-items: center; padding: 12px 2px; background: var(--idle-bg); border-right: 1px dashed var(--perf); color: var(--text-2); text-align: center; font: bold calc(var(--id) * .8)/1 var(--display); } .rw > .s small { font: 700 13px/1.3 var(--sans); } .rw.w > .s { color: var(--watch); } .rw:is(.g, .b) > .s { color: var(--good); font: 700 13px/1.3 var(--sans); } .rw.b > .s { color: var(--bad); }
+.rw > div { min-width: 0; padding: 12px var(--in); } .rw b.t { display: block; font: 800 var(--f15, 16px)/1.4 var(--sans); } .rw p { margin: 3px 0 0; color: var(--text-2); font-size: var(--f14, 14px); line-height: 1.5; } .rw .long { margin-left: 8px; color: var(--watch); }
+.none { margin: 0; padding: 12px var(--in); background: var(--card); color: var(--text-2); font-size: var(--f14, 14px); line-height: 1.5; } .none + .gb.gb { margin-top: 6px; }
+.stall { height: 5px; margin-top: 9px; background: var(--idle-bg); } .stall i { display: block; height: 100%; background: var(--watch); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: var(--gap); } .cards .node .t { padding-right: 6.6em; font-size: var(--f15, 16px); } @media (min-width: 601px) { html:is([data-view="s"], [data-view="l"]) .cards .node .t { padding-right: 5.4em; } } .cards .k-noci { --s: var(--watch); } .cards .node .links { padding-inline: 4px; } .cards .node .links > * { white-space: nowrap; }
+@media (max-width: 600px) { .cards .node .t { padding-right: 0; padding-top: 18px; } .cards .node .links { padding-inline: 1px; } .cards .node .links > * { letter-spacing: -.07em; } }
+/* a decision: blue is the developer's to judge, grey is one the hub's choice would settle. One is open in full, the others are a line */
+ol.todo.todo.todo > li.dz.t2 > .stub { background: var(--text-3); --edge: #55574f; } ol.todo.todo.todo > li.dz .stub small.kd { display: block; margin-top: 7px; font: 600 12px/1.35 var(--sans); letter-spacing: -.03em; }
+ol.todo.todo.todo.todo > li.dz > .request-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-inline: var(--in); container-type: inline-size; } ol.todo.todo.todo.todo > li.dz > .request-body > * { order: 0; grid-column: 1; grid-row: auto; min-width: 0; margin-block: 0; }
+.dz button.ask-q { all: unset; display: block; width: 100%; box-sizing: border-box; cursor: pointer; } .dz button.ask-q:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; } .dz .what { display: block; margin: 0; color: var(--text-2); font-size: var(--f15, 15px); line-height: 1.55; max-width: 76ch; }
+.dz:not(.open) { cursor: pointer; } .dz:not(.open) > .request-body { padding-block: 13px; } .dz:not(.open):hover > .request-body { background: #ffffff0a; } .dz:not(.open) > .stub { padding-block: 11px; } .dz:not(.open) > .request-body > .q.q { font-size: var(--f15, 15px); } .dz:not(.open) > .request-body > :not(.q, .sug, .filed) { display: none; }
+.dz .sug { color: var(--text-3); font-size: var(--f14, 14px); line-height: 1.45; } .dz.open > .request-body > .sug { display: none; } .sug b { color: var(--text-2); } .filed { margin: 0; font-size: var(--f14, 14px); }
+.brief { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 24px; border-top: 1px dashed var(--perf); } @container (min-width: 520px) { .brief { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @container (min-width: 960px) { .brief.brief { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.brief > div { min-width: 0; padding: 9px 0 10px; border-bottom: 1px dashed var(--perf); } .brief dt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font: 700 13px/1.5 var(--sans); color: var(--text-3); } .brief dd { margin: 2px 0 0; font-size: var(--f14, 14px); line-height: 1.5; color: var(--text-2); } .brief dd small { display: block; font-size: 13px; color: var(--text-3); }
+.cf::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: currentColor; } .cf.g { color: var(--good); } .cf.w { color: var(--watch); } .cf.b { color: var(--bad); }
+.why { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 9px 14px; background: #ffffff0a; font-size: var(--f14, 14px); line-height: 1.5; } .why b { color: var(--clay); }
+.ways { display: grid; gap: 7px; padding-left: 14px; border-left: 2px solid var(--line); line-height: 1.45; } .way b { margin-right: 5px; font-size: var(--f14, 14px); font-weight: 600; } .way .way-r { display: inline-block; padding: 1px 7px; border: 1px solid; border-radius: var(--r-ctl); color: var(--clay); font: 800 12px/1.45 var(--sans); white-space: nowrap; } @container (min-width: 700px) { html:not([data-view="m"]) .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } } .way span { display: block; margin-top: 1px; color: var(--text-3); font-size: var(--f13, 13px); }
+/* what the rows measure in each view, and at a glance two columns on a wide window: what is left at the left, what is read at the right */
+html[data-view="s"] { .rw > div { padding-block: 7px; } .rw > .s { padding-block: 6px; } .gb.gb { margin-bottom: 3px; } .gb:not(:first-child) { margin-top: 8px; } .brief > div { padding: 5px 0 6px; } .why { padding: 6px 10px; } .dz .what { line-height: 1.45; } }
+html[data-view="r"] .rw > div { padding-block: 15px; } html[data-view="l"] { .rw > div { padding-block: 18px; } .brief > div { padding: 12px 0 13px; } .why { padding: 13px 18px; } .cards { grid-template-columns: minmax(0, 1fr); } .cards .bd::after { display: none; } .cards .node .bd { display: block; } }
+.duo > div { min-width: 0; } .duo > div > .sec:first-child { margin-top: var(--cut); } .duo > .R > .sec:first-child { margin-top: 0; > * { border-top: 1px dashed var(--perf); } > .sec-b { padding-top: var(--cut); } > .rail-h > i { position: absolute; z-index: 2; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } > .rail-h > i:first-child { right: auto; left: -6px; } } .duo > .L > .sec > .sec-b { padding-bottom: var(--cut); }
+@media (min-width: 1320px) { html[data-view="s"] { #app { grid-template-rows: auto; grid-auto-rows: auto; align-items: start; } #app > .duo { display: contents; } .duo > .L { grid-area: 2 / 1; } .duo > .R { grid-area: 2 / 2; } .duo > .R > .sec:first-child { margin-top: var(--cut); > * { border-top: 0; } > .sec-b { padding-top: 0; } > .rail-h > i { display: none; } } } }
+/* a ticket that opens or closes: the script moves its height, and a copy of what it held lies over it while that goes */
+.ghost.ghost.ghost { position: absolute; z-index: 1; inset: 0 0 auto; display: block; margin: 0; padding: 0; pointer-events: none; } .ghost.ghost.ghost > .dz.dz, .ghost.ghost.ghost > .dz.dz > * { background: none !important; } .ghost .stub, .ghost .request-body > .q { visibility: hidden; }
+</style>
 </head>
 <body>
+<!-- The drawings of the signs below. MIT License. Copyright (c) 2023 Phosphor Icons. Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The
+above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. -->
 <!--ICONS-->
+<nav class="ph"><ol id="tabs"></ol><!--MARK--></nav>
+<script type="application/json" id="report"><!--DATA--></script>
 <main id="app"></main>
+<script>
+// The page of a hub's close, to read only: it draws the data that pages.cjs put into it (report.json, whose fields report.cjs explains) once, and asks for nothing.
+const { lang, repo, report: R } = JSON.parse(document.getElementById("report").textContent), app = document.getElementById("app"), root = document.documentElement;
+const T = {
+  ko: { tabs: ["시작", "개발", "마무리"], loop: "PR마다 워크스루", merged: "병합", left: "남은 결정", all: "모두 병합", next: "남은 일 보기 ↘", last: at => `마지막 병합 ${at}`, ran: t => `${t} 진행`, long: (h, m) => [h && `${h}시간`, m && `${m}분`], began: at => `시작 ${at}`,
+    secs: { dec: "결정", care: "주의", res: "결과", alone: "허브의 결정", stall: "멈춘 일", rest: "그 밖의 기록" }, none: { dec: "남은 일이 없습니다.", care: "따로 알아 두실 것은 없습니다.", res: "병합한 PR이 없습니다.", checks: "마지막에 따로 확인한 것은 없습니다.", alone: "허브가 혼자 정한 것은 없습니다.", stall: "멈춘 일은 없습니다." },
+    chat: "이 화면은 읽기만 합니다. 여기에 대해 여쭐 것이 있으면 허브가 채팅에서 번호로 여쭤봅니다.", ask: ["직접 판단하실 것", "되돌리기 어렵거나 확인하지 못한 것입니다"], rec: ["추천대로 해도 되는 것", "누르면 설명이 열립니다"], kinds: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
+    cells: ["언제 문제가 되나", "그대로 두면", "고치는 크기", "근거"], marks: { seen: "재현함", calc: "계산한 값", none: "확인 못 함", fact: "확인한 사실" }, sug: "추천:", why: "추천 이유", tag: "허브 권장", filed: "등록한 이슈:",
+    care: ["알고 계셔야 하는 것", "병합했지만 확인이 덜 된 부분도 있습니다"], res: "PR별 결과", noCi: "노랑은 CI 없이 병합한 PR입니다", ci: ["병합", "CI 없음"], walk: "워크스루", rounds: n => `독립 리뷰 ${n}회`, record: "검토 기록", after: "승인하신 뒤에 바뀐 것:", checks: "종료 점검", ok: ["통과", "실패"],
+    other: "병합하지 않은 것", held: n => `리뷰 지적 ${n}건은 reviews/에 있습니다.`, alone: ["묻지 않고 정한 것", "이유와 함께 적었습니다"], aside: item => `${item} 리뷰의 지적을 받아들이지 않았습니다:`, stall: ["진행 중에 멈춘 일", "막대는 전체 시간에서 차지한 비율입니다"], whole: "전체", share: n => `전체 시간의 ${n}%`,
+    settled: "더 할 일이 없는 지적", count: (all, done) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, ${done === all ? "모두" : `그중 ${done}건은`} 더 할 일이 없습니다`, lists: { specChanges: "진행 중에 바꾸신 약속", offBaseline: "다른 모델이나 노력 수준으로 시작한 작업자", kept: "남겨 둔 것", next: "다음 단계", deleted: "이 폴더에서 지운 것" }, report: "글로 된 보고서:" },
+  en: { tabs: ["Start", "Development", "Close"], loop: "a walkthrough for each PR", merged: "Merged", left: "To decide", all: "All merged", next: "What is left ↘", last: at => `Last merge ${at}`, ran: t => `ran ${t}`, long: (h, m) => [h && `${h} h`, m && `${m} min`], began: at => `Began ${at}`,
+    secs: { dec: "Decisions", care: "To know", res: "Results", alone: "The hub's decisions", stall: "Stalls", rest: "Also on record" }, none: { dec: "Nothing is left to do.", care: "There is nothing else to know.", res: "No pull request merged.", checks: "Nothing more was checked at the end.", alone: "The hub decided nothing alone.", stall: "Nothing stood still." },
+    chat: "This page is to read only. What the hub has to ask about these, it asks in the chat, by number.", ask: ["Yours to judge", "Hard to undo, or not confirmed"], rec: ["Fine as recommended", "Press one to read it"], kinds: { seen: "Bug", bug: "Suspected bug", old: "Older problem", more: "To improve", put: "Put off" },
+    cells: ["When it is a problem", "If it is left", "Size of the fix", "Evidence"], marks: { seen: "Reproduced", calc: "Calculated", none: "Not confirmed", fact: "Fact" }, sug: "Recommended:", why: "Why", tag: "Recommended", filed: "Filed as an issue:",
+    care: ["What you should know", "Some of what merged was not fully checked"], res: "Each pull request", noCi: "Yellow is a pull request merged without CI", ci: ["Merged", "No CI"], walk: "Walk", rounds: n => `${n} independent review${n === 1 ? "" : "s"}`, record: "Record", after: "Changed after you approved it:", checks: "Checks at the end", ok: ["Passed", "Failed"],
+    other: "Not merged", held: n => `Its reviews left ${n} note${n === 1 ? "" : "s"}, in reviews/.`, alone: ["Decided without asking", "Each with its reason"], aside: item => `The hub set aside what the review of ${item} said:`, stall: ["What stood still during the run", "A bar is the share of the whole time"], whole: "All", share: n => `${n}% of the whole time`,
+    settled: "Findings that need nothing more", count: (all, done) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block, and ${done === all ? "none needs" : `${done} of them need${done === 1 ? "s" : ""}`} ${done === all ? "anything" : "nothing"} more`, lists: { specChanges: "What you changed on the way", offBaseline: "Workers started on another model or effort", kept: "What was kept", next: "The next stages", deleted: "What was deleted from this folder" }, report: "The report as a text:" },
+}[lang];
+// Whatever the data holds is text: it is escaped, `code` alone becomes a tag, and only a web address becomes a link.
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), rich = s => esc(s).replace(/`([^`\n]+)`/g, "<code>$1</code>"), link = (url, name) => /^https?:\/\//.test(url) ? `<a href="${esc(url)}">${esc(name)}</a>` : name && `<span>${esc(name)}</span>`;
+const record = id => R.records?.[id], items = e => [...new Set((e.of || []).map(id => record(id)?.item).filter(Boolean))], fits = id => `<b${id.length > 4 ? ` style="font-size: ${(4.4 / id.length).toFixed(2)}em"` : ""}>${esc(id)}</b>`, long = n => T.long(Math.floor(n / 60), n % 60).filter(Boolean).join(" ");
+const whole = `<small>${T.whole}</small>`, ART = { dec: "M3 3h18v18H3zM7 12l4 4 6-8", care: "M12 3l10 18H2zM12 10v5M12 17.5v1", res: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", alone: "M6 3v18M6 5h11l-2 4 2 4H6", stall: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", rest: "M4 6h16M4 12h16M4 18h10" };
+const sec = (id, n, body) => `<section class="sec" id="${id}" aria-label="${T.secs[id]}"><div class="rail-h"><i></i><i></i><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${ART[id]}"/></svg>${T.secs[id]}<b>${n}</b></h2></div><div class="sec-b">${body}</div></section>`;
+const band = (name, small, right) => `<div class="lane-t gb"><b>${name}${small ? `<small>${small}</small>` : ""}</b>${right ? `<span>${right}</span>` : ""}</div>`, none = k => `<p class="none">${T.none[k]}</p>`;
+const rows = (list, look = "") => list.map(([s, t, p = [], more = ""]) => `<div class="rw ${look}"><span class="s">${s}</span><div>${t && `<b class="t">${t}</b>`}${p.filter(Boolean).map(x => `<p>${x}</p>`).join("")}${more}</div></div>`).join("");
+
+// A decision. Its number is the one report.md and the hub's question in the chat go by.
+const ticket = (e, open) => { const places = [...new Set((e.of || []).map(id => record(id)?.place).filter(Boolean))].map(p => `<code>${esc(p)}</code>`), where = [...items(e).map(esc), ...places].join(" · "), sure = { seen: "g", calc: "w", none: "b", fact: "g" }[e.mark];
+  return `<li class="tn-ask dz${e.ask ? "" : " t2"}${open ? " open" : ""}"><span class="stub"><b>${e.n}</b><small class="kd">${T.kinds[e.group === "bug" && e.mark === "seen" ? "seen" : e.group]}</small></span><div class="request-body"><div class="q"><button type="button" class="ask-q" aria-expanded="${open}">${rich(e.title)}</button></div><div class="sug">${T.sug} <b>${rich(e.recommend)}</b></div>${e.issue ? `<p class="filed">${T.filed} ${link(e.issue, e.issue)}</p>` : ""}<p class="what">${rich(e.text)}</p>
+<dl class="brief">${[e.when, e.leave, e.size, e.evidence].map((text, i) => `<div><dt>${T.cells[i]}${i === 3 ? ` <span class="cf ${sure}">${T.marks[e.mark]}</span>` : ""}</dt><dd>${rich(text)}${i === 3 && where ? ` <small>${where}</small>` : ""}</dd></div>`).join("")}</dl><div class="why"><b>${T.why}</b> <span>${rich(e.why)}</span></div>
+<div class="ways" role="list">${e.options.map(o => `<div class="way" role="listitem"><b>${rich(o.name)}</b>${o.name === e.recommend ? ` <i class="way-r">${T.tag}</i>` : ""} <span>${rich(o.text)}</span></div>`).join("")}</div></div></li>`; };
+const card = i => { const none = R.noCi.includes(i.id), walk = /-w(\d+)$/.exec(i.walkthrough || ""), at = i.rounds && !record(`${i.id} r${i.rounds}`);
+  return `<div class="node ${none ? "k-noci" : "k-done"}"><div class="st"><span class="sk">${T.ci[+none]}</span></div><div class="hd"><span class="id">${fits(i.id)}</span>${i.pr || walk ? `<div class="links">${i.pr ? link(i.prUrl, `#${i.pr}`) : ""}${walk && !record(`${i.id} w${walk[1]}`) ? `<a href="walkthrough.html?w=${encodeURIComponent(i.walkthrough)}">${T.walk}</a>` : ""}</div>` : ""}</div><div class="bd"><div class="t">${rich(i.done || i.title)}</div>
+${i.rounds || i.mergeSha ? `<div class="sofar">${[i.rounds && T.rounds(i.rounds), at && `<a href="reviews/${encodeURIComponent(i.id)}-r${i.rounds}.md">${T.record}</a>`, i.mergeSha && `<code>${esc(i.mergeSha.slice(0, 7))}</code>`].filter(Boolean).join(" · ")}</div>` : ""}${i.checked ? `<div class="sofar">${rich(i.checked)}</div>` : ""}${i.after.map(a => `<div class="sofar">${T.after} ${rich(a)}</div>`).join("")}</div></div>`; };
+
+// How long the run took, where both ends are known. A stall's share is drawn against it, and against nothing else.
+const { began, merged } = R.span || {}, ms = s => Date.parse(String(s).replace(" ", "T")), took = began && merged ? Math.max(0, Math.round((ms(merged) - ms(began)) / 60000)) : 0;
+const mine = [R.followUps.filter(e => e.ask), R.followUps.filter(e => !e.ask)], left = R.followUps.filter(e => !e.issue).length, first = mine.flat()[0], list = (all, [name, small]) => all.length ? `${band(name, small)}<ol class="todo todo">${all.map(e => ticket(e, e === first)).join("")}</ol>` : "";
+const bar = n => { const part = Math.min(100, Math.round(n / took * 100)); return `<div class="stall" role="img" aria-label="${T.share(part)}"><i style="width: ${part}%"></i></div>`; }, done = R.notes?.done + R.settled.flatMap(e => e.of || []).filter(id => / r\d+\.\d+$/.test(id)).length;
+const settled = R.settled.length || R.notes?.raised ? band(T.settled, R.notes?.raised ? T.count(R.notes.raised, done) : "") + rows(R.settled.map(e => [items(e).map(fits).join("") || whole, (e.of || []).map(id => rich(record(id)?.what)).filter(Boolean).join("<br>"), [rich(e.why)]])) : "";
+const more = Object.entries(T.lists).map(([k, name]) => [name, [].concat(R[k] || []).filter(Boolean)]).filter(([, all]) => all.length), count = R.settled.length + more.reduce((n, [, all]) => n + all.length, 0), total = R.items.length + R.other.length;
+document.getElementById("tabs").innerHTML = `<li><span>${T.tabs[0]}</span></li><li><a href="dashboard.html">${T.tabs[1]}<small>${T.loop}</small></a></li><li class="on" aria-current="step"><span>${T.tabs[2]}</span></li>`;
+app.innerHTML = `<header class="top"><div class="ticket">${R.items.length && !R.other.length ? `<div class="mark">${merged ? `<small>${esc(merged.slice(0, 10))}</small>` : ""}${T.all}</div>` : ""}<div class="figs"><b class="word">${T.tabs[2]}</b><div><span>${T.merged} <b>${R.items.length}<i>/${total}</i></b></span><span>${T.left} <b>${left}</b></span></div></div>
+<div class="about">${merged ? `<div class="pulse"><span class="sync"><span>${[T.last(esc(merged.slice(11))), took && T.ran(long(took))].filter(Boolean).join(" · ")}</span></span></div>` : ""}<div class="identity">${repo ? `<b>${esc(repo)}</b>` : ""}${esc(R.feature)}</div><p class="lead-s">${rich(R.lead)}</p>${left ? `<a class="next" href="#dec"><span>${T.next}</span><b>${left}</b></a>` : ""}</div></div><div class="prog" aria-hidden="true"><span class="prog-done" style="width: ${total ? R.items.length / total * 100 : 0}%"></span></div></header>
+<div class="duo"><div class="L">${sec("dec", left, R.followUps.length ? `${left ? `<p class="none">${T.chat}</p>` : ""}${list(mine[0], T.ask)}${list(mine[1], T.rec)}` : none("dec"))}</div><div class="R">
+${sec("care", R.care.length, R.care.length ? band(...T.care) + rows(R.care.map(e => [items(e).map(fits).join("") || whole, rich(e.title), [rich(e.text)]]), "w") : none("care"))}
+${sec("res", R.items.length, `${R.items.length ? `${band(T.res, R.noCi.length ? T.noCi : "")}<div class="cards">${R.items.map(card).join("")}</div>` : none("res")}${R.other.length ? band(T.other) + rows(R.other.map(i => [fits(i.id), rich(i.title), [i.pr && link(i.prUrl, `#${i.pr}`), rich(i.ext), i.notes && T.held(i.notes)]])) : ""}${R.checks.length ? band(T.checks) + R.checks.map(c => rows([[T.ok[+!c.ok], rich(c.title), [rich(c.text)]]], c.ok ? "g" : "b")).join("") : none("checks")}`)}
+${sec("alone", R.alone.length, R.alone.length ? band(...T.alone) + rows(R.alone.map((d, i) => [i + 1, / overruled\.\d+$/.test(d.id) ? `${T.aside(esc(d.id.split(" ")[0]))} ${rich(d.text)}` : rich(d.text), [rich(d.answer), rich(d.why)]])) : none("alone"))}
+${sec("stall", R.stalls.length, R.stalls.length ? band(T.stall[0], took ? T.stall[1] : "", [began && T.began(esc(began)), merged && T.last(esc(merged))].filter(Boolean).join(" · ")) + rows(R.stalls.map(s => [s.item ? fits(s.item) : whole, `${rich(s.title)}<span class="long">${long(s.minutes)}</span>`, [rich(s.text)], took ? bar(s.minutes) : ""])) : none("stall"))}
+${settled || more.length ? sec("rest", count, settled + more.map(([name, all]) => band(name) + all.map(x => `<p class="none">${rich(x)}</p>`).join("")).join("")) : ""}
+<p class="foot-r">${T.report} <a href="report.md">report.md</a></p></div></div>`;
+root.lang = lang;
+document.title = `${R.feature} · ${T.tabs[2]}`;
+
+// Which ticket is open. Motion goes by the dashboard's curve, lengths and setting: "None", or a system that asks for less, moves nothing, and "Some" does not glide the page.
+const EASE = "cubic-bezier(.2, .7, .2, 1)", motion = () => VIEW.of("motion");
+let end = null;
+// Each of the two goes from the height it had to its new one: what it held fades, then what it holds now comes in, and its question grows or shrinks to its new size, so that no word is drawn twice.
+function turn(to) {
+  if (end) end();
+  const had = document.querySelector(".dz.open"), both = [had, to].filter(Boolean), y = scrollY, size = e => parseFloat(getComputedStyle(e.querySelector(".q")).fontSize), high = e => e.getBoundingClientRect().height;
+  const was = motion() === "off" ? [] : both.map(e => [e, high(e), size(e), e.cloneNode(true)]);
+  for (const e of both) { e.classList.toggle("open", e === to); e.querySelector(".ask-q").setAttribute("aria-expanded", e === to); }
+  if (motion() === "off" && !to) return;
+  const b = to && to.getBoundingClientRect(), top = b && b.top + scrollY - 60, low = b && b.bottom + scrollY - innerHeight + 30, at = !b ? null : top < y ? top : low > y ? Math.min(top, low) : null; // where the page has to stand to show it, by the layout it ends with
+  const moves = was.map(([e]) => high(e)).flatMap((now, i) => {
+    const [e, before, letters, copy] = was[i], ghost = document.createElement("ol"), q = e.querySelector(".q"), rest = [...e.querySelectorAll(":scope > .request-body > :not(.q)")].filter(x => x.getClientRects().length);
+    ghost.className = "todo todo ghost"; ghost.inert = true; copy.style.height = `${before}px`; ghost.append(copy); e.append(ghost);
+    return [e.animate([before, now].map(px => ({ height: `${px}px`, overflow: "clip" })), { duration: 260, easing: EASE, fill: "both" }), ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "linear", fill: "both" }),
+      q.animate([{ transform: `scale(${letters / size(e)})`, transformOrigin: "0 0" }, { transform: "none", transformOrigin: "0 0" }], { duration: 260, easing: EASE, fill: "both" }), ...rest.map(x => x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay: 120, easing: "linear", fill: "both" }))];
+  });
+  if (moves.length) { const stop = end = () => { if (end !== stop) return; end = null; for (const m of moves) m.cancel(); for (const g of document.querySelectorAll(".ghost")) g.remove(); }; moves[0].finished.then(stop, () => {}); setTimeout(stop, 420); } // a window that draws no frames ends no animation
+  if (scrollY !== y) scrollTo({ top: y, behavior: "instant" });
+  if (at !== null) scrollTo({ top: Math.max(0, at), behavior: motion() === "high" ? "smooth" : "instant" });
+}
+document.addEventListener("click", ev => { const t = ev.target.closest(".dz"), open = t && t.classList.contains("open"); if (t && !ev.target.closest("a") && (!open || ev.target.closest(".ask-q"))) turn(open ? null : t); });
+// A choice of view and motion made on a dashboard in another tab holds here too.
+for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, () => { if (VIEW.take()) VIEW.put(); });
+VIEW.less.addEventListener("change", VIEW.put);
+// The page as it opens, once, by the dashboard's own sheet: the header comes down and the sections rise in turn.
+document.querySelectorAll("#app .sec").forEach((e, k) => e.style.setProperty("--k", k));
+if (motion() !== "off") { app.classList.add("boot"); setTimeout(() => app.classList.remove("boot"), 1600); }
+</script>
 </body>
 </html>
