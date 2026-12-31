@@ -4173,14 +4173,15 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
   const put = () => { VIEW.put(); if (!pop.hidden) { mark(); say(); } };
   // The page is drawn again in the new view. The lanes start as the view shows them: a line for each item at a glance, and in full elsewhere.
   const anew = (was, still) => { if (was !== root.dataset.view && [was, root.dataset.view].includes("s")) for (const name in SUM) delete SUM[name]; if (S) render(still); };
-  // Runs a step that another tab asked for, and leaves what the developer looks at where it stands in the window: what has the focus while it is in sight, else the to-do or the
+  // Runs a step that another tab asked for, and leaves what the developer looks at where it stands in the window: what has the focus while it is in sight and is drawn again, else the to-do or the
   // section under the bar. One that would be out of sight by then, folded to a line, comes under the bar.
   const inPlace = step => {
     const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], box = e => e.getBoundingClientRect(), bar = 72, had = document.activeElement, all = rows();
     const own = !!had && had !== app && app.contains(had) && box(had).bottom > bar && box(had).top < innerHeight, k = all.findLastIndex(e => box(e).top <= bar && box(e).bottom > bar);
-    const from = own ? box(had).top : k < 0 ? null : box(all[k]).top;
+    const spot = own && box(had).top, row = k >= 0 && box(all[k]).top;
     step();
-    let e = from !== null && (own ? app.contains(document.activeElement) && document.activeElement : rows()[k]);
+    const now = document.activeElement, stays = own && !!now && app.contains(now), from = stays ? spot : row; // the new view may draw nothing for what had the focus
+    let e = stays ? now : k >= 0 && rows()[k];
     if (e && !box(e).height) e = e.closest(".sec"); // in a section that is folded now
     if (!e) return;
     const { top, height } = box(e), by = top - (from + height > bar ? from : bar);

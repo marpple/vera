@@ -222,6 +222,14 @@ for (const { name, root } of copies(NAME)) {
       a.choose(view); b.tell("storage");
       assert.deepEqual(went.splice(0), [[by, "instant"]], what);
     }
+    // So it is where the new view draws nothing for what had the focus, as a link in a card at a glance.
+    const link = field(300, { matches: () => false });
+    let looks = 0;
+    b.app.contains = e => e === link; doc.activeElement = link; doc.body = {};
+    rows[0] = [-900, 1000]; b.app.querySelectorAll = q => { if (q === ".sec, ol.todo > li" && looks++) rows[0] = [-1300, 1000]; return see(q); };
+    b.run("render = (was => still => { was(still); document.activeElement = document.body; })(render)");
+    a.choose("s"); b.tell("storage");
+    assert.deepEqual(went, [[-400, "instant"]], "the section under the bar stands where it stood");
   });
 
   test(`${name}: what another tab's view moved under the pointer takes no press for that moment`, async () => {
