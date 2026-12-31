@@ -27,10 +27,10 @@ index 15ab005..453e85d 100644
  
  **The base branch.** Pass `<baseBranch>` ([SKILL.md](../SKILL.md), "Hub folder") at every level and in every call, also where another file gives the command without it. At `high`, a push to it is then refused in every form in which a push to `main` or `master` is, for a Claude Code and for a Codex worker; the other levels do not read it. The `wrote` line of `high` ends with the branches it refuses a push to: when `<baseBranch>` is not among them, run `write` again with it.
 diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
-index cada6ae..ca1d09e 100644
+index 724721c..fdbd1c5 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
-@@ -44,6 +44,8 @@ When the sync stops, the page keeps what `live.js` last said and stops flagging
+@@ -44,6 +44,8 @@ When the sync stops, the page keeps what `live.js` last said, a worker's words a
  - Waiting for a result (yellow on a line, a slow ping): an open ask, or CI that runs, also while the worker watches for it inside a command; else `waiting`, a review, `walk`, `pr`, `ready`, a background command, or a message other than a status that you have not read.
  - Not moving (grey on a line, no ping on a card): on hold, blocked, or stopped with none of the above. A stopped one says **Check session**: at once when Orca says its turn ended or cannot read its prompt, else after 5 minutes. While the sync is stopped only `state.js` counts; where it says nothing, **Activity unknown**.
  
@@ -224,26 +224,26 @@ index 0000000..43035fe
 +}
 +try { main(); } catch (e) { say(`cannot keep the places (${e.code || e.message}); the check runs without a turn`); }
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 34905ae..90716aa 100644
+index eb05568..fda7bbb 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -1270,6 +1270,7 @@ const L10N = {
+@@ -1277,6 +1277,7 @@ const L10N = {
      activity: { check: "세션 확인", unknown: "활동 미확인", idle: "유휴", wait: "대기 중" },
      counts: (run, wait, check, unknown) => [`${run}명 작업 중`, wait && `${wait}명 대기`, check && `${check}명 확인 필요`, unknown && `${unknown}명 미확인`].filter(Boolean).join(" · "),
-     stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
+     cut: { error: "오류로 멈췄습니다", limit: "사용 한도로 멈췄습니다" }, stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
 +    turn: (at, n) => `${at}부터 전체 검사 차례를 기다리는 중 · 앞에 ${n}건`,
      ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
      pushedAfter: "승인 뒤 커밋 추가됨", ciNone: "CI 결과 아직 없음", mergePushed: "승인한 뒤에 커밋이 더 올라왔습니다. 허브가 그 커밋을 아직 확인하지 않았습니다.", mergeRunning: "CI가 아직 끝나지 않았습니다.",
      ghMerged: "GitHub에서 이미 병합됨", ghClosed: "GitHub에서 닫힘", ghBehind: "기준 브랜치보다 뒤처짐", ghConflict: "충돌 있음", ghChanges: "GitHub에서 변경 요청",
-@@ -1362,6 +1363,7 @@ const L10N = {
+@@ -1369,6 +1370,7 @@ const L10N = {
      activity: { check: "Check session", unknown: "Activity unknown", idle: "Idle", wait: "Waiting" },
      counts: (run, wait, check, unknown) => [`${run} working`, wait && `${wait} waiting`, check && `${check} to check`, unknown && `${unknown} unknown`].filter(Boolean).join(" · "),
-     stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
+     cut: { error: "Stopped by an error", limit: "Stopped by a usage limit" }, stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
 +    turn: (at, n) => `Full check waiting for its turn since ${at}, behind ${n} ${n === 1 ? "other" : "others"}`,
      ciPass: "CI passed", ciFail: n => `CI failed: ${n}`, ciPending: (p, t) => `CI running ${p}/${t}`, ciRead: (ci, a) => `${ci} · read ${a}`,
      pushedAfter: "Commits after the approval", ciNone: "No CI result yet", mergePushed: "Commits were pushed after the approval: the hub has not checked them yet.", mergeRunning: "CI has not finished yet.",
      ghMerged: "Already merged on GitHub", ghClosed: "Closed on GitHub", ghBehind: "Behind its base", ghConflict: "Has conflicts", ghChanges: "Changes requested on GitHub",
-@@ -2217,10 +2219,17 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2272,10 +2274,17 @@ function render(still = false) { // still: nothing slides to its new place
    const items = Object.fromEntries(S.lanes.flatMap(l => l.items).map(i => [i.id, i]));
    // Orca did not answer the last orca worktree ps: the entries are what it said before (sync.cjs). What the workers do now is not known.
    const psOld = !!(L && L.workersStale), isWorking = w => !!w && w.state === "working" && !psOld;
@@ -261,7 +261,7 @@ index 34905ae..90716aa 100644
      if (item && (item.hold || item.waiting)) return null; // the hub marked a legitimate wait; node() shows it
      if (item && HI[item.id] && HI[item.id].last && HI[item.id].last.type !== "status") return null; // it reported; the hub has not read it yet
      const m = mins(w.at);
-@@ -2243,7 +2252,7 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2298,7 +2307,7 @@ function render(still = false) { // still: nothing slides to its new place
    const atWork = id => {
      const { i, sw, w, inReview } = agentOf(id);
      if ((i && i.status === "merged") || (sw && sw.tone === "done" && !inReview) || !(i || fresh(id))) return false; // a row without its item is stale
@@ -270,7 +270,7 @@ index 34905ae..90716aa 100644
    };
    // What a worker does, one reading per render for its row, its card and the totals: "prompt", "run", "wait" (a result will wake it),
    // "idle", "check" (it stopped and nothing says why), "unknown", or "rest". A worker that waits for the hub's answer or watches CI
-@@ -2253,6 +2262,7 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2308,6 +2317,7 @@ function render(still = false) { // still: nothing slides to its new place
      const { w } = agentOf(id), i = items[id] || {}, on = !stale && syncM !== null, p = prOf(i), last = on && HI[id] && HI[id].last ? HI[id].last.type : "";
      if (w && w.wait) return "prompt";
      if (S.closed || i.hold || i.status === "blocked" || i.status === "merged") return "rest";
@@ -278,40 +278,49 @@ index 34905ae..90716aa 100644
      if (i.askId || ["ask", "question"].includes(last) || (on && p && !oldPr(p) && p.ci === "pending")) return "wait";
      if (on && isWorking(w)) return "run";
      if (i.waiting || ["review", "walk", "pr", "ready"].includes(i.status) || (last && last !== "status") || (on && !psOld && w && w.background)) return "wait";
-@@ -2299,9 +2309,10 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2325,7 +2335,7 @@ function render(still = false) { // still: nothing slides to its new place
+   // A worker's own words show only while it is at work: its turn runs, by the sync's `state`, and it waits for nothing in it ("run" above).
+   const wordsOf = id => activityOf(String(id)) === "run" && agentOf(String(id)).w.say || "";
+   // After that the hub's sentence stands. A turn that an error or a usage limit ended (`stop`, sync.cjs) says so in the page's words: nothing else tells why that worker stands still.
+-  const stopOf = (w, id) => w && w.stop && activityOf(String(id)) !== "run" && T.cut[w.stop] || "";
++  const stopOf = (w, id) => w && w.stop && !turnOf(String(id)) && activityOf(String(id)) !== "run" && T.cut[w.stop] || "";
+   const paceOf = id => {
+     const state = activityOf(id);
+     return state === "run" || state === "wait" ? state : state === "prompt" ? "" : "rest";
+@@ -2358,9 +2368,10 @@ function render(still = false) { // still: nothing slides to its new place
      const { i, sw, w, inReview } = agentOf(id);
      const started = fresh(id) && (!i || i.status === "todo"); // found running before the hub recorded it
      const sig = w ? signal(w, started ? { ...i, id, status: "active" } : i) : null;
 +    const turn = turnOf(id);
      const tone = sig ? sig[0] : inReview || activityOf(id) === "check" ? "watch" : "clay";
--    const detail = sig && sig[0] === "bad" ? sig[1] : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
+-    const detail = sig && sig[0] === "bad" ? sig[1] : inReview ? String(i.ext || "").trim() || T.st.review : wordsOf(id) || stopOf(w, id) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
 -    const age = sig && sig[0] === "watch" ? sig[1] : w ? ago(w.at) : "";
-+    const detail = sig && sig[0] === "bad" ? sig[1] : turn ? turn : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
++    const detail = sig && sig[0] === "bad" ? sig[1] : turn ? turn : inReview ? String(i.ext || "").trim() || T.st.review : wordsOf(id) || stopOf(w, id) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
 +    const age = sig && sig[0] === "watch" ? sig[1] : w && !turn ? ago(w.at) : "";
      return rowOf(id, sw, tone, rowText(id, detail, tone), age);
    }).sort((a, b) => rank(a) - rank(b));
    // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
-@@ -2312,7 +2323,8 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2371,7 +2382,8 @@ function render(still = false) { // still: nothing slides to its new place
    });
    const listed = [...nowRows, ...restRows];
    const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${workerCounts(listed)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
--  const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${ago(w.at)}</div></div>`;
+-  const nowLine = (w, item) => !w ? "" : `<div class="now">${liveSignal(w, item)}${wordsOf(item.id) ? `<div>▸ ${esc(wordsOf(item.id))}</div>` : stopOf(w, item.id) && `<div>${stopOf(w, item.id)}</div>`}<div class="age">${ago(w.at)}</div></div>`;
 +  const turnPill = id => turnOf(id) && `<span class="pill idle">${stIcon("wait")}${esc(turnOf(id))}</span>`;
-+  const nowLine = (w, item) => !w ? turnPill(item.id) && `<div class="now">${turnPill(item.id)}</div>` : `<div class="now">${liveSignal(w, item)}${turnPill(item.id)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${ago(w.at)}</div></div>`;
++  const nowLine = (w, item) => !w ? turnPill(item.id) && `<div class="now">${turnPill(item.id)}</div>` : `<div class="now">${liveSignal(w, item)}${turnPill(item.id)}${wordsOf(item.id) ? `<div>▸ ${esc(wordsOf(item.id))}</div>` : stopOf(w, item.id) && `<div>${stopOf(w, item.id)}</div>`}<div class="age">${ago(w.at)}</div></div>`;
    const reported = i => {
      const h = HI[i.id], bits = [];
      if (NEW[i.id] && ["todo", "blocked"].includes(i.status)) bits.push(`<span class="pill clay">${stIcon("mail")}${T.startedPending}</span>`);
-@@ -2336,7 +2348,7 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2395,7 +2407,7 @@ function render(still = false) { // still: nothing slides to its new place
    // and the hub's words say where the item stands.
    const brief = i => {
-     const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
--    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
-+    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : turnOf(i.id) ? esc(turnOf(i.id)) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
+     const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), said = wordsOf(i.id), after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
+-    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : said && atWork ? `<b>▸</b> ${esc(said)}` : atWork && stopOf(W[i.id], i.id) || esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
++    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : turnOf(i.id) ? esc(turnOf(i.id)) : said && atWork ? `<b>▸</b> ${esc(said)}` : atWork && stopOf(W[i.id], i.id) || esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
      const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
      return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
    };
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 6e76403..69aa427 100644
+index 1a38674..043d215 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -45,6 +45,7 @@
@@ -322,7 +331,7 @@ index 6e76403..69aa427 100644
     The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
     page, a state.js lookAgain ({ at: <local time>, why }) whose time came, a place under workerCap that an item in todo could
     take, or the close of a hub whose every item is merged. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place and the close), 5 minutes
-@@ -587,6 +588,34 @@ async function syncWorkers(S, ps, discovered, errors) {
+@@ -599,6 +600,34 @@ async function syncWorkers(S, ps, discovered, errors) {
    return out;
  }
  
@@ -357,7 +366,7 @@ index 6e76403..69aa427 100644
  // What is the hub's to do and it has not done, by `from`: { key, at: since when it is the hub's, due: when its first wake
  // goes out, from: where its clock starts, 3 minutes before that and never before `at`, what: how a wake names it, say: how the page
  // does }. The first by `from` sets the wakes, so a free place that is older than a message, and due after it, changes none of its times.
-@@ -2637,7 +2666,8 @@ async function syncOnce(withGh) {
+@@ -2651,7 +2680,8 @@ async function syncOnce(withGh) {
      const { workers, vera, lost } = syncAppWorkers(S, errors);
      for (const l of lost) console.error(new Date().toISOString(), l);
      prev = { workers, prs, discovered: {}, hub: appPending(S, vera), walkAsked: walkAsked(S), walkReady: walksReady(S) };
@@ -367,7 +376,7 @@ index 6e76403..69aa427 100644
      return S;
    }
    const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
-@@ -2663,7 +2693,8 @@ async function syncOnce(withGh) {
+@@ -2677,7 +2707,8 @@ async function syncOnce(withGh) {
    // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
    if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
    else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";

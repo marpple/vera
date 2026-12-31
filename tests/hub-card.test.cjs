@@ -474,7 +474,7 @@ test("a row says the worker's sentence and age beside its dot, without the tool 
 test("a worker on the HUB card does not run, or stay on one step, from a reading that orca worktree ps no longer renews", async () => {
   const row = async o => (await draw({ workers: [worker("N1", "active")], lanes: [{ name: "Lane", items: [item("N1", "active")] }] }, { ...session("working"), discovered: {}, workers: { N1: { state: "working", at: ago(40), say: "Writes the test" } }, ...o })).replace(/<svg class="si .*?<use href="#ph-([a-z]+)".*?<\/svg>/g, "[$1]").match(/<span class="wn-dot (\w+)" role="img" aria-label="([^"]*)" title="[^"]*">\[([a-z]+)\]<\/span>.*?<span class="wn-say">(.*?)<\/span>.*?<span class="wn-age">(.*?)<\/span>/).slice(1);
   assert.deepEqual(await row({}), ["run", "Running", "run", "Writes the test", "Same step for 40 min"]);
-  assert.deepEqual(await row({ workersStale: true }), ["rest", "Activity unknown", "lost", "Writes the test", "40 min ago"]);
+  assert.deepEqual(await row({ workersStale: true }), ["rest", "Activity unknown", "lost", "At it", "40 min ago"]);
 });
 
 test("a row names its item's work in short and under it what happens now: the hub's own sentence while the item is in review", async () => {

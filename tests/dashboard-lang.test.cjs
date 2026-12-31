@@ -520,7 +520,7 @@ test("the working-now list holds every agent at work, prompt waits first, then w
     assert.deepStrictEqual(rows.map(x => x.tone + " " + x.id), ["bad A6", "bad A4", "bad A5", "watch A3", "watch A12", "clay A1", "clay A2"], lang);
     assert.deepStrictEqual(nowHead(r.html), [t.workersH(7), t.counts(0, 6, 0, 1)], lang + ": heading with the count");
     const by = Object.fromEntries(rows.map(x => [x.id, x]));
-    assert.deepStrictEqual([by.A2.sign, by.A2.dot, by.A2.say, by.A2.age], ["wait", t.pace.wait, "Looking.", t.minAgo(10)], lang + ": the worker's last sentence and its age");
+    assert.deepStrictEqual([by.A2.sign, by.A2.dot, by.A2.say, by.A2.age], ["wait", t.pace.wait, "coding", t.minAgo(10)], lang + ": a worker whose turn ended has the hub's words for it, and its age");
     assert.doesNotMatch(r.html, /Bash: ls|wn-tool/, lang + ": no row shows the tool a worker runs, whose input is a piece of a command");
     assert.strictEqual(by.A5.say, t.waitReason("Allow push?"), lang + ": a wait says what it waits for");
     assert.deepStrictEqual([by.A1.sign, by.A1.dot, by.A1.say], ["lost", t.activity.unknown, t.startedNew], lang + ": a worker the hub has not recorded yet");
@@ -927,7 +927,7 @@ test("the header counts the sync's errors and holds all of them in its tooltip",
 // Each worker's live line stands once in Worker activity and once on its card. canary.test.cjs says which workers are listed.
 test("a worker's sentence is in its line and on its card alone, and the log has a section of its own", async () => {
   for (const lang of ["ko", "en"]) {
-    const r = await renderVariant(current(), FRESH, lang), t = r.table[lang];
+    const r = await renderVariant(current(), { ...FRESH, live: { ...FRESH.live, workers: { ...LIVE.workers, A2: { ...LIVE.workers.A2, state: "working" } } } }, lang), t = r.table[lang];
     const log = html => html.slice(html.indexOf(`<section class="sec" aria-label="${t.logH}">`));
     assert.ok(log(r.html).length > 1 && log(r.html).includes("started"), lang + ": the log, last on the page");
     assert.strictEqual(nowRows(r.html).filter(x => x.id === "A7").length, 0, lang + ": a cleaned-up worker is gone");

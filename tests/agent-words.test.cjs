@@ -1,7 +1,8 @@
 "use strict";
 // What an agent said last, as `sync.cjs` writes it into `live.js` for the HUB card and the items' cards: plain text, without the marks of
 // its Markdown, and cut only after they are gone. In both copies, on each way the words come in: Orca's row of the hub's session and of a
-// worker, `worker-read` for a worker in its turn, and a Claude app worker's transcript.
+// worker, `worker-read` for a worker in its turn, and a Claude app worker's transcript. Of a turn that runs it is the first sentence, and none
+// with an address or a commit hash. The page shows a worker's words only while it is at work, and then says in its own what stopped it.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
@@ -10,6 +11,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync } = require("node:child_process");
+const { draw, item, DASHBOARDS } = require("./page.cjs");
 
 const LONG = "https://github.com/acme/app/pull/" + "9".repeat(180);
 // [what was written, what the card says]
@@ -36,16 +38,24 @@ const WORDS = [
   ["API Error: 529 {\"type\":\"overloaded_error\"}", null]
 ].map(([text, plain]) => [text, plain ?? text]);
 const LIMIT = "You've hit your weekly limit. See [the usage page](https://a.b/c).", LIMIT_SAY = "You've hit your weekly limit. See the usage page.";
+// [what a worker wrote in a turn that runs, what live.js holds of it]
+const PR = "https://github.com/acme/app/pull/268", RUNNING = [
+  [`The tests pass. PR: ${PR}. CI is green at 6d7eaf9.`, "The tests pass."], ["Reading the **spec**", "Reading the spec"],
+  [`I read [the review](${PR}) now.`, "I read the review now."], [`I read ${PR} now.`, null], ["See http://localhost:3000/a for it.", null],
+  ["Rebased onto 6d7eaf9 and pushed.", null], [`Pushed ${"6d7eaf9012".repeat(4)} to ${PR}`, null],
+  ["word ".repeat(37) + PR, null], ["word ".repeat(39) + "6d7eaf9012", null], ["word ".repeat(60), "word ".repeat(40)], // an address and a hash that the cut would halve
+  ["On 2026-12-31 (20261231) the 1234567 notes of #738 went into facade-2.cjs", null]
+].map(([text, said], i, all) => [text, i === all.length - 1 ? text : said]);
 
 for (const channel of [".", "canary"]) {
   const SYNC = path.join(__dirname, "..", channel, "skills", "hub", "templates", "sync.cjs");
-  // A hub folder after one cycle: its live.js. orca: what each subcommand answers. files: the transcripts, by worktree.
+  // A hub folder after one cycle: its live.js. orca: what each subcommand answers, or "<subcommand>-<dispatch>" for one worker. files: the transcripts, by worktree.
   const live = (t, state, orca = {}, files = {}) => {
     const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "agent-words-"))), dir = path.join(top, "hub"), bin = path.join(top, "bin");
     t.after(() => fs.rmSync(top, { recursive: true, force: true, maxRetries: 5 }));
     for (const d of [dir, bin]) fs.mkdirSync(d);
     for (const [name, answer] of Object.entries(orca)) fs.writeFileSync(path.join(bin, name + ".json"), JSON.stringify(answer));
-    fs.writeFileSync(path.join(bin, "orca"), `#!/bin/sh\nf="${bin}/$2.json"\n[ -f "$f" ] && cat "$f" || echo '{}'\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "orca"), `#!/bin/sh\nf="${bin}/$2-$4.json"\n[ -f "$f" ] || f="${bin}/$2.json"\n[ -f "$f" ] && cat "$f" || echo '{}'\n`, { mode: 0o755 });
     for (const [worktree, lines] of Object.entries(files)) {
       const to = path.join(top, worktree.replace(/[^A-Za-z0-9]/g, "-"));
       fs.mkdirSync(to);
@@ -60,7 +70,7 @@ for (const channel of [".", "canary"]) {
   };
   const at = Date.UTC(2026, 11, 24, 8), workers = WORDS.map((_, i) => ({ item: "N" + i, path: "/w/" + i, tone: "active" }));
   const agent = (address, lastAssistantMessage, state = "done") => ({ address, state, stateStartedAt: at, updatedAt: at, mainAgent: { state, stateStartedAt: at }, lastAssistantMessage, agentWait: null });
-  const says = l => workers.map(w => l.workers[w.item].say);
+  const says = (l, n = workers.length) => workers.slice(0, n).map(w => l.workers[w.item].say);
 
   test(`${channel}: a worker's last message, from Orca and from its transcript, is shown as plain text`, t => {
     const ps = { result: { worktrees: WORDS.map(([text], i) => ({ path: "/w/" + i, agents: [agent("t" + i, text)] })) } };
@@ -73,6 +83,30 @@ for (const channel of [".", "canary"]) {
     const [text, plain] = WORDS[1], one = [{ ...workers[0], dispatch: "ctx_1" }];
     const l = live(t, { workers: one }, { ps: { result: { worktrees: [{ path: "/w/0", agents: [agent("t0", "", "working")] }] } }, "worker-read": { transcript: { messages: [{ role: "assistant", blocks: [{ type: "text", text }] }] } } });
     assert.strictEqual(l.workers.N0.say, plain);
+  });
+
+  test(`${channel}: of a turn that runs, live.js holds the first sentence, and none with an address or a commit hash`, t => {
+    const n = RUNNING.length, said = RUNNING.map(([, say]) => say), read = text => ({ transcript: { messages: [{ role: "assistant", blocks: [{ type: "text", text }] }] } });
+    const all = workers.slice(0, n).map((w, i) => ({ ...w, dispatch: "ctx_" + i })), reads = Object.fromEntries(RUNNING.map(([text], i) => ["worker-read-ctx_" + i, read(text)]));
+    assert.deepStrictEqual(says(live(t, { workers: all }, { ps: { result: { worktrees: all.map((w, i) => ({ path: w.path, agents: [agent("t" + i, "", "working")] })) } }, ...reads }), n), said);
+    // A subagent or a command in the background goes on after the agent's own turn: the row works, with or without an answer of worker-read.
+    const ps = { result: { worktrees: all.map((w, i) => ({ path: w.path, agents: [{ ...agent("t" + i, RUNNING[i][0]), state: "working" }] })) } };
+    for (const answer of [{}, reads]) assert.deepStrictEqual(says(live(t, { workers: all }, { ps, ...answer }), n), said, "after its own turn");
+    const files = Object.fromEntries(RUNNING.map(([text], i) => ["/w/" + i, [{ type: "assistant", timestamp: new Date(at).toISOString(), message: { stop_reason: "tool_use", content: [{ type: "text", text }] } }]]));
+    assert.deepStrictEqual(says(live(t, { runtime: "claude-app", workers: all }, {}, files), n), said, "on the Claude app");
+  });
+
+  test(`${channel}: live.js says that an error or a usage limit ended a worker's turn`, t => {
+    const failed = (error, message) => ({ ...agent("t", ""), mainAgent: { state: "done", stateStartedAt: at, outcome: "failure", failure: { error, message } } });
+    // Orca drops how the turn ended after a while: then its last words tell. A worker's report about an error is none.
+    const rows = [[failed("rate_limit", LIMIT), "limit"], [failed("server_error", "529"), "error"], [agent("t", LIMIT), "limit"], [agent("t", "API Error: 529 Overloaded"), "error"], [agent("t", "The API Error: 529 is handled."), undefined], [{ ...failed("server_error", "529"), state: "working", mainAgent: { state: "working", outcome: "failure" } }, undefined]];
+    const l = live(t, { workers: workers.slice(0, rows.length) }, { ps: { result: { worktrees: rows.map(([a], i) => ({ path: "/w/" + i, agents: [a] })) } } });
+    assert.deepStrictEqual(rows.map((_, i) => l.workers["N" + i].stop), rows.map(([, stop]) => stop));
+    const line = (text, o) => ({ type: "assistant", timestamp: new Date(at).toISOString(), ...o, message: { stop_reason: "stop_sequence", content: [{ type: "text", text }] } });
+    const app = [[[line(LIMIT, { isApiErrorMessage: true, error: "rate_limit" })], "limit"], [[line("API Error: 529", { isApiErrorMessage: true })], "error"], [[line("API Error: 529", { isApiErrorMessage: true }), line("Done.")], undefined],
+      [[line("API Error: 529", { isApiErrorMessage: true }), ...["Go on.", "[Request interrupted by user]"].map(content => ({ type: "user", timestamp: new Date(at).toISOString(), message: { content } }))], undefined]];
+    const a = live(t, { runtime: "claude-app", workers: workers.slice(0, app.length) }, {}, Object.fromEntries(app.map(([lines], i) => ["/w/" + i, lines])));
+    assert.deepStrictEqual(app.map((_, i) => a.workers["N" + i].stop), app.map(([, stop]) => stop), "on the Claude app");
   });
 
   test(`${channel}: the HUB card gets the first line of the hub's last message as plain text`, t => {
@@ -91,3 +125,27 @@ for (const channel of [".", "canary"]) {
     assert.deepStrictEqual([late.state, late.say], ["late", "CI of N1 · 529 from the API"]);
   });
 }
+
+// What the item's card, its row in a summarized lane and the worker's row show, for each state of a worker.
+const STOP = { ko: { error: "오류로 멈췄습니다", limit: "사용 한도로 멈췄습니다" }, en: { error: "Stopped by an error", limit: "Stopped by a usage limit" } };
+for (const file of DASHBOARDS) for (const lang of ["ko", "en"]) test(`${file.startsWith("canary") ? "Canary" : "Stable"}, ${lang}: a worker's words show only while it is at work, and what stopped it in the page's own`, async () => {
+  const now = "2026-12-31T09:00:00Z", at = "2026-12-31T08:59:00Z", SAYS = "The tests pass.", HUB = "The hub's sentence.", ended = { state: "done" };
+  const show = async (w, o = {}, live = {}, tone = "active") => {
+    const p = await draw(file, { now, state: { lang, workers: [{ item: "N1", path: "/w/1", state: "Builds it", tone }], lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "active", 2, { done: HUB, ...o })] }] }, live: { workers: { N1: { state: "working", at, say: SAYS, tool: null, wait: null, ...w } }, ...live } });
+    const [, card, said] = p.html().match(/id="i-N1"[^]*?(<div class="now">(.*?)<div class="age">[^<]*<\/div><\/div>)/) || [], row = (p.html().match(/<span class="wn-say">([^<]*)<\/span>/) || [])[1], stands = p.html().includes(`<div class="sofar">${HUB}</div>`);
+    p.run("SUM.Lane = true; render()");
+    assert.ok(!/<div>(?:▸ ?)?<\/div>/.test(card || ""), "no empty line");
+    return [said && said.replace(/<span class="pill.*?<\/svg>[^<]*<\/span>/g, ""), row, (p.html().match(/<div class="sr-l"><span>(.*?)<\/span>/) || [])[1], stands];
+  };
+  const quiet = ["", "Builds it", HUB, true], own = [`<div>▸ ${SAYS}</div>`, SAYS, `<b>▸</b> ${SAYS}`, true], stop = k => [`<div>${STOP[lang][k]}</div>`, STOP[lang][k], STOP[lang][k], true];
+  for (const [name, want, ...given] of [
+    ["at work", own, {}], ["at work, with no words to show", quiet, { say: null }], ["its turn ended", quiet, ended], ["idle", quiet, { state: "idle" }],
+    ["inside its ask", quiet, {}, { askId: "msg_1" }], ["on hold", null, {}, { hold: "the key" }], ["no session any more", quiet, { state: "inactive" }],
+    ["stopped by an error", stop("error"), { ...ended, stop: "error" }], ["stopped by a usage limit", stop("limit"), { ...ended, stop: "limit" }],
+    ["not read by the sync", quiet, {}, {}, { workersStale: true }], ["the sync stopped", quiet, {}, {}, { at: "2026-12-31T08:30:00Z" }]
+  ]) { const got = await show(...given); if (want) assert.deepEqual(got, want, name); else assert.ok(!got.join().includes(SAYS), name); }
+  const prompt = await show({ wait: { source: "x", reason: "Allow push?" } });
+  assert.ok(prompt[0] === "" && prompt[1].includes("Allow push?") && prompt[2] === HUB, `at a prompt: ${prompt}`);
+  // Its pull request is open: the hub's words stand in the summarized row, also while it works again.
+  assert.deepEqual([(await show(ended, { status: "pr", pr: 7 }, {}, "support")).slice(0, 3), (await show({}, { status: "pr", pr: 7 }, {}, "support")).slice(0, 3)], [["", "Builds it", HUB], [own[0], SAYS, HUB]]);
+});
