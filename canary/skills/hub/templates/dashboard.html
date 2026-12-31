@@ -548,6 +548,9 @@ ol.todo.todo > li:nth-child(n) form.say button.opt, ol.todo.todo > li:nth-child(
 .rail i::before { content: ""; position: absolute; inset: -8px; }
 .rail i > span { position: absolute; z-index: 3; left: 100%; bottom: calc(100% + 4px); padding: 1px 6px; border-radius: var(--r-ctl); background: var(--idle-bg); box-shadow: 0 0 0 1px var(--perf); color: var(--text); font: 600 13px/1.4 var(--sans); white-space: nowrap; transform: rotate(-32deg) scale(.6); transform-origin: left bottom; opacity: 0; pointer-events: none; }
 .rail i:hover > span { transform: rotate(-32deg); opacity: 1; }
+/* The last two names hang to the left of their dots: to the right the box would reach past a narrow window, also while it cannot be seen. At every width,
+   since a turn at one would be a transition, after which Chrome keeps the width the page had. */
+.rail i:nth-last-child(-n+2) > span { transform: translateX(-100%) rotate(32deg) scale(.6); transform-origin: right bottom; } .rail i:nth-last-child(-n+2):hover > span { transform: translateX(-100%) rotate(32deg); }
 .tablewrap table { min-width: 0; }
 .tablewrap th, .tablewrap td { padding: 8px 5px; border-bottom: 1px solid var(--line); min-width: 42px; }
 .box { border-radius: 50%; width: 18px; height: 18px; border-width: 1px; }
@@ -941,11 +944,13 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
 .sr a:not(.sr-t) { position: relative; z-index: 1; }
 .sr-r { grid-column: 4; display: inline-flex; align-items: center; gap: 3px; } .sr-r i { width: 5px; height: 5px; border-radius: 50%; background: var(--perf); } .sr-r i.on { background: var(--s); }
 .sr-p { grid-column: 5; justify-self: end; color: var(--text-3); font: 600 13px/1 var(--sans); white-space: nowrap; } .sr-p a { color: inherit; text-decoration: none; } .sr-p a:is(:hover, :focus-visible) { color: var(--clay); }
-.sr-l { grid-column: 3 / -1; display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.sr-l { grid-column: 3 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--text-2); }
 .sr-l > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sr-l > span > b { color: var(--s); } .sr-l a { color: inherit; }
-.sr-l .pills { flex: none; display: inline-flex; gap: 5px; } .sr-l .pill.pill { padding: 0 8px; font-size: 13px; white-space: nowrap; }
+.sr-l .pills { display: flex; flex-wrap: wrap; gap: 5px; } .sr-l .pill.pill { padding: 0 8px; font-size: 13px; }
+/* wide: a long sentence is cut before the labels go under it, but never to less than a few words */
+@media (min-width: 601px) { .sr-l > span:first-child { flex: 1 1 14em; max-width: max-content; } }
 .sr.k-done { padding-block: 6px; } .sr.k-done .sr-t :is(b, span) { color: var(--text-3); }
-@media (max-width: 600px) { .lane { scroll-margin-top: 86px; } .sr-l { flex-wrap: wrap; gap: 5px 9px; } } @media (max-width: 460px) { .sr-r { display: none; } }
+@media (max-width: 600px) { .lane { scroll-margin-top: 86px; } } @media (max-width: 460px) { .sr-r { display: none; } }
 </style>
 </head>
 <body>
@@ -4276,7 +4281,7 @@ ol.todo.todo > li > .qa-w { grid-column: 2; min-width: 0; overflow: hidden; bord
 .qa-peek:is(:hover, :focus-visible) span { color: var(--text); } .qa-peek:focus-visible { box-shadow: inset 0 0 0 2px var(--check); }
 .qa-peek.new b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--clay); }
 /* Open: the questions, each a line that opens with the last one open, then the field. They scroll inside themselves once they are longer than half the window. */
-.qa { display: grid; gap: 9px; padding: 12px 18px 14px; font: 400 14px/1.6 var(--sans); color: var(--text); }
+.qa { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 12px 18px 14px; font: 400 14px/1.6 var(--sans); color: var(--text); }
 .qa-head { order: -1; display: flex; align-items: center; justify-content: space-between; gap: 9px; font: 400 13px/1.5 var(--sans); color: var(--text-3); } .qa-head:empty { display: none; }
 .qa-thread { display: flex; flex-direction: column; max-height: min(52vh, 520px); overflow-y: auto; overscroll-behavior: contain; } .qa-thread:empty { display: none; }
 .qa-thread:focus-visible { outline: 1px solid var(--line); outline-offset: 4px; }
@@ -4292,12 +4297,12 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
 .qa-note { display: grid; gap: 2px; font: 400 13px/1.5 var(--sans); color: var(--text-3); }
 .qa-end { font: 400 13px/1.5 var(--sans); color: var(--text-3); margin-top: 2px; } .qa-end.bad { color: var(--bad); }
 /* A sentence the talk worded for the ticket's own field: one press puts it there, and the developer sends it as their word. */
-.qa-put { display: flex; align-items: center; gap: 9px; margin: 8px 0 0; padding: 7px 9px 7px 12px; border-left: 2px solid var(--check); background: color-mix(in srgb, var(--check) 7%, transparent); font-size: 14px; line-height: 1.45; }
-.qa-put small { flex: none; font-size: 13px; font-weight: 700; color: var(--check); } .qa-put span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.qa-put button { flex: none; font: 700 13px/1.5 var(--sans); padding: 2px 10px; border: 1px solid var(--check); border-radius: var(--r-ctl); background: none; color: var(--check); cursor: pointer; }
+.qa-put { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 8px 0 0; padding: 7px 9px 7px 12px; border-left: 2px solid var(--check); background: color-mix(in srgb, var(--check) 7%, transparent); font-size: 14px; line-height: 1.45; }
+.qa-put small { flex: none; font-size: 13px; font-weight: 700; color: var(--check); } .qa-put span { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+.qa-put button { flex: none; margin-left: auto; font: 700 13px/1.5 var(--sans); padding: 2px 10px; border: 1px solid var(--check); border-radius: var(--r-ctl); background: none; color: var(--check); cursor: pointer; }
 .qa-put button:is(:hover, :focus-visible) { background: var(--check); color: var(--on-solid); } .qa-put button.done { border-style: dashed; }
 /* The field: one line that grows, with its button inside. */
-.qa-form { display: grid; gap: 9px; } .qa-sugg { display: flex; flex-wrap: wrap; gap: 7px; } .qa-sugg:empty { display: none; }
+.qa-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; } .qa-sugg { display: flex; flex-wrap: wrap; gap: 7px; } .qa-sugg:empty { display: none; }
 .qa-sugg button { font: 600 13px/1.3 var(--sans); padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text-2); cursor: pointer; text-align: left; }
 .qa-sugg button:is(:hover, :focus-visible) { border-color: var(--text); color: var(--text); outline: none; }
 .qa-field { position: relative; display: flex; }
@@ -4306,7 +4311,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
 .qa-go { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-ctl); background: var(--check); color: var(--on-solid); cursor: pointer; }
 .qa-go::after { content: ""; position: absolute; inset: -8px; } .qa-go:disabled { background: var(--idle-bg); color: var(--text-3); cursor: default; } .qa-go:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .qa-go svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } .qa-put { flex-wrap: wrap; } .qa-put span { flex-basis: 100%; order: 2; } .qa-put button { order: 3; margin-left: auto; } }
+@media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } }
 @media (prefers-reduced-motion: reduce) { .qa-chip::before, .qa-now i { animation: none !important; } .qa-chip, .qa-fold { transition: none !important; } }
 </style>
 <div id="vw" role="dialog" tabindex="-1" hidden></div>

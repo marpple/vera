@@ -457,7 +457,7 @@ index 3befaa2..1edf72f 100644
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
 @@ -3749,5 +3997,97 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
- @media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } .qa-put { flex-wrap: wrap; } .qa-put span { flex-basis: 100%; order: 2; } .qa-put button { order: 3; margin-left: auto; } }
+ @media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } }
  @media (prefers-reduced-motion: reduce) { .qa-chip::before, .qa-now i { animation: none !important; } .qa-chip, .qa-fold { transition: none !important; } }
  </style>
 +<div id="vw" role="dialog" tabindex="-1" hidden></div>
