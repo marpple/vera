@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 3332350..c063436 100644
+index 092058f..92ccb09 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -4,6 +4,20 @@
@@ -87,7 +87,7 @@ index 3332350..c063436 100644
      ...walks.filter(ownTicket).map(i => [i, walkAct(i)]).map(([i, act]) => ({ key: `walk:${i.id}`, id: i.id, kind: asked(i) ? T.walkAsked : T.kWalk, text: `${jump(i.id)} ${esc(i.title)}`, links: walkLink(i), how: i.hold ? held(i) : asked(i) ? (L.walkAsked[i.id].late ? T.ansLate : T.walkAskedHow) : i.pr ? prGone(i) || T.walkHowPr : T.walkHow, note: i.pr && act && act.more ? `<div class="how">${prGone(i) || T.walkPrNote}</div>` : "", act })),
      ...approvals.filter(ownTicket).map(i => ({ key: `merge:${i.id}`, id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
      ...blockedAll.map(i => ({ key: `blocked:${i.id}`, id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
-@@ -2381,9 +2404,11 @@ function render() {
+@@ -2380,9 +2403,11 @@ function render() {
      // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
      const done = i.status === "merged", at = done ? 7 : Math.min(Math.max(Number(i.phases) || 0, 1), 8) - 1, pace = done ? "" : paceOf(String(i.id)).replace("rest", "");
      const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
@@ -100,7 +100,7 @@ index 3332350..c063436 100644
    };
    // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.
    const cellOf = (i, k) => {
-@@ -2539,7 +2564,7 @@ function render() {
+@@ -2538,7 +2563,7 @@ function render() {
    const botIs = S.closed || allMerged ? "done" : stale || liveMissing ? "sleep" : botHub === "stalled" ? "stalled" : botHub === "late" ? "late" : todoN ? "ask" : botHub === "working" || !botHub && Object.values(W).some(isWorking) ? "working" : "waiting";
    const botAct = BOT_ACTS[botIs][0][0], bot = `<div class="bot b-${botIs} a-${botAct}${botMark(botIs, botAct)}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="ba"></b><b class="be"></b><b class="bm"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bi"></b><b class="bx"></b></div>`;
    BOT.n = [reached, merged]; // what botShow compares with the redraw before
@@ -109,7 +109,7 @@ index 3332350..c063436 100644
    const figs = prs.length ? `<div class="figs"><b class="pct" aria-hidden="true">${esc(pct)}%</b><div>${sinceFig}<span>${T.stepsH} <b>${esc(reached)}<i>/${esc(8 * prs.length)}</i></b></span>${allMerged ? "" : `<span>${T.progMerged(`<b>${esc(merged)}<i>`, `${esc(prs.length)}</i></b>`)}</span>`}</div></div>` : "";
    // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
    // whose items before it (`after`, and the one before it in its lane) are all past waiting, as is an id state.js does not hold. A run that is closed or all merged has none.
-@@ -2609,9 +2634,9 @@ function render() {
+@@ -2608,9 +2633,9 @@ function render() {
      : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
  
    // The redraw replaces what has the keyboard's focus: the same button, link, field or box of kept words gets it back, a field with its caret.
@@ -121,7 +121,7 @@ index 3332350..c063436 100644
  <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
  <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
  ${head ? `<h1>${esc(head)}</h1>` : ""}
-@@ -2619,8 +2644,8 @@ ${asks}
+@@ -2618,8 +2643,8 @@ ${asks}
  ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div class="tk-stub"><b>${T.summaryH}</b>${dots}<small>${T.asOf(`<b>${wroteAt}</b>`)}</small></div>${know.length ? `<div class="tk-body">${know.map((x, k) => `<p${k ? "" : ' class="lead"'}>${esc(x)}</p>`).join("")}</div>` : ""}${hubLine}</div>` : ""}
  ${track}`)}
  ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
@@ -132,7 +132,7 @@ index 3332350..c063436 100644
  ${sec("check", T.checkH, `<div class="tablewrap"><table>
      <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
      <tbody>${rows}</tbody>
-@@ -2639,10 +2664,33 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -2638,10 +2663,33 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    drawLevel();
    clock();
    inPhase();
@@ -166,7 +166,7 @@ index 3332350..c063436 100644
  // The page itself gives the focus, to a field too: that holds no redraw as a text being typed does, before a letter comes. The focus sets the time of the last letter (lastInput), which goes back to `since`.
  function giveFocus(e, caret, since = lastInput) {
    if (!e) return;
-@@ -2728,7 +2776,7 @@ function botPut(el) {
+@@ -2727,7 +2775,7 @@ function botPut(el) {
  // Whether a place is in its room: on a strip, not past its end or the head of the way at its right, where a new state can find it in the middle of a step, or on a way beside the digits, between the two strips.
  const botIn = (x, y, rows, ways, maxX) => rows.includes(y) ? x <= Math.max(maxX, ...ways) : ways.includes(x) && y > rows[0] && y < rows[rows.length - 1];
  // For who asked for less motion it does nothing, also when they ask while it lives.
@@ -175,7 +175,7 @@ index 3332350..c063436 100644
  function botTick() {
    clearTimeout(BOT.timer);
    const el = app.querySelector(".bot");
-@@ -2863,7 +2911,7 @@ document.addEventListener("click", e => {
+@@ -2862,7 +2910,7 @@ document.addEventListener("click", e => {
    if (!b.dataset.more) return;
    b.textContent = open ? T.foldLess : b.dataset.more;
    // Folding a long list would leave the window far below it.
@@ -184,7 +184,7 @@ index 3332350..c063436 100644
  });
  // The summary of a lane, or of all of them from the button beside the head line: which lanes are summarized is the page's own too (SUM). A summarized lane
  // draws no card, so the page is drawn again, and a link to a card of such a lane shows the lane in full first: the rows are such links, and so are the ids
-@@ -2871,7 +2919,7 @@ document.addEventListener("click", e => {
+@@ -2870,7 +2918,7 @@ document.addEventListener("click", e => {
  document.addEventListener("click", e => {
    const at = e.target && e.target.closest ? e.target : null, b = at && at.closest("button[data-sum], button[data-sum-all]"), to = !b && at && at.closest('a[href^="#i-"]');
    if (to) {
@@ -193,7 +193,7 @@ index 3332350..c063436 100644
      if (!lane) return;
      e.preventDefault(); // the link itself is drawn again
      SUM[lane.name] = false;
-@@ -3115,7 +3163,7 @@ async function sendAnswer(n, body, label, el, quick) {
+@@ -3114,7 +3162,7 @@ async function sendAnswer(n, body, label, el, quick) {
    if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
    sending = null;
@@ -202,7 +202,7 @@ index 3332350..c063436 100644
    // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
    if (why === "changed") {
      lastKey = ""; movedAt = Infinity;
-@@ -3185,7 +3233,10 @@ function inPhase() {
+@@ -3184,7 +3232,10 @@ function inPhase() {
  }
  // What changed between two drawings moves once, for who did not ask for less motion: seen() reads the page before the redraw and
  // moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
@@ -214,7 +214,7 @@ index 3332350..c063436 100644
  const txt = (e, q) => { const x = q ? e.querySelector(q) : e; return x ? x.textContent : ""; };
  // What keeps its name through a redraw, so that it can slide from where it stood: [selector, name]. A place is measured inside its section, and
  // that of a chip on the stage track inside its station while it stays there, else on the track: from one station to another it hops.
-@@ -3198,13 +3249,13 @@ const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
+@@ -3197,13 +3248,13 @@ const kindOfNode = e => (/\bk-\w+/.exec(e.className) || [""])[0];
  let booted = false;
  function seen() {
    if (!booted || lessMotion()) return null;
@@ -234,7 +234,7 @@ index 3332350..c063436 100644
      sent: new Set([...app.querySelectorAll("ol.todo > li")].filter(e => e.querySelector(".sent")).map(e => e.dataset.row)) };
  }
  function roll(t, from, to) {
-@@ -3279,7 +3330,7 @@ function sayFail(li, key) {
+@@ -3278,7 +3329,7 @@ function sayFail(li, key) {
  }
  // A jump to a card: its outline closes in on it once.
  addEventListener("hashchange", () => {
@@ -243,7 +243,7 @@ index 3332350..c063436 100644
    if (e && e.animate) e.animate([{ outlineOffset: "14px", outlineColor: "transparent" }, { outlineOffset: "2px", offset: .3 }, { outlineOffset: "6px", offset: .55 }, { outlineOffset: "2px" }], { duration: 1200, easing: EASE });
  });
  // The answer field is as tall as its text, up to the height its style allows.
-@@ -3557,7 +3608,7 @@ function qaToggle(id, on, quiet) {
+@@ -3556,7 +3607,7 @@ function qaToggle(id, on, quiet) {
      const ta = el.querySelector("textarea");
      if (ta && !ta.disabled) ta.focus({ preventScroll: true });
      const over = el.getBoundingClientRect().top + H - room();
@@ -252,7 +252,7 @@ index 3332350..c063436 100644
      // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
      setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
    } else {
-@@ -3741,6 +3792,206 @@ setInterval(tick, POLL_MS);
+@@ -3740,6 +3791,206 @@ setInterval(tick, POLL_MS);
  })();
  </script>
  <style>
@@ -298,7 +298,7 @@ index 3332350..c063436 100644
 +  :is(ol.todo .stub, .node) .links > * { font-size: var(--f13); letter-spacing: -.05em; }
 +}
 +@media (min-width: 461px) { html:not([data-view="m"]) .rail-h h2 { font-size: var(--f13); } }
-+@media (max-width: 900px) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: 13px; letter-spacing: -.07em; white-space: nowrap; } html:is([data-view="r"], [data-view="l"]):lang(en) .node.node .links > * { letter-spacing: 0; } }
++@media (max-width: 900px) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: 13px; letter-spacing: -.07em; white-space: nowrap; } html:is([data-view="r"], [data-view="l"]):lang(en) .node.node .links > * { letter-spacing: -.04em; } }
 +
 +/* What the three have in common. The stages stand in a row, and the way of the work runs along the width: the rows of a station are those of the track,
 +   so the counts, the names and the ids of all of them stand on one line each. */
@@ -316,7 +316,7 @@ index 3332350..c063436 100644
 +  ol.todo.todo > li:has(.sent:not(.fail)) > .request-body { > .q { font-size: var(--f14); } > .how { order: 7; flex: 1 1 100%; margin: 0 calc(-1 * var(--pad)); } }
 +}
 +/* Where a step is narrower than the longest word under it, they stand in rows of four or fewer, without the line. */
-+@container steps (max-width: 41em) { html:not([data-view="m"]) { .track { --step: 5.2em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
++@container steps (max-width: 36em) { html:not([data-view="m"]) { .track { --step: 5.2em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
 +@container steps (max-width: 62em) { html:not([data-view="m"]) { .track:lang(en) { --step: 7.5em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage:lang(en) { grid-area: auto / auto / span 4; } .beam:lang(en), .track:lang(en)::before { display: none; } } }
 +/* On a phone the header gives what runs now and what comes next a line each, and its buttons a line under that of the sync. A column of the checkpoints is
 +   narrower there than the longest word over it, and the name of the last checkpoint would reach past the page. */
@@ -375,8 +375,8 @@ index 3332350..c063436 100644
 +  /* the way out of a question is none of its answers: it never stands alone in half a row */
 +  ol.todo.todo > li.tn-ask .opts > button.opt.unsure:nth-child(odd) { grid-column: 1 / -1; min-height: 44px; }
 +  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 52px; padding: 14px 16px 10px; &:not(:focus):placeholder-shown { height: 52px !important; } }
-+  @container vw-todo (max-width: 760px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { grid-template-columns: repeat(2, minmax(0, 1fr)); > .unsure { grid-column: 1 / -1; } } }
-+  @container vw-todo (max-width: 420px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { grid-template-columns: minmax(0, 1fr); } }
++  @container vw-todo (max-width: 760px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { display: flex; flex-wrap: wrap; > button.opt { flex: 1 1 calc(50% - 4px); } > button.opt.unsure { flex-basis: 100%; } } }
++  @container vw-todo (max-width: 420px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) > button.opt { flex-basis: 100%; } }
 +  button.send svg { width: 26px; height: 26px; }
 +  .sum .tk-stub { gap: 8px; padding-block: 16px; } .sum .tk-body { gap: 17px; padding: 24px 28px; } .sum p { padding-left: 17px; line-height: 1.6; } .sum .lead { font-size: 20px; }
 +  .track { margin-top: 10px; padding: 24px 14px 22px; } .stage { gap: 14px 0; } .stage .n { font-size: 34px; } .stage .lbl { gap: 8px; } .stage .what { gap: 8px 0; } .stage .ids { gap: 6px; } .chip { padding: 7px 11px 2px; font-size: 18px; }
@@ -459,7 +459,7 @@ index 3332350..c063436 100644
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
-@@ -3807,5 +4058,97 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3806,5 +4057,97 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
  @media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } }
  @media (prefers-reduced-motion: reduce) { .qa-chip::before, .qa-now i { animation: none !important; } .qa-chip, .qa-fold { transition: none !important; } }
  </style>

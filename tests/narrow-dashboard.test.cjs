@@ -48,8 +48,8 @@ each("the sentence a talk words for the field keeps a width to be read at, and t
   for (const box of [".qa", ".qa-form"]) assert.deepEqual(says(rules, box, "grid-template-columns"), ["minmax(0, 1fr)"], `${box} is no wider than the ticket, whatever width the field under it asks for`);
 });
 
-// The widest word of a set of names in em, by the widths of the letters in the page's face ("Implementation" is 7.3em in a browser); a Korean letter is one em.
-const em = names => Math.max(...names.flatMap(n => n.split(/[ ·]+/)).map(w => [...w].reduce((n, c) => n + (/[가-힣]/.test(c) ? 1 : /[mwMW]/.test(c) ? .87 : /[iltfrjI]/.test(c) ? .3 : /[A-Z]/.test(c) ? .7 : .58), 0)));
+// The widest word of a set of names in em, by the widths of the letters in the page's face ("Implementation" is 7.3em in a browser, and a Korean letter .87em).
+const em = names => Math.max(...names.flatMap(n => n.split(/[ ·]+/)).map(w => [...w].reduce((n, c) => n + (/[가-힣]/.test(c) ? .87 : /[mwMW]/.test(c) ? .87 : /[iltfrjI]/.test(c) ? .3 : /[A-Z]/.test(c) ? .7 : .58), 0)));
 // Up to which width of its box, in em, a rule in a container query of that name holds.
 const upTo = (rules, box, end, prop) => says(rules, end, prop).flatMap(v => { const m = v.match(new RegExp(`^@container ${box} \\(max-width: (\\d+)em\\) (.*)$`)); return m ? [[Number(m[1]), m[2]]] : []; });
 
@@ -61,12 +61,26 @@ each("a name over the checkpoint table runs down its column where the column is 
   const [[most, mode]] = upTo(rules, "heads", end, "writing-mode");
   assert.equal(mode, "vertical-rl");
   assert.ok(most >= 8 * em(names), `${most}em for eight columns of ${em(names).toFixed(1)}em`);
+  assert.ok((most - 5.5) / 8 <= em(names) + .8, `${most}em: a name that fits its column is not turned`); // 5.5: the first column
   assert.deepEqual(upTo(rules, "heads", end, "white-space"), [[most, "nowrap"]], "on one line, as long as it is");
   assert.deepEqual(rules.filter(r => /\.tablewrap (thead|\.ph)/.test(r.selector) && /(^|[\s;])(max-)?height:/.test(r.body)), [], "and no height that larger letters would leave");
 });
 
-each("the buttons of a card are set in the narrow face the to-dos' stubs have, so that their words fit", ({ rules }) => {
-  assert.deepEqual(says(rules, ":lang(en) .node .links > *", "font"), ["600 12px/1.4 var(--display)"]);
+// "Walkthrough" is 3.925em wide in the narrow face without spacing, measured in a browser; a card's button is 9px narrower than the first column.
+each("the longest word on a card's button is narrower than the button at every width of the first column", ({ rules }) => {
+  const own = prop => says(rules, ":lang(en) .node .links > *", prop), cols = rules.filter(r => r.selector === ":root").flatMap(r => [...r.body.matchAll(/--col: (\d+)px/g)].map(m => [r.at.join(" "), Number(m[1])]));
+  assert.deepEqual([own("font"), cols], [["600 12px/1.4 var(--display)"], [["", 56], ["@media (min-width: 601px)", 64], ["@media (min-width: 901px)", 72]]]);
+  const [wide, narrow] = own("letter-spacing").map(v => Number(v.match(/(-?[\d.]+)em$/)?.[1])), width = spacing => 12 * (3.925 + 11 * spacing);
+  assert.ok(width(wide) <= 64 - 9, `${width(wide)}px from 601px on`);
+  assert.ok(narrow !== undefined && own("letter-spacing")[1].startsWith("@media (max-width: 600px) ") && width(narrow) <= 56 - 9 - 1, `${width(narrow ?? wide)}px in the 47px of a narrow window`);
+  // Roomy and Large set 13px, and Roomy has the same first column in a window up to 460px.
+  for (const v of says(rules, ":lang(en) .node.node .links > *", "letter-spacing")) assert.ok(13 * (3.925 + 11 * Number(v.match(/(-?[\d.]+)(em)?$/)[1])) <= 56 - 9 - 1, v);
+});
+
+each("an id in an option is broken after its hyphen, and two options stand side by side only where both have room for theirs", ({ name, rules }) => {
+  assert.ok(says(rules, "ol.todo .opts > button.opt", "overflow-wrap").includes("break-word"), "so that the option is never narrower than the longest part of the id");
+  const pair = rules.filter(r => r.at.includes("@container vw-todo (max-width: 760px)") && r.selector.endsWith("ol.todo.todo > li:not(.tn-ask) .opts:has(button)"));
+  assert.deepEqual(pair.map(r => r.body), name === "Canary" ? ["display: flex; flex-wrap: wrap;"] : [], "columns of one width would not see what stands in them");
 });
 
 each("the mark of a suggested option goes under its text before the text is narrower than its words", ({ rules }) => {
@@ -112,5 +126,6 @@ for (const { file, name, rules } of PAGES.filter(p => p.name === "Canary")) for 
   const [[most, columns]] = upTo(rules, "steps", end, "grid-template-columns"), [[, least]] = upTo(rules, "steps", end, "--step");
   assert.match(columns, /^repeat\(auto-fit, minmax\(max\(var\(--step\), 22%\), 1fr\)\)$/);
   assert.ok(parseFloat(least) >= em(names) && most >= 8 * em(names), `${least} and ${most}em for words of ${em(names).toFixed(1)}em`);
+  assert.ok(most / 8 <= em(names) + 1.1, `${most}em: steps that hold their words keep one row and its line`);
   for (const line of { ko: [".beam", ".track::before"], en: [".beam:lang(en)", ".track:lang(en)::before"] }[lang]) assert.ok(rules.some(r => r.selector.endsWith(line) && r.at.includes(`@container steps (max-width: ${most}em)`) && r.body.includes("display: none")), `${line} is drawn for one row`);
 });

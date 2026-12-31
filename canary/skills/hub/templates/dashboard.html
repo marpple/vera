@@ -531,7 +531,7 @@ ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid)
 ol.todo.todo .opts > button.opt.rec::after { background: var(--clay); box-shadow: none; } ol.todo.todo .opts > button.opt.go .tag { color: inherit; } /* the hub's choice is pressed as the others are */
 /* The stub is narrow, and an English word under the id is long: there the narrow face of the id holds it on one line. */
 /* The links of a card too; this face stands high on its line. */
-:lang(en) .node .links > * { padding: .2rem 0 .05rem; font: 600 12px/1.4 var(--display); letter-spacing: .02em; }
+:lang(en) .node .links > * { padding: .2rem 0 .05rem; font: 600 12px/1.4 var(--display); letter-spacing: .02em; } @media (max-width: 600px) { :lang(en) .node .links > * { letter-spacing: -.01em; } }
 :lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 12px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; } @media (max-width: 600px) { :lang(en) ol.todo .stub .links { margin-inline: 0; } :lang(en) ol.todo .stub .links > * { letter-spacing: 0; } }
 ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 /* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
@@ -673,7 +673,7 @@ ol.todo li:has(.sent:not(.fail)) .how { margin-inline: calc(-1 * var(--pad)); pa
 /* An answer on its way, until its row says that it was sent: the option that was pressed is filled, the others step back, and the card
    has a line at its foot. The recommended option has the colour of the fill already, so it turns dark, with that colour as its edge. The first card is light: its
    line is dark, and stands off the edge, where the dark page would swallow it. */
-ol.todo .opts > button.opt { position: relative; isolation: isolate; }
+ol.todo .opts > button.opt { position: relative; isolation: isolate; overflow-wrap: break-word; }
 ol.todo .opts > button.opt::after { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--clay); transform: scaleX(0); transform-origin: left; }
 ol.todo .opts > button.opt.rec::after { background: var(--on-solid); box-shadow: inset 0 0 0 2px var(--clay); }
 ol.todo .opts > button.opt.go::after { transform: none; } ol.todo .opts:has(.go) > button.opt:not(.go) { opacity: .35; }
@@ -743,7 +743,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .tablewrap { container: heads / inline-size; font-size: 13px; } .tablewrap .ph { display: inline-block; overflow-wrap: normal; }
 .tablewrap:lang(ko) .ph { width: min-content; word-break: keep-all; overflow-wrap: normal; } /* a word to a line, and no word broken: the names are made of short words */
 /* Where a column is narrower than the longest word over it, the names run down it, as those of the sections do. In em of the names' own size: eight such words and the first column. */
-@container heads (max-width: 41em) { .tablewrap .ph.ph { width: auto; writing-mode: vertical-rl; white-space: nowrap; } }
+@container heads (max-width: 35em) { .tablewrap .ph.ph { width: auto; writing-mode: vertical-rl; white-space: nowrap; } }
 @container heads (max-width: 58em) { .tablewrap .ph:lang(en) { writing-mode: vertical-rl; white-space: nowrap; } }
 .tablewrap tbody th, .tablewrap tbody td { min-width: 0; height: 38px; padding: 0 2px; vertical-align: middle; text-align: center; line-height: 0; }
 .tablewrap tbody tr:last-child > * { border-bottom: 0; } .tablewrap tbody tr:hover > * { background: var(--soft); }
@@ -2481,8 +2481,7 @@ function render(still = false) { // still: nothing slides to its new place
   const sumBtn = (key, on, text) => `<button type="button" ${key} aria-pressed="${!!on}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${text}</button>`;
   const node = i => {
     const [kind, label] = bandOf(i);
-    // &shy;: the first column is narrower than the English word, which then breaks between its two parts
-    const links = [prLink(i), walkLink(i).replace(">Walkt", ">Walk&shy;t"), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
+    const links = [prLink(i), walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
     const after = afterOf(i);
     const pills = pillsOf(i);
     // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
@@ -4074,7 +4073,7 @@ html:not([data-view="m"]) {
   :is(ol.todo .stub, .node) .links > * { font-size: var(--f13); letter-spacing: -.05em; }
 }
 @media (min-width: 461px) { html:not([data-view="m"]) .rail-h h2 { font-size: var(--f13); } }
-@media (max-width: 900px) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: 13px; letter-spacing: -.07em; white-space: nowrap; } html:is([data-view="r"], [data-view="l"]):lang(en) .node.node .links > * { letter-spacing: 0; } }
+@media (max-width: 900px) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: 13px; letter-spacing: -.07em; white-space: nowrap; } html:is([data-view="r"], [data-view="l"]):lang(en) .node.node .links > * { letter-spacing: -.04em; } }
 
 /* What the three have in common. The stages stand in a row, and the way of the work runs along the width: the rows of a station are those of the track,
    so the counts, the names and the ids of all of them stand on one line each. */
@@ -4092,7 +4091,7 @@ html:not([data-view="m"]) {
   ol.todo.todo > li:has(.sent:not(.fail)) > .request-body { > .q { font-size: var(--f14); } > .how { order: 7; flex: 1 1 100%; margin: 0 calc(-1 * var(--pad)); } }
 }
 /* Where a step is narrower than the longest word under it, they stand in rows of four or fewer, without the line. */
-@container steps (max-width: 41em) { html:not([data-view="m"]) { .track { --step: 5.2em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
+@container steps (max-width: 36em) { html:not([data-view="m"]) { .track { --step: 5.2em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
 @container steps (max-width: 62em) { html:not([data-view="m"]) { .track:lang(en) { --step: 7.5em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage:lang(en) { grid-area: auto / auto / span 4; } .beam:lang(en), .track:lang(en)::before { display: none; } } }
 /* On a phone the header gives what runs now and what comes next a line each, and its buttons a line under that of the sync. A column of the checkpoints is
    narrower there than the longest word over it, and the name of the last checkpoint would reach past the page. */
@@ -4151,8 +4150,8 @@ html[data-view="l"] {
   /* the way out of a question is none of its answers: it never stands alone in half a row */
   ol.todo.todo > li.tn-ask .opts > button.opt.unsure:nth-child(odd) { grid-column: 1 / -1; min-height: 44px; }
   ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 52px; padding: 14px 16px 10px; &:not(:focus):placeholder-shown { height: 52px !important; } }
-  @container vw-todo (max-width: 760px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { grid-template-columns: repeat(2, minmax(0, 1fr)); > .unsure { grid-column: 1 / -1; } } }
-  @container vw-todo (max-width: 420px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { grid-template-columns: minmax(0, 1fr); } }
+  @container vw-todo (max-width: 760px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { display: flex; flex-wrap: wrap; > button.opt { flex: 1 1 calc(50% - 4px); } > button.opt.unsure { flex-basis: 100%; } } }
+  @container vw-todo (max-width: 420px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) > button.opt { flex-basis: 100%; } }
   button.send svg { width: 26px; height: 26px; }
   .sum .tk-stub { gap: 8px; padding-block: 16px; } .sum .tk-body { gap: 17px; padding: 24px 28px; } .sum p { padding-left: 17px; line-height: 1.6; } .sum .lead { font-size: 20px; }
   .track { margin-top: 10px; padding: 24px 14px 22px; } .stage { gap: 14px 0; } .stage .n { font-size: 34px; } .stage .lbl { gap: 8px; } .stage .what { gap: 8px 0; } .stage .ids { gap: 6px; } .chip { padding: 7px 11px 2px; font-size: 18px; }
