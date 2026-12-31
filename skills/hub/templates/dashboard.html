@@ -1238,6 +1238,8 @@ const L10N = {
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
     hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
       limit: "사용 한도가 풀리기를 기다리는 중", limitHead: "HUB 한도 대기", limitDay: (d, at) => `${d.getMonth() + 1}월 ${d.getDate()}일 ${at}`, limitSay: at => `사용 한도에 걸려 기다립니다. ${at ? `${at}에 풀리면 스스로 이어 갑니다.` : "풀리는 시각은 알 수 없어, 때때로 다시 시도합니다."} 더 일찍 이어 가려면 계정이나 모델을 바꾸고 세션에 "계속"이라고 입력해 주세요.`,
+      promptHead: "HUB 답변 대기", prompt: { any: "HUB가 자기 세션에서 개발자의 답을 기다립니다", permission: "HUB가 자기 세션의 권한 요청 앞에서 기다립니다", question: "HUB가 자기 세션에서 질문하고 답을 기다립니다" },
+      promptHow: "HUB 세션을 열어 그 터미널에서 직접 답해 주세요. 답하면 HUB가 이어서 진행합니다. 이 페이지에서는 답할 수 없습니다.", promptBoth: "같은 질문이 아래에도 있으면 HUB 세션에서만 답해 주세요. 그 전에는 HUB가 이 페이지의 답을 읽지 못합니다.",
       lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, handling: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}을 처리하는 중${ids && ` (${ids})`}`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
       closing: "PR이 모두 병합되어 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요.",
       last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", slots: "슬롯", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca에서 HUB의 워크트리를 엽니다",
@@ -1322,6 +1324,8 @@ const L10N = {
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
     hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
       limit: "Waiting for a usage limit", limitHead: "HUB waiting for a limit", limitDay: (d, at) => `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${at}`, limitSay: at => `It hit a usage limit and waits. ${at ? `The limit is lifted at ${at}, and the hub then goes on by itself.` : "When the limit is lifted is not known, so the hub tries again from time to time."} To go on sooner, change the account or the model and type "continue" in its session.`,
+      promptHead: "HUB waiting for you", prompt: { any: "The hub waits for your answer in its own session", permission: "The hub waits at a permission prompt in its own session", question: "The hub asks you a question in its own session" },
+      promptHow: "Open its session and answer in that terminal. The hub then goes on by itself. It cannot be answered on this page.", promptBoth: "If the same question stands below too, answer it in the hub's session alone: until then the hub reads no answer from this page.",
       lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, handling: (n, more, ids) => `Handling ${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"}${ids && ` (${ids})`}`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
       closing: "Every PR is merged, and the hub is closing. Keep its session open until its final report.",
       last: a => `Last updated ${a}`, foot: "HUB progress", slots: "Slots", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
@@ -2342,8 +2346,10 @@ function render() {
   // A hub that a usage limit stopped waits for the limit (hubState in sync.cjs): the card says until when, and what helps sooner, in place of the error's own words, and is never cut (.whole): what helps stands last.
   const limited = !!HS && HS.state === "waiting" && HS.cause === "limit", lifts = new Date(limited && HS.until || NaN), liftsAt = `${two(lifts.getHours())}:${two(lifts.getMinutes())}`;
   const limitSay = limited && HK.limitSay(isNaN(lifts) ? "" : lifts.toDateString() === new Date(Date.now()).toDateString() ? liftsAt : HK.limitDay(lifts, liftsAt));
-  const hubIs = HS && (limited ? HK.limitHead : HK.head[HS.state]) + (hubM ? " " + lasts.replace(/<\/?b>/g, "") : "");
-  const hubNow = !HS ? hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" ? `<span class="pill watch">${hubIs}</span>` : HS.state === "working" && hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${hubIs}</span>` : hubIs;
+  // A hub at a prompt of its own session (cause "prompt") waits for the developer, and nothing here answers it. asksFor: the page's words for its kind.
+  const prompted = !!HS && HS.state === "waiting" && HS.cause === "prompt", asksFor = prompted && Object.hasOwn(HK.prompt, HS.prompt) ? HS.prompt : "any";
+  const hubIs = HS && (limited ? HK.limitHead : prompted ? HK.promptHead : HK.head[HS.state]) + (hubM ? " " + lasts.replace(/<\/?b>/g, "") : "");
+  const hubNow = !HS ? hubAt : HS.state === "stalled" ? `<b class="lost">${hubIs}</b>` : HS.state === "late" || prompted ? `<span class="pill watch">${hubIs}</span>` : HS.state === "working" && hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${hubIs}</span>` : hubIs;
   // Late or stalled over a worker message, whose time is then `since` unless a stalled hub answered after it (hubState in sync.cjs), it counts what waits: the subject in `say` is a worker's own
   // shorthand. An API error in `say` stands after the count, and alone once the hub does not answer. Messages that no line names stand in a small one,
   // once they are as old as the banner asks for: it shows only where the card does not know what the hub does.
@@ -2354,7 +2360,7 @@ function render() {
   // which worker messages the turn has before it: the sync names no tool here, whose input is a piece of a command.
   const workM = HS && HS.state === "working" ? mins(HS.since) : null, hubFor = lasts || (workM ? HK.lasts(Math.floor(workM / 60), workM % 60) : "");
   const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
-  const [hubState, hubSay] = HS ? [limited ? HK.limit : HK.state[late && woken ? "woken" : HS.state], limitSay || hubSaid] : ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
+  const [hubState, hubSay] = HS ? [limited ? HK.limit : HK.state[prompted ? "you" : late && woken ? "woken" : HS.state], limitSay || (prompted ? HK.prompt[asksFor] : hubSaid)] : ask ? [HK.state.you, ""] : [HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), ""];
   // Every PR is merged and the hub closes itself, which a closed session cuts off: the card says so while that session is there. The Claude app's is never read (HS).
   const closing = allMerged && !S.closed && !openDecisions.length && !stale && (HS ? HS.cause !== "gone" : S.runtime === "claude-app") ? `<div class="hb-say whole">${HK.closing}</div>` : "";
   const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
@@ -2365,8 +2371,11 @@ function render() {
   const hubOpens = !stale && focusAt() && S.runtime !== "claude-app" && String(S.hubWorktree || "").startsWith("/"), just = S.log.length ? timed(S.log[0]) || ["", "", S.log[0]] : null;
   // A hub that does not answer is the developer's first to-do, for as long as live.js says so. It takes no answer here: what helps happens in the
   // session its stub opens. An `ask` that had the list to itself becomes a row under it.
+  // So is one that stands at a prompt, in the colour of a worker's: its question can stand below as a decision too, and is then answered in the session alone.
+  if ((stalled || prompted) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
+  if (prompted) todoN = todo.unshift({ id: "HUB", tone: "do", kind: asksFor === "permission" ? WAIT[T.lang].permission : T.kWait, opens: hubOpens, text: HK.prompt[asksFor] + (lasts && ` · ${lasts.replace(/<\/?b>/g, "")}`),
+    how: HK.promptHow + (asksFor === "question" && openDecisions.length ? " " + HK.promptBoth : ""), tail: H.count ? HK.waits(...waits) : "" });
   if (stalled) {
-    if (ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
     const why = Object.hasOwn(HK.cause, HS.cause) ? HS.cause : "";
     todoN = todo.unshift({ id: "HUB", kind: HK.check, opens: hubOpens, text: HK.mute(lasts.replace(/<\/?b>/g, ""), why ? HK.cause[why] : esc(apiErr)), how: HK.help[why || "type"], tail: H.count ? HK.waits(...waits) : "" });
   }
@@ -2379,7 +2388,7 @@ function render() {
     + (later.length ? `<div class="later"><dt>${HK.later}</dt><dd><div class="rest">${ids(later)}</div></dd></div>` : "");
   const boxes = `<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span>`;
   const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}${slots ? `<span class="hb-slots"><span class="n"><b>${used}</b>/${slots}</span>${boxes}<small>${HK.slots}</small></span>` : ""}`;
-  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon({ working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${closing}${hubSay && `<div class="hb-say${limitSay ? " whole" : ""}">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
+  const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon(prompted ? "input" : { working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${closing}${hubSay && `<div class="hb-say${limitSay ? " whole" : ""}">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
     + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span class="heard">${HK.load(used, slots)}</span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}<span class="said">${esc(just[2])}</span></dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<div><span class="ids"><b>${esc(id)}</b></span><small>${esc(items[id] && items[id].title || "")}</small></div>`).join("") : `<span class="free">${HK.none}</span>`}</dd></div>${ahead}</dl></div></div>`;
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
