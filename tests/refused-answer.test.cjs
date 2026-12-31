@@ -9,9 +9,9 @@ const { draw, item, DASHBOARDS } = require("./page.cjs");
 
 const SAYS = {
   ko: { gone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", fail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", open: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.",
-    old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기" },
+    old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기", long: "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요." },
   en: { gone: "This to-do just changed or was already handled. Check what the page shows now.", fail: "Could not send it. Answer in the hub chat.", open: "A question you sent from the walkthrough is still open. Approve after the hub answers it.",
-    old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer" } };
+    old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer", long: "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need." } };
 const WORDS = "Rename <b>it</b> first\nthen merge", HTML = "Rename &lt;b&gt;it&lt;/b&gt; first\nthen merge";
 const dec = (id, o = {}) => ({ id, status: "open", text: `Which one for ${id}?`, options: ["This", "That"], recommend: "That", ...o });
 const lanes = (...items) => [{ name: "Lane", countsAsPr: true, items }], walk = (n, o = {}) => ({ lanes: lanes(item("N1", "walk", 4, { walkthrough: `N1-w${n}`, reviewedDiff: `d${n}`, ...o })) });
@@ -31,7 +31,7 @@ async function open(file, lang, state, live, o) {
     type: (id, value) => { const f = form(id); f.elements.t.value = value; typed[id] = { on: p.html(), value }; p.listener("input", "form.say[data-ans]")({ type: "input", ...near("form.say[data-ans]", f) }); },
     send: async id => { submit(form(id)); await p.settle(); },
     keys: async id => { const f = form(id); f.requestSubmit = () => submit(f); p.listener("keydown", "form.say, .opts")({ key: "Enter", metaKey: true, ...near("form.say, .opts > button[data-opt]", { closest: () => ({ querySelector: () => f }) }) }); await p.settle(); },
-    put: id => { const f = form(id), li = { querySelector: q => q === "form.say" ? f : q === ".request-body" ? { lastElementChild: { insertAdjacentHTML: (_, html) => { at.said = html; } } } : null }; p.press({ "button[data-put]": { closest: q => q === "li" ? li : { remove() {} } } }); return f.elements.t.value; },
+    put: id => { const says = where => ({ insertAdjacentHTML: (_, html) => { at.said = [where, html.replace(/<[^>]*>/g, "")]; } }), f = form(id), li = { querySelector: q => q === "form.say" ? f : q === ".kept" ? says("over the old words") : q === ".request-body" ? { lastElementChild: says("under them") } : null }; p.press({ "button[data-put]": { closest: q => q === "li" ? li : { remove() {} } } }); return f.elements.t.value; },
     read: async (s, l, ms) => { p.set({ state: { lang, ...s }, live: l }); await p.tick(); if (ms) { p.set({}); for (let k = 0; k < ms / 5000; k++) await p.tick(); } } });
 }
 const each = (name, fn) => { for (const file of DASHBOARDS) for (const lang of ["ko", "en"]) test(`${file.startsWith("canary") ? "Canary" : "Stable"}, ${lang}: ${name}`, () => fn(SAYS[lang], (...a) => open(file, lang, ...a))); };
@@ -120,6 +120,26 @@ each("an answer that leaves the to-do open leaves the old words beside it: not y
   c.type("N1", "One"); await c.read(walk(2), READY); c.type("N1", "Two"); c.pick("N1", 1); await c.send("N1");
   await c.read(walk(3), READY); take(TAKEN); await c.p.settle(); await c.read(walk(3), READY);
   assert.deepEqual(c.kept("N1"), [T.old, "One", T.put]);
+});
+
+each("old words that do not fit into the answer stay beside it, and the ticket says why", async (T, page) => {
+  const long = "x".repeat(1995), at = async (...texts) => { const a = await page(walk(1), READY); for (const [k, t] of texts.entries()) { a.type("N1", t); await a.read(walk(k + 2), READY); } return a; };
+  for (const [texts, now] of [[[long], "Good now"], [["y".repeat(1500), "z".repeat(1500)], ""]]) {
+    const a = await at(...texts);
+    if (now) a.type("N1", now);
+    assert.equal(a.put("N1"), now);
+    assert.deepEqual(a.said, ["over the old words", T.long], "at once, and where a redraw puts it");
+    await a.read(walk(texts.length + 1), READY);
+    assert.deepEqual([a.reasons("N1"), a.field("N1"), a.kept("N1")], [[T.long], now, [T.old, texts.join("\n"), T.put]]);
+    a.pick("N1", 0); await a.send("N1");
+    assert.deepEqual(a.posts().map(b => b.text), [now || undefined]);
+  }
+  const a = await at(long); a.type("N1", "Good now"); a.put("N1"); a.type("N1", "Good");
+  assert.equal(a.put("N1"), `Good\n${long}`, "2,000 fit");
+  await a.read(walk(2), READY);
+  assert.deepEqual([a.reasons("N1"), a.kept("N1")], [[], []], "what it said is over");
+  a.pick("N1", 0); await a.send("N1");
+  assert.deepEqual(a.posts().map(b => b.text), [`Good\n${long}`]);
 });
 
 each("words nobody sent are kept through two changes, and those begun while an answer is out are not lost with it", async (T, page) => {

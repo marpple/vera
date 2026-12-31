@@ -1486,6 +1486,7 @@ const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this 
 const WROTE = {}, OLD = {}, joined = (...a) => a.filter(Boolean).join("\n");
 L10N.ko.keptOld = "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다."; L10N.en.keptOld = "You wrote this before the to-do changed. It does not go with the answer you send now.";
 L10N.ko.kept = "여기에 적었지만 허브에 전달되지 않은 내용입니다."; L10N.en.kept = "You wrote this here, but it did not reach the hub.";
+L10N.ko.ansLong = "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요."; L10N.en.ansLong = "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need.";
 const keptBox = (says, words, put) => words ? `<div class="kept"><small>${says}</small><div class="kept-t" tabindex="0">${esc(words)}</div>${put ? `<button type="button" data-put>${T.qaPutGo}</button>` : ""}</div>` : "";
 // A ticket without its field shows all of them, but not while the answer that holds them is out.
 const keptWords = key => sending && sending.a.key === key ? "" : keptBox(T.kept, joined(OLD[key], (DRAFT[key] || "").trim()));
@@ -3063,8 +3064,12 @@ function wrote(a, form) { DRAFT[a.key] = form.elements.t.value; WROTE[a.key] = J
 document.addEventListener("click", e => {
   const b = e.target && e.target.closest ? e.target.closest("button[data-put]") : null, li = b && b.closest("li"), form = li && li.querySelector("form.say"), a = form && ACTS[form.dataset.ans];
   if (!a || !OLD[a.key]) return;
-  const t = form.elements.t;
-  t.value = joined(t.value.trim(), OLD[a.key]); delete OLD[a.key]; b.closest(".kept").remove();
+  // The field's own limit does not hold for a text a script puts there, and the sync refuses a longer one.
+  const t = form.elements.t, all = joined(t.value.trim(), OLD[a.key]), long = all.length > 2000;
+  if (long) FAIL[a.key] = { text: T.ansLong }; else if (FAIL[a.key] && FAIL[a.key].text === T.ansLong) delete FAIL[a.key];
+  sayFail(li, a.key);
+  if (long) return;
+  t.value = all; delete OLD[a.key]; b.closest(".kept").remove();
   lastInput = Date.now(); wrote(a, form); t.focus({ preventScroll: true });
 });
 // A redraw makes every element anew, and a new element starts its animation from the first frame: an icon that loops
@@ -3162,9 +3167,11 @@ function stillOnItsWay() {
 // a redraw would, and in place of an older reason. After a redraw `li` is off the page, and the new row says it already.
 function notOnItsWay(li, key) {
   for (const e of app.querySelectorAll(".go, .busy")) e.classList.remove("go", "busy");
-  if (!li) return;
+  if (li) sayFail(li, key);
+}
+function sayFail(li, key) {
   const old = li.querySelector(".sent.fail"); if (old) old.remove();
-  li.querySelector(".request-body").lastElementChild.insertAdjacentHTML("beforebegin", failLine(key));
+  (li.querySelector(".kept") || li.querySelector(".request-body").lastElementChild).insertAdjacentHTML("beforebegin", failLine(key));
 }
 // A jump to a card: its outline closes in on it once.
 addEventListener("hashchange", () => {
