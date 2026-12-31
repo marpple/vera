@@ -637,7 +637,7 @@ ol.todo li:has(.sent:not(.fail)) .how { margin-inline: calc(-1 * var(--pad)); pa
 /* An answer on its way, until its row says that it was sent: the option that was pressed is filled, the others step back, and the card
    has a line at its foot. The recommended option has the colour of the fill already, so it turns dark, with that colour as its edge. The first card is light: its
    line is dark, and stands off the edge, where the dark page would swallow it. */
-ol.todo .opts > button.opt { position: relative; isolation: isolate; overflow-wrap: break-word; }
+ol.todo .opts > button.opt { position: relative; isolation: isolate; }
 ol.todo .opts > button.opt::after { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--clay); transform: scaleX(0); transform-origin: left; }
 ol.todo .opts > button.opt.rec::after { background: var(--on-solid); box-shadow: inset 0 0 0 2px var(--clay); }
 ol.todo .opts > button.opt.go::after { transform: none; } ol.todo .opts:has(.go) > button.opt:not(.go) { opacity: .35; }

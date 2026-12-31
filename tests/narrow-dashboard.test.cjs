@@ -77,10 +77,12 @@ each("the longest word on a card's button is narrower than the button at every w
   for (const v of says(rules, ":lang(en) .node.node .links > *", "letter-spacing")) assert.ok(13 * (3.925 + 11 * Number(v.match(/(-?[\d.]+)(em)?$/)[1])) <= 56 - 9 - 1, v);
 });
 
-each("an id in an option is broken after its hyphen, and two options stand side by side only where both have room for theirs", ({ name, rules }) => {
-  assert.ok(says(rules, "ol.todo .opts > button.opt", "overflow-wrap").includes("break-word"), "so that the option is never narrower than the longest part of the id");
-  const pair = rules.filter(r => r.at.includes("@container vw-todo (max-width: 760px)") && r.selector.endsWith("ol.todo.todo > li:not(.tn-ask) .opts:has(button)"));
-  assert.deepEqual(pair.map(r => r.body), name === "Canary" ? ["display: flex; flex-wrap: wrap;"] : [], "columns of one width would not see what stands in them");
+each("an option breaks a long name before it leaves its card, and in Large two stand side by side only where both have room for their ids", ({ name, rules }) => {
+  const LARGE = "@container vw-todo (max-width: 760px)", opt = rules.filter(r => /\.opts\b.*button\.opt(?![^ ]*::)[^ ]*$/.test(r.selector));
+  assert.ok(opt.length > 5 && says(rules, "body", "overflow-wrap").includes("anywhere"), "what an option takes over from the page");
+  assert.deepEqual(opt.filter(r => /overflow-wrap|word-break|white-space/.test(r.body) && !r.at.includes(LARGE)).map(r => r.selector), [], "the text of an option is free, and a name in it may be wider than the card");
+  const pair = rules.filter(r => r.at.includes(LARGE) && r.selector.includes("ol.todo.todo > li:not(.tn-ask) .opts:has(button)")).map(r => [r.selector.split(".opts:has(button)")[1].trim(), r.body]);
+  assert.deepEqual(new Map(pair), new Map(name === "Canary" ? [["", "display: flex; flex-wrap: wrap;"], ["> button.opt", "flex: 1 1 calc(50% - 4px); max-width: 100%; overflow-wrap: break-word;"], ["> button.opt.unsure", "flex-basis: 100%;"]] : []), "as wide as the longest part of its id, and never wider than the card");
 });
 
 each("the mark of a suggested option goes under its text before the text is narrower than its words", ({ rules }) => {

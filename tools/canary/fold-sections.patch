@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 92ccb09..5091ea6 100644
+index a2f9990..66010e2 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -17,6 +17,28 @@ const VIEW = { key: "vera-view", first: { motion: "high", view: "m" }, all: { mo

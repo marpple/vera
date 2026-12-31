@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 092058f..92ccb09 100644
+index a2f3e6a..a2f9990 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -4,6 +4,20 @@
@@ -375,7 +375,7 @@ index 092058f..92ccb09 100644
 +  /* the way out of a question is none of its answers: it never stands alone in half a row */
 +  ol.todo.todo > li.tn-ask .opts > button.opt.unsure:nth-child(odd) { grid-column: 1 / -1; min-height: 44px; }
 +  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 52px; padding: 14px 16px 10px; &:not(:focus):placeholder-shown { height: 52px !important; } }
-+  @container vw-todo (max-width: 760px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { display: flex; flex-wrap: wrap; > button.opt { flex: 1 1 calc(50% - 4px); } > button.opt.unsure { flex-basis: 100%; } } }
++  @container vw-todo (max-width: 760px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { display: flex; flex-wrap: wrap; > button.opt { flex: 1 1 calc(50% - 4px); max-width: 100%; overflow-wrap: break-word; } > button.opt.unsure { flex-basis: 100%; } } }
 +  @container vw-todo (max-width: 420px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) > button.opt { flex-basis: 100%; } }
 +  button.send svg { width: 26px; height: 26px; }
 +  .sum .tk-stub { gap: 8px; padding-block: 16px; } .sum .tk-body { gap: 17px; padding: 24px 28px; } .sum p { padding-left: 17px; line-height: 1.6; } .sum .lead { font-size: 20px; }
