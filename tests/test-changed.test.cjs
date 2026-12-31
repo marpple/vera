@@ -43,17 +43,21 @@ test("it picks a changed test, the tests that name a changed file, and the tests
 test("it picks a test that lists a folder when a file of that folder changed or was added, and for no other change", () => {
   const all = Object.keys(FOLDERS).map((name) => [`tests/${name}.test.cjs`, ""]); // with no text: the folder alone picks one
   const picked = (file) => pick([file], all).run.map((test) => test.slice(6, -9));
-  const shared = ["canary", "canary-check-turns", "canary-item-servers"];
+  const shared = ["canary", "canary-check-turns", "canary-item-servers", "canary-write"], packaged = ["canary", "canary-write"], missed = [];
   for (const [file, ...tests] of [
-    ["skills/hub/SKILL.md", ...shared, "manifests", "skill-text", "statecheck"], ["skills/hub/scripts/new.cjs", ...shared, "prune", "skill-text", "statefile"],
-    ["skills/hub/references/new.md", ...shared, "allow", "canary-stage-review", "codex", "findhub", "no-ci", "prune", "worker-model"],
+    ["skills/hub/SKILL.md", ...shared, "manifests", "skill-text", "statecheck"],
+    ["skills/hub/scripts/new.cjs", ...shared, "doctor", "prune", "resume-protocol", "skill-text", "statefile"],
+    ["skills/hub/references/new.md", ...shared, "allow", "canary-stage-review", "codex", "findhub", "no-ci", "prune", "resume-protocol", "worker-model"],
     ["skills/hub/templates/new.html", ...shared, "canary-doc-page", "doctor", "sandbox-run", "walkthrough"],
-    ["hooks/hooks.json", "canary", "skill-text"], ["hooks/new.json", "canary", "skill-text"], ["canary/hooks/new.json", "canary", "skill-text"],
-    ["canary/skills/hub/scripts/new.cjs", ...shared, "manifests", "prune", "skill-text"], ["canary/skills/hub/pages/new.html", "canary", "prune"],
+    ["hooks/hooks.json", ...packaged, "skill-text"], ["hooks/new.json", ...packaged, "skill-text"], ["canary/hooks/new.json", ...packaged, "skill-text"],
+    ["canary/new.md", ...packaged], ["canary/.claude-plugin/new.json", ...packaged], [".claude-plugin/new.json", ...packaged],
+    ["canary/skills/hub/scripts/new.cjs", ...shared, "manifests", "prune", "skill-text"],
+    ["canary/skills/hub/pages/new.html", ...shared, "canary-closing-page", "canary-closing-view", "canary-closing-wait", "prune"],
     ["canary/skills/hub/references/new.md", ...shared, "allow", "canary-stage-review", "canary-talk-web", "no-ci", "prune", "skill-text"],
-    ["canary/skills/hub/templates/new.html", ...shared, "canary-doc-page", "skill-text", "walkthrough-canary"],
-    ["tools/sandbox-seeds/new/state.js", "sandbox-run"], ["tests/new.test.cjs", "channel", "git-env", "sync-ends"],
-  ]) assert.deepStrictEqual(tests.filter((test) => !picked(file).includes(test)), [], `${file} does not pick them`);
+    ["canary/skills/hub/templates/new.html", ...shared, "canary-closing-wait", "canary-doc-page", "skill-text", "walkthrough-canary"],
+    ["tools/sandbox-seeds/new/state.js", "sandbox-run"], ["tests/new.test.cjs", "channel", "git-env", "sync-ends", "test-changed"],
+  ]) for (const test of tests) if (!picked(file).includes(test)) missed.push(`${file}: ${test}`);
+  assert.deepStrictEqual(missed, [], "these are not picked");
   for (const file of ["README.md", "docs/new.png", "tools/new.cjs", "hooks-old/new.json", ".github/workflows/new.yml"]) assert.deepStrictEqual(picked(file), [], file);
   assert.ok(!picked("skills/hub/scripts/new.cjs").includes("walkthrough"), "a test of the templates is not run for a script");
   assert.deepStrictEqual(pick(["hooks/new.json"], all).unnamed, ["hooks/new.json"], "it is still said that no test names the file");
@@ -84,6 +88,8 @@ test("a test that lists a folder of the repo without a row in the table fails, a
   stopped(run("tests/statefile.test.cjs", 'list("docs");'), "statefile.test.cjs", "docs"); // its row gives it another folder
   fs.writeFileSync(path.join(repo, "tests/loaded.cjs"), 'require("node:fs").readdirSync("docs");');
   stopped(run("tests/new.test.cjs", 'require("./loaded.cjs");'), "new.test.cjs", "docs"); // a file the test loads
+  // Whoever takes the error for an empty folder hides it: a try, and globSync of Node itself. The process fails all the same.
+  for (const code of ['try { list("docs"); } catch {}', 'fs.globSync("docs/*");', 'try { fs.opendirSync("docs").closeSync(); } catch {}']) stopped(run("tests/new.test.cjs", code), "new.test.cjs", "docs");
   passes(run("tests/statefile.test.cjs", 'list("skills/hub/scripts");'), []);
   passes(run("tests/readme.test.cjs", 'list("docs");'), ["in"]); // one that always runs
   passes(run("tests/new.test.cjs", 'list("../out"); list("../out", { recursive: true }); console.log(fs.readdirSync("../out", { withFileTypes: true })[0].isDirectory()); try { list("docs/none"); } catch (e) { list("../out/in"); console.log(JSON.stringify(e.code)); }'), ["in"], ["in"], true, [], "ENOENT"); // outside the repo; an option and an error stay

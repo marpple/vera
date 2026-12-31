@@ -28,23 +28,28 @@ const path = require("node:path");
 // What these read is every guide, every template and the size of the skill: they run in a second or two.
 const ALWAYS = ["agents-md", "repo-setup", "readme", "size-budget", "template-copies"].map((name) => `tests/${name}.test.cjs`);
 
-// What each other test lists with readdirSync: a file changed or added below one of these folders is one it reads. The
-// folders are as narrow as the test's own, since some of these tests take most of a minute. A test that lists a folder
-// without a row here fails: tests/git-env.cjs, which every test loads first, stops it.
+// What each other test lists or copies, itself or through a script it starts: a file changed or added below one of these
+// folders is one it reads. The folders are as narrow as the test's own, since some of these tests take most of a minute. A
+// test that lists a folder without a row here fails: tests/git-env.cjs, which every test loads first, stops it. A copy and a
+// script get their row by hand. asPreview in tests/helpers.cjs copies skills/hub, to read named files: no row.
 const FOLDERS = {
-  "channel": ["tests"], "git-env": ["tests"], "sync-ends": ["tests"],
+  "channel": ["tests"], "git-env": ["tests"], "sync-ends": ["tests"], "test-changed": ["tests"],
   "codex": ["skills/hub/references"], "findhub": ["skills/hub/references"], "worker-model": ["skills/hub/references"],
   "allow": ["skills/hub/references", "canary/skills/hub/references"],
-  "canary": ["skills", "hooks", "canary/skills/hub", "canary/hooks"],
+  "canary": ["skills", "hooks", "canary", ".claude-plugin", "tools/canary"],
   "canary-check-turns": ["skills/hub", "canary/skills/hub"],
+  "canary-closing-page": ["canary/skills/hub/pages"], "canary-closing-view": ["canary/skills/hub/pages"],
+  "canary-closing-wait": ["canary/skills/hub/pages", "canary/skills/hub/templates"],
   "canary-doc-page": ["skills/hub/templates", "canary/skills/hub/templates"],
   "canary-item-servers": ["skills/hub", "canary/skills/hub"],
   "canary-stage-review": ["skills/hub/references", "canary/skills/hub/references"],
   "canary-talk-web": ["canary/skills/hub/references"],
-  "doctor": ["skills/hub/templates"],
+  "canary-write": ["skills/hub", "hooks", "canary", ".claude-plugin", "tools/canary"],
+  "doctor": ["skills/hub/scripts", "skills/hub/templates"],
   "manifests": ["skills", "canary/skills"],
   "no-ci": ["skills/hub/references", "canary/skills/hub/references"],
   "prune": ["skills/hub/references", "skills/hub/scripts", "canary/skills/hub/pages", "canary/skills/hub/references", "canary/skills/hub/scripts"],
+  "resume-protocol": ["skills/hub/references", "skills/hub/scripts"],
   "sandbox-run": ["skills/hub/templates", "tools/sandbox-seeds"],
   "skill-text": ["skills", "hooks", "canary/hooks", "canary/skills/hub/references", "canary/skills/hub/scripts", "canary/skills/hub/templates"],
   "statecheck": ["skills"],

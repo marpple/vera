@@ -29,18 +29,26 @@ function clearGitEnv(env = process.env) {
 process.env.VERA_TEST_PID = String(process.pid);
 
 // A test that lists a folder of this repo without its row in FOLDERS of tools/test-changed.cjs stops here: the check before
-// a push would not pick it for a file added there (#878). A file the test loads counts as the test. Not seen: `git ls-files`,
-// fs.promises, readdir with a callback, cpSync and what a script the test starts lists. Such a test gets its row by hand.
-const main = (require.main && require.main.filename) || "", list = fs.readdirSync;
-if (path.dirname(main) === __dirname && main.endsWith(".test.cjs")) fs.readdirSync = function (dir) {
-  let at = "..";
-  try { at = path.relative(path.join(__dirname, ".."), fs.realpathSync(dir)); } catch { /* the listing says what is wrong */ }
-  if (at.split(path.sep)[0] !== "..") {
-    const { ALWAYS, FOLDERS, within } = require("../tools/test-changed.cjs"), test = path.basename(main);
-    if (!ALWAYS.includes(`tests/${test}`) && !(FOLDERS[test.slice(0, -9)] || []).some((folder) => within(at, folder)))
-      throw Error(`tests/${test} lists the folder ${at || "."} of this repo: add it to the test's row in FOLDERS in tools/test-changed.cjs, so that a file changed there picks the test`);
-  }
-  return Reflect.apply(list, this, arguments);
-};
+// a push would not pick it for a file added there (#878). A file the test loads counts as the test. It fails at its end too,
+// since a caller can take the error for an empty folder, as fs.globSync does. Not seen: `git ls-files`, fs.promises, readdir
+// and opendir with a callback, cpSync and what a script the test starts lists. Such a test gets its row by hand.
+const main = (require.main && require.main.filename) || "", stopped = new Set();
+if (path.dirname(main) === __dirname && main.endsWith(".test.cjs")) for (const name of ["readdirSync", "opendirSync"]) {
+  const list = fs[name];
+  fs[name] = function (dir) {
+    let at = "..";
+    try { at = path.relative(path.join(__dirname, ".."), fs.realpathSync(dir)); } catch { /* the listing says what is wrong */ }
+    if (at.split(path.sep)[0] !== "..") {
+      const { ALWAYS, FOLDERS, within } = require("../tools/test-changed.cjs"), test = path.basename(main);
+      if (!ALWAYS.includes(`tests/${test}`) && !(FOLDERS[test.slice(0, -9)] || []).some((folder) => within(at, folder))) {
+        const said = `tests/${test} lists the folder ${at || "."} of this repo: add it to the test's row in FOLDERS in tools/test-changed.cjs, so that a file changed there picks the test`;
+        stopped.add(said);
+        throw Error(said);
+      }
+    }
+    return Reflect.apply(list, this, arguments);
+  };
+}
+process.on("exit", () => { for (const said of stopped) { console.error(said); process.exitCode = 1; } });
 
 module.exports = { clearGitEnv, cleared: clearGitEnv() };
