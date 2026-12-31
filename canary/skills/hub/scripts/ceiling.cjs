@@ -77,9 +77,9 @@ function others(hub) {
 }
 
 // For the hub in that folder: its ceiling (`named`, when the developer named one), how many workers this machine carries for it, what
-// sets that number, and the line of all this.
-function ceiling(hub, named = 0) {
-  const cores = os.cpus().length, half = Math.max(2, Math.floor(cores / 2)), memory = available(), own = atWork(hub), { workers, hubs } = others(hub);
+// sets that number, and the line of all this. `own`: how many of its own workers have their memory already, for a caller that knows them.
+function ceiling(hub, named = 0, own = atWork(hub)) {
+  const cores = os.cpus().length, half = Math.max(2, Math.floor(cores / 2)), memory = available(), { workers, hubs } = others(hub);
   const all = [{ carries: half, by: "the cores", why: `half of ${cores} cores, at least 2` }];
   if (memory !== null) all.push({ carries: own + Math.floor((memory - KEEP) / WORKER), by: "the memory",
     why: `${Math.floor(memory * 10) / 10} GB of memory are free${own ? ` beside the ${own} worker${own === 1 ? "" : "s"} at work here` : ""}, of which ${KEEP} GB stay for the hub and the developer, and a worker takes ${WORKER} GB` });

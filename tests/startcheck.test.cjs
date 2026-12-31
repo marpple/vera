@@ -316,7 +316,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   function crowded(t, busy, top = {}) {
     const h = setup(t), ids = ["A1", "A2", "A3"].slice(0, busy);
     h.state({}, { workerCapBy: "machine", workers: ids.map(id => ({ item: id, tone: "active" })), ...top }, [...ids.map(id => lane(item(id, "active"))), lane(item("G1", "todo")), lane(item("F1", "todo"))]);
-    h.sees = (seen = ids, ago = 0) => h.live({ workers: Object.fromEntries(seen.map(id => [id, { at: at(), state: "working" }])) }, ago);
+    h.sees = (seen = ids, ago = 0, more = {}, quiet = 0) => h.live({ workers: Object.fromEntries(seen.map(id => [id, { at: new Date(Date.now() - quiet).toISOString(), state: "working" }])), ...more }, ago);
     h.sees();
     // Another hub on this machine with n workers at work.
     h.beside = n => {
@@ -409,6 +409,22 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     h.sees(["A1", "A2", "A3"], 301000);
     assert.strictEqual(h.places(), "places: 1 of 4 free; taken by A1, A2, A3; next: G1, F1");
     assert.deepStrictEqual(h.start(), GO("G1"));
+    h.forget();
+    // Nor does one that runs and could not ask Orca: it writes a new time over its last list, which is empty after it started again.
+    h.sees([], 0, { workersStale: true });
+    assert.strictEqual(h.places(), "places: 1 of 4 free; taken by A1, A2, A3; next: G1, F1");
+    assert.deepStrictEqual(h.start(), GO("G1"));
+  });
+
+  test(`${channel}: a worker of its own that has been quiet for days still has its memory, which is not taken off twice`, t => {
+    const h = crowded(t, 1), DAY = 24 * 3600000;
+    h.sees(["A1"], 0, {}, 3 * DAY);
+    h.memory(4.5);
+    assert.match(h.places(), /^places: 1 of 4 free; [^\n]*; machine: it carries 2 workers for this hub now, and 1 is at work or about to start: 4\.5 GB of memory are free beside the 1 worker at work here, /);
+    assert.deepStrictEqual(h.start(), GO("G1"));
+    h.forget();
+    h.memory(3.9);
+    assert.strictEqual(h.start()[0], 1, "and no more room than there is");
   });
 
   test(`${channel}: a PR that GitHub does not show open on the item's branch holds the item`, t => {

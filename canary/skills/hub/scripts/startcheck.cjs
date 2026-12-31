@@ -24,7 +24,8 @@
 // places are the fewer of the two, and never none while no worker of the hub is at work or about to start. Every place taken
 // counts, so a start under way, whose memory no reading shows yet, takes its share. The machine decides nothing when:
 //   - state.js does not say `workerCapBy: "machine"`: the developer named the number, or the hub is from before that field.
-//   - live.js is older than LIVE_MS or not there: which workers have their memory already is then unknown.
+//   - live.js is older than LIVE_MS or not there, or its sync could not read the workers (`workersStale`): which of them have their
+//     memory already is then unknown. One the sync lists with a sign of life has it, however long ago that was.
 //   - the memory cannot be read: the other hubs and the cores still decide.
 // Exit 0: one "ok:" line. "<id> waits for no unmerged item: it starts from <baseBranch>", or "<id> can stack on <dep> (#<n>)
 //   at <S>: ...", S being the head GitHub shows for the PR of its one unmerged dependency. S is the dependency's `reviewHead`,
@@ -90,14 +91,17 @@ function read() {
   try { given = JSON.parse(fs.readFileSync(STARTS, "utf8")).ok; } catch {}
   const oks = Object.entries(given && typeof given === "object" ? given : {}).filter(([k, at]) => status.get(k) === "todo" && !found[k] && Number.isFinite(at) && at <= now && now - at < HOLD_MS);
   const { free, next } = capacity(state, found);
-  return { state, lanes, items, rows, live, seen, found, oks, now, free, next, cap: Number(state.workerCap) || 0, archive: plan.archive(hub) };
+  // The hub's own workers at work whose memory a reading of the machine holds, or null when the sync could not tell.
+  const listed = seen.workers && typeof seen.workers === "object" ? seen.workers : {}, atWork = [...live.filter(w => w.tone === "active").map(w => String(w.item)), ...Object.keys(found).filter(k => status.get(k) !== "merged")];
+  const own = seen.at && !seen.workersStale ? [...new Set(atWork)].filter(k => listed[k] && listed[k].at).length : null;
+  return { state, lanes, items, rows, live, seen, own, found, oks, now, free, next, cap: Number(state.workerCap) || 0, archive: plan.archive(hub) };
 }
 // The places left for `id`, or for any item: the free ones, less the `ok:` lines of other items, and no more than the machine
 // carries beside the workers at work or about to start (`machine` says so when that is fewer). It is read only where that can matter.
 const room = (r, id) => {
   const others = r.oks.filter(([k]) => k !== id), left = r.free - others.length, busy = r.cap - left;
-  if (left <= 0 || r.state.workerCapBy !== "machine" || !r.seen.at) return { others, left, machine: "" };
-  const { carries, why } = r.carried = r.carried || ceiling(hub);
+  if (left <= 0 || r.state.workerCapBy !== "machine" || r.own === null) return { others, left, machine: "" };
+  const { carries, why } = r.carried = r.carried || ceiling(hub, 0, r.own);
   if (carries - busy >= left) return { others, left, machine: "" };
   return { others, left: carries - busy, machine: `it carries ${carries} worker${carries === 1 ? "" : "s"} for this hub now, and ${busy || "none"} ${busy > 1 ? "are" : "is"} at work or about to start: ${why}` };
 };
