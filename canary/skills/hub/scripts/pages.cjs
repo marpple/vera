@@ -9,13 +9,13 @@
 //   <!--SHEETS-->     every <style> sheet of the dashboard, in its order
 //   <!--ICONS-->      the svg si-set, the signs the dashboard draws with
 //   <!--MARK-->       the strip over the dashboard's header, where a preview says its name and its version
-//   <!--DATA-->       { lang, repo, report } as JSON: the language and the repo of state.js, and the whole of <hub folder>/report.json (report.cjs)
+//   <!--DATA-->       { lang, repo, asked, report } as JSON: the language and the repo of state.js, the hash of what the page asks (asked.cjs), and the whole of <hub folder>/report.json (report.cjs)
 // Exit 0: "ok: <page>.html".
 // Exit 2: "cannot build: <reason>"; no file changed. Each part that is missing, or there more often than it should be, is named, and so is a place,
 //   and each field that the hub has still to write in report.json. Whether what it wrote still fits its records is for report.cjs to say.
 const fs = require("node:fs");
 const path = require("node:path");
-const { run, writeTemp, rename } = require("./statefile.cjs");
+const { run, writeTemp, rename } = require("./statefile.cjs"), { asked } = require("./asked.cjs");
 
 const SKILL = path.join(__dirname, "..");
 // The parts by their place: what each is called, how it begins in the dashboard, and whether there may be several.
@@ -50,7 +50,7 @@ function data(hub) {
     else r[key].forEach((e, i) => { const none = Object.keys(fields).filter(f => !fields[f](e[f], e)); if (none.length) open.push(`${none.join(", ")} of ${key} ${i + 1}`); });
   }
   if (open.length) cannot(`report.json is not finished (${open.join(", ")}): run report.cjs until it prints ok:`);
-  return JSON.stringify({ lang: lang === "en" ? "en" : "ko", repo: repo || "", report }).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return JSON.stringify({ lang: lang === "en" ? "en" : "ko", repo: repo || "", asked: asked(report), report }).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 function main() {
