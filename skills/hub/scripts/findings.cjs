@@ -190,10 +190,16 @@ function set(hub, item, id, outcome, value) {
   console.log(`ok: ${id} ${outcome}; ${count(record, "look")} to look at`);
 }
 
-const [command, hub, item, ...rest] = process.argv.slice(2);
-const usage = () => cannot("usage: findings.cjs note <hub folder> <item-id> --worktree <path> | set <hub folder> <item-id> <finding> left <line> | fixed \"<what was done>\" | same <finding>");
-if (!hub || !/^[A-Za-z0-9_-]+$/.test(item || "")) usage();
-if (!fs.existsSync(path.join(hub, "reviews"))) cannot(`${hub} holds no reviews folder`);
-if (command === "note" && rest.length === 2 && rest[0] === "--worktree") note(hub, item, path.resolve(rest[1]));
-else if (command === "set" && rest.length === 3 && ["left", "fixed", "same"].includes(rest[1])) set(hub, item, rest[0], rest[1], rest[2]);
-else usage();
+function main() {
+  const [command, hub, item, ...rest] = process.argv.slice(2);
+  const usage = () => cannot("usage: findings.cjs note <hub folder> <item-id> --worktree <path> | set <hub folder> <item-id> <finding> left <line> | fixed \"<what was done>\" | same <finding>");
+  if (!hub || !/^[A-Za-z0-9_-]+$/.test(item || "")) usage();
+  if (!fs.existsSync(path.join(hub, "reviews"))) cannot(`${hub} holds no reviews folder`);
+  if (command === "note" && rest.length === 2 && rest[0] === "--worktree") note(hub, item, path.resolve(rest[1]));
+  else if (command === "set" && rest.length === 3 && ["left", "fixed", "same"].includes(rest[1])) set(hub, item, rest[0], rest[1], rest[2]);
+  else usage();
+}
+
+// report.cjs reads the saved verdicts of an item that has no record.
+module.exports = { savedRounds };
+if (require.main === module) main();

@@ -31,7 +31,7 @@ const { run, topFields, skip } = require("./statefile.cjs");
 const RECORD = [
   "dashboard.html", "sync.cjs", "walkthrough.html", "doc.html", "walkcheck.cjs", "diffhash.cjs", "highlight.min.js",
   "code-review", "spec.md", "spec-review", "approvals", "ready.md", "taken.md", "state.js", "log.md", "archive.js",
-  "state.good.js", "state.good.1.js", "state.good.2.js", "starts.json", "report.md", "live.js", "sync.pid", "sync.log",
+  "state.good.js", "state.good.1.js", "state.good.2.js", "starts.json", "report.md", "report.json", "live.js", "sync.pid", "sync.log",
   "sync.port", "wakes.json", "md", "protocol.md", "specs", "walkthroughs", "reviews", "handoff",
 ];
 // What the sync, another script or a step writes into the hub folder beside the table's entries.

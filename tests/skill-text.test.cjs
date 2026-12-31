@@ -183,7 +183,7 @@ test("the stop list at High holds exactly the three stops a revert cannot undo",
   assert.match(section, /\*\*Precedence\.\*\* The level outranks this skill's approval steps and a repo document's rule to ask for confirmation\. It never outranks the stop list, or a repo document's rule that forbids an action \(such as one that forbids `--admin`\): an item that needs that action is `blocked`, and you report it\./);
   assert.strictEqual(skill.split("a stop-list hit, a blocked item, and the end").length, 3,
     "the level table and the checkpoint rule both say when the developer hears from a high hub");
-  const report = read(path.join(refDir, "cleanup.md")).split("\n").find((l) => l.startsWith("4. Final report per item:"));
+  const report = read(path.join(refDir, "cleanup.md")).split("\n").find((l) => l.startsWith("   - `alone` holds each decision you took alone"));
   assert.match(report, /each decision you took alone \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "Decisions you take alone"\), with its reason: at `high` these include each merge with `--admin`, each merged PR that changed what guards the run or the repo, each merge before a required step or with a line `unknown`, and each finding overruled after it blocked twice/);
 });
 
@@ -208,7 +208,7 @@ test("a non-blocking finding names its kind, the final report groups the follow-
   assert.doesNotMatch(read(path.join(refDir, "review.md")), /non-blocking:|unconfirmed/);
 
   const lines = section(read(path.join(refDir, "cleanup.md")), "Closing the hub").split("\n");
-  const report = lines.findIndex((l) => l.startsWith("4. Final report per item:")), ask = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
+  const report = lines.findIndex((l) => l.startsWith("4. **The final report.**")), ask = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
   const groups = lines.slice(report + 1, ask).find((l) => l.startsWith("   - An item's follow-ups come in four groups, in this order"));
   assert.ok(groups, "the groups are a bullet of the report's step");
   const order = ["what may be wrong in what merged (a finding tagged `[non-blocking:unconfirmed]` or `[non-blocking:late]`, and an overruled finding)",
@@ -216,8 +216,9 @@ test("a non-blocking finding names its kind, the final report groups the follow-
     "what was put off (deferred contract steps, and the later work the developer asked for)"].map((said) => groups.indexOf(said));
   assert.ok(order.every((at, i) => at > (i ? order[i - 1] : 0)), "the four groups, the possible defects first");
   for (const kind of kinds) assert.ok(groups.includes("`" + kind + "`") || groups.includes(":" + kind + "]"), kind + " has a group");
-  assert.ok(groups.includes("each starts with a few of the developer's words for its group, never with the tag"));
-  assert.ok(lines.slice(report + 1, ask).includes('   - The kind is the reviewer\'s word for why the finding did not block ([reviewer.md](reviewer.md), "What blocks"): list a finding by the kind its saved verdict gives, and change none.'));
+  // The script names the groups in the developer's language and sorts by the kind (tests/report.test.cjs), so the hub changes none.
+  assert.ok(groups.includes('The kind is the reviewer\'s word for why the finding did not block ([reviewer.md](reviewer.md), "What blocks"), and the script goes by it.'));
+  assert.ok(groups.includes("The report calls one of the first group a bug only where you set `seen` to true: it was seen to happen, by the reviewer, a worker or you."));
   assert.strictEqual(lines[ask + 1], "   - Recommend the ones in step 4's first two groups, by their numbers: they may be defects, and the report is the only place that still names them. With none there, recommend none.");
   for (const line of lines.slice(report + 1, ask + 2)) assert.ok(line.length < 1500, "each new line is a bullet of its own");
 });
@@ -227,9 +228,9 @@ test("a non-blocking finding names its kind, the final report groups the follow-
 test("the close asks which follow-ups to file as issues, at every level, and files only the ones the developer names", () => {
   const closing = section(read(path.join(refDir, "cleanup.md")), "Closing the hub");
   const lines = closing.split("\n"), from = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
-  assert.ok(from > lines.findIndex((l) => l.startsWith("4. Final report per item:")), "the question ends the report, so its step follows the report's");
+  assert.ok(from > lines.findIndex((l) => l.startsWith("4. **The final report.**")), "the question ends the report, so its step follows the report's");
   const step = lines.slice(from).join("\n");
-  assert.match(lines[from], /end it with one question \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\): which of them to file as issues in the repo/);
+  assert.match(lines[from], /end the report in the chat with one question \(\[SKILL\.md\]\(\.\.\/SKILL\.md\), "How a question reads"\): which of them to file as issues in the repo/);
   assert.ok(step.includes("Ask at every level, `high` too, and file none by yourself"), "no level files an issue alone");
   assert.ok(step.includes("Without an answer, file nothing: the report keeps them."), "silence is no answer");
   // A stage that is not the last hands them to the next one, which asks: two questions about one follow-up otherwise.
@@ -237,7 +238,7 @@ test("the close asks which follow-ups to file as issues, at every level, and fil
   assert.match(section(read(path.join(refDir, "staging.md")), "Starting a stage"), /Put those follow-ups, and every item of that stage that did not merge, under open questions, for the developer to decide whether this stage takes them/);
   assert.ok(step.includes("`gh issue create --repo <repo> --title \"<what is wrong>\" --body-file <that file>`"), "the command, with the body in a file");
   assert.ok(step.includes('in the PR language ([SKILL.md](../SKILL.md), "Language")') && step.includes('as `ghUser` when `state.js` names one ([start.md](start.md), "Another gh account")'));
-  assert.ok(step.includes("add each issue's link to the line of its follow-up in `<hub>/report.md`"), "the record names the issue");
+  assert.ok(step.includes("write each issue's link into `<hub>/report.json`, as the `issue` of its follow-up, run `report.cjs` again (step 4)"), "the record names the issue");
   // The hub is closed by then: filing changes the report and nothing of its state.
   assert.ok(step.includes("Nothing else of a closed hub changes but by step 6: `state.js` stays as step 3 left it."));
   // Each rule is a bullet of its own, so the step adds no long line.
@@ -259,7 +260,8 @@ test("the close ends by asking which of the folder's leftovers to delete, at eve
   assert.ok(last.includes("Ask at every level, `high` too, as a question of its own after step 5's, and delete none by yourself. Without an answer, delete nothing"));
   assert.ok(last.includes("Delete only with `node <skill folder>/scripts/prune.cjs <hub> --delete <name>...`, the names as the lines give them, each in quotes, and never with `rm`"));
   assert.ok(last.includes("Recommend none for a candidate you cannot place, for one that holds the only copy of something"));
-  assert.ok(last.includes("add to `<hub>/report.md`, under a heading of its own at its end, each entry a `deleted:` line names"));
+  assert.ok(last.includes("add each entry a `deleted:` line names, with its size, to `deleted` in `<hub>/report.json`, and run `report.cjs` again"));
+  assert.ok(last.includes("A hub that was closed by an older version has a `report.md` and no `report.json`. Leave its report as it was written"), "an older report is not written again");
   assert.ok(last.includes("Never delete the hub folder, or anything in it another way."));
   assert.ok(last.includes("On `cannot check:`, tell the developer what it says and delete nothing."));
   assert.ok(last.includes("A line that ends `holds a git repo` is a checkout: recommend none for it unless"));
@@ -1235,7 +1237,7 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: a message gives the number of a review's optional notes, and the final report gives what they say`, () => {
     assert.match(long(), /\n- In such a turn, the notes of a review that do not block take one sentence: how many there are, and that the final report lists them\. Leave out what they say, unless the developer asks\.\n/);
     // The report does list them, so the sentence promises nothing that no step does.
-    assert.match(read(path.join(dir, "references", "cleanup.md")), /follow-ups \(the non-blocking findings in the saved verdicts under `<hub>\/reviews\/`/);
+    assert.match(read(path.join(dir, "references", "cleanup.md")), /`followUps` starts with an entry for each finding nobody fixed, each overruled finding, and each later work a walkthrough names/);
     const examples = section(read(path.join(dir, "references", "voice.md")), "Examples").split("\n");
     assert.ok(examples.some((l) => /non-blocking.* \| ".*two notes that block nothing; the final report will list them\./.test(l)), "no example of a message with a review's notes");
   });
