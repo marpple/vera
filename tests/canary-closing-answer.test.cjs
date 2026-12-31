@@ -340,18 +340,26 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: from a press on all to report.md, and an open page shows what became of its answers once the hub took them, the link of a filed issue too, as does a tab that sent nothing`, async t => {
-    const h = await hub(t, root), live = await until("the sync to take the close", () => h.live().asked && h.live()), url = "https://example.com/issues/10", send = { live, reply: async (u, o) => { const r = await fetch(u, { ...o, headers: { origin: "null" } }); return [r.status, await r.json()]; } }, at = await open(h, send), other = await open(h, { live });
-    await at.press(1, "pick", 1); await at.press(0, "all"); await at.press(0, "send");
+    const h = await hub(t, root), live = await until("the sync to take the close", () => h.live().asked && h.live()), url = "https://example.com/issues/10", send = { live, reply: async (u, o) => { const r = await fetch(u, { ...o, headers: { origin: "null" } }); return [r.status, await r.json()]; } }, at = await open(h, send), other = await open(h, { live }), late = await open(h, { live, reply: async (...a) => { const r = await send.reply(...a); late.p.set({ live: h.live() }); return no = r; } });
+    let no;
+    await at.press(1, "pick", 1); await at.press(0, "all"); await at.press(0, "send"); await until("the answer in live.js", () => h.live().answers.length);
+    await late.press(1, "pick", 0); await late.press(2, "pick", 1); await late.press(0, "send"); await until("the refusal", () => no); await late.p.settle();
+    assert.deepEqual([no[1].why, late.gave(1, 2), late.line()], ["sent", [OWN, TOOK], at.line()], "what the sync refused is not shown as given: the page shows what it has");
     const [a] = await until("the answer to be saved", () => h.saved().length && h.feedback()), shows = async (page, live, state) => { page.p.set({ live, state }); await page.p.tick(); return [page.gave(1, 2), /href="https:\/\/example\.com\/issues\/10"/.test(page.li(2)), page.p.html().includes("data-do")]; };
     assert.equal("became" in h.live(), false, "nothing of it while the hub still waits");
     // As the hub goes on: the answers into the report, its edit, the issue, the report again, the close.
     assert.deepEqual([a.answers, h.build("--answers", a.id), h.read("report.json").followUps.map(e => e.answer?.by)], [[...said([1, LATER]), ...said([2, FIX, "", "recommended"])], OK, ["self", "recommended", undefined]]);
     assert.match(fs.readFileSync(h.at("report.md"), "utf8"), /\n1\. First: x \*\*Decided:\*\* Decide later\n2\. Second: x \*\*Decided, as recommended:\*\* Fix it/);
     h.write({ closing: { left: 0 } }); h.run("sync.cjs", "--answered", a.id);
+    assert.deepEqual(await shows(at, { ...h.live(), became: undefined }, { closing: { left: 0 } }), [[OWN, TOOK], false, false], "until the sync says what became of them, it is what was sent");
     h.edit(r => { r.followUps[1].issue = url; }); h.build();
     const now = await until("the link in live.js", () => h.live()?.became?.[1].issue && h.live());
     assert.deepEqual(now.became, [{ n: 1, title: "First", issue: "", answer: { option: LATER, by: "self", note: "" } }, { n: 2, title: "Second", issue: url, answer: { option: FIX, by: "recommended", note: "" } }, { n: 3, title: "Filed", issue: "https://example.com/issues/9" }]);
     for (const page of [at, other]) for (const closed of [false, true]) assert.deepEqual(await shows(page, now, { closing: { left: 0 }, closed }), [[OWN, TOOK], true, false], `closed: ${closed}`);
+    // They change one in the chat, as the page tells them to: each open page shows that one, over what it sent and what the sync still lists.
+    assert.equal(h.chat(JSON.stringify([{ n: 1, title: "First", option: FIX, by: "self", note: WORDS }])), OK);
+    const then = await until("the changed answer in live.js", () => h.live()?.became?.[0].answer.option === FIX && h.live());
+    for (const page of [at, other, late]) for (const answers of [[], a]) for (const closed of [false, true]) assert.deepEqual((await shows(page, { ...then, answers: [].concat(answers) }, { closing: { left: 0 }, closed }))[0], [`${SAME} ${WORDS}`, TOOK], `changed in the chat, closed: ${closed}`);
     // It is about the report the page was built from: one with another question under that number changes nothing there.
     assert.equal((await shows(at, { ...now, became: [{ ...now.became[1], title: "Another", issue: "https://example.com/issues/11" }] }, { closing: { left: 0 } }))[1], true);
     h.write({ closing: { left: 0 }, closed: true });

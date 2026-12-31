@@ -1,9 +1,9 @@
 diff --git a/skills/hub/pages/closing.html b/skills/hub/pages/closing.html
 new file mode 100644
-index 0000000..21492f9
+index 0000000..97638c0
 --- /dev/null
 +++ b/skills/hub/pages/closing.html
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,329 @@
 +<!doctype html>
 +<html lang="en" data-phase="close">
 +<head>
@@ -59,6 +59,7 @@ index 0000000..21492f9
 +/* what takes the hub's recommendation, for one question on its folded line, for a group on its band, and for all that is left beside the page's own button; the same place takes the last such press back */
 +.rec-b { flex: none; padding: 6px 14px; border: 1.5px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text); font: 700 var(--f14, 14px)/1.4 var(--sans); white-space: nowrap; cursor: pointer; } .rec-b:is(:hover, :focus-visible) { border-color: var(--ph); color: var(--ph); } .rec-b:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; } .rec-b:disabled { opacity: .4; border-color: var(--text-3); color: var(--text); cursor: not-allowed; }
 +ol.todo.todo.todo.todo > li.dz > .request-body:has(> .rec-b) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; > .rec-b { grid-area: 1 / 2 / span 2; align-self: center; } } .gb .rec-b { margin: -3px 0; }
++@media (max-width: 600px) { ol.todo.todo.todo.todo > li.dz > .request-body:has(> .rec-b) { grid-template-columns: minmax(0, 1fr); > .rec-b { grid-area: auto; justify-self: start; } } } /* there it would leave the recommendation less than a word's width */
 +.dock .rec-w { margin-left: auto; } .rec-w .rec-b { padding: 9px 18px; border-color: var(--ph); color: var(--ph); font: 800 15px/1.4 var(--sans); } .rec-w .rec-b:hover { background: var(--ph); color: var(--on-solid); } .rec-w .rec-b[data-do="back"] { border-color: var(--line); color: var(--text-2); } .rec-w .rec-b[data-do="back"]:is(:hover, :focus-visible) { border-color: var(--ph); background: none; color: var(--ph); } .dock p small { display: block; font: 400 13px/1.4 var(--sans); color: var(--text-3); }
 +html[data-view="s"] { .gb .rec-b { padding: 4px 11px; font-size: 13px; } .rec-w .rec-b { padding: 6px 14px; font-size: 14px; } } @media (max-width: 600px) { .dz .rec-b, .gb .rec-b { padding: 5px 11px; } .rec-w .rec-b { padding: 6px 12px; font-size: 14px; } }
 +/* decided: its stub holds a check, and so does the rail once nothing waits */
@@ -123,12 +124,13 @@ index 0000000..21492f9
 +// What the hub and its sync say now, read as the dashboard reads them: `asked` in live.js is the report the sync takes the decisions for.
 +let S = null, L = null, way = null, sent = null, old = false, busy = false, fail = "", now = 0;
 +const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
++const became = e => (L?.became || []).find(b => b.n === e.n && b.title === e.title); // what became of a question since this page was built, once the hub has the answers: over what was sent, since they may have changed it in the chat
 +const read = async () => {
 +  const [s, l] = await Promise.all([load("state.js", "HUB_STATE"), load("live.js", "HUB_LIVE")]);
 +  if (s?.closing && S && !S.closing) sent = null; // it did more work first, and waits anew
 +  if (l?.walk) way = { walk: l.walk, asked: l.asked, answers: l.answers, until: performance.now() + 12000 };
 +  S = s || S; L = l && !l.walk && performance.now() < way?.until ? { ...l, ...way } : l || L; // nothing: a file that is being written, or a server that ended with its hub; what was read before still holds. No walk: a sync that starts and does not listen yet, for a reading or two
-+  for (const b of L?.became || []) { const e = R.followUps.find(e => e.n === b.n && e.title === b.title); if (e) Object.assign(e, { issue: b.issue, answer: b.answer }); } // what became of each question since this page was built, once the hub has the answers
++  for (const e of R.followUps) { const b = became(e); if (b) Object.assign(e, { issue: b.issue, answer: b.answer }); }
 +};
 +const away = () => S?.closing && !S.closed && L?.hubSession?.state === "stalled" && L.hubSession.cause === "gone" && Date.now() - Date.parse(L.at) < 120000 ? T.away : ""; // as the dashboard says it, from the same data: nobody takes an answer until a new session does
 +const out = () => sent || (Array.isArray(L?.answers) ? L.answers : []).find(a => a?.kind === "close" && a.answers && (!a.shownHash || a.shownHash === asked))?.answers;
@@ -137,7 +139,7 @@ index 0000000..21492f9
 +// or on all answered it, and this is how it stood before. The other tabs of the page write the same draft: meet() takes what they decided meanwhile, before every press, so that none goes over it. A browser that keeps nothing has this tab alone.
 +const KEY = `vera-close-${location.pathname}`; let said = {}, draft = () => { try { const kept = JSON.parse(localStorage.getItem(KEY)); return kept.asked === asked && kept.said || {}; } catch { return {}; } };
 +const meet = () => { said = { ...said, ...draft() }; }, keep = more => { said = { ...said, ...more }; try { localStorage.setItem(KEY, JSON.stringify({ asked, said })); } catch { draft = () => ({}); } }; meet();
-+const asks = R.followUps.filter(e => !e.issue), answer = e => mode() !== "take" ? (out() || []).find(a => a.n === e.n) || e.answer : !said[e.n]?.option ? e.answer : said[e.n].open ? null : said[e.n], left = () => asks.filter(e => !answer(e));
++const asks = R.followUps.filter(e => !e.issue), answer = e => mode() !== "take" ? became(e)?.answer || (out() || []).find(a => a.n === e.n) || e.answer : !said[e.n]?.option ? e.answer : said[e.n].open ? null : said[e.n], left = () => asks.filter(e => !answer(e));
 +const free = of => of.filter(e => !answer(e) && !said[e.n]?.note?.trim()), lately = () => asks.filter(e => said[e.n]?.last); // what a press on several would answer: words without an answer are the developer's own, and may say the opposite
 +
 +// A decision. Its number is the one report.md and the hub's question in the chat go by.
