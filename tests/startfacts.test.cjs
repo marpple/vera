@@ -10,9 +10,11 @@ const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
 const { execFile, execFileSync } = require("node:child_process");
+const { until } = require("./helpers.cjs");
 
 const GIT = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
 const SHA = "a1b2c3d4".repeat(5), FACTS = ["account", "agents", "startBranch", "head", "folder", "ci", "pullRequests", "vera"];
+const NO_LOGIN = '*"auth token"*) echo "no oauth token found for that host" >&2; exit 1 ;;'; // what gh says of a host it has no login for
 const say = value => `/bin/cat <<'EOT'\n${typeof value === "string" ? value : JSON.stringify(value)}\nEOT`;
 const text = body => ({ name: "", object: { text: body, isTruncated: false } }), repository = value => ({ data: { repository: value } });
 const pull = (number, files = ["a.js"], more = {}) => ({ number, title: `Change ${number}`, author: { login: "kim" }, headRefName: `b${number}`, changedFiles: files.length, files: { nodes: files.map(f => ({ path: f })) }, ...more });
@@ -25,8 +27,10 @@ const GH = {
   head: ['*"/commits?"*', say([{ sha: SHA, commit: { message: "Keep the total (#38)\n\nMore.", committer: { date: "2027-01-01T00:00:00Z" } } }])],
   rules: ['*"/rules/branches/"*', say([{ type: "deletion" }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "test" }] } }, { type: "workflows", parameters: { workflows: [{ path: "audit.yml" }] } }])],
   classic: ['*"/branches/"*', say({ protection: { enabled: true, required_status_checks: { enforcement_level: "everyone", contexts: ["lint", "test"] } } })],
-  workflows: ["*.github/workflows*", say(repository({ object: { entries: [{ ...text("on:\n  pull_request:\n  push:\n"), name: "ci.yml" }, { ...text("on: push # not pull_request\njobs: {}\n"), name: "ship.yml" },
-    { ...text("'on': [push, pull_request]\n"), name: "list.yaml" }, { ...text("on:\n- push\n- pull_request_target\n"), name: "rows.yml" }, { ...text("on: pull_request_review\nenv:\n  pull_request: 1\n"), name: "review.yml" }, { ...text("on: pull_request"), name: "README.md" }] } }))],
+  workflows: ['*" e=refs/heads/main:.github/workflows"*', say(repository({ object: { entries: [{ ...text("on:\n  pull_request:\n  push:\n"), name: "ci.yml" }, { ...text("on: push # not pull_request\njobs: {}\n"), name: "ship.yml" },
+    { ...text("'on': [push, pull_request]\n"), name: "list.yaml" }, { ...text("on:\n- push\n- pull_request_target\n"), name: "rows.yml" }, { ...text("on: pull_request_review\nenv:\n  pull_request: 1\n"), name: "review.yml" }, { ...text("on: pull_request"), name: "README.md" },
+    ...["on:\n  workflow_dispatch:\n    inputs:\n      pull_request:\n        type: string\n", "on:\n  workflow_call:\n    inputs: { pull_request: { type: string } }\n", "on:\n  push:\n    branches: [main, pull_request]\n", "on: { push: { branches: [main, pull_request] } }\n"].map((on, i) => ({ ...text(on), name: `not${i}.yml` })),
+    ...["on: { push: { branches: [main] }, pull_request: {} }\n", "on:\n  [push,\n   pull_request]\njobs: {}\n"].map((on, i) => ({ ...text(on), name: `flow${i}.yml` }))] } }))],
   runs: ['*"/actions/runs?"*', say({ total_count: 2, workflow_runs: [runOf("fork", "failure", { head_repository: { id: 2 } }), runOf("ci", "success")] })],
   pulls: ["*pullRequests*", say(repository({ pullRequests: { totalCount: 2, nodes: [pull(41), pull(40, ["b.js", "c d.js"], { author: null })] } }))],
 };
@@ -40,7 +44,7 @@ const WELL = {
   startBranch: { ok: true, name: "main", exists: true },
   head: { ok: true, sha: SHA, short: "a1b2c3d", subject: "Keep the total (#38)", pr: 38, at: "2027-01-01T00:00:00Z" },
   folder: { ok: true, branch: "mine", tracked: 1, untracked: 2, unpushed: 1 },
-  ci: { ok: true, required: ["test", "audit.yml", "lint"], workflows: ["ci.yml", "list.yaml", "rows.yml"], lastRun: { name: "ci", conclusion: "success", at: "2027-01-01T01:00:00Z" } },
+  ci: { ok: true, required: ["test", "audit.yml", "lint"], workflows: ["ci.yml", "list.yaml", "rows.yml", "flow0.yml", "flow1.yml"], lastRun: { name: "ci", conclusion: "success", at: "2027-01-01T01:00:00Z" } },
   pullRequests: { ok: true, count: 2, cut: false, limit: 50, list: [{ number: 41, title: "Change 41", author: "kim", branch: "b41", files: ["a.js"], filesCut: false }, { number: 40, title: "Change 40", author: "ghost", branch: "b40", files: ["b.js", "c d.js"], filesCut: false }] },
 };
 
@@ -70,7 +74,7 @@ for (const [channel, folder] of [["stable", "skills/hub"], ["canary", "canary/sk
   function facts({ gh = {}, args = [repo], env = {}, ...tools } = {}) {
     const bin = path.join(dir, `bin${++made}`), calls = Object.entries(GH).map(([name, [match, body]]) => `${match}) ${gh && gh[name] || body}\n;;`);
     fs.mkdirSync(bin);
-    for (const [name, body] of Object.entries({ ...TOOLS, gh: gh && `case "$*" in\n${gh.first || ""}\n${calls.join("\n")}\n*) exit 9 ;; esac`, ...tools })) if (body !== null) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    for (const [name, body] of Object.entries({ ...TOOLS, gh: gh && `case "$*" in\n${gh.first || NO_LOGIN}\n${calls.join("\n")}\n*) exit 9 ;; esac`, ...tools })) if (body !== null) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     const latest = `${url}${OWN}`;
     return new Promise(done => execFile(process.execPath, [SCRIPT, ...args], { env: { PATH: bin, HOME: dir, VERA_LATEST_URL: latest, VERA_CANARY_LATEST_URL: latest, ...env }, timeout: 40000 }, (e, stdout, stderr) => {
       let json = {};
@@ -168,6 +172,17 @@ for (const [channel, folder] of [["stable", "skills/hub"], ["canary", "canary/sk
       const r = await facts({ args: [other], ...over });
       assert.deepEqual([r.code, r.json.account?.ok], [code, code ? undefined : true], remote);
     }
+    execFileSync(GIT, ["-C", other, "config", "remote.origin.url", "https://github.com/acme/app.git"]); execFileSync(GIT, ["-C", other, "config", "remote.origin.partialclonefilter", "blob:none"]);
+    assert.equal((await facts({ args: [other] })).json.account?.ok, true, "a partial clone");
+    // Whether a host is GitHub's cannot be told: that is no "not on GitHub", and what needs no gh is read all the same.
+    execFileSync(GIT, ["-C", other, "config", "remote.origin.url", "git@git.corp.example:acme/app.git"]);
+    const box = { CODEX_SANDBOX: "seatbelt" }, short = { STARTFACTS_TIMEOUT_MS: "3000" }, no = { gh: { first: NO_LOGIN } }, hangs = { gh: { first: `*) ${HANGS} ;;` } }, named2 = "echo hostname git.corp.example";
+    await Promise.all([[{ gh: null, ssh: named2 }, /gh is not installed$/], [{ ...hangs, env: short, ssh: named2 }, /gh did not answer/], [{ gh: { first: `*) ${FAILS} ;;` }, ssh: named2 }, /gh failed$/], [{ ...no, env: box, ssh: named2 }, /inside Codex's sandbox/],
+      [no, /ssh is not installed$/], [{ ...no, ssh: HANGS, env: short }, /ssh did not answer/], [{ ...hangs, ssh: HANGS, env: short }, /did not answer/]].map(async ([over, why]) => {
+      const { code, json } = await facts({ args: [other], ...over });
+      assert.deepEqual([code, FACTS.filter(f => json[f]?.ok)], [0, ["agents", "folder", "vera"]], String(why));
+      for (const f of ["account", "startBranch", "head", "ci", "pullRequests"]) assert.match(json[f].why, why);
+    }));
     const sandboxed = { env: { CODEX_SANDBOX: "seatbelt" } };
     await harmed({ ...sandboxed, gh: { head: FAILS } }, { head: /inside Codex's sandbox/ }, "gh in the sandbox");
     await harmed({ ...sandboxed, claude: say({ loggedIn: false }) }, { agents: /inside Codex's sandbox/ }, "a sign-in the sandbox may hide");
@@ -185,6 +200,12 @@ for (const [channel, folder] of [["stable", "skills/hub"], ["canary", "canary/sk
   test(`${channel}: a tool that hangs harms its own facts, and all of them together end in time`, async () => {
     const short = { STARTFACTS_TIMEOUT_MS: "3000" }, hung = /did not answer within 3 seconds$/;
     await Promise.all([harmed({ env: short, gh: { runs: HANGS } }, { ci: hung }, "gh"), harmed({ env: short, codex: HANGS }, { agents: hung }, "codex"), harmed({ env: short, orca: HANGS }, {}, "orca")]);
+    for (const [args, code] of [[[repo], 0], [[dir], 2]]) { // whether it waits for the tool or stops before: what the tool started ends too
+      const file = path.join(dir, `pid ${channel} ${code}`), slow = `/bin/sleep 50 & echo $! > '${file}'; wait`;
+      const r = await facts({ args, env: short, codex: slow, git: code ? `until [ -s '${file}' ]; do /bin/sleep 0.1; done\n${TOOLS.git}` : TOOLS.git }), pid = Number(fs.readFileSync(file, "utf8"));
+      assert.equal(r.code, code);
+      await until("the end of the tool's child", () => { try { return !process.kill(pid, 0); } catch { return true; } }, 5000);
+    }
     const tools = Object.fromEntries(["git", "orca", "claude", "codex", "ssh"].map(t => [t, HANGS])), env = { VERA_LATEST_URL: `${url}hangs`, VERA_CANARY_LATEST_URL: `${url}hangs` }, from = Date.now();
     await Promise.all([{}, { git: TOOLS.git }, { git: TOOLS.git, args: [repo, "--gh-user", "second"] }].map(async over => {
       const { code, json } = await facts({ ...tools, env, gh: { first: `*) ${HANGS} ;;` }, ...over });

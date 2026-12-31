@@ -25,7 +25,9 @@ const PRS = 50, FILES = 100, RUNS = 20, RULES = 100;
 const LIMIT = Number(process.env.STARTFACTS_TIMEOUT_MS) || 6000, END = Date.now() + 2 * LIMIT + 1500;
 const SANDBOXED = !!process.env.CODEX_SANDBOX || process.env.CODEX_SANDBOX_NETWORK_DISABLED === "1";
 const RIGHTS = { ADMIN: "admin", MAINTAIN: "write", WRITE: "write", TRIAGE: "read", READ: "read" };
-const stop = why => { console.log(`cannot check: ${why}`); process.exit(2); };
+const left = () => Math.max(1, Math.min(LIMIT, END - Date.now())), live = new Set(); // what a call may still take, and the tools that run
+const kill = child => { try { process.kill(-child.pid, "SIGKILL"); } catch {} }; // the group: a tool's own children would outlive it, and hold its output open
+const stop = why => { live.forEach(kill); console.log(`cannot check: ${why}`); process.exit(2); };
 
 const args = process.argv.slice(2), pos = [];
 let base = "", user = "";
@@ -41,15 +43,17 @@ if (pos.length !== 1 || !pos[0] || pos[0].startsWith("-")) stop("usage: node sta
 const { GH_DEBUG, DEBUG, CLICOLOR_FORCE, GH_FORCE_TTY, ...inherited } = process.env;
 const ENV = { ...inherited, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1" };
 const { GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, ...TOKENLESS } = ENV; // with one set, gh answers with it for every account
-// Runs a tool in a process group of its own, so that the limit ends its children too: they would hold its output open.
+// Runs a tool in a process group of its own, and ends that group at the limit.
 function run(cmd, a, env = ENV) {
   return new Promise(resolve => {
     const child = spawn(cmd, a, { env, stdio: ["ignore", "pipe", "pipe"], detached: true }), r = { cmd, status: null, out: "", err: "" };
-    const timer = setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} resolve({ ...r, hung: true }); }, Math.max(1, Math.min(LIMIT, END - Date.now())));
+    const end = more => { clearTimeout(timer); live.delete(child); resolve({ ...r, ...more }); };
+    const timer = setTimeout(() => { kill(child); end({ hung: true }); }, left());
+    live.add(child);
     child.stdout.setEncoding("utf8").on("data", d => { r.out += d; });
     child.stderr.setEncoding("utf8").on("data", d => { r.err += d; });
-    child.on("error", e => { clearTimeout(timer); resolve({ ...r, absent: e.code === "ENOENT" }); });
-    child.on("close", status => { clearTimeout(timer); resolve({ ...r, status }); });
+    child.on("error", e => end({ absent: e.code === "ENOENT" }));
+    child.on("close", status => end({ status }));
   });
 }
 const git = (at, ...a) => run("git", ["-C", at, "-c", "core.fsmonitor=false", ...a]); // a monitor is a program that git would start
@@ -79,26 +83,81 @@ async function fact(...parts) {
 }
 
 // The repo on GitHub, from the clone's remotes, origin first. An ssh name can stand for another host, which ssh says without connecting, and a
-// host that is neither GitHub's nor GH_HOST is one when gh has a login for it. An Unread when git did not answer, which is not "no repository".
+// host that is neither GitHub's nor GH_HOST is one when gh has a login for it. An Unread when git, ssh or gh could not be asked: only an answer
+// says "no repository" or "not on GitHub", and in Codex's sandbox gh may not see its logins.
 async function repoOf() {
   const r = await git(pos[0], "remote", "-v");
   if (/not a git repository|cannot change to/.test(r.err)) stop("this folder is no git repository");
   try { good(r); } catch (e) { return e; }
-  const rows = r.out.split("\n").filter(l => l.endsWith(" (fetch)")).map(l => l.slice(0, -8).split("\t")).sort((a, b) => (b[0] === "origin") - (a[0] === "origin"));
+  const rows = [...r.out.matchAll(/^(.+?)\t(.+) \(fetch\)(?: \[.*\])?$/gm)].map(m => m.slice(1)).sort((a, b) => (b[0] === "origin") - (a[0] === "origin"));
+  let unsure = null;
   for (const [, url] of rows) {
     const [, scheme = "ssh", named = "", owner, name] = url.match(/^(?:([a-z+]+):\/\/)?(?:[^@\/\s]+@)?([A-Za-z0-9][A-Za-z0-9.-]*)(?::\d+)?[:\/]\/?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i) || [];
+    if (!named) continue;
     let host = named.toLowerCase();
-    if (host && host !== "github.com" && !/^http/i.test(scheme)) host = ((await run("ssh", ["-G", host])).out.match(/^hostname (\S+)$/m) || [, host])[1].toLowerCase().replace(/^ssh\.(?=github\.com$)/, "");
-    if (host && (host === "github.com" || host.endsWith(".ghe.com") || host === ENV.GH_HOST || (await run("gh", ["auth", "token", "--hostname", host], TOKENLESS)).status === 0)) return { host, owner, name };
+    if (host !== "github.com" && !/^http/i.test(scheme)) {
+      try { host = (good(await run("ssh", ["-G", host])).match(/^hostname (\S+)$/m) || [, host])[1].toLowerCase().replace(/^ssh\.(?=github\.com$)/, ""); } catch (e) { unsure ??= e; }
+    }
+    if (host === "github.com" || host.endsWith(".ghe.com") || host === ENV.GH_HOST) return { host, owner, name };
+    const login = await run("gh", ["auth", "token", "--hostname", host], TOKENLESS);
+    if (login.status === 0) return { host, owner, name };
+    if (SANDBOXED || !/no oauth token/i.test(login.err)) try { good(login); } catch (e) { unsure ??= e; }
   }
+  if (unsure) return unsure;
   return stop("no remote of this repository is on GitHub, or on a host gh is logged in to");
 }
 
-// Whether a workflow's `on` names a pull request, read without a YAML parser: the block of that key, less its comments.
-const forPulls = text => /(?:^|[[{,:-])\s*["']?pull_request(?:_target)?["']?\s*(?:$|[\]},:])/m.test((text.replace(/(^|\s)#.*$/gm, "").match(/^["']?on["']?\s*:(.*(?:\r?\n(?:[ \t-].*)?)*)/m) || [, ""])[1]);
+// Whether a pull request is one of the events a workflow's `on` names, read without a YAML parser: the value on its line, the keys or list
+// items at the first indent under it, or the first level of a flow list or map. An input or a branch of that name stands deeper and is none.
+function forPulls(text) {
+  const lines = text.split(/\r?\n/).map(l => l.replace(/(^|\s)#.*$/, "").trimEnd()).filter(Boolean), at = lines.findIndex(l => /^(["']?)on\1\s*:/.test(l));
+  if (at < 0) return false;
+  const end = lines.findIndex((l, i) => i > at && /^[^\s\-\]}]/.test(l)), under = lines.slice(at + 1, end < 0 ? undefined : end), value = lines[at].replace(/^[^:]*:\s*/, "");
+  let names = [value];
+  if (/^\s*[[{]/.test(value || under[0])) {
+    let flow = [value, ...under].join(" ").trim().slice(1, -1);
+    for (let was; was !== flow;) { was = flow; flow = flow.replace(/[[{][^[\]{}]*[\]}]/g, ""); }
+    names = flow.split(",");
+  } else if (!value) names = under.filter(l => l.search(/\S/) === under[0].search(/\S/)).map(l => l.replace(/^\s*-\s+/, ""));
+  return names.some(n => /^(["']?)pull_request(_target)?\1$/.test(n.split(":")[0].trim()));
+}
+
+// The three that need no GitHub repository.
+async function agent(orca, id, a, signed) {
+  const [o, r] = await Promise.all([orca, run(id, a)]);
+  let ids = null;
+  try { ids = json(o).result.agents.map(x => str(x.id)); } catch { if (r.absent && !o.absent) throw new Unread("orca did not say what it can start"); } // else the command itself tells
+  if (ids ? !ids.includes(id) : r.absent) return { [id]: { installed: false, signedIn: false } };
+  try {
+    const signedIn = signed(r);
+    if (typeof signedIn !== "boolean") is(good(r) === null);
+    if (!signedIn && SANDBOXED) throw new Unread(HIDDEN); // the sandbox can keep the login from the command
+    return { [id]: { installed: true, signedIn } };
+  } catch (e) { throw new Unread(e instanceof Unread ? e.message : `${id} answered in a form this script does not know`, { [id]: { installed: true } }); }
+}
+const claude = r => r.out.startsWith("{") ? JSON.parse(r.out).loggedIn : null;
+const codex = r => r.status === 0 && /^Logged in/m.test(r.out + r.err) ? true : /^Not logged in/m.test(r.out + r.err) ? false : null;
+async function folder() {
+  const [main] = good(await git(pos[0], "worktree", "list", "--porcelain")).split("\n\n"), dir = str(main.split("\n")[0].slice("worktree ".length)); // git lists the main one first
+  if (/^bare$/m.test(main)) return { bare: true };
+  const [status, ahead] = await Promise.all([git(dir, "status", "--porcelain=v2", "--branch", "--untracked-files=all"), git(dir, "rev-list", "--count", "HEAD", "--not", "--remotes")]);
+  const out = good(status), count = re => out.match(re)?.length || 0, branch = out.match(/^# branch\.head (.*)$/m)[1];
+  return { branch: branch === "(detached)" ? null : branch, tracked: count(/^[12u] /gm), untracked: count(/^\? /gm), unpushed: /^# branch\.oid \(initial\)$/m.test(out) ? 0 : Number(str(good(ahead).trim())) };
+}
+async function vera() {
+  const own = parse(ownVersion()), values = { version: is(own).join("."), channel: URL_DEFAULT.includes("/canary/") ? "canary" : "stable" };
+  if (process.env.VERA_UPDATE_CHECK === "0") throw new Unread("VERA_UPDATE_CHECK=0 turns the lookup off", values);
+  const top = parse(await latest(process.env.VERA_CANARY_LATEST_URL || URL_DEFAULT, left()));
+  if (!top) throw new Unread(SANDBOXED ? HIDDEN : "GitHub did not give it", values);
+  return { ...values, newer: newer(top, own) ? top.join(".") : null };
+}
 
 async function main() {
-  const at = new Date().toISOString(), repo = await repoOf(), { host, owner, name } = repo;
+  const at = new Date().toISOString(), orca = run("orca", ["agent", "installed", "--json"]), alone = { // at once: finding the repo can take two calls that hang
+    agents: fact(["whether Claude Code is signed in", "claude", () => agent(orca, "claude", ["auth", "status"], claude)], ["whether Codex is signed in", "codex", () => agent(orca, "codex", ["login", "status"], codex)]),
+    folder: fact(["the working folder", "git", folder]), vera: fact(["the newest version", "the VERSION file", vera]),
+  };
+  const repo = await repoOf(), { host, owner, name } = repo;
   let barred = repo instanceof Unread ? repo : null, env = ENV; // barred: why gh is not asked at all
   if (user && !barred) {
     const r = await run("gh", ["auth", "token", "--hostname", host, "--user", user], TOKENLESS), token = r.status === 0 && r.out.trim();
@@ -122,33 +181,11 @@ async function main() {
     const none = body.errors && body.errors.every(e => e.type === "NOT_FOUND"), { viewer, repository } = none ? body.data : json(r).data;
     return { login: str(viewer.login), right: none ? "none" : str(RIGHTS[repository.viewerPermission]) };
   }
-  const orca = run("orca", ["agent", "installed", "--json"]);
-  async function agent(id, a, signed) {
-    const [o, r] = await Promise.all([orca, run(id, a)]);
-    let ids = null;
-    try { ids = json(o).result.agents.map(x => str(x.id)); } catch { if (r.absent && !o.absent) throw new Unread("orca did not say what it can start"); } // else the command itself tells
-    if (ids ? !ids.includes(id) : r.absent) return { [id]: { installed: false, signedIn: false } };
-    try {
-      const signedIn = signed(r);
-      if (typeof signedIn !== "boolean") is(good(r) === null);
-      if (!signedIn && SANDBOXED) throw new Unread(HIDDEN); // the sandbox can keep the login from the command
-      return { [id]: { installed: true, signedIn } };
-    } catch (e) { throw new Unread(e instanceof Unread ? e.message : `${id} answered in a form this script does not know`, { [id]: { installed: true } }); }
-  }
-  const claude = r => r.out.startsWith("{") ? JSON.parse(r.out).loggedIn : null;
-  const codex = r => r.status === 0 && /^Logged in/m.test(r.out + r.err) ? true : /^Not logged in/m.test(r.out + r.err) ? false : null;
   async function head() {
     const r = await rest(`/commits?per_page=1&sha=${encodeURIComponent(`refs/heads/${await named}`)}`);
     if (gone(r) && !(await there)) return { sha: null, short: null, subject: null, pr: null, at: null };
     const [{ sha, commit }] = json(r), subject = str(commit.message).split("\n")[0], pr = subject.match(/\(#(\d+)\)\s*$|^Merge pull request #(\d+) /);
     return { sha: str(sha), short: sha.slice(0, 7), subject, pr: pr ? Number(pr[1] || pr[2]) : null, at: str(commit.committer.date) };
-  }
-  async function folder() {
-    const [main] = good(await git(pos[0], "worktree", "list", "--porcelain")).split("\n\n"), dir = str(main.split("\n")[0].slice("worktree ".length)); // git lists the main one first
-    if (/^bare$/m.test(main)) return { bare: true };
-    const [status, ahead] = await Promise.all([git(dir, "status", "--porcelain=v2", "--branch", "--untracked-files=all"), git(dir, "rev-list", "--count", "HEAD", "--not", "--remotes")]);
-    const out = good(status), count = re => out.match(re)?.length || 0, branch = out.match(/^# branch\.head (.*)$/m)[1];
-    return { branch: branch === "(detached)" ? null : branch, tracked: count(/^[12u] /gm), untracked: count(/^\? /gm), unpushed: /^# branch\.oid \(initial\)$/m.test(out) ? 0 : Number(str(good(ahead).trim())) };
   }
   async function required() {
     const b = await ref, [rules, classic] = await Promise.all([rest(`/rules/branches/${b}?per_page=${RULES}`), rest(`/branches/${b}`)]);
@@ -160,7 +197,7 @@ async function main() {
     return { required: [...new Set([...names, ...(is(Array.isArray(contexts)) && level !== "off" ? contexts : [])].map(str))] };
   }
   async function workflows() {
-    const { object } = json(await graph("", ",$e:String!", "object(expression:$e){... on Tree{entries{name object{... on Blob{text isTruncated}}}}}", "-f", `e=${await named}:.github/workflows`)).data.repository;
+    const { object } = json(await graph("", ",$e:String!", "object(expression:$e){... on Tree{entries{name object{... on Blob{text isTruncated}}}}}", "-f", `e=refs/heads/${await named}:.github/workflows`)).data.repository;
     return { workflows: object === null ? [] : object.entries.filter(e => /\.ya?ml$/.test(e.name)).filter(e => is(e.object.isTruncated === false) && forPulls(str(e.object.text))).map(e => e.name) };
   }
   async function lastRun() { // GitHub gives a fork's runs too, when the fork's branch has the same name
@@ -174,21 +211,13 @@ async function main() {
     const list = nodes.map(p => { const files = (p.files?.nodes || []).map(f => str(f.path)); return { number: is(p.number), title: str(p.title), author: p.author?.login || "ghost", branch: str(p.headRefName), files, filesCut: p.changedFiles > files.length }; });
     return { count: is(Number.isInteger(totalCount)) && totalCount, cut: totalCount > list.length, limit: PRS, list };
   }
-  async function vera() {
-    const own = parse(ownVersion()), values = { version: is(own).join("."), channel: URL_DEFAULT.includes("/canary/") ? "canary" : "stable" };
-    if (process.env.VERA_UPDATE_CHECK === "0") throw new Unread("VERA_UPDATE_CHECK=0 turns the lookup off", values);
-    const top = parse(await latest(process.env.VERA_CANARY_LATEST_URL || URL_DEFAULT, LIMIT));
-    if (!top) throw new Unread(SANDBOXED ? HIDDEN : "GitHub did not give it", values);
-    return { ...values, newer: newer(top, own) ? top.join(".") : null };
-  }
-
   const reads = {
     account: fact(["the GitHub account", "gh", account]),
-    agents: fact(["whether Claude Code is signed in", "claude", () => agent("claude", ["auth", "status"], claude)], ["whether Codex is signed in", "codex", () => agent("codex", ["login", "status"], codex)]),
+    agents: alone.agents,
     startBranch: fact(["the start branch", "gh", async () => ({ name: await named, exists: await there })]),
-    head: fact(["the newest commit", "gh", head]), folder: fact(["the working folder", "git", folder]),
+    head: fact(["the newest commit", "gh", head]), folder: alone.folder,
     ci: fact(["the required checks", "gh", required], ["the workflows", "gh", workflows], ["the newest run", "gh", lastRun]),
-    pullRequests: fact(["the open pull requests", "gh", pullRequests]), vera: fact(["the newest version", "the VERSION file", vera]),
+    pullRequests: fact(["the open pull requests", "gh", pullRequests]), vera: alone.vera,
   };
   const facts = await Promise.all(Object.entries(reads).map(async ([k, read]) => [k, await read]));
   process.stdout.write(`${JSON.stringify({ form: 1, at, ...Object.fromEntries(facts) }, null, 1)}\n`, () => process.exit(0));
