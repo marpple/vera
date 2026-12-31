@@ -13,8 +13,8 @@ const { draw, cssRules, item } = require("./page.cjs");
 const WALK = "skills/hub/templates/walkthrough.html", DOC = "skills/hub/templates/doc.html", COPIES = ["", "canary/"];
 const LONG = "apps/backend/saved-searches/saved-search-repository.service.ts", NAME = 'saved<span class="hy">-s</span>earch<span class="hy">-r</span>epository.service.ts', CUT = `apps/<wbr>backend/<wbr>saved<span class="hy">-s</span>earches/<wbr>${NAME}`;
 const rulesOf = file => [...fs.readFileSync(path.join(__dirname, "..", file), "utf8").matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].flatMap(m => cssRules(m[1]));
-// What the rules of one selector say of a property, in the sheet's order; `narrow`: those of a window up to 600px alone.
-const says = (rules, selector, prop, narrow) => rules.filter(r => r.selector === selector && (narrow ? r.at.includes("@media (max-width: 600px)") : !r.at.length)).flatMap(r => [...r.body.matchAll(new RegExp(`(?:^|[;\\s])${prop}: ([^;]+)`, "g"))].map(m => m[1].trim()));
+// What the rules of one selector say of a property, in the sheet's order; `narrow`: those of a window up to 600px alone, 37.5em at the usual text size.
+const says = (rules, selector, prop, narrow) => rules.filter(r => r.selector === selector && (narrow ? r.at.includes("@media (max-width: 37.5em)") : !r.at.length)).flatMap(r => [...r.body.matchAll(new RegExp(`(?:^|[;\\s])${prop}: ([^;]+)`, "g"))].map(m => m[1].trim()));
 // Every rule that sets a property on something under `within`, also in a view of the display settings.
 const setBy = (rules, within, prop, value) => rules.filter(r => within.test(r.selector) && new RegExp(`(?:^|[;\\s])${prop}: ${value}`).test(r.body)).map(r => r.selector);
 
@@ -44,8 +44,8 @@ for (const root of COPIES) {
     assert.match(says(walk, "#reviewDock .strip", "grid-template-columns")[0], /^minmax\(min-content, 1fr\)/, "the count beside them keeps the room of its longest words");
     // The button of a note leaves the note's words their room, in the first section and at the end of a finding's row.
     assert.deepEqual(says(walk, ".pl.few > li.fxr", "flex-wrap"), ["wrap"]);
-    assert.ok(walk.some(r => r.at[0] === "@media (max-width: 640px)" && r.selector === ".end" && r.body.includes("white-space: normal")));
-    assert.ok(walk.some(r => r.at[0] === "@media (max-width: 640px)" && r.selector === ".end > .fx" && r.body.includes("margin-left: 0")), "on a second line it stands at the left");
+    assert.ok(walk.some(r => r.at[0] === "@media (max-width: 40em)" && r.selector === ".end" && r.body.includes("white-space: normal")));
+    assert.ok(walk.some(r => r.at[0] === "@media (max-width: 40em)" && r.selector === ".end > .fx" && r.body.includes("margin-left: 0")), "on a second line it stands at the left");
   });
 
   test(`${what}: the row under the field goes on a second line, with the names of the keys and the plane whole`, () => {
@@ -80,11 +80,11 @@ for (const root of COPIES) {
   test(`${what}: a chapter of five files wraps their names beside its title at every width, each name whole`, async () => {
     const parts = ["one", "two", "three", "four", "five"].map(f => ({ file: `src/${f}.js`, from: 1, to: 2 })), html = (await open(root, { guide: [{ title: "How", text: "Here.", parts }] })).html();
     assert.ok(html.includes('<span class="end"><span class="mono">one.js · two.js · three.js · four.js · five.js</span></span></button>'));
-    const end = walk.find(r => r.selector === ".chh > .end" && r.at[0] === "@media (min-width: 641px)")?.body ?? "";
+    const end = walk.find(r => r.selector === ".chh > .end" && r.at[0] === "@media (width > 40em)")?.body ?? "";
     assert.match(end, /white-space: normal/, "in a window up to 640px every row's end wraps already");
     assert.match(end, /max-width: 24em/, "the title keeps its room, and a usual name is not wider than this");
-    const under = Object.fromEntries(walk.filter(r => r.at[0] === "@media (min-width: 641px) and (max-width: 760px)").map(r => [r.selector, r.body]));
-    assert.match(under[".ch > .chh"] ?? "", /grid-template-columns: var\(--st, 80px\) minmax\(0, 1fr\);/, "up to 760px the title has the whole row, in a view with a stub of its own width too");
+    const under = Object.fromEntries(walk.filter(r => r.at[0] === "@media (width > 40em) and (max-width: 47.5em)").map(r => [r.selector, r.body]));
+    assert.match(under[".ch > .chh"] ?? "", /grid-template-columns: var\(--st, 5rem\) minmax\(0, 1fr\);/, "up to 760px the title has the whole row, in a view with a stub of its own width too");
     assert.match(under[".ch > .chh > .stub"], /grid-row: 1 \/ 3/);
     assert.match(under[".ch > .chh > .end"], /grid-column: 2; max-width: none;.*text-align: left/, "and the names stand under it");
     assert.match(under[".rows > li:not(.ch, .fi) > .end"] ?? "", /max-width: 13em; white-space: normal/, "the link and the button of a finding stand one under the other, so that its words keep their room");
@@ -112,18 +112,18 @@ for (const root of COPIES) {
   });
 
   test(`${what}: a flow is a list while its narrowest column is too narrow for a word, by the number of its parts and their shares`, async () => {
-    const at = async flow => (await open(root, { flow })).html().match(/<div class="ln-s"><style>@container \(max-width: (\d+)px\) \{/)?.[1];
-    assert.deepEqual([await at(ROUND.flow), await at(ROUND.flow.slice(0, 4)), await at(ROUND.flow.slice(0, 3))], ["1075", "576", "576"], "four parts with shares of 5 to 1; two and one, as in a narrow window before");
+    const at = async flow => (await open(root, { flow })).html().match(/<div class="ln-s"><style>@container \(max-width: ([\d.]+)rem\) \{/)?.[1];
+    assert.deepEqual([await at(ROUND.flow), await at(ROUND.flow.slice(0, 4)), await at(ROUND.flow.slice(0, 3))], ["67.1875", "36", "36"], "four parts with shares of 5 to 1; two and one, as in a narrow window before");
     assert.deepEqual([says(walk, ".ln-s", "container-type"), says(walk, ".fcs", "flex-wrap")], [["inline-size"], ["wrap"]], "and the chapter number of a step goes under its words");
-    assert.match((await open(root)).html(), /@container \(max-width: 1075px\) \{[^\n]*\.lrow > div \{[^}]*justify-items: start/, "the steps stand at the left, on the line that joins them");
+    assert.match((await open(root)).html(), /@container \(max-width: 67\.1875rem\) \{[^\n]*\.lrow > div \{[^}]*justify-items: start/, "the steps stand at the left, on the line that joins them");
   });
 
   test(`${what}: the column at the left holds the page's own labels whole, and a name longer than it stands over its text`, async () => {
-    const html = (await open(root)).html(), narrow = walk.filter(r => r.at.some(a => /max-width: 6[04]0px/.test(a)) && /^(?:\.rows > li:not\(\.ch, \.fi\)|\.chh|\.fold > summary)$/.test(r.selector) && /grid-template-columns/.test(r.body));
-    assert.deepEqual([...new Set(narrow.map(r => r.selector + " " + r.body.match(/columns: (\S+)/)[1]))], [".rows > li:not(.ch, .fi) 64px", ".chh 64px", ".fold > summary 64px"]);
-    assert.deepEqual(walk.filter(r => r.selector.includes(":has(> .stub:is(.word, .long))") && /grid-template-columns/.test(r.body)).map(r => [r.at[0], r.body.match(/columns: ([^;]+)/)[1]]), [["@media (max-width: 640px)", "minmax(0, 1fr)"]]);
+    const html = (await open(root)).html(), narrow = walk.filter(r => r.at.some(a => /max-width: (?:37\.5|40)em/.test(a)) && /^(?:\.rows > li:not\(\.ch, \.fi\)|\.chh|\.fold > summary)$/.test(r.selector) && /grid-template-columns/.test(r.body));
+    assert.deepEqual([...new Set(narrow.map(r => r.selector + " " + r.body.match(/columns: (\S+)/)[1]))], [".rows > li:not(.ch, .fi) 4rem", ".chh 4rem", ".fold > summary 4rem"]);
+    assert.deepEqual(walk.filter(r => r.selector.includes(":has(> .stub:is(.word, .long))") && /grid-template-columns/.test(r.body)).map(r => [r.at[0], r.body.match(/columns: ([^;]+)/)[1]]), [["@media (max-width: 40em)", "minmax(0, 1fr)"]]);
     for (const list of ['<ul class="rows nm"><li><span class="stub word">Concurrency</span>', '<ul class="rows nm"><li><span class="stub long">saved_searches</span>']) assert.ok(html.includes(list), list);
-    assert.deepEqual(says(walk, ".rows.nm > li:not(.ch, .fi)", "grid-template-columns"), ["132px minmax(0, 1fr) auto"]);
+    assert.deepEqual(says(walk, ".rows.nm > li:not(.ch, .fi)", "grid-template-columns"), ["8.25rem minmax(0, 1fr) auto"]);
     assert.ok(!fs.readFileSync(path.join(__dirname, "..", root + WALK), "utf8").includes("\\u00AD"), "no name is written to be hyphenated");
   });
 

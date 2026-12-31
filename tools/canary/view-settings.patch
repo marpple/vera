@@ -595,14 +595,14 @@ index d310f13..2929295 100644
 +:where(html:not([data-view="m"])) {
 +  .mono, .figs span, .cb > i, .cb code { font-size: var(--f13); } .kind, .facts, .act a, .mini .home, .toc a, .md h4, .md h5, .md table { font-size: var(--f14); } body { font-size: var(--f15); line-height: var(--lh); } .home, .md h3 { font-size: var(--f17); }
 +  h1 { font-size: var(--h1); margin-bottom: calc(12px * var(--v)); } .md h2 { font-size: var(--h2); margin-bottom: calc(9px * var(--v)); } .figs span b { font-size: var(--fig); }
-+  .about { padding-block: calc(12px * var(--v)); } .sec-b, .calm, .cb pre { padding-block: calc(14px * var(--v)); } .md th, .md td { padding-block: calc(8px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-bottom: calc(14px * var(--v)); }
++  .about { padding-block: calc(12px * var(--v)); } .sec-b, .calm { padding-block: calc(14px * var(--v)); } .cb pre { padding-block: calc(.875rem * var(--v)) calc(14px * var(--v)); } .md th, .md td { padding-block: calc(8px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-bottom: calc(14px * var(--v)); }
 +  .md h3 { margin-block: calc(21px * var(--v)) calc(6px * var(--v)); } .md h4, .md h5 { margin-block: calc(16px * var(--v)) calc(5px * var(--v)); } .md hr { margin-block: calc(25px * var(--v)); }
 +  .md p, .md .ls, .md .cb, .md .tw, .md blockquote { margin-top: calc(12px * var(--v)); } .ls > li + li, .ls .ls { margin-top: calc(7px * var(--v)); }
 +}
-+@media (max-width: 600px) { html[data-view="s"] { --h1: 1.1875rem; } html[data-view="r"] { --h1: 1.4375rem; --pad: 16px; } html[data-view="l"] { --h1: 1.5625rem; --pad: 16px; } :where(html:not([data-view="m"])) { .figs .home { font-size: var(--f15); } } }
-+@media (min-width: 601px) {
++@media (max-width: 37.5em) { html[data-view="s"] { --h1: 1.1875rem; } html[data-view="r"] { --h1: 1.4375rem; --pad: 16px; } html[data-view="l"] { --h1: 1.5625rem; --pad: 16px; } :where(html:not([data-view="m"])) { .figs .home { font-size: var(--f15); } } }
++@media (width > 37.5em) {
 +  :where(html:not([data-view="m"])) { .sec { --rail: var(--rl); } .ticket { --stub: var(--tk); } }
-+  html[data-view="s"] { --rl: 54px; --tk: 150px; .figs > b { font-size: 2.875rem; } } html[data-view="r"] { --rl: 64px; --tk: 162px; } html[data-view="l"] { --rl: 70px; --tk: 178px; }
++  html[data-view="s"] { --rl: 3.375rem; --tk: 9.375rem; .figs > b { font-size: 2.875rem; } } html[data-view="r"] { --rl: 4rem; --tk: 10.125rem; } html[data-view="l"] { --rl: 4.375rem; --tk: 11.125rem; }
 +}
 +</style>
  </head>
@@ -617,11 +617,11 @@ index d310f13..2929295 100644
 +// shown or has the focus. Nothing is drawn again: the sheets alone change, so a text that is being typed, the focus and an open form stay as they are.
 +(() => {
 +  // What the reader looks at stays where it is in the window: what has the focus while it is in sight, else what stands under the bar. Of a tall part, that is the
-+  // point at the same share of its height. A page at its top stays there.
-+  const bar = 72, box = e => e.getBoundingClientRect(), ours = e => !!e && e !== app && app.contains(e) && !e.closest(".mini");
++  // point at the same share of its height. A page at its top stays there while nothing in sight has the focus.
++  const box = e => e.getBoundingClientRect(), ours = e => !!e && e !== app && app.contains(e) && !e.closest(".mini");
 +  const follow = () => {
 +    if (!VIEW.take()) return;
-+    const had = document.activeElement, own = ours(had) && box(had).bottom > bar && box(had).top < innerHeight;
++    const bar = (document.getElementById("mini")?.offsetHeight || 57) + 15, had = document.activeElement, own = ours(had) && box(had).bottom > bar && box(had).top < innerHeight;
 +    const e = own ? had : scrollY > 0 && document.elementsFromPoint(innerWidth / 2, bar + 18).find(ours), was = e && box(e), y = own ? was.top + was.height / 2 : bar + 18;
 +    VIEW.put();
 +    if (e) { const now = box(e), by = now.top + (y - was.top) / was.height * now.height - y; if (Math.abs(by) >= 1) scrollBy({ top: by, behavior: "instant" }); }
@@ -684,17 +684,17 @@ index 0588f6a..6dcea2b 100644
 +  .stub { padding-block: calc(14px * var(--v)) calc(9px * var(--v)); } .act { padding-top: calc(13px * var(--v)); } .facts { margin-block: calc(12px * var(--v)); } .h, .bar { margin-block: calc(16px * var(--v)) calc(6px * var(--v)); } .lead, .areas { margin-bottom: calc(9px * var(--v)); } .pl { gap: calc(6px * var(--v)); }
 +}
 +html:is([data-view="r"], [data-view="l"]) .r > :is(u, button) { padding-right: 4px; } /* a line number of four digits keeps to its column */
-+@media (max-width: 600px) { html[data-view="s"] { --h1: 1.1875rem; } html[data-view="r"] { --h1: 1.4375rem; --pad: 16px; } html[data-view="l"] { --h1: 1.5625rem; --pad: 16px; } :where(html:not([data-view="m"])) { .rail-h h2 { font-size: var(--f14); } .figs .home { font-size: var(--f15); } }
++@media (max-width: 37.5em) { html[data-view="s"] { --h1: 1.1875rem; } html[data-view="r"] { --h1: 1.4375rem; --pad: 16px; } html[data-view="l"] { --h1: 1.5625rem; --pad: 16px; } :where(html:not([data-view="m"])) { .rail-h h2 { font-size: var(--f14); } .figs .home { font-size: var(--f15); } }
 +  html[data-view="l"] #reviewDock .commands button { font-size: .9375rem; } } /* narrow, what stands side by side in one line keeps to it */
-+@media (max-width: 460px) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: .8125rem; } }
-+@media (max-width: 800px) { html[data-view="l"] .rel b { font-size: .875rem; } }
-+@media (min-width: 601px) {
++@media (max-width: 28.75em) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: .8125rem; } }
++@media (max-width: 50em) { html[data-view="l"] .rel b { font-size: .875rem; } }
++@media (width > 37.5em) {
 +  :where(html:not([data-view="m"])) { .sec { --rail: var(--rl); } .ticket { --stub: var(--tk); } .rail-h h2 { font-size: var(--f13); } .lead b { font-size: var(--h2); } }
-+  html[data-view="s"] { --rl: 54px; --tk: 150px; .figs > b { font-size: 2.875rem; } } html[data-view="r"] { --rl: 64px; --tk: 162px; } html[data-view="l"] { --rl: 70px; --tk: 178px; }
++  html[data-view="s"] { --rl: 3.375rem; --tk: 9.375rem; .figs > b { font-size: 2.875rem; } } html[data-view="r"] { --rl: 4rem; --tk: 10.125rem; } html[data-view="l"] { --rl: 4.375rem; --tk: 11.125rem; }
 +}
-+@media (min-width: 641px) {
-+  :where(html:not([data-view="m"])) { .rows > li:not(.ch, .fi), .chh { grid-template-columns: var(--st) minmax(0, 1fr) auto; } .fold > summary { grid-template-columns: var(--st) minmax(0, 1fr); } .gt { padding-left: calc(var(--st) + 20px); } .stub small { font-size: var(--f13); } .stub.word, .fi.eg .stub { font-size: var(--f14); } }
-+  html[data-view="s"] { --st: 80px; } html[data-view="r"] { --st: 86px; } html[data-view="l"] { --st: 92px; }
++@media (width > 40em) {
++  :where(html:not([data-view="m"])) { .rows > li:not(.ch, .fi), .chh { grid-template-columns: var(--st) minmax(0, 1fr) auto; } .fold > summary { grid-template-columns: var(--st) minmax(0, 1fr); } .gt { padding-left: calc(var(--st) + .875rem + 6px); } .stub small { font-size: var(--f13); } .stub.word, .fi.eg .stub { font-size: var(--f14); } }
++  html[data-view="s"] { --st: 5rem; } html[data-view="r"] { --st: 5.375rem; } html[data-view="l"] { --st: 5.75rem; }
 +}
 +</style>
  </head>
@@ -727,11 +727,11 @@ index 0588f6a..6dcea2b 100644
 +// shown or has the focus. Nothing is drawn again: the sheets alone change, so a text that is being typed, the focus and an open form stay as they are.
 +(() => {
 +  // What the reader looks at stays where it is in the window: what has the focus while it is in sight, else what stands under the bar. Of a tall part, that is the
-+  // point at the same share of its height. A page at its top stays there.
-+  const bar = 72, box = e => e.getBoundingClientRect(), ours = e => !!e && e !== app && app.contains(e) && !e.closest(".mini");
++  // point at the same share of its height. A page at its top stays there while nothing in sight has the focus.
++  const box = e => e.getBoundingClientRect(), ours = e => !!e && e !== app && app.contains(e) && !e.closest(".mini");
 +  const follow = () => {
 +    if (!VIEW.take()) return;
-+    const had = document.activeElement, own = ours(had) && box(had).bottom > bar && box(had).top < innerHeight;
++    const bar = (document.getElementById("mini")?.offsetHeight || 57) + 15, had = document.activeElement, own = ours(had) && box(had).bottom > bar && box(had).top < innerHeight;
 +    const e = own ? had : scrollY > 0 && document.elementsFromPoint(innerWidth / 2, bar + 18).find(ours), was = e && box(e), y = own ? was.top + was.height / 2 : bar + 18;
 +    VIEW.put();
 +    if (e) { const now = box(e), by = now.top + (y - was.top) / was.height * now.height - y; if (Math.abs(by) >= 1) scrollBy({ top: by, behavior: "instant" }); }

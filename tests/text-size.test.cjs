@@ -29,4 +29,49 @@ for (const [what, root, name] of ALL) {
     assert.ok(p.html().includes(`<b style="font-size:1.6875rem">${long}</b>`), "a long id is written smaller, and grows too");
     assert.doesNotMatch(html, /font-size: ?\$\{[^`]*px/);
   });
+
+  test(`${title}: the page folds by the browser's text size, and no width falls between two rules`, () => {
+    const folds = [...new Set(rules.flatMap(r => r.at).filter(a => /width/.test(a)))];
+    assert.ok(folds.length > 0);
+    assert.deepEqual(folds.filter(a => /px|rem/.test(a)), [], "rem and em are the same there, and one word is enough");
+    // At 125% a width of 751px is over 37.5em and under 37.5625em: a rule for "wider" names the same number as the one for "up to".
+    assert.deepEqual(folds.filter(a => /min-width/.test(a)), []);
+  });
+
+  test(`${title}: what holds text has no width and no height in px`, () => {
+    const inPx = rules.filter(r => !DRAWN.test(r.selector)).flatMap(r => [...r.body.matchAll(BOX)].map(m => [`${r.selector} { ${m[1]} }`, m[2].replace(/calc\((?:[^()]|\([^()]*\))*(?:%|vw|rem)(?:[^()]|\([^()]*\))*\)/g, "")])).filter(([, v]) => /[1-9]\d*px/.test(v)).map(([where, v]) => `${where}: ${v}`);
+    assert.deepEqual(inPx, root ? ["#vc { min-height }: 36px"] : [], "the preview's strip only starts at that height");
+  });
+
+  test(`${title}: the bar at the top grows with its words, and what is scrolled to stops under it`, () => {
+    assert.deepEqual(said(rules, ":root", "--bar"), ["calc(2.25rem + 20px)"], "56px at 100%");
+    assert.deepEqual(said(rules, ".mini > div", "height"), ["var(--bar)"]);
+    assert.match(said(rules, "html", name === "doc.html" ? "scroll-padding-top" : "scroll-padding")[0], /^calc\(var\(--bar\) \+ 18px\)/);
+    assert.deepEqual(said(rules, name === "doc.html" ? ".rail-h > div" : ".rail-h h2", "top"), ["calc(var(--bar) + 4px)"], "and so does the number of a section");
+  });
+}
+
+for (const root of ["", "canary/"]) {
+  const rules = sheets(read(root + "skills/hub/templates/walkthrough.html")), what = root ? "the preview" : "Stable", few = "@media (max-width: 22em)";
+  const at = (selector, prop) => said(rules.filter(r => r.at[0] === few), selector, prop)[0];
+
+  test(`${what}: where a line holds some twenty letters, a row's stub stands over its text, and code keeps one column of numbers`, () => {
+    for (const row of [".rows > li:not(.ch, .fi)", ".chh", ".fold > summary"]) assert.equal(at(row, "grid-template-columns"), "minmax(0, 1fr)", row);
+    assert.deepEqual([at(".bye", "grid-template-columns"), at(".figs span", "flex-wrap")], ["minmax(0, 1fr)", "wrap"], "the count after an approval, and a figure of the header");
+    assert.deepEqual([at(".stub", "grid-row"), at(".end", "grid-column"), at(".st", "white-space")], ["auto", "1", "normal"]);
+    assert.deepEqual([at(".cd .r", "grid-template-columns"), at(".cd .r > .o", "display")], ["2.625rem 1rem minmax(0, 1fr)", "none"]);
+    assert.deepEqual([at(".r > code", "padding-left"), at(".r > code", "text-indent")], ["2ch !important", "-2ch !important"], "a line that goes on starts two characters in, not under its own indent");
+  });
+
+  test(`${what}: there the bar at the foot leaves the page part of the window, and its buttons stay in sight`, () => {
+    assert.deepEqual([at("#reviewDock", "max-height"), at("#reviewDock", "overflow-y")], ["60vh", "auto"], "what it says is scrolled in the bar");
+    assert.deepEqual([at("#reviewDock .commands", "position"), at("#reviewDock .commands", "bottom")], ["sticky", "0"]);
+    assert.equal(at("#reviewDock .mail > div", "position"), "static", "what waits opens in the bar: over it, the bar would cut it off");
+  });
+
+  test(`${what}: the mark of a test has its own width free at the left of its line`, () => {
+    assert.deepEqual([said(rules, ".pf > summary::before", "left"), said(rules, ".in", "padding")[0]], [["-.875rem"], "11px var(--pad) 11px calc(.875rem + 6px)"]);
+    assert.equal(said(rules, ".gt", "padding")[0], "12px var(--pad) 13px calc(5.875rem + 6px)", "a chapter's words start where its title does");
+    assert.equal(said(rules, ".ch > .chh > .end", "padding")[0], "0 var(--pad) 10px calc(.875rem + 6px)", "and so do the names of its files, where they stand under it");
+  });
 }
