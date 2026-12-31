@@ -110,7 +110,7 @@ index ca5bd10..e5c6867 100644
    // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
    // whose items before it (`after`, and the one before it in its lane) are all past waiting, as is an id state.js does not hold. A run that is closed or all merged has none.
 @@ -2498,9 +2523,9 @@ function render() {
-     : sec("ask", `${T.todoH}<b>0</b>`, noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
+     : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
  
    // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
 -  const was = seen();

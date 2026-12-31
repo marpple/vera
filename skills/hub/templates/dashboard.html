@@ -613,6 +613,7 @@ ol.todo .kept small { font-size: 13px; font-weight: 700; }
 ol.todo .kept-t { width: 100%; max-height: 10.5lh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 ol.todo .kept button { font: 700 13px/1.5 var(--sans); padding: 2px 10px; border: 1px solid currentColor; border-radius: var(--r-ctl); background: none; color: var(--ink); cursor: pointer; }
 ol.todo .kept button:is(:hover, :focus-visible) { background: var(--hover); }
+ol.todo.todo > li.lost:nth-child(n) > .stub { background: var(--idle-bg); color: var(--text-2); } ol.todo + .rn { margin-top: 6px; } /* no to-do any more, so in no to-do's colour */
 ol.todo .how { font-size: 13px; line-height: 1.5; color: var(--mute); }
 ol.todo .how .tail { display: block; margin-top: 2px; font-weight: 600; color: var(--ink); }
 /* An answer that is out: the card is a ticket that was punched. Its stub leaves the tone of what waits for the developer for the one of the hub at work, with a mark
@@ -1483,13 +1484,16 @@ const SENT = {}, FAIL = {}, DRAFT = {};        // by "kind:ref": sent from this 
 // By the same key: what the to-do was when that text was written (extra), and the words written before it changed. Those stand beside the field and never in
 // it, so no answer takes them along unseen. They go when a press puts them into the field, or with an answer whose row settles
 // the to-do: not with "not yet", "not sure" or a typed question, which leave it open, and not with a redraw or a time.
-const WROTE = {}, OLD = {}, joined = (...a) => a.filter(Boolean).join("\n");
+// DREW: each to-do as it was drawn last, for the row an answer leaves that did not arrive, and what the to-do asked then (asksNow).
+const DREW = {}, WROTE = {}, OLD = {}, joined = (...a) => a.filter(Boolean).join("\n");
 L10N.ko.keptOld = "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다."; L10N.en.keptOld = "You wrote this before the to-do changed. It does not go with the answer you send now.";
 L10N.ko.kept = "여기에 적었지만 허브에 전달되지 않은 내용입니다."; L10N.en.kept = "You wrote this here, but it did not reach the hub.";
 L10N.ko.ansLong = "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요."; L10N.en.ansLong = "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need.";
-const keptBox = (says, words, put) => words ? `<div class="kept"><small>${says}</small><div class="kept-t" tabindex="0">${esc(words)}</div>${put ? `<button type="button" data-put>${T.qaPutGo}</button>` : ""}</div>` : "";
+L10N.ko.keptDrop = "지우기"; L10N.ko.lostHow = "이 항목은 지금 답을 기다리지 않습니다. 필요한 내용이면 허브 대화에서 전해 주세요."; L10N.ko.lostNone = "답할 것 없음"; L10N.ko.lostLine = "전달되지 않은 답이 있습니다.";
+L10N.en.keptDrop = "Discard"; L10N.en.lostHow = "This does not wait for an answer now. If the hub needs to know, say it in the hub chat."; L10N.en.lostNone = "No answer due"; L10N.en.lostLine = "An answer did not arrive.";
+const keptBox = (says, words, does) => words ? `<div class="kept"><small>${says}</small><div class="kept-t" tabindex="0">${esc(words)}</div>${does || ""}</div>` : "";
 // A ticket without its field shows all of them, but not while the answer that holds them is out.
-const keptWords = key => sending && sending.a.key === key ? "" : keptBox(T.kept, joined(OLD[key], (DRAFT[key] || "").trim()));
+const keptWords = (key, does) => sending && sending.a.key === key ? "" : keptBox(T.kept, joined(OLD[key], (DRAFT[key] || "").trim()), does);
 // The row they chose and have not sent, by the same key: its place, and what it answers (extra). A row that shows something else since then is chosen anew.
 const PICK = {}, pickOf = a => PICK[a.key] && PICK[a.key].of === JSON.stringify(a.extra) ? PICK[a.key].k : -1;
 L10N.ko.ansPick = "답을 고르거나 적으면 보낼 수 있습니다"; L10N.en.ansPick = "Choose or write an answer to send";
@@ -1597,7 +1601,7 @@ document.addEventListener("change", e => {
 // Why an answer was refused, for a minute from the first time the page is on the screen with it.
 const failLine = key => {
   const f = FAIL[key]; if (f && document.visibilityState !== "hidden") f.seen ||= Date.now();
-  return f && !(Date.now() - f.seen >= 60000) ? `<div class="sent fail" role="alert">${f.text}</div>` : "";
+  return f && f.text && !(Date.now() - f.seen >= 60000) ? `<div class="sent fail" role="alert">${f.text}</div>` : "";
 };
 const SENT_MS = 40000;                          // how long the page's own record stands in for live.js, which follows within a sync cycle
 const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}</a>` : esc(id); // to the item's card in 개발 흐름
@@ -2119,7 +2123,7 @@ function render() {
     const note = L.answers.find(a => a && a.kind === "note" && a.ref === `${kind}:${ref}` && (a.shownHash == null || a.shownHash === extra.shownHash)); // a note that is out: the row says what it said
     const live = saidWith(kind, buttons, note || L.answers.find(a => a && a.kind === kind && a.ref === ref && a.unit === extra.unit && (a.shownHash == null || a.shownHash === extra.shownHash) && (a.round == null || a.round === extra.round)));
     const sent = live || mine;
-    if (live && live.text === (DRAFT[key] || "").trim()) delete DRAFT[key]; // the sync holds these words, though its reply did not come through
+    if (live && (live.text || "") === (DRAFT[key] || "").trim()) { delete DRAFT[key]; delete FAIL[key]; } // the sync holds these words, though its reply did not come through
     if (sent) return { opts: `<div class="sent" role="status">${(sent.late ? T.ansSaved : T.ansSent)(esc((buttons.find(b => b.name && b.label === (sent.explain ? T.ansExplain : sent.option ?? sent.label)) || {}).name ?? sent.option ?? sent.text ?? (mine && mine.label) ?? (buttons[0] && buttons[0].label) ?? ""), ago(new Date(sent.at).toISOString()))}</div>`, how: sent.late ? T.ansLate : T.ansWait };
     if (DRAFT[key] && WROTE[key] && WROTE[key] !== JSON.stringify(extra)) { OLD[key] = joined(OLD[key], DRAFT[key].trim()); delete DRAFT[key]; }
     const n = ACTS.push({ kind, ref, key, buttons, extra, bulk }) - 1, off = shut() ? " disabled" : "";
@@ -2145,8 +2149,30 @@ function render() {
     ...blockedAll.map(i => ({ key: `blocked:${i.id}`, id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
   const tops = new Map([...app.querySelectorAll(".kept-t")].map(e => [e.textContent, e.scrollTop]));
+  // A reason stands on the to-do it was given for. Where that one changes in its place, two go along: one nobody has seen yet, and the one that says that it changed. None stands on a to-do that comes back as another one.
+  const asksNow = key => {
+    const [, kind, ref] = key.match(/^(\w+):([^]*)$/), x = kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref);
+    return !x ? "" : kind === "walk" ? `${x.walkthrough} ${x.reviewedDiff}` : `${x.unit} ${shownHash(S, kind, x)}`;
+  };
+  for (const { key, id, kind, ...x } of todo.filter(x => x.key)) {
+    const f = FAIL[key], is = asksNow(key);
+    if (f && f.of !== is) { if (!f.left && (!f.seen || f.text === T.ansGone)) Object.assign(f, { of: is, words: false }); else delete FAIL[key]; }
+    DREW[key] = { ...DREW[key], is, id: id || "", kind, title: titleOf({ id, ...x }) };
+  }
   // Why an answer was refused and the words it left, on each ticket: with its controls, and without them. A ticket that shows an answer as sent says no reason.
-  for (const x of todo) { oneSend(x.act); if (x.key) x.left = (x.act && !x.act.more ? "" : failLine(x.key)) + (/<form/.test(x.act && x.act.more) ? keptBox(T.keptOld, OLD[x.key], true) : keptWords(x.key)); }
+  for (const x of todo) { oneSend(x.act); if (x.key) x.left = (x.act && !x.act.more ? "" : failLine(x.key)) + (/<form/.test(x.act && x.act.more) ? keptBox(T.keptOld, OLD[x.key], `<button type="button" data-put>${T.qaPutGo}</button>`) : keptWords(x.key)); }
+  // An answer that did not arrive, whose to-do left the list: a row in its place, which is no to-do and counts as none. It goes with its reason, or once its words are put away.
+  const lost = Object.keys(FAIL).filter(key => {
+    const f = FAIL[key]; if (todo.some(x => x.key === key)) return false;
+    f.left = true; f.html = (f.long ? "" : failLine(key)) + (f.words ? keptWords(key, `<button type="button" data-drop="${esc(key)}">${T.keptDrop}</button>`) : "");
+    return f.html || !delete FAIL[key];
+  }).sort((a, b) => DREW[a].at - DREW[b].at);
+  const todoList = tickets => {
+    const rows = tickets.map((html, k) => [todo[k].key, html]);
+    for (const key of lost) { const d = DREW[key]; rows.splice(d.at, 0, [key, `<li class="lost"><span class="stub"><b>${esc(d.id)}</b><small>${kindIcon(d.kind)}</small></span><div class="request-body"><div class="q">${d.title}</div>${FAIL[key].html}<div class="how">${T.lostHow}</div></div></li>`]); }
+    rows.forEach(([key], k) => { if (key) DREW[key].at = k; });
+    return rows.length ? `<ol class="todo">${rows.map(x => x[1]).join("")}</ol>` : "";
+  };
   // Old hubs sometimes copied a terminal prompt into ask. Keep unrelated fallback requests, even on a shared worktree.
   // Only live waits supply prompt tickets. A missing or failed Orca reading cannot settle a reminder.
   const waitsCleared = L?.workers && !liveMissing && syncM !== null && !stale && !waiting.length
@@ -2526,15 +2552,15 @@ function render() {
     const panel = ([key, head, of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><div class="rn-fh"><span>${head}</span><span>${of.length}</span></div><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
       of.length > 3 ? `<li><b>+${of.length - 3}</b><em></em><span>${of.slice(3).map(x => esc((x.i || x).id)).join(" · ")}</span></li>` : ""}</ul></div>`;
     const bars = lists.length > 1 ? `<div class="rn-d">${lists.map(([key, head]) => `<button type="button" data-board="${key}" aria-pressed="${key === at}" aria-label="${head}" title="${head}"></button>`).join("")}</div>` : "";
-    return `<div class="rn"><div class="rn-s">${RUN_ART}${RD.none}</div><div class="rn-b"><b>${lagging && !limited ? T.todoNoneLag[0] : restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : limited ? T.todoNoneLimit : lagging ? T.todoNoneLag[1] : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
+    return `<div class="rn"><div class="rn-s">${RUN_ART}${lost.length ? T.lostNone : RD.none}</div><div class="rn-b"><b>${lost.length || lagging && !limited ? T.todoNoneLag[0] : restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : limited ? T.todoNoneLimit : lagging ? T.todoNoneLag[1] : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
   };
   // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
   if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
   readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? `${bulkBand()}<ol class="todo">${todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}${t.left || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`).join("")}</ol>` : ""}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? bulkBand() : ""}${todoList(todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}${t.left || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`))}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`)
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
-    : sec("ask", `${T.todoH}<b>0</b>`, noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
+    : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
   const was = seen();
@@ -3003,7 +3029,7 @@ async function sendAnswer(n, body, label, el, quick) {
   if (!f || !a || sending) return;
   sending = { a, body };
   onItsWay(el);
-  const from = performance.now(), old = OLD[a.key] || "";
+  const from = performance.now(), old = OLD[a.key] || "", said = { of: DREW[a.key] && DREW[a.key].is, words: !!body.text };
   delete FAIL[a.key];
   let why = "";
   try {
@@ -3015,8 +3041,8 @@ async function sendAnswer(n, body, label, el, quick) {
     if (r.status === 201) { SENT[a.key] = { at: Date.now(), label, of: JSON.stringify(a.extra) }; if ((DRAFT[a.key] || "").trim() === (body.text || "")) delete DRAFT[a.key]; delete PICK[a.key]; // words they began since then stay
       const settles = !body.explain && (body.kind || a.extra.kind) !== "note" && (body.option ?? body.kind) !== undefined;
       if ([old, joined(old, body.text)].includes(OLD[a.key])) OLD[a.key] = settles ? "" : old; }
-    else if (why !== "sent") FAIL[a.key] = { text: why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
-  } catch { FAIL[a.key] = { text: T.ansFail }; }
+    else FAIL[a.key] = { ...said, text: why === "sent" ? "" : why === "questions" ? T.ansQuestions : why === "approved" ? T.ansApproved : r.status === 409 ? T.ansGone : T.ansFail };
+  } catch { FAIL[a.key] = { ...said, text: T.ansFail }; }
   if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
   const { li } = sending;
   sending = null;
@@ -3066,11 +3092,16 @@ document.addEventListener("click", e => {
   if (!a || !OLD[a.key]) return;
   // The field's own limit does not hold for a text a script puts there, and the sync refuses a longer one.
   const t = form.elements.t, all = joined(t.value.trim(), OLD[a.key]), long = all.length > 2000;
-  if (long) FAIL[a.key] = { text: T.ansLong }; else if (FAIL[a.key] && FAIL[a.key].text === T.ansLong) delete FAIL[a.key];
+  if (long) FAIL[a.key] = { ...FAIL[a.key], of: DREW[a.key].is, text: T.ansLong, long: true, seen: 0 }; else if (FAIL[a.key] && FAIL[a.key].long) FAIL[a.key].text = "";
   sayFail(li, a.key);
   if (long) return;
   t.value = all; delete OLD[a.key]; b.closest(".kept").remove();
   lastInput = Date.now(); wrote(a, form); t.focus({ preventScroll: true });
+});
+// The words of an answer that did not arrive, put away by the developer. Not by the second click of a double click: the next such row can stand there by then.
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("button[data-drop]") : null, key = b && !(e.detail > 1) && b.dataset.drop;
+  if (key) delete DRAFT[key], delete OLD[key], render();
 });
 // A redraw makes every element anew, and a new element starts its animation from the first frame: an icon that loops
 // would jump back with each reading. Each animation starts at the page's own zero instead, so it goes on where it was.

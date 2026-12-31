@@ -9,12 +9,14 @@ const { draw, item, DASHBOARDS } = require("./page.cjs");
 
 const SAYS = {
   ko: { gone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", fail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", open: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.",
-    old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기", long: "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요." },
+    old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기", long: "합치면 2,000자를 넘어서 답에 넣지 못했습니다. 두 내용은 그대로 있으니 필요한 부분만 복사해 넣어 주세요.", drop: "지우기", none: ["답할 것 없음", "지금 답하실 것은 없습니다"], line: "전달되지 않은 답이 있습니다." },
   en: { gone: "This to-do just changed or was already handled. Check what the page shows now.", fail: "Could not send it. Answer in the hub chat.", open: "A question you sent from the walkthrough is still open. Approve after the hub answers it.",
-    old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer", long: "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need." } };
+    old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer", long: "Not put in: an answer holds 2,000 characters, and together they are longer. Both texts are still here. Copy the part you need.", drop: "Discard", none: ["No answer due", "Nothing to answer right now"], line: "An answer did not arrive." } };
 const WORDS = "Rename <b>it</b> first\nthen merge", HTML = "Rename &lt;b&gt;it&lt;/b&gt; first\nthen merge";
 const dec = (id, o = {}) => ({ id, status: "open", text: `Which one for ${id}?`, options: ["This", "That"], recommend: "That", ...o });
 const lanes = (...items) => [{ name: "Lane", countsAsPr: true, items }], walk = (n, o = {}) => ({ lanes: lanes(item("N1", "walk", 4, { walkthrough: `N1-w${n}`, reviewedDiff: `d${n}`, ...o })) });
+const merge = head => ({ lanes: lanes(item("N2", "ready", 7, { pr: 7, head, walkthrough: "N2-w1", walkApproved: "N2-w1" })) }), stuck = ext => ({ lanes: lanes(item("N3", "blocked", 2, { ext })) }), ask = text => ({ decisions: [dec("K1", { text })] }), task = title => ({ needs: ["Add the secret"], title });
+const code = unit => ({ decisions: [dec("CODE-N4", { text: "Commit this?", unit, items: ["N4"] })], lanes: lanes(item("N4", "active", 3)) });
 const READY = { walkReady: ["N1"] }, TAKEN = { status: 201, json: async () => ({}) }, no = (why, status = 409) => ({ status, json: async () => ({ why }) });
 
 // The page over a state, and what a developer does on a ticket: the field holds what the page drew into it, or what they typed since, and a send sends that.
@@ -27,7 +29,8 @@ async function open(file, lang, state, live, o) {
   return Object.assign(at, { p, row, field, reply: () => TAKEN, posts: () => p.posts.filter(x => /\/answer$/.test(x.url)).map(x => x.body),
     reasons: id => [...row(id).matchAll(/<div class="sent fail" role="alert">([^<]*)</g)].map(m => m[1]),
     kept: id => { const [, says, words, rest] = row(id).match(/<div class="kept"><small>([^<]*)<\/small><div class="kept-t"[^>]*>([^<]*)<\/div>(.*?)<\/div>/) || []; return says ? [says, words, (rest.match(/>([^<]*)<\/button>/) || [])[1]] : []; },
-    pick: (id, k) => p.press({ "button[data-ans][data-opt]": { dataset: { ans: ans(id), opt: String(k) }, closest: () => null } }),
+    title: id => get(id, /<div class="q">(.*?)<\/div>/), count: () => p.html().match(/id="requests"[^]*?<b>(\d+)<\/b><\/h2>/)[1], none: () => [/<\/svg>([^<]*)<\/div><div class="rn-b">/, /<div class="rn-b"><b>([^<]*)</].map(re => (p.html().match(re) || [])[1]),
+    drop: (key, detail = 1) => p.listener("click", "button[data-drop]")({ ...near("button[data-drop]", { dataset: { drop: key } }), detail }), pick: (id, k) => p.press({ "button[data-ans][data-opt]": { dataset: { ans: ans(id), opt: String(k) }, closest: () => null } }),
     type: (id, value) => { const f = form(id); f.elements.t.value = value; typed[id] = { on: p.html(), value }; p.listener("input", "form.say[data-ans]")({ type: "input", ...near("form.say[data-ans]", f) }); },
     send: async id => { submit(form(id)); await p.settle(); },
     keys: async id => { const f = form(id); f.requestSubmit = () => submit(f); p.listener("keydown", "form.say, .opts")({ key: "Enter", metaKey: true, ...near("form.say, .opts > button[data-opt]", { closest: () => ({ querySelector: () => f }) }) }); await p.settle(); },
@@ -165,6 +168,7 @@ each("words the sync did store are not called undelivered, and words beside anot
     a.type("N1", WORDS); a.pick("N1", 0); await a.send("N1");
     await a.read(walk(1), { ...READY, answers: [{ id: "x", at: Date.parse("2026-12-31T09:00:00Z"), kind: "walk", ref: "N1", round: "N1-w1", text }] });
     assert.deepEqual([a.reasons("N1"), a.kept("N1")], [[], kept], text);
+    if (!kept.length) { await a.read({}, {}); assert.equal(a.row("N1"), "", "it arrived, so it leaves no row"); }
     await a.read(walk(2), READY);
     assert.deepEqual([a.field("N1"), a.kept("N1").length], ["", kept.length], text);
   }
@@ -181,7 +185,6 @@ each("a redraw leaves long words at the place they were read to", async (T, page
 });
 
 each("every other to-do with a field follows the same rule, and a task of their own, which does not change, keeps its words", async (T, page) => {
-  const merge = head => ({ lanes: lanes(item("N2", "ready", 7, { pr: 7, head, walkthrough: "N2-w1", walkApproved: "N2-w1" })) }), stuck = ext => ({ lanes: lanes(item("N3", "blocked", 2, { ext })) }), ask = text => ({ decisions: [dec("K1", { text })] }), task = title => ({ needs: ["Add the secret"], title });
   for (const [id, was, is, old] of [["N2", merge("abc1234"), merge("def5678"), 1], ["N3", stuck("No key"), stuck("No disk"), 1], ["K1", ask("Ten?"), ask("Twenty?"), 1], ["01", task("A"), task("B"), 0]]) {
     const a = await page(was, {});
     a.type(id, WORDS); await a.read(was, {});
@@ -200,4 +203,53 @@ each("all suggestions at once leave out a ticket with old words, and send none o
   a.pick("K1", 0); band("send");
   for (let k = 0; k < 4; k++) await a.p.settle();
   assert.deepEqual(a.posts().map(b => [b.ref, b.option, b.text]), [["K1", "This", undefined], ["K2", "That", undefined], ["K3", "That", undefined]]);
+});
+
+each("a to-do that leaves the list with an answer that did not arrive leaves a row with the reason and the words, and no to-do", async (T, page) => {
+  const gone = { lanes: lanes(item("N1", "active", 2), item("N2", "active", 6), item("N3", "active", 2), item("N4", "active", 3)) };
+  for (const [id, was, is, live = {}] of [["N1", walk(1), walk(2), READY], ["N2", merge("abc1234"), merge("def5678")], ["N3", stuck("No key"), stuck("No disk")], ["K1", ask("Ten?"), ask("Twenty?")], ["CODE-N4", code(1), code(2)]])
+    for (const [says, reply] of [[T.gone, () => no("gone")], [T.fail, () => Promise.reject(new TypeError("Failed to fetch"))]]) {
+      const a = await page(was, live), title = a.title(id);
+      a.reply = reply; a.type(id, WORDS); if (id !== "N3") a.pick(id, 0); await a.send(id);
+      assert.deepEqual([a.reasons(id), a.field(id)], [[says], WORDS], id);
+      for (const [ms, reasons] of [[0, [says]], [40000, [says]], [15000, []], [600000, []]]) {
+        await a.read(gone, live, ms);
+        assert.deepEqual([a.reasons(id), a.kept(id), a.title(id), a.count()], [reasons, [T.kept, HTML, T.drop], title, "0"], `${id}, ${says}, ${ms} ms on`);
+        assert.doesNotMatch(a.row(id), /data-ans|<textarea|data-put/, "nothing there answers");
+      }
+      assert.deepEqual([a.none(), /class="next"|class="todo" href/.test(a.p.html()), a.p.ctx.document.title.includes("1")], [T.none, false, false], "the page asks for nothing, and does not say that nothing is there");
+      await a.read(is, live);
+      assert.deepEqual([a.reasons(id), a.field(id), a.kept(id), a.count()], [[], "", [T.old, HTML, T.put], "1"], `${id}: the next one takes the words, and not the reason`);
+      await a.read(gone, live);
+      assert.equal(a.row(id), "", "and with it the row is over");
+    }
+});
+
+each("two such rows stand where their to-dos stood, uncounted, until they are put away; without words one goes with its reason", async (T, page) => {
+  const both = { ...walk(1), decisions: [dec("K1"), dec("K2"), dec("K3")] }, left = { decisions: [dec("K2")] }, order = a => [...a.p.html().matchAll(/<span class="stub"><b>([^<]*)</g)].map(m => m[1]), a = await page(both, READY);
+  a.reply = () => no("gone");
+  a.type("N1", WORDS); await a.send("N1"); a.pick("K1", 0); await a.send("K1"); a.type("K1", "Typed after it"); a.type("K3", "Never sent");
+  await a.read(left, READY);
+  assert.deepEqual([order(a), a.count(), a.reasons("K1"), a.kept("K1"), a.reasons("K2")], [["K1", "K2", "N1"], "1", [T.gone], [], []]); a.drop("walk:N1", 2);
+  assert.deepEqual(a.kept("N1"), [T.kept, HTML, T.drop], "not by the second click of a double click");
+  a.drop("walk:N1");
+  assert.deepEqual([a.reasons("N1"), a.kept("N1")], [[T.gone], []], "the reason has its minute");
+  await a.read(left, READY, 65000);
+  assert.deepEqual([order(a), a.count()], [["K2"], "1"]);
+  await a.read(both, READY);
+  assert.deepEqual([a.field("N1"), a.kept("N1"), a.field("K1"), a.field("K3")], ["", [], "Typed after it", "Never sent"], "put away for good, and what was never sent stays");
+});
+
+each("the reason of a failed answer does not stand on a to-do that changed in its place, and the one that says so does", async (T, page) => {
+  for (const [reply, says] of [[() => Promise.reject(new Error("timeout")), []], [() => no("gone"), [T.gone]]]) {
+    const a = await page(walk(1), READY);
+    a.reply = reply; a.pick("N1", 0); await a.send("N1"); await a.read(walk(2), READY);
+    assert.deepEqual(a.reasons("N1"), says);
+  }
+});
+
+for (const lang of ["ko", "en"]) test(`Canary, ${lang}: a folded to-do section says that an answer did not arrive`, async () => {
+  const a = await open(DASHBOARDS[1], lang, walk(1), READY);
+  a.reply = () => no("gone"); a.type("N1", WORDS); await a.send("N1"); await a.read({}, {});
+  assert.ok(a.p.run("LINES.ask").includes(SAYS[lang].line));
 });

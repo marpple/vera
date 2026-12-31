@@ -316,7 +316,7 @@ test("an answer that is out keeps its mark through a redraw, on what was sent on
         if (hold) { page.type("CODE-N3", "Rename the helper"); page.ctx.document.activeElement.blur = () => {}; } else lis = {}, el = null; // they type on after the refusal took the focus
         answer(r);
         await until("the end of the send", () => run("!sending && movedAt < Infinity"));
-        assert.strictEqual(reasons(hold ? Object.values(lis).map(x => x.html).join("") : page.parts.app.innerHTML).length, row === "none" ? 0 : said, why);
+        assert.strictEqual(reasons(hold ? Object.values(lis).map(x => x.html).join("") : page.parts.app.innerHTML).length, row === "none" && hold ? 0 : said, why);
         assert.deepStrictEqual(marks(), [], why);
         page.ctx.document.activeElement = null;
         assert.strictEqual(await redraw(1), null, `${why}: over`);
