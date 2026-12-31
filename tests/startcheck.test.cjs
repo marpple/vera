@@ -10,6 +10,9 @@
 // the end, and in two runs of three never again. With four places and three workers nothing went wrong. With one place left both
 // items would have had their `ok:`. So the check counts what state.js cannot hold yet: the `ok:` it gave another item in the
 // last 60 s (starts.json), and the worker the sync found in the Run that state.js does not name (live.js).
+// The third: workerCap is worked out once, at the start, and the memory and the other hubs change while the hub runs (#721). With a
+// number nobody named, the check holds what the machine does not carry at that moment. Its readings are given from outside, as in
+// tests/ceiling.test.cjs, which holds the numbers themselves: a `vm_stat` first on PATH, the cores, a home and workspaces of the test's own.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
@@ -37,8 +40,8 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
   function setup(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "startcheck-"));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    const h = { root, origin: path.join(root, "origin"), wt: path.join(root, "wt"), hub: path.join(root, "hub"), bin: path.join(root, "bin"), log: path.join(root, "gh.log"), answer: path.join(root, "gh.json") };
-    for (const d of [h.origin, h.hub, h.bin]) fs.mkdirSync(d);
+    const h = { root, origin: path.join(root, "origin"), wt: path.join(root, "wt"), hub: path.join(root, "workspaces", "app", "_hub", "mine"), bin: path.join(root, "bin"), log: path.join(root, "gh.log"), answer: path.join(root, "gh.json") };
+    for (const d of [h.origin, h.hub, h.bin]) fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(h.bin, "gh"), GH, { mode: 0o755 });
     h.commit = (dir, file, text) => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", "-A"); git(dir, "commit", "-qm", file); return git(dir, "rev-parse", "HEAD"); };
     h.gh = (over = {}) => fs.writeFileSync(h.answer, JSON.stringify({ state: "OPEN", headRefName: "docs/d1", headRefOid: git(h.wt, "rev-parse", "origin/docs/d1"), ...over }));
@@ -55,7 +58,12 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
       lanes: lanes || [{ name: "Docs", countsAsPr: true, items: [{ id: "D1", status: "pr", phases: 6, base: "main", branch: "docs/d1", pr: 1, reviewRound: 1, reviewHead: h.reviewed, reviewedDiff: h.passed, walkDiff: h.passed, walkApproved: "D1-w1", ...d1 }] },
         { name: "Find", countsAsPr: true, items: [{ id: "S1", status: "todo", after: ["D1"] }] }, { name: "Export", countsAsPr: true, items: [{ id: "F1", status: "todo", after: ["D1"] }] }] })};\n`);
     h.state();
-    h.env = { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: h.answer };
+    h.env = { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: h.answer, HOME: path.join(root, "home"), NODE_OPTIONS: `--require ${path.join(root, "cores.cjs")}` };
+    fs.writeFileSync(path.join(root, "cores.cjs"), 'require("node:os").cpus = () => Array(8).fill({});\nObject.defineProperty(process, "platform", { value: "darwin" });\n');
+    // The memory that is available, in GB, or null for a reading that fails; and how often it was read.
+    h.memory = gb => fs.writeFileSync(path.join(h.bin, "vm_stat"), `#!/bin/sh\necho read >> "${root}/vm.log"\n` + (gb === null ? "exit 1\n" : `cat <<'EOF'\n(page size of 16384 bytes)\nPages free: ${Math.ceil(gb * 65536)}.\nFile-backed pages: 0.\nPages purgeable: 0.\nEOF\n`), { mode: 0o755 });
+    h.readings = () => { try { return fs.readFileSync(path.join(root, "vm.log"), "utf8").split("\n").length - 1; } catch { return 0; } };
+    h.memory(32);
     h.run = (...args) => {
       const r = spawnSync(process.execPath, [STARTCHECK, ...(args.length ? args : [h.hub, "S1", h.wt])], { env: h.env, encoding: "utf8", timeout: 30000 });
       return { code: r.status, out: r.stdout, lines: r.stdout.split("\n").filter(Boolean) };
@@ -301,6 +309,106 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.deepStrictEqual(places(), ["places: 1 of 2 free; taken by S1; next: G1"]);
     assert.deepStrictEqual(h.run(h.hub, "G1", h.wt).lines, ["ok: G1 waits for no unmerged item: it starts from main." + HOLD]);
     assert.deepStrictEqual(h.calls(), []);
+  });
+
+  // A hub of four places that nobody named a number for, on 8 cores: `busy` items at work that its sync sees, and G1 and F1 waiting.
+  const at = () => new Date().toISOString();
+  function crowded(t, busy, top = {}) {
+    const h = setup(t), ids = ["A1", "A2", "A3"].slice(0, busy);
+    h.state({}, { workerCapBy: "machine", workers: ids.map(id => ({ item: id, tone: "active" })), ...top }, [...ids.map(id => lane(item(id, "active"))), lane(item("G1", "todo")), lane(item("F1", "todo"))]);
+    h.sees = (seen = ids, ago = 0) => h.live({ workers: Object.fromEntries(seen.map(id => [id, { at: at(), state: "working" }])) }, ago);
+    h.sees();
+    // Another hub on this machine with n workers at work.
+    h.beside = n => {
+      const dir = path.join(root(h), "other", "_hub", "theirs"), items = Array.from({ length: n }, (_, k) => "B" + k);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ workers: items.map(i => ({ item: i, tone: "active" })) })};\n`);
+      fs.writeFileSync(path.join(dir, "live.js"), `window.HUB_LIVE = ${JSON.stringify({ at: at(), workers: Object.fromEntries(items.map(i => [i, { at: at() }])) })};\n`);
+    };
+    h.places = () => h.run(h.hub).lines.join("\n");
+    h.start = (id = "G1") => { const r = h.run(h.hub, id, h.wt); return [r.code, ...r.lines]; };
+    return h;
+  }
+  const root = h => path.join(h.root, "workspaces"), GO = id => [0, `ok: ${id} waits for no unmerged item: it starts from main.${HOLD}`];
+  const GB = (gb, own) => `${gb} GB of memory are free beside the ${own} at work here, of which 3 GB stay for the hub and the developer, and a worker takes 1 GB`;
+  const ROOM = ' starts when a worker ends or the machine has room again (references/splitting.md, "What the machine carries now")';
+
+  test(`${channel}: the memory that is free holds a start the machine does not carry, and the count says the same`, t => {
+    const h = crowded(t, 1);
+    h.memory(4.1);
+    assert.strictEqual(h.places(), `places: 1 of 4 free; taken by A1; next: G1, F1; machine: it carries 2 workers for this hub now, and 1 is at work or about to start: ${GB(4.1, "1 worker")}`);
+    assert.deepStrictEqual(h.start(), GO("G1"));
+    h.forget();
+    h.memory(3.9);
+    const why = `it carries 1 worker for this hub now, and 1 is at work or about to start: ${GB(3.9, "1 worker")}`;
+    assert.strictEqual(h.places(), `places: 0 of 4 free; taken by A1; next: G1, F1; machine: ${why}`);
+    assert.deepStrictEqual(h.start(), [1, `held: the machine has no room for one more worker: ${why}. G1${ROOM}`]);
+    assert.strictEqual(h.oks(), null, "a start that is held records nothing");
+    // Room for all four places: the line is the one of before.
+    h.memory(6);
+    assert.strictEqual(h.places(), "places: 3 of 4 free; taken by A1; next: G1, F1");
+  });
+
+  test(`${channel}: the workers of other hubs hold a start, and one fewer lets it go`, t => {
+    const h = crowded(t, 1);
+    h.beside(2);
+    assert.match(h.places(), /^places: 1 of 4 free; /);
+    assert.deepStrictEqual(h.start(), GO("G1"));
+    h.forget();
+    h.beside(3);
+    const why = "it carries 1 worker for this hub now, and 1 is at work or about to start: 3 workers are at work in 1 other hub, and 8 cores carry 4";
+    assert.strictEqual(h.places(), `places: 0 of 4 free; taken by A1; next: G1, F1; machine: ${why}`);
+    assert.deepStrictEqual(h.start(), [1, `held: the machine has no room for one more worker: ${why}. G1${ROOM}`]);
+  });
+
+  test(`${channel}: a hub with no worker of its own may always start one, whatever the machine has left`, t => {
+    const h = crowded(t, 0);
+    h.memory(0.5);
+    h.beside(9);
+    assert.match(h.places(), /^places: 1 of 4 free; taken by nobody; next: G1, F1; machine: it carries 1 worker for this hub now, and none is at work or about to start: /);
+    assert.deepStrictEqual(h.start(), GO("G1"));
+  });
+
+  test(`${channel}: a start under way takes memory that no reading shows yet, by its ok and by its row before the sync sees it`, t => {
+    const h = crowded(t, 1);
+    h.memory(4.5);
+    assert.deepStrictEqual(h.start("F1"), GO("F1"));
+    const why = `it carries 2 workers for this hub now, and 2 are at work or about to start: ${GB(4.5, "1 worker")}`;
+    assert.strictEqual(h.places(), `places: 0 of 4 free; taken by A1, F1 (ok given, not started yet); next: G1, F1; machine: ${why}`);
+    assert.deepStrictEqual(h.start(), [1, `held: the machine has no room for one more worker: ${why}. G1${ROOM}`]);
+    assert.deepStrictEqual(h.start("F1"), GO("F1"), "its own ok never holds it");
+    // Its row is in state.js, and the sync has not listed it yet. Once it did, the reading holds its memory.
+    h.forget();
+    const now = [lane(item("A1", "active")), lane(item("F1", "active")), lane(item("G1", "todo"))];
+    h.state({}, { workerCapBy: "machine", workers: [{ item: "A1", tone: "active" }, { item: "F1", tone: "active" }] }, now);
+    h.sees(["A1"]);
+    assert.strictEqual(h.start()[0], 1);
+    h.sees(["A1", "F1"]);
+    assert.deepStrictEqual(h.start(), GO("G1"));
+  });
+
+  test(`${channel}: the machine never holds a number the developer named, nor a hub from before this field`, t => {
+    for (const workerCapBy of ["developer", undefined]) {
+      const h = crowded(t, 3, { workerCapBy });
+      h.memory(0.5);
+      h.beside(9);
+      assert.strictEqual(h.places(), "places: 1 of 4 free; taken by A1, A2, A3; next: G1, F1");
+      assert.deepStrictEqual(h.start(), GO("G1"));
+      assert.strictEqual(h.readings(), 0, "and it is not read");
+    }
+  });
+
+  test(`${channel}: a reading that fails decides nothing: the memory, or which of its own workers run`, t => {
+    const h = crowded(t, 3);
+    h.memory(null);
+    assert.strictEqual(h.places(), "places: 1 of 4 free; taken by A1, A2, A3; next: G1, F1");
+    assert.deepStrictEqual(h.start(), GO("G1"));
+    h.forget();
+    // A sync that stopped says nothing of the three workers, whose memory is in the reading: 5 GB are room for two more, not for two in all.
+    h.memory(5);
+    h.sees(["A1", "A2", "A3"], 301000);
+    assert.strictEqual(h.places(), "places: 1 of 4 free; taken by A1, A2, A3; next: G1, F1");
+    assert.deepStrictEqual(h.start(), GO("G1"));
   });
 
   test(`${channel}: a PR that GitHub does not show open on the item's branch holds the item`, t => {
