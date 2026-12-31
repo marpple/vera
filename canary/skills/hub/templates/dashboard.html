@@ -8,20 +8,37 @@
 /* The display settings: how much of the page moves, and how the page is laid out. They are the developer's own, kept in this browser under one key,
    and put on <html> before anything is drawn, so that the page does not jump. A choice that is missing or broken is the default, and so is every one
    where the browser keeps nothing. Who asked their system for less motion gets none, whatever is kept. The panel at the end of the page changes them.
-   read() gives the choices that are kept and hold, and nothing where none was ever kept or what is kept is broken. */
-const VIEW = { key: "vera-view", first: { motion: "high", view: "l" }, all: { motion: ["high", "mid", "off"], view: ["s", "m", "r", "l"] }, kept: {}, less: matchMedia("(prefers-reduced-motion: reduce)"),
+   read() gives the choices that are kept and hold, null where none was ever kept, and undefined where what is kept is broken or the browser refuses.
+   take() takes them over if they are others than at its last look, and says so: what was chosen here and could not be kept stays. */
+const VIEW = { key: "vera-view", first: { motion: "high", view: "m" }, all: { motion: ["high", "mid", "off"], view: ["s", "m", "r", "l"] }, kept: {}, less: matchMedia("(prefers-reduced-motion: reduce)"),
   of: k => k === "motion" && VIEW.less.matches ? "off" : VIEW.kept[k] || VIEW.first[k],
   put() { for (const k in VIEW.all) document.documentElement.dataset[k] = VIEW.of(k); },
-  read() { try { const kept = JSON.parse(localStorage.getItem(VIEW.key)); return kept && Object.fromEntries(Object.keys(VIEW.all).filter(k => VIEW.all[k].includes(kept[k])).map(k => [k, kept[k]])); } catch {} } };
-VIEW.kept = VIEW.read() || {};
+  read() { try { const kept = JSON.parse(localStorage.getItem(VIEW.key)); return kept && Object.fromEntries(Object.keys(VIEW.all).filter(k => VIEW.all[k].includes(kept[k])).map(k => [k, kept[k]])); } catch {} },
+  take() { const kept = VIEW.read(), seen = JSON.stringify(kept), other = seen !== VIEW.seen; VIEW.seen = seen; if (other && kept !== undefined) VIEW.kept = kept || {}; return other; } };
+VIEW.take();
 VIEW.put();
-/* Which sections are folded to a line: kept as well, a list of names under a key for each hub (pages opened as files share one storage), and on <html> as one word each. None is at first, nor where the
-   list is broken. keep() folds or unfolds the names it is given, here and in the list as it is kept by now: another tab may have folded others since. */
-const FOLDS = { key: "vera-folds-" + location.pathname, all: ["ask", "status", "agents", "flow", "check", "decision", "log"], now: [],
+/* Which sections are folded to a line, on <html> as one word each. "Fold all" and "Unfold all" hold for every hub (pages opened as files share one storage) and are kept once: {"all": "shut" or "open", "at": when}.
+   What is folded or unfolded in one hub alone is kept under its address: {"at": ..., "folded": [names]}. It counts while its "at" is that of the last "all", 0 before the first, so that a new one ends it in
+   every hub, also in one that is not open. A bare list is what an older page kept, and is from before the first. None is folded where nothing is kept or it is broken; a page that is open goes on with what it
+   knew. take() takes over what is kept by now, and says whether it is other than at the last look. What this page shows apart from it, `names` or the work flow that a link opened, stays until that changes. */
+const FOLDS = { key: "vera-folds", own: "vera-folds-" + location.pathname, all: ["ask", "status", "agents", "flow", "check", "decision", "log"], now: [], kept: { at: 0, shut: false, folded: [] },
   put(names) { FOLDS.now = names; document.documentElement.dataset.folded = names.join(" "); },
-  read() { try { const kept = JSON.parse(localStorage.getItem(FOLDS.key)); return Array.isArray(kept) ? FOLDS.all.filter(k => kept.includes(k)) : null; } catch {} },
-  keep(names, on) { const next = was => FOLDS.all.filter(k => names.includes(k) ? on : was.includes(k)), kept = next(FOLDS.read() || FOLDS.now); FOLDS.put(next(FOLDS.now)); try { localStorage.setItem(FOLDS.key, JSON.stringify(kept)); } catch {} } };
-FOLDS.put((FOLDS.read() || []).filter(k => k !== "flow" || !/^#i-/.test(location.hash))); // a link to a card opens the page with the work flow in full
+  get(key) { try { const text = localStorage.getItem(key); return text === null ? null : JSON.parse(text) || 0; } catch { return 0; } }, // null: nothing is kept, 0: broken, or the browser refuses
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
+  read() {
+    const last = FOLDS.get(FOLDS.key), known = FOLDS.kept, { at, shut } = last && Number.isSafeInteger(last.at) && last.at > 0 ? { at: last.at, shut: last.all === "shut" } : last === null ? { at: 0, shut: false } : known;
+    const own = FOLDS.get(FOLDS.own), mine = Array.isArray(own) ? { at: 0, folded: own } : own === null || Array.isArray(own.folded) ? own : known;
+    return { at, shut, folded: FOLDS.all.filter(k => mine && mine.at === at ? mine.folded.includes(k) : shut && k !== "ask") };
+  },
+  take(names = [], on) {
+    const was = FOLDS.kept, { at, folded } = FOLDS.kept = FOLDS.read(), same = k => at === was.at && folded.includes(k) === was.folded.includes(k);
+    FOLDS.put(FOLDS.all.filter(k => (names.includes(k) ? on : same(k) ? FOLDS.now.includes(k) : folded.includes(k))));
+    return !FOLDS.all.every(same);
+  },
+  keep(names, on) { const { at, folded } = FOLDS.read(); FOLDS.set(FOLDS.own, { at, folded: FOLDS.all.filter(k => names.includes(k) ? on : folded.includes(k)) }); FOLDS.take(names, on); },
+  every(shut) { FOLDS.set(FOLDS.key, { all: shut ? "shut" : "open", at: Math.max(Date.now(), FOLDS.read().at + 1) }); FOLDS.take(); FOLDS.put(FOLDS.all.filter(k => shut && k !== "ask")); } };
+FOLDS.take();
+if (/^#i-/.test(location.hash)) FOLDS.put(FOLDS.now.filter(k => k !== "flow")); // a link to a card opens the page with the work flow in full
 </script>
 <style>
 :root {
@@ -2033,7 +2050,7 @@ document.addEventListener("click", e => {
   const b = S && e.target && e.target.closest ? e.target.closest("[data-seen]") : null;
   if (b) sendSeen(b.dataset.seen);
 });
-function render() {
+function render(still = false) { // still: nothing slides to its new place
   qaHold();
   const picked = selectHold();
   T = (S && L10N[S.lang]) || L10N.ko;
@@ -2580,7 +2597,7 @@ function render() {
     : sec("ask", `${T.todoH}<b>0</b>`, noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
   // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
-  const was = seen();
+  const was = still ? null : seen();
   const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason]", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
@@ -2643,11 +2660,12 @@ function columns() {
 }
 // Folding a section from its stub, where only this section changes: a redraw would leave nothing to animate. What it holds stays in the page, unseen, so an answer
 // being written there is found again as it was. The line it folds to is that of the last drawing (LINES). It moves under "Some" too: it is the developer's own press.
-function foldSec(names, on, still = lessMotion()) {
-  FOLDS.keep(names, on);
-  if (on && names.includes("flow") && /^#i-/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); // else a reload would follow that link again, and unfold it
-  for (const name of names) {
-    const b = app.querySelector(`button[data-fold="${name}"]`), sec = b && b.closest(".sec");
+const foldSec = (names, on, still) => { FOLDS.keep(names, on); showFolds(still); };
+const foldAll = (shut, still) => { FOLDS.every(shut); showFolds(still); };
+function showFolds(still = lessMotion()) {
+  if (folded("flow") && /^#i-/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); // else a reload would follow that link again, and unfold it
+  for (const name of FOLDS.all) {
+    const b = app.querySelector(`button[data-fold="${name}"]`), sec = b && b.closest(".sec"), on = folded(name);
     if (!sec || sec.classList.contains("folded") === on) continue;
     foldNew[""] = foldNew[on ? "" : name] = performance.now() + FOLD_GUARD_MS;
     const body = sec.querySelector(".sec-b"), stub = sec.querySelector(".rail-h"), line = sec.querySelector(".fd-l"), from = Math.max(body.offsetHeight, line ? line.offsetHeight : 0); // of one that is still moving, where it is
@@ -4121,7 +4139,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
   // What a view does to the page, drawn small: two columns of lines, a list beside its field, the question over them, large cards.
   const art = { s: [[1, 1, 21, 4], [1, 7, 21, 4], [1, 13, 21, 4], [1, 19, 21, 4], [25, 1, 14, 4], [25, 7, 14, 4], [25, 13, 14, 4], [25, 19, 14, 4]], m: [[4, 1, 19, 6], [25, 1, 11, 6], [4, 9, 19, 6], [25, 9, 11, 6], [4, 17, 19, 6], [25, 17, 11, 6]],
     r: [[4, 1, 32, 3], [4, 6, 19, 2.5], [4, 10, 19, 2.5], [25, 6, 11, 6.5], [4, 15, 32, 3], [4, 20, 19, 2.5], [25, 20, 11, 5]], l: [[4, 1, 32, 5], [4, 9, 15, 7], [21, 9, 15, 7], [4, 19, 32, 5]] };
-  // The third row folds and unfolds the sections: no setting of its own, but what their stubs do (foldSec) for all of them at once. "shut" leaves the to-dos as they are.
+  // The third row folds and unfolds the sections of every hub at once (foldAll). "shut" leaves the to-dos open.
   const all = { ...VIEW.all, fold: ["open", "shut"] }, rest = FOLDS.all.filter(k => k !== "ask"), folds = () => !FOLDS.now.length ? "open" : rest.every(k => FOLDS.now.includes(k)) ? "shut" : "";
   let lang = "";
   const draw = () => {
@@ -4134,7 +4152,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
   const say = b => { const { k, v } = b?.dataset || {}, line = VIEW.less.matches && !["view", "fold"].includes(k) ? T.view.still : T.view[k || "view"][1][k ? v : VIEW.of("view")][1], p = pop.querySelector("p"); if (p.textContent !== line) p.textContent = line; };
   const mark = () => {
     for (const b of pop.querySelectorAll("[data-k]")) { b.setAttribute("aria-pressed", String(b.dataset.v === (b.dataset.k === "fold" ? folds() : VIEW.of(b.dataset.k)))); b.disabled = b.dataset.k === "motion" && VIEW.less.matches; }
-    pop.querySelector("[data-first]").hidden = Object.keys(VIEW.all).every(k => (VIEW.kept[k] || VIEW.first[k]) === VIEW.first[k]) && !FOLDS.now.length;
+    pop.querySelector("[data-first]").hidden = Object.keys(VIEW.all).every(k => (VIEW.kept[k] || VIEW.first[k]) === VIEW.first[k]) && !FOLDS.now.length && !FOLDS.kept.shut;
   };
   const place = () => {
     const b = button();
@@ -4153,18 +4171,46 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
     if (on) at("view").focus({ preventScroll: true });
   };
   const put = () => { VIEW.put(); if (!pop.hidden) { mark(); say(); } };
-  // A choice is kept beside what is kept by now: another tab may have chosen in the other row since this one was opened. The page is drawn again in
-  // the new view. The lanes start as the view shows them: a line for each item at a glance, and in full elsewhere.
+  // The page is drawn again in the new view. The lanes start as the view shows them: a line for each item at a glance, and in full elsewhere.
+  const anew = (was, still) => { if (was !== root.dataset.view && [was, root.dataset.view].includes("s")) for (const name in SUM) delete SUM[name]; if (S) render(still); };
+  // Runs a step that another tab asked for, and leaves what the developer looks at where it stands in the window: what has the focus while it is in sight, else the to-do or the
+  // section under the bar. One that would be out of sight by then, folded to a line, comes under the bar.
+  const inPlace = step => {
+    const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], box = e => e.getBoundingClientRect(), bar = 72, had = document.activeElement, all = rows();
+    const own = !!had && had !== app && app.contains(had) && box(had).bottom > bar && box(had).top < innerHeight, k = all.findLastIndex(e => box(e).top <= bar && box(e).bottom > bar);
+    const from = own ? box(had).top : k < 0 ? null : box(all[k]).top;
+    step();
+    let e = from !== null && (own ? app.contains(document.activeElement) && document.activeElement : rows()[k]);
+    if (e && !box(e).height) e = e.closest(".sec"); // in a section that is folded now
+    if (!e) return;
+    const { top, height } = box(e), by = top - (from + height > bar ? from : bar);
+    if (Math.abs(by) >= 1) scrollBy({ top: by, behavior: "instant" });
+  };
+  // What another tab chose holds here too, from its event on. A page that got none, as one the browser had put to sleep, looks again once it is shown or has the focus. It keeps nothing in answer,
+  // and only another view is drawn anew: what they write is in DRAFT, and the drawing gives the field its focus back.
+  const follow = () => {
+    const was = root.dataset.view, view = VIEW.take(), folds = FOLDS.take();
+    if (view || folds) inPlace(() => {
+      showFolds(true); put();
+      if (was === root.dataset.view) return;
+      anew(was, true);
+      for (const k of ["", ...FOLDS.all]) foldNew[k] = performance.now() + FOLD_GUARD_MS; // the press that gave the window the focus was meant for what stood there
+    });
+  };
+  for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, follow);
+  document.addEventListener("visibilitychange", follow);
   pop.addEventListener("click", e => {
-    const b = e.target.closest("button"), was = root.dataset.view, { k, v } = b?.dataset || {};
+    const b = e.target.closest("button"), { k, v } = b?.dataset || {};
     if (!b) return;
-    if (k === "fold") { foldSec(v === "shut" ? rest : FOLDS.all, v === "shut"); mark(); say(b); return; }
-    const kept = k ? { ...(VIEW.read() || VIEW.kept), [k]: v } : {};
-    if (k) VIEW.kept[k] = v; else { VIEW.kept = {}; foldSec(FOLDS.all, false, true); }
-    try { localStorage.setItem(VIEW.key, JSON.stringify(kept)); } catch {}
+    follow(); // a choice is made beside what is kept by now
+    if (k === "fold") { foldAll(v === "shut"); mark(); say(b); return; }
+    const was = root.dataset.view;
+    VIEW.kept = k ? { ...VIEW.kept, [k]: v } : {};
+    if (!k) foldAll(false, true);
+    try { localStorage.setItem(VIEW.key, JSON.stringify(VIEW.kept)); } catch {}
+    VIEW.take();
     put();
-    if (was !== root.dataset.view && [was, root.dataset.view].includes("s")) for (const name in SUM) delete SUM[name];
-    if (S) render();
+    anew(was);
     if (!k) at("view").focus({ preventScroll: true });
     say(b.hidden ? null : b);
   });

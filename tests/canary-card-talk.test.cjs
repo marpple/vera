@@ -173,7 +173,7 @@ test("the talk is drawn without a redraw of the list: its button and its element
   assert.match(js, /el\.animate\(\[at\(from\), at\(to\)\], \{ duration: ms, easing: EASE, fill: "forwards" \}\)/);
   assert.match(js, /if \(lessMotion\(\) \|\| !el\.animate\) \{ if \(done\) done\(\); return; \}/);
   assert.match(js, /const QA_FOLD = new Map\(\), QA_BOX = new Map\(\), QA_CHIP = new Map\(\);/);
-  assert.match(PAGE, /function render\(\) \{\n  qaHold\(\);/);
+  assert.match(PAGE, /function render\([^)]*\) \{[^\n]*\n  qaHold\(\);/);
   assert.match(PAGE, /  fitSay\(\);\n  qaDraw\(\);/);
   // The field of a talk holds the page's redraw while they type, as the ticket's own field does: a composition is not cut.
   assert.match(PAGE, /e\.matches\("form\.say textarea"\) \|\| e\.matches\("\.qa textarea"\)/);

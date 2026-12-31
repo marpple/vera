@@ -90,10 +90,10 @@ for (const { name, root } of copies(NAME)) {
     assert.ok(html.indexOf('<script id="vw-first">') < html.indexOf("<style>"), "before the first sheet");
     assert.ok(html.indexOf("<style>") < html.indexOf('<main id="app">'));
     const of = (stored, more) => chosen(first(html, { stored, ...more }));
-    const usual = { motion: "high", view: "l" };
+    const usual = { motion: "high", view: "m" };
     assert.deepEqual(of(), usual, "nothing kept");
     for (const view of VIEWS) for (const motion of MOTIONS) assert.deepEqual(of(JSON.stringify({ motion, view })), { motion, view });
-    assert.deepEqual(of('{"view":"s"}'), { motion: "high", view: "s" }, "one choice alone");
+    assert.deepEqual(of('{"view":"l"}'), { motion: "high", view: "l" }, "one choice alone, also of the view that was the first one before");
     for (const broken of ["", "{", "null", "7", '"s"', "[]", '["s"]', '{"motion":true,"view":["s"]}', '{"motion":"most","view":"xl"}', '{"view":"toString"}']) assert.deepEqual(of(broken), usual, broken);
     assert.deepEqual(of('{"motion":"loud","view":"r"}'), { motion: "high", view: "r" }, "the other choice holds");
     assert.deepEqual(of(undefined, { throws: true }), usual, "a browser that keeps nothing");
@@ -116,9 +116,9 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(p.pop.getAttribute("aria-label"), w.name);
     assert.deepEqual([...p.pop.innerHTML.matchAll(/role="group" aria-label="([^"]*)"/g)].map(m => m[1]).slice(0, 2), [w.motion[0], w.view[0]]);
     assert.deepEqual(p.buttons().map(b => [b.dataset.k, b.dataset.v, b.text]), [[undefined, undefined, w.first], ...MOTIONS.map((v, k) => ["motion", v, w.motion[k + 1]]), ...VIEWS.map((v, k) => ["view", v, w.view[k + 1]])]);
-    assert.deepEqual(p.buttons().filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v), ["high", "l"], "the defaults");
+    assert.deepEqual(p.buttons().filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v), ["high", "m"], "the defaults");
     assert.equal(p.buttons()[0].hidden, true, "nothing to put back");
-    assert.equal(p.focus().dataset.v, "l", "the focus goes to the chosen view");
+    assert.equal(p.focus().dataset.v, "m", "the focus goes to the chosen view");
     assert.ok(p.line().length > 10, "with what it does");
     p.key("Escape");
     assert.equal(p.pop.hidden, true);
@@ -144,8 +144,8 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(p.buttons().filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v), ["mid", "s"]);
     assert.equal(p.buttons()[0].hidden, false);
     p.choose("first");
-    assert.deepEqual([p.root.view, p.root.motion, p.stored[KEY]], ["l", "high", "{}"]);
-    assert.equal(p.focus().dataset.v, "l");
+    assert.deepEqual([p.root.view, p.root.motion, p.stored[KEY]], ["m", "high", "{}"]);
+    assert.equal(p.focus().dataset.v, "m");
     const none = await open(file, { kept: false });
     none.press(); none.choose("r"); none.choose("mid");
     assert.deepEqual([none.root.view, none.root.motion], ["r", "mid"], "also where the browser keeps nothing");
@@ -156,7 +156,7 @@ for (const { name, root } of copies(NAME)) {
     p.stored[KEY] = '{"view":"s"}'; // another tab
     p.press(); p.choose("mid");
     assert.deepEqual(JSON.parse(p.stored[KEY]), { view: "s", motion: "mid" }, "one tab's view and the other's motion both stay");
-    assert.deepEqual([p.root.view, p.root.motion], ["r", "mid"], "and this page keeps the view it shows");
+    assert.deepEqual([p.root.view, p.root.motion], ["s", "mid"], "and this page shows both, though no event told it");
     p.stored[KEY] = "{}"; // the other tab's reset
     p.choose("off");
     assert.deepEqual(JSON.parse(p.stored[KEY]), { motion: "off" });
@@ -166,6 +166,36 @@ for (const { name, root } of copies(NAME)) {
     p.stored[KEY] = '{"view":"s"}';
     p.choose("first");
     assert.equal(p.stored[KEY], "{}", "the reset is of both");
+  });
+
+  test(`${name}: an open page takes over what another tab chose, at its event or once it is shown or gets the focus, and writes nothing in answer`, async () => {
+    for (const how of ["storage", "focus", "pageshow", "visibilitychange"]) {
+      const p = await open(file, { stored: { [KEY]: '{"view":"r"}' } }), writes = [];
+      p.ctx.localStorage.setItem = (...a) => writes.push(a);
+      p.press();
+      p.stored[KEY] = '{"view":"s","motion":"mid"}'; p.tell(how);
+      assert.deepEqual([p.root.view, p.root.motion], ["s", "mid"], how);
+      assert.match(p.html(), /class="lane sm"/, `${how}: drawn as that view draws it`);
+      assert.deepEqual(p.buttons().filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.v), ["mid", "s"], `${how}: in its open panel too`);
+      p.app.innerHTML = "as it was";
+      p.stored[KEY] = '{"view":"s","motion":"off"}'; p.tell(how); p.tell(how);
+      assert.deepEqual([p.root.motion, p.html()], ["off", "as it was"], `${how}: how much moves needs no redraw, and neither does what is known`);
+      delete p.stored[KEY]; p.tell(how);
+      assert.deepEqual([p.root.view, p.root.motion], ["m", "high"], `${how}: nothing is kept any more`);
+      assert.deepEqual(writes, [], how);
+    }
+  });
+
+  test(`${name}: a page whose browser refuses to keep a choice, or keeps a broken one, goes on with what it shows`, async () => {
+    const p = await open(file, { stored: { [KEY]: '{"view":"r"}' } });
+    p.stored[KEY] = "{"; p.tell("storage");
+    assert.equal(p.root.view, "r", "broken by another page");
+    p.ctx.localStorage.setItem = () => { throw Error("full"); };
+    p.press(); p.choose("s"); p.tell("focus");
+    assert.equal(p.root.view, "s", "a choice that could not be kept");
+    const none = await open(file, { kept: false });
+    none.press(); none.choose("r"); none.tell("focus");
+    assert.equal(none.root.view, "r", "no storage at all");
   });
 
   test(`${name}: open, the panel keeps the keyboard: Tab goes round in it, the arrows along a row, from wherever the focus is`, async () => {

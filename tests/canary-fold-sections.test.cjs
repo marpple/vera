@@ -13,7 +13,7 @@ const vm = require("node:vm");
 const { draw, cssRules, hidesAnswer, ASKS, controls, answers, DASHBOARD } = require("./page.cjs");
 const { copies, stableHas, whileExperiment } = require("./channel.cjs");
 
-const NAME = "fold-sections", KEY = "vera-folds-/dashboard.html", ROOT = path.join(__dirname, ".."), read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
+const NAME = "fold-sections", EVERY = "vera-folds", KEY = "vera-folds-/dashboard.html", ROOT = path.join(__dirname, ".."), read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
 const FIRST = /<script id="vw-first">([\s\S]*?)<\/script>/, PANEL = /<div id="vw" role="dialog" tabindex="-1" hidden><\/div>\n<script>([\s\S]*?)<\/script>/, SHEET = /<style>\n\/\* Folding a section from its stub[\s\S]*?<\/style>/;
 const VIEWS = ["s", "m", "r", "l"], ALL = ["ask", "status", "agents", "flow", "check", "decision", "log"], REST = ALL.slice(1);
 const WORDS = {
@@ -30,9 +30,9 @@ const words = html => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 // The page as it stands with these sections folded, its head's script run before the drawing as in a browser. wait(ms): its clock moves on, by default past the moment in which a
 // section that was just folded or unfolded takes no press. fire: an event for the listeners in their order, those of the capture phase first; whether one stopped it. It is made at the time of the clock, or at the given one.
-async function open(file, { lang = "en", folds, state = {}, live = {}, view = "l", motion = "high", hash = "", ...more } = {}) {
+async function open(file, { lang = "en", folds, state = {}, live = {}, view = "m", motion = "high", hash = "", at = "/dashboard.html", ...more } = {}) {
   const p = await draw(file, { state: { lang, ...STATE, ...state }, live: { ...LIVE, ...live }, stored: { "vera-view": JSON.stringify({ view, motion }), ...(folds && { [KEY]: JSON.stringify(folds) }) }, ...more });
-  p.ctx.location.hash = hash;
+  Object.assign(p.ctx.location, { hash, pathname: at });
   Object.assign(p.ctx.document.documentElement, { dataset: {}, clientWidth: 1280, scrollHeight: 5000 });
   let clock = 5000;
   Object.assign(p.ctx, { scrollX: 0, scrollY: 0, performance: { now: () => clock } });
@@ -46,7 +46,7 @@ async function open(file, { lang = "en", folds, state = {}, live = {}, view = "l
     return stopped;
   };
   const press = near => fire("click", typeof near.closest === "function" ? near : { closest: q => near[q] || null });
-  return { ...p, press, wait: (ms = 1000) => { clock += ms; }, fire, root: p.ctx.document.documentElement.dataset, secs, sec: name => secs().find(s => s.name === name), kept: () => p.stored[KEY] };
+  return { ...p, press, wait: (ms = 1000) => { clock += ms; }, fire, root: p.ctx.document.documentElement.dataset, secs, sec: name => secs().find(s => s.name === name), kept: () => JSON.parse(p.stored[`vera-folds-${at}`] ?? null) };
 }
 // One section as an element: its stub with its button and mark, what it holds, and its line, 84px high beside the stub and 60px by itself, as it is on the way. `ran`: the movements it was told to make, those of the stub apart.
 function element(p, name, folded, top = 300) {
@@ -72,6 +72,30 @@ function strip(p, n) {
   const lit = () => chips.map(b => b.hasAttribute("aria-current")).indexOf(true);
   return { went, first, rows, nav, chips, lit, scroll: to => { y = to; p.run("litTodo()"); return lit(); }, anew: () => { top = 0; for (const b of chips) b.removeAttribute("aria-current"); } };
 }
+// The panel of the display settings, opened, as its buttons read from its own markup. choose(v): a press on the button of that value, or on the reset for "".
+function panel(p, html) {
+  const doc = p.ctx.document, on = {};
+  let drawn = "", inside = [];
+  const button = ([, attrs, text]) => { const a = Object.fromEntries([...attrs.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v = ""]) => [k, v])), b = { text: words(text), a, hidden: false, disabled: false, dataset: { ...("data-k" in a ? { k: a["data-k"], v: a["data-v"] } : { first: "" }) }, setAttribute: (k, v) => { a[k] = v; }, focus: () => { doc.activeElement = b; }, closest: q => q === "button" || (q === "[data-k]" && "data-k" in a) ? b : null }; return b; };
+  const line = { textContent: "" }, pop = { hidden: true, offsetWidth: 328, style: {}, setAttribute() {}, addEventListener: (type, fn) => { on[type] = fn; }, contains: e => inside.includes(e), get innerHTML() { return drawn; }, set innerHTML(v) { drawn = v; inside = [...v.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(button); },
+    querySelectorAll: q => q === "button" ? inside : inside.filter(b => b.dataset.k), querySelector: q => q === "p" ? line : q === "[data-first]" ? inside[0] : inside.find(b => q === `[data-k="${b.dataset.k}"][aria-pressed="${b.a["aria-pressed"]}"]`) };
+  doc.getElementById = k => k === "app" ? p.app : pop;
+  p.app.querySelector = q => q === "#vw-b" ? { getBoundingClientRect: () => ({ bottom: 40, right: 1200 }), setAttribute() {}, focus() {} } : null;
+  p.ctx.MutationObserver = class { observe() {} };
+  p.ctx.matchMedia = () => ({ matches: false, addEventListener() {} });
+  p.run("VIEW.less.addEventListener = () => {}");
+  p.run(html.match(PANEL)[1]);
+  const show = () => p.listener("click", "pop.hidden")({ target: { closest: () => ({}) } });
+  show();
+  return { on, line, inside, drawn, show, reset: () => !inside[0].hidden, choose: v => on.click({ target: inside.find(b => (b.dataset.v || "") === v) }) };
+}
+// The dashboard of a hub at this address, over a storage that others share, with its panel and with its sections as elements. shown(): the folded ones; writes: what it kept.
+async function hub(file, stored, at, o) {
+  const p = await open(file, { stored, at, ...o }), set = panel(p, read(file)), secs = Object.fromEntries(ALL.map(k => [k, element(p, k, p.root.folded.split(" ").includes(k))])), writes = [], keep = p.ctx.localStorage.setItem;
+  p.ctx.localStorage.setItem = (...a) => { writes.push(a[0]); keep(...a); };
+  p.ctx.history = { replaceState: () => { p.ctx.location.hash = ""; } };
+  return { ...p, ...set, writes, secs, shown: () => ALL.filter(k => secs[k].sec.cls.has("folded")).join(" "), stub: name => { p.wait(); p.press({ closest: q => secs[name].closest(q) }); } };
+}
 // What a to-do holds that can be pressed or written in, read from its markup, and the first of them a selector of the page finds: `button.opt, textarea`, `button:not([data-hub], [data-worker])`.
 const heldIn = li => [...li.matchAll(/<(button|textarea|input|a)\b([^>]*)>/g)].map(([tag, name, attrs]) => ({ tag, name, attrs }));
 const firstOf = (held, sel) => held.find(e => sel.split(/, (?![^(]*\))/).some(one => {
@@ -95,8 +119,8 @@ for (const { name, root } of copies(NAME)) {
   const file = root + DASHBOARD, html = read(file), sheet = html.match(SHEET)[0];
 
   test(`${name}: which sections are folded stands on <html> before anything is drawn, and a list that is missing or broken folds none`, () => {
-    const of = (stored, { hash = "", throws = false, pathname = "/dashboard.html" } = {}) => {
-      const root = { dataset: {} }, ctx = { document: { documentElement: root }, location: { pathname, hash }, matchMedia: () => ({ matches: false }), localStorage: { getItem: k => { if (throws) throw Error("no storage here"); return k === KEY ? stored ?? null : null; } } };
+    const of = (stored, { hash = "", throws = false, pathname = "/dashboard.html", every } = {}) => {
+      const root = { dataset: {} }, ctx = { document: { documentElement: root }, location: { pathname, hash }, matchMedia: () => ({ matches: false }), localStorage: { getItem: k => { if (throws) throw Error("no storage here"); return { [KEY]: stored, [EVERY]: every }[k] ?? null; } } };
       vm.createContext(ctx); vm.runInContext(html.match(FIRST)[1], ctx);
       return root.dataset.folded || "";
     };
@@ -107,15 +131,112 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(of(undefined, { throws: true }), "", "a browser that keeps nothing");
     assert.equal(of('["flow","log"]', { hash: "#i-N1" }), "log", "a page opened by a link to a card shows the work flow");
     assert.equal(of('["log"]', { pathname: "/other/dashboard.html" }), "", "another hub's page, opened as a file from the same storage");
+    // "Fold all" and "Unfold all" are kept once for all hubs. A hub's own list holds beside them while it names the last of the two; a bare list, as an older page kept it, is from before the first.
+    const shut = '{"all":"shut","at":5}', open = '{"all":"open","at":5}', own = at => `{"at":${at},"folded":["ask","log"]}`;
+    for (const pathname of ["/dashboard.html", "/new/dashboard.html"]) assert.deepEqual([of(undefined, { every: shut, pathname }), of(undefined, { every: open, pathname })], [REST.join(" "), ""], `${pathname}: all but the to-dos, in every hub`);
+    assert.deepEqual([of(own(0)), of(own(5), { every: open }), of(own(5), { every: shut })], ["ask log", "ask log", "ask log"], "folded in this hub since");
+    for (const before of [own(4), own(0), own(6), '["ask","log"]']) assert.deepEqual([of(before, { every: shut }), of(before, { every: open })], [REST.join(" "), ""], `${before}: ended by the last "all"`);
+    for (const every of ["", "{", "null", "7", "[]", '{"all":"shut"}', '{"all":"shut","at":"5"}', '{"all":"shut","at":1e300}']) assert.deepEqual([of(undefined, { every }), of(own(0), { every })], ["", "ask log"], `${every}: as if none was ever chosen`);
+    for (const broken of ["{", "7", '{"at":5}']) assert.equal(of(broken, { every: shut }), REST.join(" "), `${broken}: what holds for every hub`);
+  });
+
+  test(`${name}: "Fold all" and "Unfold all" hold for every hub, open or opened later, and end what a hub folded by itself, which else stays with it`, async () => {
+    for (const how of ["focus", "pageshow", "visibilitychange"]) {
+      const stored = {}, [a, b, away] = await Promise.all(["/a", "/b", "/c"].map(at => hub(file, stored, at))), tell = () => { a.tell("storage"); b.tell("storage"); away.tell(how); }, all = () => [a, b, away].map(p => p.shown()), later = async at => (await open(file, { stored, at })).root.folded;
+      a.stub("log"); b.stub("status"); tell();
+      assert.deepEqual([all(), await later("/b"), await later("/d")], [["log", "status", ""], "status", ""], "a section folded from its stub stays with its hub");
+      b.stub("ask"); a.choose("shut"); tell();
+      const folded = REST.join(" ");
+      assert.deepEqual([all(), await later("/b"), await later("/d")], [[folded, folded, folded], folded, folded], `${how}: every section but the to-dos, which are open everywhere`);
+      b.stub("flow"); tell();
+      const but = REST.filter(k => k !== "flow").join(" ");
+      assert.deepEqual([all(), await later("/b"), await later("/d")], [[folded, but, folded], but, folded], "nor does one unfolded from its stub reach another hub");
+      a.choose("shut"); tell();
+      assert.deepEqual([all(), await later("/b")], [[folded, folded, folded], folded], "the same choice once more is a new one");
+      b.choose("open"); tell();
+      assert.deepEqual([all(), await later("/a")], [["", "", ""], ""]);
+      a.choose("shut"); b.stub("log"); b.choose(""); tell();
+      assert.deepEqual([all(), await later("/d"), away.inside.at(-2).a["aria-pressed"], away.inside[0].hidden], [["", "", ""], "", "true", true], "and the reset unfolds them in every hub");
+      assert.ok(away.secs.log.sec.ran.length === 0 && a.secs.ask.sec.ran.length === 0, "nothing moves for a press made in another tab");
+    }
+    const stored = {}, a = await hub(file, stored, "/a"), b = await hub(file, stored, "/b");
+    a.choose("shut"); b.tell("storage"); for (const k of REST) b.stub(k);
+    b.show(); assert.deepEqual([b.shown(), b.reset()], ["", true], "unfolded one by one in this hub, the others are still folded: there is something to put back");
+    b.choose(""); a.tell("storage"); assert.deepEqual([a.shown(), b.reset()], ["", false]);
+  });
+
+  test(`${name}: what an older page kept for its hub holds until the next "all", and none of it makes a later one fail`, async () => {
+    const list = JSON.stringify(REST), stored = { "vera-folds-/a": list, "vera-folds-/b": '["ask","log"]' }, a = await hub(file, stored, "/a"), b = await hub(file, stored, "/b"), c = await hub(file, stored, "/c");
+    assert.deepEqual([a.shown(), b.shown(), c.shown(), stored["vera-folds-/a"]], [REST.join(" "), "ask log", "", list], "each hub as it was left, and nothing is written for it");
+    b.stub("ask"); b.tell("focus");
+    assert.deepEqual([b.shown(), b.kept(), (await hub(file, stored, "/b")).shown()], ["log", { at: 0, folded: ["log"] }, "log"]);
+    c.choose("open"); for (const p of [a, b]) p.tell("storage");
+    assert.deepEqual([a.shown(), b.shown(), (await hub(file, stored, "/a")).shown()], ["", "", ""], "the old list is still there and counts no more");
+    c.choose("shut"); a.tell("storage"); assert.equal(a.shown(), REST.join(" "));
+  });
+
+  test(`${name}: a page that takes over what another tab chose writes nothing, and one whose browser keeps nothing goes on with what it shows`, async () => {
+    const stored = {}, a = await hub(file, stored, "/a"), b = await hub(file, stored, "/b");
+    a.choose("shut"); a.choose("s"); a.stub("log"); a.choose("off");
+    for (const how of ["storage", "storage", "focus", "visibilitychange", "pageshow"]) b.tell(how);
+    assert.deepEqual([b.writes, b.shown(), b.root.view, b.root.motion], [[], REST.join(" "), "s", "off"]);
+    stored[EVERY] = "{"; b.tell("storage"); assert.equal(b.shown(), REST.join(" "), "broken by another page");
+    for (const refuse of [{ getItem() { throw Error("no storage here"); }, setItem() { throw Error("no storage here"); } }, { getItem: () => null, setItem() { throw Error("full"); } }]) {
+      const p = await open(file), { choose } = panel(p, html);
+      p.ctx.localStorage = refuse;
+      for (const [v, folded] of [["shut", REST.join(" ")], ["open", ""], ["shut", REST.join(" ")]]) { choose(v); p.tell("focus"); assert.equal(p.root.folded, folded, v); }
+    }
+  });
+
+  test(`${name}: a page that a link to a card opened shows the work flow in full until the next "all", which leaves the link behind`, async () => {
+    const stored = { "vera-folds-/a": '["flow","log"]' }, a = await hub(file, stored, "/a", { hash: "#i-N1" }), b = await hub(file, stored, "/b");
+    a.tell("focus"); assert.equal(a.shown(), "log");
+    b.stub("status"); a.tell("storage"); assert.deepEqual([a.shown(), a.ctx.location.hash], ["log", "#i-N1"], "another hub's fold is none of its own");
+    b.choose("shut"); a.tell("storage");
+    assert.deepEqual([a.shown(), a.ctx.location.hash], [REST.join(" "), ""], "a reload would follow it again");
+  });
+
+  test(`${name}: another tab's choice takes nothing from who writes an answer: the words, the focus with its caret, and the place on the screen`, async () => {
+    const o = { state: ASKS.state, live: ASKS.live, now: ASKS.clock }, stored = {}, a = await hub(file, stored, "/a", o), b = await hub(file, stored, "/b", o), doc = b.ctx.document, went = [];
+    const field = (top, more) => { const e = { dataset: {}, textContent: "", selectionStart: 3, selectionEnd: 4, closest: () => null, matches: q => q.includes("textarea"), focus: () => { doc.activeElement = e; }, setSelectionRange: (...at) => went.push(["caret", ...at]), getBoundingClientRect: () => ({ top, bottom: top + 60, height: 60 }), ...more }; return e; };
+    const had = field(300), anew = field(520), rows = [[-900, 1000], [100, 400]];
+    b.run('DRAFT[ACTS[0].key] = "Half written"; lastInput = Date.now()');
+    b.app.contains = e => e === had || e === anew;
+    b.app.querySelectorAll = q => q.includes("form.say textarea,") ? [anew] : q === ".sec, ol.todo > li" ? rows.map(([top, height]) => ({ getBoundingClientRect: () => ({ top, bottom: top + height, height }) })) : [];
+    b.ctx.scrollBy = ({ top, behavior }) => went.push([top, behavior]);
+    doc.activeElement = had;
+    const drawn = b.html();
+    a.choose("shut"); a.choose("mid"); b.tell("storage");
+    assert.deepEqual([b.html() === drawn, doc.activeElement === had, b.shown(), went], [true, true, REST.join(" "), []], "a fold and how much moves redraw nothing, so the field is the same one");
+    b.run("booted = true"); b.ctx.slid = 0; b.run("seen = () => { slid++; return null; }");
+    a.choose("s"); b.tell("storage");
+    assert.equal(b.ctx.slid, 0, "nothing slides to its new place, which would also be measured on its way");
+    assert.ok(b.html() !== drawn && b.sec("ask").html.includes(">Half written</textarea>"));
+    assert.deepEqual([doc.activeElement === anew, b.run("typing()"), went], [true, true, [["caret", 3, 4], [220, "instant"]]], "drawn in the new view, the field stands where it stood");
+    // Without a field in use it is what stands under the bar.
+    doc.activeElement = null; went.length = 0;
+    const see = b.app.querySelectorAll;
+    for (const [view, to, by, what] of [["r", [-700, 1000], 200, "at the same height"], ["l", [-1100, 84], -1172, "one that is short by then comes under the bar"]]) {
+      let looks = 0;
+      rows[0] = [-900, 1000]; b.app.querySelectorAll = q => { if (q === ".sec, ol.todo > li" && looks++) rows[0] = to; return see(q); };
+      a.choose(view); b.tell("storage");
+      assert.deepEqual(went.splice(0), [[by, "instant"]], what);
+    }
+  });
+
+  test(`${name}: what another tab's view moved under the pointer takes no press for that moment`, async () => {
+    const stored = {}, a = await hub(file, stored, "/a"), b = await hub(file, stored, "/b"), press = () => b.fire("click", { closest: q => q === ".sec" ? b.secs.ask.sec : null }, { detail: 1 });
+    a.choose("mid"); b.tell("focus"); assert.equal(press(), false, "nothing moved");
+    a.choose("l"); b.tell("focus"); assert.deepEqual([press(), (b.wait(799), press()), (b.wait(1), press())], [true, true, false], "the press that brought the window to the front would answer what had just come there");
   });
 
   test(`${name}: what is folded or unfolded is kept beside what another tab folded since, and a kept list that broke is written anew`, async () => {
-    const p = await open(file, { folds: ["log"], calm: true }), b = element(p, "status", false), press = () => { p.wait(); p.press({ closest: q => b.closest(q) }); }, kept = () => JSON.parse(p.kept());
-    p.stored[KEY] = '["check"]'; // another tab unfolded the log, and folded the checkpoints
+    const p = await open(file, { folds: ["log"], calm: true }), b = element(p, "status", false), press = () => { p.wait(); p.press({ closest: q => b.closest(q) }); }, kept = () => p.kept().folded;
+    p.stored[KEY] = '{"at":0,"folded":["check"]}'; // another tab unfolded the log, and folded the checkpoints
     press();
-    assert.deepEqual([kept(), p.root.folded], [["status", "check"], "status log"], "the choices of both tabs are kept, and this page stays as it is");
+    assert.deepEqual([kept(), p.root.folded], [["status", "check"], "status check"], "the choices of both tabs are kept, and this page shows both, though no event told it");
     press();
-    assert.deepEqual([kept(), p.root.folded], [["check"], "log"]);
+    assert.deepEqual([kept(), p.root.folded], [["check"], "check"]);
     for (const broken of ["{", "null", "7", '{"status":true}']) { p.stored[KEY] = broken; press(); assert.deepEqual(kept(), p.root.folded.split(" "), `${broken}: what this page knows is kept`); press(); }
     p.stored[KEY] = '["nope","flow"]';
     press();
@@ -124,7 +245,7 @@ for (const { name, root } of copies(NAME)) {
     const linked = await open(file, { folds: ["flow", "log"], hash: "#i-N1", calm: true }), c = element(linked, "log", true);
     assert.equal(linked.root.folded, "log");
     linked.press({ closest: q => c.closest(q) });
-    assert.deepEqual([linked.kept(), linked.root.folded], ['["flow"]', ""]);
+    assert.deepEqual([linked.kept().folded, linked.root.folded], [["flow"], ""]);
   });
 
   for (const lang of ["ko", "en"]) test(`${name}: each stub is a button that says its section and whether it is open, and a folded section says the rest in the line beside it (${lang})`, async () => {
@@ -262,7 +383,7 @@ for (const { name, root } of copies(NAME)) {
     click(b);
     assert.deepEqual([[...b.sec.cls], b.getAttribute("aria-expanded"), b.sec.tip.dataset.tip, b.focused], [["sec", "folded", "folding"], "false", "Unfold", 1], "the focus stays on the stub");
     assert.equal(words(b.sec.line.html), "Implementation 1 N1 Ready to merge 1 N3 Merged 1 N2");
-    assert.deepEqual([p.kept(), p.root.folded], ['["status"]', "status"]);
+    assert.deepEqual([p.kept(), p.root.folded], [{ at: 0, folded: ["status"] }, "status"]);
     assert.equal(p.html(), before, "no redraw: an answer being written stays as it is");
     assert.deepEqual([...b.sec.ran[0].frames].map(f => [f.height, f.opacity]), [["900px", 1], ["84px", 0]], "it closes down to the line, as high as that is beside the stub");
     assert.deepEqual([...b.sec.ran[1].frames].map(f => f.height), ["84px", "84px", "84px"], "which has its height from the first frame on");
@@ -272,7 +393,7 @@ for (const { name, root } of copies(NAME)) {
     p.run("render()");
     assert.deepEqual(p.secs().filter(s => s.folded).map(s => s.name), ["status"], "a redraw keeps it");
     click(b.sec.line);
-    assert.deepEqual([[...b.sec.cls], b.getAttribute("aria-expanded"), b.sec.tip.dataset.tip, b.sec.line, p.kept()], [["sec"], "true", "Fold", null, "[]"]);
+    assert.deepEqual([[...b.sec.cls], b.getAttribute("aria-expanded"), b.sec.tip.dataset.tip, b.sec.line, p.kept().folded], [["sec"], "true", "Fold", null, []]);
     assert.deepEqual([...b.sec.ran.at(-1).frames].map(f => f.height), ["84px", "900px"]);
     assert.deepEqual([[...b.sec.stubRan[0].frames].map(f => [f.maxHeight, f.overflow]), b.sec.stubRan[0].time, b.sec.ran.at(-1).time], [[["84px", "clip"], ["900px", "clip"]], "260 both", "260 both"], "the stub, higher unfolded, grows along with it");
     const opens = [b.sec.ran.at(-1), b.sec.stubRan[0]];
@@ -527,19 +648,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   for (const lang of ["ko", "en"]) test(`${name}: the display settings fold every section but the to-dos, unfold all of them, and their reset unfolds too (${lang})`, async () => {
-    const w = WORDS[lang], p = await open(file, { lang, calm: true }), doc = p.ctx.document, on = {};
-    // The panel as its buttons, read from its own markup.
-    let drawn = "", inside = [];
-    const button = ([, attrs, text]) => { const a = Object.fromEntries([...attrs.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v = ""]) => [k, v])), b = { text: words(text), a, hidden: false, disabled: false, dataset: { ...("data-k" in a ? { k: a["data-k"], v: a["data-v"] } : { first: "" }) }, setAttribute: (k, v) => { a[k] = v; }, focus: () => { doc.activeElement = b; }, closest: q => q === "button" || (q === "[data-k]" && "data-k" in a) ? b : null }; return b; };
-    const line = { textContent: "" }, pop = { hidden: true, offsetWidth: 328, style: {}, setAttribute() {}, addEventListener: (type, fn) => { on[type] = fn; }, contains: e => inside.includes(e), get innerHTML() { return drawn; }, set innerHTML(v) { drawn = v; inside = [...v.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(button); },
-      querySelectorAll: q => q === "button" ? inside : inside.filter(b => b.dataset.k), querySelector: q => q === "p" ? line : q === "[data-first]" ? inside[0] : inside.find(b => q === `[data-k="${b.dataset.k}"][aria-pressed="${b.a["aria-pressed"]}"]`) };
-    doc.getElementById = k => k === "app" ? p.app : pop;
-    p.app.querySelector = q => q === "#vw-b" ? { getBoundingClientRect: () => ({ bottom: 40, right: 1200 }), setAttribute() {}, focus() {} } : null;
-    p.ctx.MutationObserver = class { observe() {} };
-    p.ctx.matchMedia = () => ({ matches: false, addEventListener() {} });
-    p.run("VIEW.less.addEventListener = () => {}");
-    p.run(html.match(PANEL)[1]);
-    p.listener("click", "pop.hidden")({ target: { closest: () => ({}) } });
+    const w = WORDS[lang], p = await open(file, { lang, calm: true }), doc = p.ctx.document, { on, line, inside, drawn } = panel(p, html), every = () => JSON.parse(p.stored[EVERY] ?? null)?.all;
     const key = (key, shiftKey = false) => { let taken = false; p.listener("keydown", "pop.hidden")({ key, shiftKey, preventDefault: () => { taken = true; } }); return taken ? doc.activeElement : null; };
     const row = () => inside.filter(b => b.dataset.k === "fold"), pressed = () => row().map(b => b.a["aria-pressed"]), choose = b => { b.focus(); on.click({ target: b }); p.run("render()"); return p.secs().filter(s => s.folded).map(s => s.name); };
     assert.match(drawn, new RegExp(`<div class="vw-r"><span>${w.row}</span><div role="group" aria-label="${w.row}">`));
@@ -552,19 +661,16 @@ for (const { name, root } of copies(NAME)) {
       assert.equal(key(k, shift), to, `${k}${shift ? " with Shift" : ""} from ${from.text}`);
     }
     assert.deepEqual(choose(row()[1]), REST, "the to-dos stay as they are");
-    assert.deepEqual([pressed(), JSON.parse(p.kept()), doc.activeElement, inside[0].hidden], [["false", "true"], REST, row()[1], false]);
+    assert.deepEqual([pressed(), every(), p.kept(), doc.activeElement, inside[0].hidden], [["false", "true"], "shut", null, row()[1], false], "kept once for every hub, and nothing for this one");
     assert.ok(line.textContent.length > 10, "with what it does");
     assert.deepEqual(choose(row()[0]), []);
-    assert.deepEqual([pressed(), p.kept()], [["true", "false"], "[]"]);
-    // What another tab folded meanwhile: "all" is all of them.
-    p.stored[KEY] = '["ask","log"]'; choose(row()[1]);
-    assert.deepEqual(JSON.parse(p.kept()), ALL, "the to-dos stay folded for the other tab");
-    p.stored[KEY] = '["ask"]'; choose(row()[0]);
-    assert.equal(p.kept(), "[]");
+    assert.deepEqual([pressed(), every()], [["true", "false"], "open"]);
+    // The to-dos that were folded by themselves are open after "Fold all" too.
+    p.stored[KEY] = JSON.stringify({ at: JSON.parse(p.stored[EVERY]).at, folded: ["ask", "log"] });
+    assert.deepEqual(choose(row()[1]), REST, "the to-dos are open after it, also where they were folded");
     p.run('FOLDS.keep(["ask", "log"], true); render()');
-    p.stored[KEY] = '["ask","flow","log"]';
     assert.deepEqual(choose(inside[0]), [], "the reset unfolds the to-dos too");
-    assert.deepEqual([p.kept(), pressed(), inside[0].hidden], ["[]", ["true", "false"], true]);
+    assert.deepEqual([every(), pressed(), inside[0].hidden], ["open", ["true", "false"], true]);
     const b = element(p, "ask", true), press = () => p.fire("click", { closest: q => q === ".sec" ? b.sec : null }, { detail: 1 });
     p.run('FOLDS.keep(["ask"], true)'); p.wait(); on.click({ target: row()[0] });
     assert.deepEqual([b.sec.cls.has("folded"), press(), (p.wait(), press())], [false, true, false], "what the row unfolds takes no press for that moment either");
