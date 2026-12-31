@@ -1,7 +1,7 @@
 "use strict";
 // closing-page: `pages.cjs` puts the closing page together in the hub folder from a small template of its own (pages/) and the parts of
 // the same copy's dashboard, so that the two cannot drift. Each case runs the script of a copy as a hub does, over a hub folder in a temp
-// folder; a case that needs another dashboard runs a copy of the few files the script reads. How the page looks is seen in a browser.
+// folder; a case that needs another dashboard runs a copy of the few files the script reads. What the page shows is in canary-closing-view.test.cjs.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -16,6 +16,8 @@ const { copies, stableHas, whileExperiment } = require("./channel.cjs");
 const NAME = "closing-page", ROOT = path.join(__dirname, ".."), PARTS = [DASHBOARD, "skills/hub/scripts", "skills/hub/pages"];
 const read = file => fs.readFileSync(path.join(ROOT, file), "utf8");
 const count = (text, part) => text.split(part).length - 1;
+// The least a finished report.json holds, and what a hub folder of these cases holds beside the page.
+const REPORT = JSON.stringify({ feature: "F", lead: "L", span: { began: "", merged: null }, ...Object.fromEntries(["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k, []])) }), KEPT = ["report.json", "state.js"];
 const sheets = html => html.match(/<style>[\s\S]*?<\/style>/g);
 
 function temp(t) {
@@ -34,6 +36,7 @@ function closing(t, from, change) {
   }
   fs.mkdirSync(hub, { recursive: true });
   fs.writeFileSync(path.join(hub, "state.js"), "window.HUB_STATE = {};\n");
+  fs.writeFileSync(path.join(hub, "report.json"), REPORT);
   return { hub, dashboard: fs.readFileSync(path.join(copy, DASHBOARD), "utf8"), page: () => fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "",
     run: (...args) => spawnSync(process.execPath, [path.join(copy, "skills/hub/scripts/pages.cjs"), ...(args.length ? args : [hub, "closing"])], { encoding: "utf8", cwd: os.tmpdir(), timeout: 20000 }) };
 }
@@ -64,8 +67,36 @@ for (const { name, root } of copies(NAME)) {
     assert.ok(all.length > 5, "the dashboard's sheets were found");
     assert.deepEqual(sheets(page), all);
     for (const part of [/<script id="vw-first">[\s\S]*?<\/script>/, /<svg id="si-set"[\s\S]*?<\/svg>/]) assert.equal(count(page, c.dashboard.match(part)[0]), 1, String(part));
-    assert.match(page, /^<!doctype html>\n<html lang="\w+" data-phase="close">\n<head>\n<meta charset="utf-8">[\s\S]*<title>[^<]+<\/title>[\s\S]*<\/head>\n<body>[\s\S]*<main id="app"><\/main>\n<\/body>\n<\/html>\n$/);
-    assert.deepEqual(fs.readdirSync(c.hub).sort(), ["closing.html", "state.js"], "and nothing else");
+    assert.match(page, /^<!doctype html>\n<html lang="\w+" data-phase="close">\n<head>\n<meta charset="utf-8">[\s\S]*<title>[^<]+<\/title>[\s\S]*<\/head>\n<body>[\s\S]*<main id="app"><\/main>\n<script>[\s\S]*<\/script>\n<\/body>\n<\/html>\n$/);
+    assert.deepEqual(fs.readdirSync(c.hub).sort(), ["closing.html", ...KEPT], "and nothing else");
+  });
+
+  test(`${name}: the page carries the licence notice of the icons, and the mark of its channel as the dashboard shows it`, t => {
+    const c = closing(t, root), mark = c.dashboard.match(/<div id="v[cs]">[\s\S]*?<\/div>/)[0], flat = text => text.replace(/\s*(?:\n(?:\/\/ ?)?)\s*/g, " ");
+    c.run();
+    assert.equal(count(c.page(), mark), 1);
+    if (root) for (const said of ["VERA CANARY", `PREVIEW ${require("../tools/canary/profile.json").version}<`]) assert.ok(mark.includes(said), said);
+    const notice = flat(c.dashboard).match(/MIT License\. (Copyright \(c\) 2023 Phosphor Icons\. Permission is hereby granted.*?OTHER DEALINGS IN THE SOFTWARE\.)/)[1];
+    assert.ok(flat(c.page()).includes(notice), "the whole notice, as the dashboard has it");
+  });
+
+  for (const [what, text, said] of [["no report.json", null, /report\.json is not there: run report\.cjs first/], ["a report.json that is cut off", '{"feature": "F", "items": [', /report\.json cannot be read \(.+\)/], ["a report.json that is no object", "[]", /report\.json is not finished \(lead, span, items, .+\): run report\.cjs until it prints ok:/],
+    ["a report.json that waits for the hub's words", REPORT.replace('"checks":[]', '"checks":null'), /report\.json is not finished \(checks\): .+/], ["a follow-up without all its cells", REPORT.replace('"followUps":[]', '"followUps":[{"n":3,"title":"T","text":"x","when":"w","size":"s","evidence":"e","why":"y","recommend":"R"}]'), /report\.json is not finished \(group, leave, mark, undo, options, recommend of followUps 1\): .+/],
+  ]) test(`${name}: with ${what} the script says so, and the page that is there stays`, t => {
+    const c = closing(t, root), file = path.join(c.hub, "report.json"), before = "the page of an earlier run\n";
+    fs.writeFileSync(path.join(c.hub, "closing.html"), before);
+    if (text === null) fs.rmSync(file); else fs.writeFileSync(file, text);
+    const r = c.run();
+    assert.match(r.stdout, new RegExp(`^cannot build: ${said.source}\n$`));
+    assert.deepEqual([r.status, r.stderr, c.page()], [2, "", before]);
+  });
+
+  test(`${name}: the close builds the page after each report, gives its link, and goes on without it`, () => {
+    const steps = read(`${root}skills/hub/references/cleanup.md`).split("\n4. **The final report.**")[1], [report, rest] = steps.split("\n5. "), line = report.split("\n").find(l => l.includes("pages.cjs")) || "";
+    assert.match(line, /each time it printed `ok:`.*`node <skill folder>\/scripts\/pages\.cjs <hub> closing`/);
+    assert.match(line, /file:\/\/<hub>\/closing\.html/, "the link");
+    assert.match(line, /On `cannot build:`.*go on/, "it never holds up the close");
+    assert.equal((rest.match(/run `report\.cjs` again[^.]*\bthen build the page again\b/g) || []).length, 2, "after a link of an issue and after a deleted entry");
   });
 
   test(`${name}: the kept view and motion stand on <html> before the page is drawn, and who asked their system for less motion gets none`, t => {
@@ -102,7 +133,7 @@ for (const { name, root } of copies(NAME)) {
     const r = c.run();
     assert.deepEqual([r.status, r.stdout, r.stderr], [2, `cannot build: ${said}\n`, ""]);
     assert.equal(c.page(), before);
-    assert.deepEqual(fs.readdirSync(c.hub).sort(), ["closing.html", "state.js"], "and no other file");
+    assert.deepEqual(fs.readdirSync(c.hub).sort(), ["closing.html", ...KEPT], "and no other file");
   });
 
   test(`${name}: a template without a part's place, or with one twice, is refused by its name`, t => {
@@ -138,7 +169,7 @@ for (const { name, root } of copies(NAME)) {
     const r = c.run();
     assert.equal(r.status, 2);
     assert.match(r.stdout, /^cannot build: closing\.html cannot be written \(\w+\)\n$/);
-    assert.deepEqual(fs.readdirSync(c.hub).sort(), ["closing.html", "other name.html", "state.js"]);
+    assert.deepEqual(fs.readdirSync(c.hub).sort(), ["closing.html", "other name.html", ...KEPT]);
   });
 
   test(`${name}: prune.cjs never offers the closing page of a closed hub for deletion`, t => {
