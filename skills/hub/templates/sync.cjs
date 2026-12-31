@@ -407,7 +407,7 @@ function lastAssistantText(read) {
   const texts = msgs.filter(m => m.role === "assistant")
     .flatMap(m => (m.blocks || []).filter(b => b.type === "text" && b.text).map(b => ({ t: m.timestamp || 0, text: b.text })));
   texts.sort((a, b) => a.t - b.t);
-  return texts.length ? flat(plain(texts[texts.length - 1].text), 200) : null;
+  return texts.length ? texts[texts.length - 1].text : null;
 }
 
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], STILL = ["PENDING", "EXPECTED"];
@@ -550,6 +550,12 @@ const toolOf = a => a.toolName ? `${a.toolName}: ${oneLine(a.toolInput, 80)}`.re
 // work on after it, for a subagent or a command in the background.
 const ended = a => ["done", "idle"].includes((a.mainAgent || {}).state || a.state);
 const saidLast = a => ended(a) && a.lastAssistantMessage || "";
+// What live.js holds of a worker's words. In a turn that runs they are what the page shows (wordsOf in dashboard.html): the first sentence, by the
+// rule of the SUMMARY line, and checked before the cut, which can halve an address. Once the turn ended they are the hub's alone, and whole ("stopped", --wait).
+const sayOf = (text, runs) => (runs ? firstSentence(plain(text)).slice(0, 200) : flat(plain(text), 200)) || null;
+// What ended a turn that did not end well, for the page to say in its own words: "limit", "error", or undefined. Where the source says how the turn ended, that decides. Orca drops it after a while: only then the words tell, by the form of the error itself.
+const failedTurn = a => (a.mainAgent || {}).outcome === "failure" || (a.programStatus || {}).state === "error" || (a.activity || {}).status === "failed";
+const stopOf = (failed, failure, said) => isLimit(failed ? failure : {}, said) ? "limit" : failed || /^API Error(?::| \()/.test(said) ? "error" : undefined;
 async function syncWorkers(S, ps, discovered, errors) {
   const watched = [
     ...arr(S.workers).filter(w => w.tone !== "done" && w.path),
@@ -567,15 +573,21 @@ async function syncWorkers(S, ps, discovered, errors) {
     const entry = {
       at: iso(Math.max(a.updatedAt || 0, row.lastActivityAt || 0)),
       state: a.state || row.status || null,
-      say: flat(plain(saidLast(a)), 200) || null,
+      say: null,
       tool: toolOf(a),
       wait: a.agentWait || null
     };
+    let said = saidLast(a);
     if (waiting.length) {
       entry.waits = waiting.map(x => ({ terminal: x.address || null, wait: x.agentWait, tool: toolOf(x) }));
     } else if (!["done", "idle"].includes(entry.state) && w.dispatch) { // worker-read may belong to a different agent from a prompt
-      try { entry.say = lastAssistantText(result(await run("orca", ["orchestration", "worker-read", "--dispatch", w.dispatch, "--limit", "8", "--json"]))) || entry.say; }
+      try { said = lastAssistantText(result(await run("orca", ["orchestration", "worker-read", "--dispatch", w.dispatch, "--limit", "8", "--json"]))) || said; }
       catch (e) { errors.push(errLine(`orca worker-read ${w.item}`, e)); }
+    }
+    entry.say = sayOf(said, entry.state === "working");
+    if (!waiting.length && ["done", "idle"].includes(entry.state)) {
+      const { failure, outcome } = a.mainAgent || {}, failed = failedTurn(a);
+      if (failed || !outcome) entry.stop = stopOf(failed, failure || {}, String(failed && failure && failure.message || said).trim());
     }
     if (entry.wait && ["Bash", "exec", "exec_command"].includes(a.toolName)) {
       entry.tool = a.toolName;
@@ -754,9 +766,9 @@ function hubState(ps, handle, open, sure, read, lang) {
   if (at && at.paneKey) keep("pane", at.paneKey);
   if (!a && !sure || a && !handle) return [handle ? hubSession : null, []];
   // mainAgent is the hub's own turn. Once that ended, the row can still say working: for a subagent or a background command.
-  const { mainAgent, agentWait, updatedAt, toolName, programStatus, activity, lastAssistantMessage, stateStartedAt, state, prompt } = a || {}, main = mainAgent || {}, failure = main.failure || {};
+  const { mainAgent, agentWait, updatedAt, toolName, lastAssistantMessage, stateStartedAt, state, prompt } = a || {}, main = mainAgent || {}, failure = main.failure || {};
   const own = main.state || state, works = !agentWait && own === "working", idle = !agentWait && ["done", "idle"].includes(own); // else at a prompt
-  const turn = main.stateStartedAt || stateStartedAt, failed = main.outcome === "failure" || (programStatus || {}).state === "error" || (activity || {}).status === "failed", said = String(failed && failure.message || a && saidLast(a) || "").trim(); // how its last turn ended: Orca drops the first after a while
+  const turn = main.stateStartedAt || stateStartedAt, failed = failedTurn(a || {}), said = String(failed && failure.message || a && saidLast(a) || "").trim(); // how its last turn ended: Orca drops the first after a while
   // A session that was opened again and has taken no turn is done too, with neither a prompt nor a message. That ends no limit.
   const cutOff = () => wakes.limit && unanswered(wakes.limit.at) ? wakes.limit : null, fresh = prompt === "" && !lastAssistantMessage && !main.outcome;
   if (idle && failed) keep("failed", turn);
@@ -1029,7 +1041,7 @@ function readTranscript(file) {
         const text = typeof content === "string" ? content : arr(content).filter(b => b.type === "text").map(b => b.text || "").join("");
         const from = typeof o.origin === "string" ? o.origin : o.origin && o.origin.kind;
         if (from === "task-notification") bgEnded(c, text, 0);
-        if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; dropCalls(c); } // an interrupt ends the turn
+        if (/^\[Request interrupted by user/.test(text)) { c.ended = true; c.endedAt = t; c.stop = undefined; dropCalls(c); } // an interrupt ends the turn
         else if (from === "peer") { c.ended = false; c.turnVera = null; dropCalls(c); } // another session's message (the hub's reply) starts a new turn; the app marks it isMeta
         else if (o.isMeta && /^Continue from where you left off\./.test(text)) dropCalls(c); // the line Claude Code writes when it resumes a session: no prompt, but no call before it runs
         else if (!o.isMeta && !/^\s*<(command-name|local-command-)/.test(text)) {
@@ -1048,7 +1060,7 @@ function readTranscript(file) {
       const had = c.vera.length;
       for (const b of arr(content)) {
         if (b.type === "text" && b.text) {
-          c.say = flat(plain(b.text), 200);
+          c.say = b.text;
           const v = parseVera(b.text, o.timestamp); // a worker that ends its turn with the VERA message as its text
           if (v) addVera(c, v);
           else c.lost.push(...nearVera(b, o.timestamp));
@@ -1075,6 +1087,7 @@ function readTranscript(file) {
       // Each content block is its own line, carrying its message's stop_reason. The turn is over unless the model goes on to a
       // tool (tool_use) or the line is cut off (none yet); an API error ends the turn whatever stop_reason it carries.
       c.ended = o.isApiErrorMessage === true || (!!msg.stop_reason && !TURN_GOES_ON.has(msg.stop_reason));
+      c.stop = o.isApiErrorMessage === true ? stopOf(true, { error: o.error }, String(c.say || "").trim()) : undefined;
       if (c.ended) c.endedAt = t; // when the turn ended: later lines that open no turn (a local /cost) do not move it
     }
   }
@@ -1114,7 +1127,8 @@ function syncAppWorkers(S, errors) {
         endedAt: c.ended && c.endedAt ? new Date(c.endedAt).toISOString() : null,
         state: open || !c.ended ? "working" : "idle",
         turnKind: c.turnVera && c.turnVera.item === w.item ? c.turnVera.kind : null, // the last VERA kind of its latest turn: ask, question, or done means it waits on the hub
-        say: c.say,
+        say: sayOf(c.say, !!open || !c.ended),
+        stop: open || !c.ended ? undefined : c.stop,
         background: bg.length - gone.length, // background commands, agents, and workflows still running
         bgGoneAt: gone.length ? new Date(Math.max(...gone)).toISOString() : null, // the latest a task with no end stopped counting
         // A notice of a task's end still queued for the worker after its turn ended: the later of the two times

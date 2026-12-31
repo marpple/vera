@@ -1276,7 +1276,7 @@ const L10N = {
     headAllMerged: (t, n) => `${t}: PR ${n}개를 모두 병합했다`,
     activity: { check: "세션 확인", unknown: "활동 미확인", idle: "유휴", wait: "대기 중" },
     counts: (run, wait, check, unknown) => [`${run}명 작업 중`, wait && `${wait}명 대기`, check && `${check}명 확인 필요`, unknown && `${unknown}명 미확인`].filter(Boolean).join(" · "),
-    stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
+    cut: { error: "오류로 멈췄습니다", limit: "사용 한도로 멈췄습니다" }, stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
     turn: (at, n) => `${at}부터 전체 검사 차례를 기다리는 중 · 앞에 ${n}건`,
     ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
     pushedAfter: "승인 뒤 커밋 추가됨", ciNone: "CI 결과 아직 없음", mergePushed: "승인한 뒤에 커밋이 더 올라왔습니다. 허브가 그 커밋을 아직 확인하지 않았습니다.", mergeRunning: "CI가 아직 끝나지 않았습니다.",
@@ -1369,7 +1369,7 @@ const L10N = {
     headAllMerged: (t, n) => n === 1 ? `${t}: the PR is merged` : `${t}: all ${n} PRs are merged`,
     activity: { check: "Check session", unknown: "Activity unknown", idle: "Idle", wait: "Waiting" },
     counts: (run, wait, check, unknown) => [`${run} working`, wait && `${wait} waiting`, check && `${check} to check`, unknown && `${unknown} unknown`].filter(Boolean).join(" · "),
-    stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
+    cut: { error: "Stopped by an error", limit: "Stopped by a usage limit" }, stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
     turn: (at, n) => `Full check waiting for its turn since ${at}, behind ${n} ${n === 1 ? "other" : "others"}`,
     ciPass: "CI passed", ciFail: n => `CI failed: ${n}`, ciPending: (p, t) => `CI running ${p}/${t}`, ciRead: (ci, a) => `${ci} · read ${a}`,
     pushedAfter: "Commits after the approval", ciNone: "No CI result yet", mergePushed: "Commits were pushed after the approval: the hub has not checked them yet.", mergeRunning: "CI has not finished yet.",
@@ -2337,6 +2337,10 @@ function render(still = false) { // still: nothing slides to its new place
     if (!readings.has(id)) readings.set(id, readActivity(id));
     return readings.get(id);
   };
+  // A worker's own words show only while it is at work: its turn runs, by the sync's `state`, and it waits for nothing in it ("run" above).
+  const wordsOf = id => activityOf(String(id)) === "run" && agentOf(String(id)).w.say || "";
+  // After that the hub's sentence stands. A turn that an error or a usage limit ended (`stop`, sync.cjs) says so in the page's words: nothing else tells why that worker stands still.
+  const stopOf = (w, id) => w && w.stop && !turnOf(String(id)) && activityOf(String(id)) !== "run" && T.cut[w.stop] || "";
   const paceOf = id => {
     const state = activityOf(id);
     return state === "run" || state === "wait" ? state : state === "prompt" ? "" : "rest";
@@ -2371,7 +2375,7 @@ function render(still = false) { // still: nothing slides to its new place
     const sig = w ? signal(w, started ? { ...i, id, status: "active" } : i) : null;
     const turn = turnOf(id);
     const tone = sig ? sig[0] : inReview || activityOf(id) === "check" ? "watch" : "clay";
-    const detail = sig && sig[0] === "bad" ? sig[1] : turn ? turn : inReview ? String(i.ext || "").trim() || T.st.review : (w && w.say) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
+    const detail = sig && sig[0] === "bad" ? sig[1] : turn ? turn : inReview ? String(i.ext || "").trim() || T.st.review : wordsOf(id) || stopOf(w, id) || (sw && sw.state) || (started ? T.startedNew : i?.status === "active" && activityOf(id) !== "run" ? "" : statusOf(i)[0]);
     const age = sig && sig[0] === "watch" ? sig[1] : w && !turn ? ago(w.at) : "";
     return rowOf(id, sw, tone, rowText(id, detail, tone), age);
   }).sort((a, b) => rank(a) - rank(b));
@@ -2384,7 +2388,7 @@ function render(still = false) { // still: nothing slides to its new place
   const listed = [...nowRows, ...restRows];
   const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${workerCounts(listed)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
   const turnPill = id => turnOf(id) && `<span class="pill idle">${stIcon("wait")}${esc(turnOf(id))}</span>`;
-  const nowLine = (w, item) => !w ? turnPill(item.id) && `<div class="now">${turnPill(item.id)}</div>` : `<div class="now">${liveSignal(w, item)}${turnPill(item.id)}${w.say ? `<div>▸ ${esc(w.say)}</div>` : ""}<div class="age">${ago(w.at)}</div></div>`;
+  const nowLine = (w, item) => !w ? turnPill(item.id) && `<div class="now">${turnPill(item.id)}</div>` : `<div class="now">${liveSignal(w, item)}${turnPill(item.id)}${wordsOf(item.id) ? `<div>▸ ${esc(wordsOf(item.id))}</div>` : stopOf(w, item.id) && `<div>${stopOf(w, item.id)}</div>`}<div class="age">${ago(w.at)}</div></div>`;
   const reported = i => {
     const h = HI[i.id], bits = [];
     if (NEW[i.id] && ["todo", "blocked"].includes(i.status)) bits.push(`<span class="pill clay">${stIcon("mail")}${T.startedPending}</span>`);
@@ -2407,8 +2411,8 @@ function render(still = false) { // still: nothing slides to its new place
   // about it, what was done so far, and what must finish first. The worker's line counts while the item is being built: after that it is the worker's last report,
   // and the hub's words say where the item stands.
   const brief = i => {
-    const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), w = W[i.id], after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
-    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : turnOf(i.id) ? esc(turnOf(i.id)) : w && w.say && atWork ? `<b>▸</b> ${esc(w.say)}` : esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
+    const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), said = wordsOf(i.id), after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
+    const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : turnOf(i.id) ? esc(turnOf(i.id)) : said && atWork ? `<b>▸</b> ${esc(said)}` : atWork && stopOf(W[i.id], i.id) || esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
     const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
     return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
   };
