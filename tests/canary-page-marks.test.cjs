@@ -66,3 +66,27 @@ test("the walkthrough and the preview's page of a Markdown file keep the dashboa
   assert.match(WALK, /\n\.stats \{[^}]* gap: var\(--gap\); margin-bottom: var\(--gap\); \}/);
   for (const [css, name] of [[WALK, "walkthrough"], [DOC, "doc"]]) assert.match(css, /\n\.ticket \{[^}]* margin-bottom: 7px; \}/, `${name}: the first section hangs on the header as on the dashboard`);
 });
+
+test("checkpoint links have 24px targets without enlarging the marks", async () => {
+  const { draw, DASHBOARDS } = require("./page.cjs");
+  for (const file of DASHBOARDS) {
+    const text = fs.readFileSync(path.join(ROOT, file), "utf8");
+    const rule = line(text, ".tablewrap td > a {");
+    assert.match(rule, /width: 24px; height: 24px; margin-inline: -3px;/);
+    assert.match(rule, /align-items: center; justify-content: center; vertical-align: middle;/);
+    assert.match(line(text, ".box { border-radius: 50%;"), /width: 18px; height: 18px;/);
+    for (const lang of ["en", "ko"]) {
+      const p = await draw(file, { state: { lang, lanes: [{ name: "Lane", countsAsPr: true, items: [
+        { id: "N1", title: "One", status: "ready", phases: 7, base: "main", pr: 1,
+          prUrl: "https://example.invalid/pull/1", walkthrough: "N1-w1" },
+        { id: "N2", title: "Two", status: "todo", phases: 0, base: "main" }
+      ] }] } });
+      const table = p.html().match(/<div class="tablewrap"[\s\S]*?<\/table>/)[0];
+      assert.strictEqual((table.match(/<td><a /g) || []).length, 3, lang);
+      assert.match(table, /<td><a href="walkthrough.html\?w=N1-w1#6"/);
+      assert.match(table, /<td><a href="walkthrough.html\?w=N1-w1#1"/);
+      assert.match(table, /<td><a href="https:\/\/example.invalid\/pull\/1"/);
+      assert.strictEqual((table.match(/<td><span role="img"/g) || []).length, 13, lang);
+    }
+  }
+});
