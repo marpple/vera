@@ -60,6 +60,9 @@
 //   - a CUT-<k> decision whose `verdict` is not base, keep, move or insert (an open one may have none), whose `by` is
 //     there and is not "hub", or that is answered with a non-empty `items`, which archive.cjs would move out of state.js; a
 //     STAGE-REVIEW whose `cut` is not the id of a CUT-<k>;
+//   - two open decisions with one id, since the pages and sync.cjs take the first for both, and two CUT-<k> of one number, since
+//     stageplan.cjs keeps the last. An answered one beside another of its id is right (references/spec-change.md, step 4), and
+//     so is an id that archive.js holds too;
 //   - a planLimit that is neither 15 nor what the answered CUT-<k> decisions give, in state.js and archive.js; a CUT-<k> the
 //     hub took alone (any `by`) that moves the limit otherwise than one `keep` in a stage hub does, by 5, or that is a `keep`,
 //     a `move` or an `insert` in a hub that is no stage hub (stageplan.cjs, limit), or a `base` where nothing has passed through;
@@ -176,12 +179,24 @@ function left(dir, G, ids, gone, moved, cuts) {
   }
 }
 
+// The ids that stand for one decision each and that several hold, with how many: of the open ones, as the page and sync.cjs
+// read an id (decRef), and of the CUT-<k> records, whatever their status.
+function shared(S) {
+  const used = new Map();
+  for (const d of list(S.decisions).filter(isObj)) {
+    const id = String(d.id || "");
+    if (named(id) && (d.status === "open" || CUT.test(id))) used.set(id, (used.get(id) || 0) + 1);
+  }
+  return [...used].filter(([, n]) => n > 1);
+}
+
 // The plan against the saved copy P, the newest that runs, of whatever run: a planLimit that went, an answered CUT-<k> that
 // changed or went, and a base the hub wrote alone where the limit was already kept.
 function kept(S, P, file, A) {
   if (P.planLimit !== undefined && S.planLimit === undefined) problems.push(`problem: planLimit: it was ${show(P.planLimit)} in ${file} and is missing now: put it back, since the limit moves only with a record ${READ}`);
   const now = new Map(plan.records(S, A).map(r => [r.id, r])), was = plan.records(P).filter(r => r.status === "answered");
-  for (const old of was) {
+  const twice = new Set(shared(P).map(([id]) => id)); // a copy with two records of one number: no telling which of them kept it
+  for (const old of was.filter(r => !twice.has(r.id))) {
     const r = now.get(old.id), k = r && ["status", "verdict", "limit", "by"].find(k => JSON.stringify(r[k]) !== JSON.stringify(old[k]));
     if (!r) problems.push(`problem: ${old.id}: it was answered in ${file} and is in neither state.js nor archive.js now: put it back, since an answered CUT-<k> does not change ${READ}`);
     else if (k) problems.push(`problem: ${old.id}: its ${k} was ${show(old[k])} in ${file} and is ${show(r[k])} now: an answered CUT-<k> does not change, so write a new one ${READ}`);
@@ -268,7 +283,7 @@ function standing(S, src, A, dir) {
       if (item[k] && !(typeof item[k] === "string" && /^[0-9a-f]{40}$/.test(item[k]))) out.push(`warn: ${id}: ${k} is ${show(item[k])}, not 40 hex characters`);
     }
     if (own.has(item) && item.status === "ready" && !item.hold && item.base === (typeof S.baseBranch === "string" && S.baseBranch || "main") && item.pr && S.autonomy !== "high" && !item.walkPending && !item.reviewPending && !(item.mergeApproved && item.mergeApproved === item.reviewedDiff) && !(item.head && item.mergeAsked === item.head)) out.push(`warn: ${id}: it waits for the merge approval, and mergeAsked is not its head: set it in the edit that goes with your approval message (merging.md), so that a click on the Merge button counts as the answer to it${item.head ? "" : ". It has no head either, and the page shows no button without one"}`);
-    if (own.has(item) && item.status === "walk" && ["very-low", "low"].includes(S.autonomy || "low") && !item.pr && !item.walkApproved && !(item.reviewedDiff && item.reviewHead)) out.push(`warn: ${id}: it waits for the walkthrough approval without ${item.reviewedDiff ? "reviewHead" : "reviewedDiff"}: the page shows no Approve button until it is set`);
+    if (own.has(item) && item.status === "walk" && ["very-low", "low"].includes(S.autonomy || "low") && !item.walkApproved && !(item.reviewedDiff && item.reviewHead)) out.push(`warn: ${id}: it waits for the walkthrough approval without ${item.reviewedDiff ? "reviewHead" : "reviewedDiff"}: the page shows no Approve button until it is set`);
     if (item.status === "active" && !live.has(id)) out.push(`warn: ${id}: it is active, and no worker row for it is live (tone other than done)`);
   }
   const { free, next } = capacity(S);
@@ -395,6 +410,8 @@ function main() {
     if ("by" in d && d.by !== "hub") problem(d.id, "by", d.by, '"hub", or absent for what the developer decided');
     if (d.status === "answered" && [].concat(d.items ?? []).length) problems.push(`problem: ${d.id}: it is answered and its items is ${show(d.items)}: an answered CUT-<k> has items: [], so that archive.cjs leaves it in state.js ${READ}`);
   });
+  for (const [id, n] of shared(S)) problems.push(CUT.test(id) ? `problem: ${id}: id is used by ${n} decisions: the last one hides the others: give each a number of its own, above the highest that state.js and archive.js hold ${READ}`
+    : `problem: ${id}: id is used by ${n} open decisions: an answer to one of them on the page counts for the first: give each an id of its own`);
   // The newest copy's bytes, and its state when it is of the same run (its runId, or its hubSession on the Claude app):
   // a copy that is missing, does not run, or is of another run compares nothing.
   let saved = null, G = null;
