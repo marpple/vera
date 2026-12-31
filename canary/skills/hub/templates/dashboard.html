@@ -2550,8 +2550,8 @@ function render() {
   // They stand in columns, where a chip takes one, or two for a long name (fitFolds): `room` columns of them at most, counted by the letters that fit in the narrowest, and one more for the number left out.
   const cells = html => { const name = html.match(/<span>([^]*?)<\/span>/)[1]; return name.length + (name.match(/[^\x00-\xff]/g) || []).length > (html.includes("fd-p") ? 4 : 12) * (tight ? .75 : 1) ? 2 : 1; };
   const bits = (of, room = most) => { let k = 0; while (k < of.length && (room -= cells(of[k])) >= 0) k++; return of.slice(0, k).join("") + (of.length > k ? `<span class="fd-c">+${of.length - k}</span>` : ""); };
-  // The first ids of those a chip counts, three at most, in so many letters; the first of them whatever its length, unless they are `spare`: then they go where the chip has no room for them (fitFolds).
-  const which = (ids, letters = 24, spare = false) => { let k = spare ? 0 : 1; while (k < Math.min(3, ids.length) && ids.slice(0, k + 1).join(" ").length <= letters) k++; return !k ? "" : ` <small${spare ? " data-spare" : ""}>${ids.slice(0, k).map(esc).join(" ")}${ids.length > k ? ` +${ids.length - k}` : ""}</small>`; };
+  // The first ids of those a chip counts, three at most, in so many letters; the first of them whatever its length, unless they are `spare`: then they go where the chip has no room for them, where the others get fewer (fitFolds).
+  const which = (ids, letters = 24, spare = false) => { let k = spare ? 0 : 1; while (k < Math.min(3, ids.length) && ids.slice(0, k + 1).join(" ").length <= letters) k++; return !k ? "" : ` <small${spare ? " data-spare" : ` data-ids="${esc(JSON.stringify(ids.slice(0, k)))}" data-of="${ids.length}"`}>${esc(idsOf(ids.slice(0, k), ids.length))}</small>`; };
   const todoId = (t, k) => t.id || String(k + 1).padStart(2, "0"), isSent = t => t.kind === T.walkAsked || !!t.act && t.act.opts.includes('<div class="sent" '); // walkAsked: sent from the walkthrough page
   const open = todo.map((t, k) => isSent(t) ? "" : todoId(t, k)).filter(Boolean), sentN = todo.length - open.length;
   const active = listed.map(r => activityOf(r.id)), runN = active.filter(a => a === "run").length, lookN = active.filter(a => a === "check").length, runs1 = listed.find(r => r.on);
@@ -2667,13 +2667,15 @@ function foldSec(names, on, still = lessMotion()) {
   litTodo();
 }
 // The columns of the folded lines are the sheet's (--fd), the same in every section. What a chip needs is measured: one that is wider than a column takes two, for itself alone, and one whose
-// ids may go (data-spare) leaves them out before it does, and where two do not hold them either.
+// ids may go (data-spare) leaves them out before it does, and where two do not hold them either. Of ids that stay (data-ids) it names fewer until two hold them, the first one always.
+const idsOf = (ids, of) => ids.join(" ") + (of > ids.length ? ` +${of - ids.length}` : "");
 function fitFolds() {
-  const lines = [...app.querySelectorAll(".fd-l > div")].map(line => ({ line, chips: [...line.querySelectorAll(".fd-c")].map(c => ({ c, ids: c.querySelector("small") })) })), wide = e => e.getBoundingClientRect().width;
-  for (const { line, chips } of lines) { line.classList.add("fit"); for (const { c, ids } of chips) { c.style.gridColumn = ""; if (ids) ids.hidden = false; } }
+  const lines = [...app.querySelectorAll(".fd-l > div")].map(line => ({ line, chips: [...line.querySelectorAll(".fd-c")].map(c => ({ c, ids: c.querySelector("small") })) })), wide = e => e.getBoundingClientRect().width, name = (e, k) => { const all = JSON.parse(e.dataset.ids); e.textContent = idsOf(all.slice(0, k), +e.dataset.of); return all.length; };
+  for (const { line, chips } of lines) { line.classList.add("fit"); for (const { c, ids } of chips) { c.style.gridColumn = ""; if (ids) { ids.hidden = false; if (ids.dataset.ids) name(ids); } } }
   for (const { line, chips } of lines) {
     const at = getComputedStyle(line), cols = at.gridTemplateColumns.split(" "), one = parseFloat(cols[0]) + .01, most = cols.length > 1 ? 2 * one + parseFloat(at.columnGap) : one; // no more: a part of a pixel too little cuts the ids
     for (const x of chips) {
+      if (x.ids && x.ids.dataset.ids) for (let k = name(x.ids); k > 1 && wide(x.c) > most;) name(x.ids, --k);
       const own = wide(x.c), bare = x.ids && "spare" in x.ids.dataset ? own - wide(x.ids) - 6 : own; // 6: the gap before them
       x.cut = bare < own && own > one && (bare <= one || own > most);
       x.two = cols.length > 1 && (x.cut ? bare : own) > one;

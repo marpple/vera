@@ -220,7 +220,14 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(fit(line(7, [[308, 60, true], [309, 60, true], [309, 60]]), line(1, [[150, 60, true], [151, 60, true]])), ["2+ 2- 2+", "1+ 1-"], "ids of a stage that two columns do not hold go too, and so where there is one column");
     assert.deepEqual(fit(line(2, [[160, 60], [100, 40]]), line(2, [[160, 60, true], [100, 30, true], [149, 60, true], [300, 60, true]])), ["2+ 1+", "1- 1+ 1+ 2+"], "ids that name what waits stay; those of a stage go before it grows, but where its name alone takes two columns");
     assert.deepEqual(fit(line(2, Array.from({ length: 8 }, (_, k) => [k % 3 ? 120 : 190, k % 3 ? 30 : 90, true]))), ["1- 1+ 1+ 1- 1+ 1+ 1- 1+"], "eight stages stand in four rows of two, however long the ids of some are");
-    const marks = html => [...html.matchAll(/<small( data-spare)?>/g)].map(m => !!m[1]);
+    // Ids that name what waits and that two columns do not hold: fewer of them, the count of the rest with them, and all again where there is room. Here a letter is 10px wide, and the chip 80px without them.
+    const named = (cols, ids, of) => { const l = line(cols, [[0, 1]]), [c] = l.chips; Object.assign(c.small, { hidden: false, dataset: { ids: JSON.stringify(ids), of: String(of) }, textContent: "" }); c.getBoundingClientRect = () => ({ width: 80 + 10 * c.small.textContent.length }); return l; };
+    const said = l => { fit(l); return l.chips[0].small.textContent; }, wide = named(2, ["AUTH-13", "AUTH-15", "AUTH-20"], 6);
+    assert.equal(said(wide), "AUTH-13 AUTH-15 +4", "308px hold two of the three");
+    wide.columns = "200px 200px";
+    assert.equal(said(wide), "AUTH-13 AUTH-15 AUTH-20 +3", "and wider, all three again");
+    assert.deepEqual([said(named(2, ["AUTH-13", "AUTH-15"], 2)), said(named(2, ["CODE-followups-speed-1", "V2"], 3)), said(named(1, ["AUTH-13", "AUTH-15"], 2))], ["AUTH-13 AUTH-15", "CODE-followups-speed-1 +2", "AUTH-13 +1"], "the first one stays whatever its length");
+    const marks = html => [...html.matchAll(/<small( data-spare)?( data-ids="[^"]*" data-of="\d+")?>/g)].map(m => { assert.ok(!m[1] !== !m[2], "ids go, or get fewer"); return !!m[1]; });
     assert.deepEqual(["ask", "status", "flow"].map(k => marks(p.sec(k).html.match(/<div class="fd-l">[\s\S]*/)[0])), [[false], [true, true, true], [false]]);
     // At a glance a wide page is two columns: a chip is measured once its section stands in one, and the heights are read once the chips stand.
     for (const [view, steps] of [["s", ["stack", "fitFolds", "columns"]], ["l", ["fitFolds", "columns"]]]) {

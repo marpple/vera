@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 3c0b74b..7c1843f 100644
+index 3c0b74b..ba5f179 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -15,6 +15,13 @@ const VIEW = { key: "vera-view", first: { motion: "high", view: "l" }, all: { mo
@@ -82,8 +82,8 @@ index 3c0b74b..7c1843f 100644
 +  // They stand in columns, where a chip takes one, or two for a long name (fitFolds): `room` columns of them at most, counted by the letters that fit in the narrowest, and one more for the number left out.
 +  const cells = html => { const name = html.match(/<span>([^]*?)<\/span>/)[1]; return name.length + (name.match(/[^\x00-\xff]/g) || []).length > (html.includes("fd-p") ? 4 : 12) * (tight ? .75 : 1) ? 2 : 1; };
 +  const bits = (of, room = most) => { let k = 0; while (k < of.length && (room -= cells(of[k])) >= 0) k++; return of.slice(0, k).join("") + (of.length > k ? `<span class="fd-c">+${of.length - k}</span>` : ""); };
-+  // The first ids of those a chip counts, three at most, in so many letters; the first of them whatever its length, unless they are `spare`: then they go where the chip has no room for them (fitFolds).
-+  const which = (ids, letters = 24, spare = false) => { let k = spare ? 0 : 1; while (k < Math.min(3, ids.length) && ids.slice(0, k + 1).join(" ").length <= letters) k++; return !k ? "" : ` <small${spare ? " data-spare" : ""}>${ids.slice(0, k).map(esc).join(" ")}${ids.length > k ? ` +${ids.length - k}` : ""}</small>`; };
++  // The first ids of those a chip counts, three at most, in so many letters; the first of them whatever its length, unless they are `spare`: then they go where the chip has no room for them, where the others get fewer (fitFolds).
++  const which = (ids, letters = 24, spare = false) => { let k = spare ? 0 : 1; while (k < Math.min(3, ids.length) && ids.slice(0, k + 1).join(" ").length <= letters) k++; return !k ? "" : ` <small${spare ? " data-spare" : ` data-ids="${esc(JSON.stringify(ids.slice(0, k)))}" data-of="${ids.length}"`}>${esc(idsOf(ids.slice(0, k), ids.length))}</small>`; };
 +  const todoId = (t, k) => t.id || String(k + 1).padStart(2, "0"), isSent = t => t.kind === T.walkAsked || !!t.act && t.act.opts.includes('<div class="sent" '); // walkAsked: sent from the walkthrough page
 +  const open = todo.map((t, k) => isSent(t) ? "" : todoId(t, k)).filter(Boolean), sentN = todo.length - open.length;
 +  const active = listed.map(r => activityOf(r.id)), runN = active.filter(a => a === "run").length, lookN = active.filter(a => a === "check").length, runs1 = listed.find(r => r.on);
@@ -133,7 +133,7 @@ index 3c0b74b..7c1843f 100644
    selectBack(picked);
  }
  // At a glance, a wide page is two columns: the to-dos and the work flow at the left (data-col), the others at the right in their order. Its rows are 1px high, and each section is
-@@ -2579,16 +2641,137 @@ function columns() {
+@@ -2579,16 +2641,139 @@ function columns() {
    if (grown) grown.disconnect();
    for (const e of stack()) if (grown) grown.observe(e);
  }
@@ -163,13 +163,15 @@ index 3c0b74b..7c1843f 100644
 +  litTodo();
 +}
 +// The columns of the folded lines are the sheet's (--fd), the same in every section. What a chip needs is measured: one that is wider than a column takes two, for itself alone, and one whose
-+// ids may go (data-spare) leaves them out before it does, and where two do not hold them either.
++// ids may go (data-spare) leaves them out before it does, and where two do not hold them either. Of ids that stay (data-ids) it names fewer until two hold them, the first one always.
++const idsOf = (ids, of) => ids.join(" ") + (of > ids.length ? ` +${of - ids.length}` : "");
 +function fitFolds() {
-+  const lines = [...app.querySelectorAll(".fd-l > div")].map(line => ({ line, chips: [...line.querySelectorAll(".fd-c")].map(c => ({ c, ids: c.querySelector("small") })) })), wide = e => e.getBoundingClientRect().width;
-+  for (const { line, chips } of lines) { line.classList.add("fit"); for (const { c, ids } of chips) { c.style.gridColumn = ""; if (ids) ids.hidden = false; } }
++  const lines = [...app.querySelectorAll(".fd-l > div")].map(line => ({ line, chips: [...line.querySelectorAll(".fd-c")].map(c => ({ c, ids: c.querySelector("small") })) })), wide = e => e.getBoundingClientRect().width, name = (e, k) => { const all = JSON.parse(e.dataset.ids); e.textContent = idsOf(all.slice(0, k), +e.dataset.of); return all.length; };
++  for (const { line, chips } of lines) { line.classList.add("fit"); for (const { c, ids } of chips) { c.style.gridColumn = ""; if (ids) { ids.hidden = false; if (ids.dataset.ids) name(ids); } } }
 +  for (const { line, chips } of lines) {
 +    const at = getComputedStyle(line), cols = at.gridTemplateColumns.split(" "), one = parseFloat(cols[0]) + .01, most = cols.length > 1 ? 2 * one + parseFloat(at.columnGap) : one; // no more: a part of a pixel too little cuts the ids
 +    for (const x of chips) {
++      if (x.ids && x.ids.dataset.ids) for (let k = name(x.ids); k > 1 && wide(x.c) > most;) name(x.ids, --k);
 +      const own = wide(x.c), bare = x.ids && "spare" in x.ids.dataset ? own - wide(x.ids) - 6 : own; // 6: the gap before them
 +      x.cut = bare < own && own > one && (bare <= one || own > most);
 +      x.two = cols.length > 1 && (x.cut ? bare : own) > one;
@@ -273,7 +275,7 @@ index 3c0b74b..7c1843f 100644
  }
  // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
  // that would shrink below 12 px wraps instead.
-@@ -2752,7 +2935,7 @@ function fitIds() {
+@@ -2752,7 +2937,7 @@ function fitIds() {
      b.style.fontSize = "";
      if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
    }
@@ -282,7 +284,7 @@ index 3c0b74b..7c1843f 100644
      Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
      const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
      if (size < full) b.style.fontSize = Math.max(12, size) + "px";
-@@ -2765,7 +2948,7 @@ function placeMini() {
+@@ -2765,7 +2950,7 @@ function placeMini() {
    if (top && mini) mini.classList.toggle("on", BAR = top.getBoundingClientRect().bottom <= 0);
  }
  addEventListener("scroll", placeMini, { passive: true });
@@ -291,7 +293,7 @@ index 3c0b74b..7c1843f 100644
  // The documents and the folded lists: what is open is the page's own, so it is not in state.js and ends with the tab.
  document.addEventListener("click", e => {
    const b = e.target && e.target.closest ? e.target.closest("button[data-open]") : null, key = b && b.dataset.open;
-@@ -3027,7 +3210,8 @@ async function sendAnswer(n, body, label, el, quick) {
+@@ -3027,7 +3212,8 @@ async function sendAnswer(n, body, label, el, quick) {
    if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
    sending = null;
@@ -301,7 +303,7 @@ index 3c0b74b..7c1843f 100644
    // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
    if (why === "changed") {
      lastKey = ""; movedAt = Infinity;
-@@ -3819,6 +4003,47 @@ html[data-view="s"] {
+@@ -3819,6 +4005,47 @@ html[data-view="s"] {
  }
  </style>
  <style>
@@ -349,7 +351,7 @@ index 3c0b74b..7c1843f 100644
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
-@@ -3894,18 +4119,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3894,18 +4121,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    // What a view does to the page, drawn small: two columns of lines, a list beside its field, the question over them, large cards.
    const art = { s: [[1, 1, 21, 4], [1, 7, 21, 4], [1, 13, 21, 4], [1, 19, 21, 4], [25, 1, 14, 4], [25, 7, 14, 4], [25, 13, 14, 4], [25, 19, 14, 4]], m: [[4, 1, 19, 6], [25, 1, 11, 6], [4, 9, 19, 6], [25, 9, 11, 6], [4, 17, 19, 6], [25, 17, 11, 6]],
      r: [[4, 1, 32, 3], [4, 6, 19, 2.5], [4, 10, 19, 2.5], [25, 6, 11, 6.5], [4, 15, 32, 3], [4, 20, 19, 2.5], [25, 20, 11, 5]], l: [[4, 1, 32, 5], [4, 9, 15, 7], [21, 9, 15, 7], [4, 19, 32, 5]] };
@@ -375,7 +377,7 @@ index 3c0b74b..7c1843f 100644
    };
    const place = () => {
      const b = button();
-@@ -3929,8 +4156,9 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -3929,8 +4158,9 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    pop.addEventListener("click", e => {
      const b = e.target.closest("button"), was = root.dataset.view, { k, v } = b?.dataset || {};
      if (!b) return;
