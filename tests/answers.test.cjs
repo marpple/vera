@@ -1270,6 +1270,23 @@ test("--follow waits while a walkthrough request the hub was told about is open,
   assert.deepStrictEqual(await ends(next), ["Why this name?", "Ten"]);
 });
 
+test("--follow outlives a state.js that is being written, and ends when the file stays unreadable, as --wait does", async t => {
+  const h = await hub(t, state({ decisions: [decision()] })), file = path.join(h.dir, "state.js"), whole = fs.readFileSync(file, "utf8");
+  const f = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--feedback", "--follow"]);
+  f.out = f.err = ""; f.stdout.on("data", d => { f.out += d; }); f.stderr.on("data", d => { f.err += d; }); f.on("close", code => { f.code = code; });
+  atEnd(t, () => f.kill("SIGKILL"));
+  await sleep(700); // it looked once
+  fs.writeFileSync(file, whole.slice(0, whole.length / 2));
+  await until("a look at the half-written file", () => f.code !== undefined || /state\.js: /.test(f.err));
+  assert.strictEqual(f.code, undefined, "still waiting");
+  fs.writeFileSync(file, whole);
+  assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" })).status, 201);
+  await until("the wait to end", () => f.code !== undefined);
+  assert.deepStrictEqual([f.code, JSON.parse(f.out).map(a => a.option)], [0, ["Ten"]]);
+  fs.writeFileSync(file, "window.HUB_STATE = {");
+  assert.throws(() => h.run("--feedback", "--follow"), e => e.status === 1 && !/ at /.test(String(e.stderr)));
+});
+
 test("a need the hub keeps for the chat, whose row has no button, takes no Done", async t => {
   const h = await hub(t, state({ needs: [{ text: "Buy the plan.", chat: "money" }, { text: "Start the simulator." }] }));
   assert.deepStrictEqual(await h.post({ kind: "need", ref: "Buy the plan." }).then(x => [x.status, x.body.why]), [409, "gone"]);
