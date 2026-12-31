@@ -16,7 +16,7 @@
 //                 files on the branch that a pull request starts, one that is switched off on GitHub too), lastRun { name, conclusion, at } (the newest finished one on the branch) or null
 //   pullRequests  the open ones into the branch: count, list of { number, title, author, branch, files, filesCut }, the newest first; cut is true when
 //                 more are open than the `limit` listed, and filesCut when a pull request changes more than the FILES named
-//   vera          version, channel: stable | canary, newer (the version that is out, or null)
+//   vera          version, channel: stable, or the name of the preview, newer (the version that is out, or null)
 // Exit 2: "cannot check: <reason>" for a wrong use, or a folder that is no git repository with a remote on GitHub.
 // STARTFACTS_TIMEOUT_MS: the limit of one call, 6000 by default. Two calls in a row can hang, so the whole ends after twice that and a little.
 const { spawn } = require("node:child_process");
@@ -173,9 +173,10 @@ function folder() {
     return { unpushed: r.status !== 0 && /^# branch\.oid \(initial\)$/m.test((await status).out) ? 0 : Number(is(good(r).match(/^\d+$/m))[0]) };
   }]);
 }
+// The channel is the folder that the packages of a preview stand in, by the address its newest version is read from; Stable's stands in none.
 function vera() {
   const own = parse(ownVersion());
-  return fact(["the version of this copy", "the VERSION file", async () => ({ version: is(own).join(".") })], ["the channel", "latest.cjs", async () => ({ channel: URL_DEFAULT.includes("/canary/") ? "canary" : "stable" })], ["the newest version", "GitHub", async () => {
+  return fact(["the version of this copy", "the VERSION file", async () => ({ version: is(own).join(".") })], ["the channel", "latest.cjs", async () => ({ channel: is(URL_DEFAULT.match(/\/main\/(?:([\w-]+)\/)?\.claude-plugin\//))[1] || "stable" })], ["the newest version", "GitHub", async () => {
     if (process.env.VERA_UPDATE_CHECK === "0") throw new Unread("VERA_UPDATE_CHECK=0 turns the lookup off");
     const top = parse(await latest(process.env.VERA_CANARY_LATEST_URL || URL_DEFAULT, left()));
     if (!top || !own) throw new Unread(top ? "the version of this copy is not known" : SANDBOXED ? HIDDEN : "GitHub did not give it");
