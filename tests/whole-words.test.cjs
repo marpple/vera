@@ -74,6 +74,14 @@ for (const root of COPIES) {
     assert.deepEqual([p.run('unbroken("a.js")'), p.run('unbroken("a < b")')], ["a.js", "a &lt; b"], "a name that has no place to wrap stays as it is");
   });
 
+  test(`${what}: a chapter of five files wraps their names beside its title at every width, each name whole`, async () => {
+    const parts = ["one", "two", "three", "four", "five"].map(f => ({ file: `src/${f}.js`, from: 1, to: 2 })), html = (await open(root, { guide: [{ title: "How", text: "Here.", parts }] })).html();
+    assert.ok(html.includes('<span class="end"><span class="mono">one.js · two.js · three.js · four.js · five.js</span></span></button>'));
+    const end = walk.find(r => r.selector === ".chh > .end" && r.at[0] === "@media (min-width: 641px)")?.body ?? "";
+    assert.match(end, /white-space: normal/, "in a window up to 640px every row's end wraps already");
+    assert.match(end, /max-width: 24em/, "the title keeps its room, and a usual name is not wider than this");
+  });
+
   test(`${what}: a line of code goes on after a mark between two names, not inside a name`, async () => {
     const p = await open(root);
     assert.equal(p.run('pieces([["", "searches."], ["f", "countBy"], ["", "(userId, 0.5) < a[b]"]])'), 'searches.<wbr><span class="f">countBy</span>(<wbr>userId, 0.5) &lt; a[<wbr>b]');
