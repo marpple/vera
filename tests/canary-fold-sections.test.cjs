@@ -213,6 +213,13 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(b.ctx.slid, 0, "nothing slides to its new place, which would also be measured on its way");
     assert.ok(b.html() !== drawn && b.sec("ask").html.includes(">Half written</textarea>"));
     assert.deepEqual([doc.activeElement === anew, b.run("typing()"), went], [true, true, [["caret", 3, 4], [220, "instant"]]], "drawn in the new view, the field stands where it stood");
+    // A button in a heading that sticks under the bar stands where the bar is: the lane it belongs to is what stays.
+    const lane = top => ({ getBoundingClientRect: () => ({ top, bottom: top + 400, height: 400 }) }), sticky = (own, at) => field(at, { matches: () => false, closest: q => q.includes(".lane-t") ? { parentElement: own } : null }), was = sticky(lane(230), 240), then = sticky(lane(-66), 71), before = b.app.contains;
+    b.app.contains = e => e === was || e === then; doc.activeElement = was; went.length = 0;
+    b.run("render = (was => still => { was(still); if (swap) document.activeElement = swap; })(render)"); b.ctx.swap = then;
+    a.choose("m"); b.tell("storage");
+    assert.deepEqual(went, [[-296, "instant"]], "by what the lane moved, not by the 169px of its button");
+    b.ctx.swap = null; b.app.contains = before; a.choose("s"); b.tell("storage");
     // Without a field in use it is what stands under the bar.
     doc.activeElement = null; went.length = 0;
     const see = b.app.querySelectorAll;
@@ -356,7 +363,9 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(said(wide), "AUTH-13 AUTH-15 +4", "308px hold two of the three");
     wide.columns = "200px 200px";
     assert.equal(said(wide), "AUTH-13 AUTH-15 AUTH-20 +3", "and wider, all three again");
-    assert.deepEqual([said(named(2, ["AUTH-13", "AUTH-15"], 2)), said(named(2, ["CODE-followups-speed-1", "V2"], 3)), said(named(1, ["AUTH-13", "AUTH-15"], 2))], ["AUTH-13 AUTH-15", "CODE-followups-speed-1 +2", "AUTH-13 +1"], "the first one stays whatever its length");
+    assert.deepEqual([said(named(2, ["AUTH-13", "AUTH-15"], 2)), said(named(2, ["CODE-followups-speed-1", "V2"], 3)), said(named(1, ["AUTH-13", "AUTH-15"], 2)), said(named(2, ["CODE-followups-21", "V2"], 3))], ["AUTH-13 AUTH-15", "CODE-followups-speed-1", "AUTH-13", "CODE-followups-21 +2"], "the first one stays whatever its length, and the count beside it goes before it is cut: the number of the chip says it too");
+    assert.doesNotMatch(sheet, /\.fd-c[^{}]*\{[^}]*ellipsis/, "an id that is wider still takes a second line");
+    assert.match(sheet, /\.fd-c > :is\(span, small\) \{ min-width: 0; overflow-wrap: break-word; \}/);
     const marks = html => [...html.matchAll(/<small( data-spare)?( data-ids="[^"]*" data-of="\d+")?>/g)].map(m => { assert.ok(!m[1] !== !m[2], "ids go, or get fewer"); return !!m[1]; });
     assert.deepEqual(["ask", "status", "flow"].map(k => marks(p.sec(k).html.match(/<div class="fd-l">[\s\S]*/)[0])), [[false], [true, true, true], [false]]);
     // At a glance a wide page is two columns: a chip is measured once its section stands in one, and the heights are read once the chips stand.
@@ -558,6 +567,12 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(await line({ state: "waiting", since }), "Working 1 Waiting 0 N1 Writing the tests");
     assert.match(await line({ state: "waiting", cause: "limit", since }), /^Working 1 Waiting 0 HUB waiting for a limit/);
     assert.match(await line({ state: "late", since }), /^Working 1 Waiting 0 HUB late$/);
+    // A permission prompt of the hub's own session waits for the developer: in the words of its card, in red, first, and once.
+    for (const lang of ["en", "ko"]) for (const workers of [runs, {}]) {
+      const p = await open(file, { lang, live: { hubSession: { state: "waiting", cause: "prompt", since }, workers } }), said = p.html().match(/<div class="hb-say">(.*?)<\/div>/)[1], html = (await open(file, { lang, folds: ["agents"], live: { hubSession: { state: "waiting", cause: "prompt", since }, workers } })).sec("agents").html;
+      assert.ok(html.includes(`<div class="fd-l"><div><span class="fd-s you">${said}</span><span class="fd-c`), html);
+      assert.equal(html.match(/class="fd-s/g).length, workers === runs ? 2 : 1);
+    }
   });
 
   for (const lang of ["ko", "en"]) test(`${name}: with two to-dos or more their stub lists them, in the colours of their own stubs (${lang})`, async () => {

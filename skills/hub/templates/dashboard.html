@@ -185,6 +185,7 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .top .ticket { --stub: 150px; } .figs .pct { font-size: 92px; } .ticket .figs { padding: 23px 16px 12px; min-height: 212px; } .ticket .figs .pct { margin-block: 0 auto; } .ticket .about { padding-block: 12px 13px; } .about .identity { font-size: 25px; } .top .pulse .docs { padding: 6px 10px; }
 .about .pulse:not(:has(.pill)), .about .pulse:not(:has(.pill)) .sync { flex-wrap: nowrap; } .about .pulse:not(:has(.pill)) .sync { flex: 0 1 auto; min-width: 0; white-space: nowrap; } .about .pulse:not(:has(.pill)) .sync, .about .next span { overflow: hidden; text-overflow: ellipsis; }
 .about .next span { min-width: 0; white-space: nowrap; }
+@media (max-width: 420px) { .about .next.next span { white-space: normal; text-wrap: balance; } .about .pulse.pulse:not(:has(.pill)) { flex-wrap: wrap; } } /* a phone has no room for their words on one line */
 .bot { contain: layout style; position: absolute; z-index: 0; top: 0; left: 0; width: 32px; height: 32px; transform: translate(4px, 0); color: #d97757; }
 /* its way, from the place it left to the one it goes to, in the time and the steps the script gives it: a movement of the style, which goes on off the page's thread over a redraw. Two names for one
    movement, so that a way after another starts anew on the same element */
@@ -493,6 +494,8 @@ ol.todo.todo .opts > button.opt:is(:hover, :focus-visible)::before, ol.todo.todo
 ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go { color: var(--on-solid); } ol.todo.todo > li:nth-child(n) .opts > button.opt.go.go::before { border-color: currentColor; background: none; color: inherit; } /* pressed: the yellow passes over it, and its words are dark */
 ol.todo.todo .opts > button.opt.rec::after { background: var(--clay); box-shadow: none; } ol.todo.todo .opts > button.opt.go .tag { color: inherit; } /* the hub's choice is pressed as the others are */
 /* The stub is narrow, and an English word under the id is long: there the narrow face of the id holds it on one line. */
+/* The links of a card too; this face stands high on its line. */
+:lang(en) .node .links > * { padding: .2rem 0 .05rem; font: 600 12px/1.4 var(--display); letter-spacing: .02em; } @media (max-width: 600px) { :lang(en) .node .links > * { letter-spacing: -.01em; } }
 :lang(en) ol.todo .stub small, :lang(en) ol.todo .stub .links > * { font: 600 12px/1.4 var(--display); letter-spacing: .02em; } :lang(en) ol.todo .stub .links { margin-inline: 2px; } @media (max-width: 600px) { :lang(en) ol.todo .stub .links { margin-inline: 0; } :lang(en) ol.todo .stub .links > * { letter-spacing: 0; } }
 ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; } ol.todo .q a.to:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 /* the field to write in lies a little lighter than its ticket, inside a line of the page's own, and the button's arrow is dark on its yellow */
@@ -701,14 +704,17 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .tablewrap th:first-child { width: var(--col); padding-inline: 0; text-align: center; }
 .tablewrap thead th { position: sticky; top: var(--bar); z-index: 2; min-width: 0; padding: 12px 2px 9px; border-bottom: 0; background: var(--gh-bg); box-shadow: 0 calc(-1 * var(--gap)) 0 var(--bg); font: 600 13px/1.3 var(--sans); color: var(--gh-ink); vertical-align: bottom; text-align: center; }
 .tablewrap thead th:first-child { font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-bottom: 7px; }
-.tablewrap .ph { display: inline-block; }
+.tablewrap { container: heads / inline-size; font-size: 13px; } .tablewrap .ph { display: inline-block; overflow-wrap: normal; }
 .tablewrap:lang(ko) .ph { width: min-content; word-break: keep-all; overflow-wrap: normal; } /* a word to a line, and no word broken: the names are made of short words */
+/* Where a column is narrower than the longest word over it, the names run down it, as those of the sections do. In em of the names' own size: eight such words and the first column. */
+@container heads (max-width: 35em) { .tablewrap .ph.ph { width: auto; writing-mode: vertical-rl; white-space: nowrap; } }
+@container heads (max-width: 58em) { .tablewrap .ph:lang(en) { writing-mode: vertical-rl; white-space: nowrap; } }
 .tablewrap tbody th, .tablewrap tbody td { min-width: 0; height: 38px; padding: 0 2px; vertical-align: middle; text-align: center; line-height: 0; }
 .tablewrap tbody tr:last-child > * { border-bottom: 0; } .tablewrap tbody tr:hover > * { background: var(--soft); }
 .tablewrap th a { color: inherit; text-decoration: none; } .tablewrap th a:hover { color: var(--clay); }
 .tablewrap .pid { display: inline-block; font: bold calc(var(--col) * .28)/1 var(--display); letter-spacing: .01em; padding-top: 5px; white-space: nowrap; } /* the face sits high in its line */
 @supports (text-box: trim-both cap alphabetic) { .tablewrap .pid { padding-top: 0; text-box: trim-both cap alphabetic; } }
-.tablewrap td > a { display: inline-flex; width: 24px; height: 24px; margin-inline: -3px; align-items: center; justify-content: center; vertical-align: middle; } /* keep the 18px mark centered in narrow columns */
+.tablewrap td > a { display: inline-flex; width: 24px; height: 24px; margin-inline: -3px; align-items: center; justify-content: center; vertical-align: middle; } .tablewrap td > a:focus-visible { outline-offset: -1px; } /* keep the 18px mark centered in narrow columns, and the ring off the marks beside it */
 /* a checkpoint in progress: white, as the part of the progress bar that is reached and not merged, with a ring that spreads */
 .box.now { position: relative; background: var(--text); outline-color: var(--text); }
 .box.now::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--text); animation: now-ping 2.2s ease-out infinite; }
@@ -898,12 +904,12 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
 .sm-b { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text-2); font: 700 13px/1.4 var(--sans); letter-spacing: 0; cursor: pointer; }
 .sm-b svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .lane-t .sm-b { color: var(--gh-ink); }
 .sm-b:is(:hover, :focus-visible) { border-color: var(--clay); color: var(--clay); } .sm-b.sm-b[aria-pressed="true"] { border-color: var(--clay); background: var(--clay); color: var(--on-solid); }
-.rows { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) auto auto; gap: 2px 14px; }
+.rows { display: grid; grid-template-columns: max-content fit-content(38%) minmax(0, 1fr) auto auto; gap: 2px 14px; }
 .sr { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 2px; min-width: 0; padding: 9px 16px 10px 13px; border-left: 3px solid var(--s); background: var(--card); }
 .sr:has(.sr-t:is(:hover, :focus-visible)) { background: color-mix(in srgb, var(--s) 9%, var(--card)); }
 .sr-i { display: grid; place-items: center; width: 22px; color: var(--s); font-size: 0; line-height: 0; } .sr-i svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .sr-i svg.si { fill: currentColor; stroke: none; }
 .sr-t { grid-column: 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; min-width: 0; color: var(--text); text-decoration: none; }
-.sr-t b { font: bold 20px/1 var(--display); color: var(--s); white-space: nowrap; } .sr-t span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
+.sr-t b { font: bold 20px/1 var(--display); color: var(--s); overflow-wrap: break-word; } .sr-t span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
 a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visible { outline: none; } a.sr-t:focus-visible::after { outline: 3px solid var(--text); outline-offset: -3px; }
 .sr a:not(.sr-t) { position: relative; z-index: 1; }
 .sr-r { grid-column: 4; display: inline-flex; align-items: center; gap: 3px; } .sr-r i { width: 5px; height: 5px; border-radius: 50%; background: var(--perf); } .sr-r i.on { background: var(--s); }
@@ -914,7 +920,7 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
 /* wide: a long sentence is cut before the labels go under it, but never to less than a few words */
 @media (min-width: 601px) { .sr-l > span:first-child { flex: 1 1 14em; max-width: max-content; } }
 .sr.k-done { padding-block: 6px; } .sr.k-done .sr-t :is(b, span) { color: var(--text-3); }
-@media (max-width: 600px) { .lane { scroll-margin-top: 86px; } } @media (max-width: 460px) { .sr-r { display: none; } }
+@media (max-width: 600px) { .lane { scroll-margin-top: 86px; } .sr-t { display: flex; flex-wrap: wrap; gap: 2px 10px; } .sr-t b { min-width: 3.4em; } .sr-t span { flex: 1 1 8em; } .sr-l { grid-column: 2 / -1; } } @media (max-width: 460px) { .sr-r { display: none; } }
 </style>
 </head>
 <body>
@@ -941,10 +947,10 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
 <style>
 /* The plan of the HUB card, in a sheet of its own. The foot is a list in the order of time, one row for each part. The labels stand in one column, the ids and the time of the last entry in a second, the words in a third */
 .hb .foot-h { margin-bottom: 2px; } .hb .foot-h .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.hb .plan { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 0 16px; }
+.hb .plan { display: grid; grid-template-columns: max-content fit-content(38%) minmax(0, 1fr); gap: 0 16px; }
 .hb .plan > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; gap: 0 16px; align-items: baseline; padding: 10px 0 9px; border-left: 0; border-top: 1px solid var(--line); } .hb .plan > div:first-child { border-top: 0; }
 .hb .plan dt { white-space: nowrap; } .hb .plan dd { grid-column: 2 / -1; display: grid; grid-template-columns: subgrid; gap: 7px 16px; align-items: baseline; margin: 0; max-width: none; }
-.hb .plan dd > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; margin-top: 0; } .hb .plan .ids { padding-right: 5px; } .hb .plan .ids b:last-child { margin-right: 0; } .hb .plan time { display: inline; margin-right: 0; }
+.hb .plan dd > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; margin-top: 0; } .hb .plan .ids { padding-right: 5px; } .hb .plan dd b { white-space: normal; overflow-wrap: break-word; } .hb .plan .ids b:last-child { margin-right: 0; } .hb .plan time { display: inline; margin-right: 0; }
 .hb .plan :is(small, .said) { grid-column: 2; font-size: 14px; line-height: 1.45; text-wrap: pretty; } .hb .plan .cur small { color: var(--text); } .hb .plan :is(.rest, .free) { display: block; grid-column: 1 / -1; }
 @container (max-width: 340px) { .hb .plan :is(small, .said) { grid-column: 1 / -1; } }
 /* the places on the stub, under the name: how many are taken of how many, and a box for each, four to a row */
@@ -967,6 +973,9 @@ ol.todo.todo .opts > button.opt::before { width: 18px; height: 18px; font-size: 
 ol.todo.todo form.say textarea { transition: height 200ms var(--ease), min-height 200ms var(--ease), padding 200ms var(--ease), border-color var(--t1), box-shadow var(--t1), background-color var(--t1); }
 ol.todo.todo form.say textarea:not(:focus):placeholder-shown { height: 32px !important; min-height: 32px; padding-top: 6px; padding-bottom: 6px; overflow: hidden; }
 ol.todo.todo .how { line-height: 1.35; }
+/* Beside its mark the text of an option keeps a width to be read at, or the mark goes under it. A hint that takes two lines in a narrow field is shown whole. */
+ol.todo .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 4px; } ol.todo .opts > button.opt:has(.tag) > span:not(.tag) { flex: 1 1 11em; max-width: max-content; }
+@media (max-width: 600px) { @supports (field-sizing: content) { ol.todo.todo > li:nth-child(n):nth-child(n) form.say.say textarea:not(:focus):placeholder-shown { field-sizing: content; height: auto !important; interpolate-size: allow-keywords; } } }
 @media (prefers-reduced-motion: reduce) { ol.todo.todo form.say textarea { transition: none; } }
 /* Wide (the list has 900px or more): the field stands beside the answers, as high as they are, and what waits for the answer
    stands beside the question. Two rows fewer for a ticket. */
@@ -2365,8 +2374,7 @@ function render() {
   const sumBtn = (key, on, text) => `<button type="button" ${key} aria-pressed="${!!on}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${text}</button>`;
   const node = i => {
     const [kind, label] = bandOf(i);
-    // &shy;: the first column is narrower than the English word, which then breaks between its two parts
-    const links = [prLink(i), walkLink(i).replace(">Walkt", ">Walk&shy;t"), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
+    const links = [prLink(i), walkLink(i), started.has(i.id) && okId(i.id) ? refLink(`specs/${i.id}.md`, T.specLink) : ""].filter(Boolean).join("");
     const after = afterOf(i);
     const pills = pillsOf(i);
     // The checkpoint it reached pings while the item moves, the first one before any; a merged item ends in a check mark.
@@ -2811,7 +2819,17 @@ document.addEventListener("pointerover", e => {
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S) botShow(); });
 addEventListener("resize", () => { clearTimeout(BOT.fit); BOT.fit = setTimeout(() => { if (S) botShow(); }, 200); }); // once the page has its new width
+// An id on several lines breaks after its hyphens. The longest part between two of them decides the size, down to 9px, and only one that is wider still is broken.
+// `all`: each id with the room it has. All are measured at once: one layout of the page, and not one for each.
+function fitParts(all) {
+  for (const [b] of all) Object.assign(b.style, { width: "min-content", maxWidth: "none", overflowWrap: "break-word" });
+  for (const [b, room, wide, size] of all.map(([b, room]) => [b, room, b.offsetWidth, Math.floor(parseFloat(getComputedStyle(b).fontSize) * room / b.offsetWidth * 2) / 2])) {
+    Object.assign(b.style, { width: "", maxWidth: "", overflowWrap: wide > room && size < 9 ? "anywhere" : "break-word" });
+    if (wide > room) b.style.fontSize = Math.max(9, size) + "px";
+  }
+}
 function fitIds() {
+  const long = [], marks = [...app.querySelectorAll("ul.decs .did, .chip")];
   // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
   for (const b of app.querySelectorAll(".figs .pct, .tk-stub > b")) {
     b.style.fontSize = "";
@@ -2821,8 +2839,10 @@ function fitIds() {
     Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
     const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
     if (size < full) b.style.fontSize = Math.max(12, size) + "px";
-    if (size < 12) Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: "1.3" });
+    if (size < 12) { Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "break-word", lineHeight: "1.3" }); long.push(b); }
   }
+  for (const b of marks) Object.assign(b.style, { fontSize: "", overflowWrap: "" });
+  fitParts([...long.map(b => [b, b.parentNode.clientWidth - 4]), ...marks.map(b => [b, b.matches(".did") ? b.clientWidth + 1 : b.parentNode.clientWidth])]);
 }
 // The one-line bar takes over once the ticket has scrolled out of the window.
 function placeMini() {

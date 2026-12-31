@@ -753,12 +753,12 @@ test("the PR number, the walkthrough and the task spec are three buttons in that
   const links = async (lang, o, workers = [worker("N1", "active")]) => (nodeOf(await draw({ lang, workers, lanes: [lane({ ...item("N1", "pr"), ...o })] }), "N1").match(/<div class="hd"><span class="id"><b>N1<\/b><\/span>(.*?)<\/div>(?:<\/div>)?<div class="bd">/) || [])[1];
   const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`, pr = { pr: 7, prUrl: "https://example.com/7" }, walk = { walkthrough: "N1-w1" };
   for (const [lang, w, s] of [["en", "Walkthrough", "Task spec"], ["ko", "워크스루", "작업명세"]]) {
-    const all = [a("https://example.com/7", "#7"), a("walkthrough.html?w=N1-w1#1", w.replace("kt", "k&shy;t")), a("doc.html?f=specs/N1.md", s)], box = (...x) => `<div class="links">${x.join("")}`;
+    const all = [a("https://example.com/7", "#7"), a("walkthrough.html?w=N1-w1#1", w), a("doc.html?f=specs/N1.md", s)], box = (...x) => `<div class="links">${x.join("")}`;
     assert.equal(await links(lang, { ...pr, ...walk }), box(...all), lang);
     assert.equal(await links(lang, walk), box(...all.slice(1)), "no PR");
     assert.equal(await links(lang, { pr: BAD }, []), box(`<span>#${SAFE}</span>`), "a PR without an address, and no document");
     assert.equal(await links(lang, {}, []), "", "nothing, and no empty box");
-    assert.ok((await links(lang, { walkthrough: "Walkt-1-w1" })).includes(a("walkthrough.html?w=Walkt-1-w1#1", w.replace("kt", "k&shy;t"))), "the break is in the word, not in the address");
+    assert.ok((await links(lang, { walkthrough: "Walkt-1-w1" })).includes(a("walkthrough.html?w=Walkt-1-w1#1", w)), "the word has no place to break, and the address is its own");
   }
   assert.ok(the(".node .links > *", "border").length && the(".node .links a:is(:hover, :focus-visible)", "color").length === 1);
   assert.deepEqual(RULES.filter(r => /\.node .*\.(hd|id)\b.*\b(a|span)\b/.test(r.name) && !/sess|links/.test(r.name)), [], "no look of its own for the PR number");

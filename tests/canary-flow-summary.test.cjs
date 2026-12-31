@@ -147,7 +147,7 @@ test("the summary's styles stand in a sheet of their own, and a row that waits o
   const sheets = [...page(PREVIEW).matchAll(/<style>\n([\s\S]*?)<\/style>/g)].map(m => m[1]), own = sheets.filter(s => /\.sm-b\b/.test(everyView(s))); // the views of view-settings set its sizes again, in a sheet of theirs
   assert.equal(page(STABLE).match(/<style>([\s\S]*?)<\/style>/)[1], page(PREVIEW).match(/<style>([\s\S]*?)<\/style>/)[1], "the page's own sheet is Stable's");
   assert.equal(own.length, 1);
-  assert.match(own[0], /^\.rows \{ display: grid; grid-template-columns: max-content max-content minmax\(0, 1fr\) auto auto;/m, "the rows share the lane's columns");
+  assert.match(own[0], /^\.rows \{ display: grid; grid-template-columns: max-content fit-content\(38%\) minmax\(0, 1fr\) auto auto;/m, "the rows share the lane's columns");
   assert.match(own[0], /^\.sr \{[^}]*grid-template-columns: subgrid;[^}]*border-left: 3px solid var\(--s\);/m, "a row has the colour of its state on its edge");
   assert.doesNotMatch(own[0], /\.k-(wait|stop|soon|ready)\b/, "only a merged row steps back");
   assert.doesNotMatch(own[0], /(^|[ ,}])\.(sum|tk|hb|node)\b[^{]*\{[^}]*grid-template-columns/m, "and no rule of the cards is set again");

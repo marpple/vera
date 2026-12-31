@@ -1,8 +1,9 @@
 "use strict";
-// Three rows of the dashboard that made it wider than a narrow window, or cut a text in it, on both copies drawn from data (page.cjs) and in both
-// locales: the labels of a summarized row, the names of the last two checkpoints, and the sentence a talk words for a ticket's field. The stand-in has no
-// layout, so a test reads what the page draws there and then every rule of its sheets for it, those of the preview's views too. The widths themselves
-// were measured in a browser at every 20px from 360 to 760px and at 1440px.
+// What made the dashboard wider than a narrow window, or broke or cut a text in it, on both copies drawn from data (page.cjs) and in both locales: the
+// labels of a summarized row, the names of the last two checkpoints, the sentence a talk words for a ticket's field, the names over the checkpoint table
+// and under the steps, the buttons of a card, a suggested option, the hint of a field, and long ids. The stand-in has no layout, so a test reads what the
+// page draws there and then every rule of its sheets for it, those of the preview's views too. The widths themselves were measured in a browser, from 360
+// to 1440px, each word against the lines it stands on.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -45,4 +46,88 @@ each("the sentence a talk words for the field keeps a width to be read at, and t
   assert.deepEqual(says(rules, ".qa-put span", "flex"), ["1 1 14em"], "what does not fit beside this much of the sentence takes another line");
   assert.deepEqual(says(rules, ".qa-put button", "margin-left"), ["auto"], "the button stands at the right, on whichever line");
   for (const box of [".qa", ".qa-form"]) assert.deepEqual(says(rules, box, "grid-template-columns"), ["minmax(0, 1fr)"], `${box} is no wider than the ticket, whatever width the field under it asks for`);
+});
+
+// The widest word of a set of names in em, by the widths of the letters in the page's face ("Implementation" is 7.3em in a browser, and a Korean letter .87em).
+const em = names => Math.max(...names.flatMap(n => n.split(/[ ·]+/)).map(w => [...w].reduce((n, c) => n + (/[가-힣]/.test(c) ? .87 : /[mwMW]/.test(c) ? .87 : /[iltfrjI]/.test(c) ? .3 : /[A-Z]/.test(c) ? .7 : .58), 0)));
+// Up to which width of its box, in em, a rule in a container query of that name holds.
+const upTo = (rules, box, end, prop) => says(rules, end, prop).flatMap(v => { const m = v.match(new RegExp(`^@container ${box} \\(max-width: (\\d+)em\\) (.*)$`)); return m ? [[Number(m[1]), m[2]]] : []; });
+
+each("a name over the checkpoint table runs down its column where the column is narrower than its longest word, and breaks inside none", async ({ file, rules }, lang) => {
+  const p = await draw(file, { state: { lang, lanes: [{ name: "Lane", countsAsPr: true, items: [item("N1", "pr", 6)] }] } });
+  const names = [...p.html().matchAll(/<span class="ph">(.*?)<\/span>/g)].map(m => m[1]), end = { ko: ".tablewrap .ph.ph", en: ".tablewrap .ph:lang(en)" }[lang];
+  assert.equal(names.length, 8);
+  assert.deepEqual([says(rules, ".tablewrap", "container"), says(rules, ".tablewrap .ph", "overflow-wrap"), says(rules, ".tablewrap:lang(ko) .ph", "overflow-wrap")], [["heads / inline-size"], ["normal"], ["normal"]], "no rule of any view lets a word of them break");
+  const [[most, mode]] = upTo(rules, "heads", end, "writing-mode");
+  assert.equal(mode, "vertical-rl");
+  assert.ok(most >= 8 * em(names), `${most}em for eight columns of ${em(names).toFixed(1)}em`);
+  assert.ok((most - 5.5) / 8 <= em(names) + .8, `${most}em: a name that fits its column is not turned`); // 5.5: the first column
+  assert.deepEqual(upTo(rules, "heads", end, "white-space"), [[most, "nowrap"]], "on one line, as long as it is");
+  assert.deepEqual(rules.filter(r => /\.tablewrap (thead|\.ph)/.test(r.selector) && /(^|[\s;])(max-)?height:/.test(r.body)), [], "and no height that larger letters would leave");
+});
+
+// "Walkthrough" is 3.925em wide in the narrow face without spacing, measured in a browser; a card's button is 9px narrower than the first column.
+each("the longest word on a card's button is narrower than the button at every width of the first column", ({ rules }) => {
+  const own = prop => says(rules, ":lang(en) .node .links > *", prop), cols = rules.filter(r => r.selector === ":root").flatMap(r => [...r.body.matchAll(/--col: (\d+)px/g)].map(m => [r.at.join(" "), Number(m[1])]));
+  assert.deepEqual([own("font"), cols], [["600 12px/1.4 var(--display)"], [["", 56], ["@media (min-width: 601px)", 64], ["@media (min-width: 901px)", 72]]]);
+  const [wide, narrow] = own("letter-spacing").map(v => Number(v.match(/(-?[\d.]+)em$/)?.[1])), width = spacing => 12 * (3.925 + 11 * spacing);
+  assert.ok(width(wide) <= 64 - 9, `${width(wide)}px from 601px on`);
+  assert.ok(narrow !== undefined && own("letter-spacing")[1].startsWith("@media (max-width: 600px) ") && width(narrow) <= 56 - 9 - 1, `${width(narrow ?? wide)}px in the 47px of a narrow window`);
+  // Roomy and Large set 13px, and Roomy has the same first column in a window up to 460px.
+  for (const v of says(rules, ":lang(en) .node.node .links > *", "letter-spacing")) assert.ok(13 * (3.925 + 11 * Number(v.match(/(-?[\d.]+)(em)?$/)[1])) <= 56 - 9 - 1, v);
+});
+
+each("an option breaks a long name before it leaves its card, and in Large two stand side by side only where both have room for their ids", ({ name, rules }) => {
+  const LARGE = "@container vw-todo (max-width: 760px)", opt = rules.filter(r => /\.opts\b.*button\.opt(?![^ ]*::)[^ ]*$/.test(r.selector));
+  assert.ok(opt.length > 5 && says(rules, "body", "overflow-wrap").includes("anywhere"), "what an option takes over from the page");
+  assert.deepEqual(opt.filter(r => /overflow-wrap|word-break|white-space/.test(r.body) && !r.at.includes(LARGE)).map(r => r.selector), [], "the text of an option is free, and a name in it may be wider than the card");
+  const pair = rules.filter(r => r.at.includes(LARGE) && r.selector.includes("ol.todo.todo > li:not(.tn-ask) .opts:has(button)")).map(r => [r.selector.split(".opts:has(button)")[1].trim(), r.body]);
+  assert.deepEqual(new Map(pair), new Map(name === "Canary" ? [["", "display: flex; flex-wrap: wrap;"], ["> button.opt", "flex: 1 1 calc(50% - 4px); max-width: 100%; overflow-wrap: break-word;"], ["> button.opt.unsure", "flex-basis: 100%;"]] : []), "as wide as the longest part of its id, and never wider than the card");
+});
+
+each("the mark of a suggested option goes under its text before the text is narrower than its words", ({ rules }) => {
+  const opt = "ol.todo .opts > button.opt:has(.tag)";
+  assert.ok(says(rules, opt, "flex-wrap").includes("wrap"), "at every width");
+  assert.ok(says(rules, `${opt} > span:not(.tag)`, "flex").includes("1 1 11em"));
+});
+
+each("the hint of an empty field is as high as its lines in a narrow window", ({ rules }) => {
+  const hint = rules.filter(r => r.selector.endsWith("form.say.say textarea:not(:focus):placeholder-shown"));
+  assert.deepEqual(hint.map(r => r.at), [["@media (max-width: 600px)", "@supports (field-sizing: content)"]]);
+  assert.match(hint[0].body, /field-sizing: content; height: auto !important;/, "over the height of one line, which is !important too");
+});
+
+each("an id wider than its place breaks after its hyphens, in smaller letters where a part is wider still, and inside a part only at the smallest size", async ({ file, rules }, lang) => {
+  const p = await draw(file, { state: { lang } });
+  // An element whose longest part between two hyphens is `part` px wide at 20px.
+  const fit = (part, room) => { p.ctx.b = { style: {}, get offsetWidth() { return this.style.width === "min-content" ? part : 0; } }; p.ctx.getComputedStyle = () => ({ fontSize: "20px" }); p.run(`fitParts([[b, ${room}]])`); const { fontSize, overflowWrap, width } = p.ctx.b.style; return [fontSize, overflowWrap, width]; };
+  assert.deepEqual([fit(60, 60), fit(80, 60), fit(400, 60)], [[undefined, "break-word", ""], ["15px", "break-word", ""], ["9px", "anywhere", ""]]);
+  const marks = ["ul.decs .did", ".chip"].map(q => ({ q, style: {}, clientWidth: 60, parentNode: { clientWidth: 60 }, offsetWidth: 80, matches: s => q.endsWith(s) }));
+  p.app.querySelectorAll = q => q === "ul.decs .did, .chip" ? marks : [];
+  p.run("fitIds()");
+  assert.deepEqual(marks.map(b => b.style.fontSize), ["15px", "15px"], "the id of a decision and those under a step");
+  for (const box of [".rows", ".hb .plan"]) for (const v of says(rules, box, "grid-template-columns")) assert.match(v, /^max-content fit-content\(38%\) minmax\(0, 1fr\)/, `${box}: no id takes the row, or the page's width`);
+  assert.deepEqual([says(rules, ".hb .plan dd b", "white-space"), says(rules, ".sr-t b", "white-space")], [["normal"], []]);
+  assert.deepEqual(says(rules, ".sr-t span", "flex"), ["@media (max-width: 600px) 1 1 8em"], "on a narrow page the title goes under an id that leaves it less");
+});
+
+each("on a phone the header's words take a second line in place of an ellipsis", ({ rules }) => {
+  assert.deepEqual(says(rules, ".about .next.next span", "white-space"), ["@media (max-width: 420px) normal"]);
+  assert.equal(says(rules, ".about .pulse.pulse:not(:has(.pill))", "flex-wrap")[0], "@media (max-width: 420px) wrap");
+});
+
+each("the ring of a checkpoint's link stays off the marks beside it", ({ rules }) => assert.deepEqual(says(rules, ".tablewrap td > a:focus-visible", "outline-offset"), ["-1px"]));
+
+// A browser drops a rule that names a pseudo-element inside :is(), :where() or :not().
+each("no rule names a pseudo-element where a browser drops it", ({ rules }) => assert.deepEqual(rules.filter(r => /:(is|where|not)\([^()]*::/.test(r.selector)).map(r => r.selector), []));
+
+// The names under the steps: one row with its line only while each step holds its longest word. Regular has them in a list.
+for (const { file, name, rules } of PAGES.filter(p => p.name === "Canary")) for (const lang of ["ko", "en"]) test(`${name}, ${lang}: the steps stand in several rows where one is narrower than the longest word under it`, async () => {
+  const p = await draw(file, { state: { lang } }), names = Object.values(JSON.parse(p.run("JSON.stringify(T.stage)"))), end = { ko: ".track", en: ".track:lang(en)" }[lang];
+  assert.deepEqual([says(rules, ".sec-b:has(> .track)", "container"), says(rules, ".stage .lbl", "overflow-wrap")], [["steps / inline-size"], ["normal"]]);
+  const [[most, columns]] = upTo(rules, "steps", end, "grid-template-columns"), [[, least]] = upTo(rules, "steps", end, "--step");
+  assert.match(columns, /^repeat\(auto-fit, minmax\(max\(var\(--step\), 22%\), 1fr\)\)$/);
+  assert.ok(parseFloat(least) >= em(names) && most >= 8 * em(names), `${least} and ${most}em for words of ${em(names).toFixed(1)}em`);
+  assert.ok(most / 8 <= em(names) + 1.1, `${most}em: steps that hold their words keep one row and its line`);
+  for (const line of { ko: [".beam", ".track::before"], en: [".beam:lang(en)", ".track:lang(en)::before"] }[lang]) assert.ok(rules.some(r => r.selector.endsWith(line) && r.at.includes(`@container steps (max-width: ${most}em)`) && r.body.includes("display: none")), `${line} is drawn for one row`);
 });
