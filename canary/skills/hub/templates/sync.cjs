@@ -1596,7 +1596,7 @@ const optionsOf = d => {
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).filter(i => i.status !== "merged").map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What a page showed of a to-do, as a short hash: of a decision its text, options and recommendation, and with PLAN the plan; of a merge its head, its PR, its round and
 // what it sets off (ext); of a blocked item the reason (ext). The same words as the two pages' shownHash.
-const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+const shownHash = (s, kind, x) => { if (kind === "close") return closeAsked(x); const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
 const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
 // The autonomy levels the header of the dashboard offers, the one state.js holds now (absent or unknown: low), and the kind of
@@ -1607,6 +1607,20 @@ KINDS.push("level");
 // That the developer saw what the hub decided alone in a stage review, by the button under its record (CUT-<k>): it approves
 // nothing and closes no to-do. Open until the hub notes `seen` on the record, which takes the button away, or marks it.
 KINDS.push("seen");
+// The decisions at the close (references/cleanup.md, "A hub that waits"): a page sends them all as one answer, `close`, by the names of the options in report.json,
+// while the hub waits for them. closeAsked is the hash of what was asked, by the rule of scripts/asked.cjs.
+KINDS.push("close");
+// closeAsks throws while report.json cannot be read, as readState does with state.js: that never means that nothing is left to ask.
+const closeAsks = () => rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).filter(e => !e.issue);
+const closeAsked = asks => crypto.createHash("sha256").update(JSON.stringify(asks.map(({ answer, ...e }) => e))).digest("hex").slice(0, 32);
+// What a page said of each question: every one once, with an option it has, and words of a sane length. { why } where it does not fit.
+function closeSaid(asks, said) {
+  const of = asks.map(e => [e, ...rows(said).filter(a => a.n === e.n)]);
+  if (arr(said).length !== asks.length || of.some(x => x.length !== 2)) return { why: "missing" };
+  if (!of.every(([e, a]) => rows(e.options).some(o => o.name === a.option) && (a.by === "self" || a.by === "recommended" && a.option === e.recommend))) return { why: "option" };
+  if (!of.every(([, a]) => typeof a.note === "string" && a.note.length <= 2000)) return { why: "words" };
+  return { answers: of.map(([e, a]) => ({ n: e.n, option: a.option, by: a.by, note: a.note.trim() })) };
+}
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
   if (kind === "note") { const [, about, to] = noted(ref); return about ? todoFor(s, about, to) : null; } // open as long as the to-do it is about
@@ -1614,6 +1628,7 @@ function todoFor(s, kind, ref) {
   if (kind === "level") return LEVELS.includes(ref) && ref !== level ? {} : null;
   if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
   if (kind === "seen") { const d = /^CUT-\d+$/.test(ref) && rows(s.decisions).find(x => x.id === ref); return d && d.by === "hub" && d.status === "answered" && d.verdict !== "base" && !d.seen ? { d } : null; }
+  if (kind === "close") { const d = ref === "close" && !s.closed && s.closing?.left > 0 ? closeAsks() : []; return d.length ? { d } : null; }
   if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
   // An update they asked for stays open until the hub runs a copy that is not older than it: by this copy's own version, never
   // by the last lookup, so a sync that starts again, or --feedback, which looks nothing up, does not set it aside.
@@ -1642,7 +1657,7 @@ function staleWhy(s, a, t) {
   if (a.kind === "walk" && !samePr(a, t.i)) return PR_CHANGED;
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
   // One stored before the pages sent the hash has none, and is read as it was.
-  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
+  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "close" ? "the report changed after they answered" : a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
   return "";
 }
 const marked = (id, how, dir = ANSWERS) => fs.existsSync(path.join(dir, `${id}.${how}`));
@@ -1670,7 +1685,7 @@ function openAnswers(s) {
       const launchFailed = launchFailure(a.id), by = installedBy(a.id), again = relaunches(a.id);
       return [{ ...a, installedAt: installedAt(a.id), ...(by ? { installedBy: by } : {}), ...(again ? { relaunched: again } : {}), ...(launchFailed ? { launchFailed } : {}) }];
     }
-    const t = todoFor(s, a.kind, a.ref);
+    let t; try { t = todoFor(s, a.kind, a.ref); } catch (e) { if (a.kind !== "close") throw e; return [a]; } // its report cannot be read just now: the answer waits as it is
     if (!t) { setAside(a.id); return []; }
     const stale = staleWhy(s, a, t);
     return [stale ? { ...a, stale } : a];
@@ -1842,16 +1857,18 @@ function answerRequest(req, res) {
   if (req.method !== "POST") return end(405);
   let input = "";
   req.setEncoding("utf8");
-  req.on("data", chunk => { if (input.length <= 16384) input += chunk; });
+  req.on("data", chunk => { if (input.length <= 262144) input += chunk; });
   req.on("end", () => {
     try {
-      if (input.length > 16384) return end(413);
+      if (input.length > 262144) return end(413);
       const b = JSON.parse(input);
+      if (input.length > 16384 && b.kind !== "close") return end(413); // a close brings the words of many decisions at once
       const given = Buffer.from(String(b.token || "")), mine = Buffer.from(TOKEN);
       if (given.length !== mine.length || !crypto.timingSafeEqual(given, mine)) return end(403);
       const s = readState(), app = s.runtime === "claude-app";
       // As POST /walk: an Orca page is a file: tab, whose Origin is "null" or absent; an app page is this server's own.
       if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
+      if (s.closed && b.kind === "close") return end(409, { why: "closed" });
       if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > (b.kind === "note" ? 2010 : 2000)) return end(400);
       const t = todoFor(s, b.kind, b.ref);
       if (!t) return end(409, { why: "gone" });
@@ -1875,7 +1892,7 @@ function answerRequest(req, res) {
       const text = typeof b.text === "string" ? b.text.trim() : "";
       if (text.length > 2000) return end(400);
       const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
-      if (["decision", "merge", "blocked"].includes(b.kind)) {
+      if (["decision", "merge", "blocked", "close"].includes(b.kind)) {
         if (b.shownHash == null) return end(400, { why: "old" }); // a tab from before the update cannot say what it showed: it sends them to the chat
         if (b.shownHash !== shownHash(s, b.kind, t.d || t.i)) return end(409, { why: "changed" }); // they answered something else
         a.shownHash = b.shownHash;
@@ -1899,6 +1916,10 @@ function answerRequest(req, res) {
         const [, about] = noted(b.ref);
         if (about === "walk") { if (b.round !== t.i.walkthrough || b.diff !== t.i.reviewedDiff) return end(409, { why: "changed" }); Object.assign(a, { round: b.round, diff: b.diff }); }
         if (about === "merge") { if (b.shownHash !== shownHash(s, about, t.i)) return end(409, { why: "changed" }); a.shownHash = b.shownHash; }
+      } else if (b.kind === "close") {
+        const { why, answers } = closeSaid(t.d, b.answers);
+        if (why) return end(409, { why });
+        a.answers = answers;
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
         a.text = text;
@@ -2688,7 +2709,10 @@ function writeLive(live) {
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
-    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.answers ? { answers: a.answers } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+    // While the hub waits at its close: the report it takes the decisions for. A page can offer an answer for that one alone, and none with a sync that does not write this.
+    // One of the two files cut off in the middle of a write changes nothing of it.
+    try { const t = todoFor(readState(), "close", "close"); if (t) live.asked = closeAsked(t.d); else delete live.asked; } catch { if (lastLive?.asked) live.asked = lastLive.asked; }
     lastLive = live;
   }
   // A move that waits, also in the first cycle, before the page server listens: a page must not read a sync that starts again as a
