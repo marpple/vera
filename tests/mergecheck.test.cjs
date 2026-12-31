@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
-const { ROLLUPS, SHOW, COLOURED, livePrs } = require("./helpers.cjs");
+const { ROLLUPS, SHOW, COLOURED, livePrs, movedTag } = require("./helpers.cjs");
 
 const MERGECHECK = path.join(__dirname, "..", "skills", "hub", "scripts", "mergecheck.cjs");
 const DIFFHASH = path.join(__dirname, "..", "skills", "hub", "templates", "diffhash.cjs");
@@ -265,6 +265,39 @@ test("a clone that does not fetch every branch gets the item's branch and its ba
   for (const [how, run] of clones) { const r = run(); assert.match(r.out, new RegExp(`^ok: N1 \\(#41\\) at ${h.first}: `), `${how}: ${r.out}`); }
   h.commit(h.origin, "app.js", "const a = 9;\nmodule.exports = a;\n");
   for (const [how, run] of clones) { const r = run(); assert.match(r.out, /^refused: .* conflicts with origin\/main in: app\.js$/m, `${how}: ${r.out}`); }
+});
+
+// A branch another developer deleted on GitHub, whose name is now the folder of a new one: `git fetch origin` fails in every run
+// until somebody prunes, and says nothing about the item's own branch.
+test("a stale origin/<branch> of another branch does not stop the check, and one in the way of the item's own says how to prune it", t => {
+  const h = setup(t);
+  git(h.origin, "branch", "team", "main");
+  git(h.wt, "fetch", "-q", "origin");
+  git(h.origin, "branch", "-D", "team");
+  git(h.origin, "branch", "team/a", "main");
+  assert.notStrictEqual(spawnSync("git", ["fetch", "-q", "origin"], { cwd: h.wt, env }).status, 0, "the plain fetch fails");
+  ok(h.run());
+  movedTag(h, git);
+  ok(h.run());
+  // What it reads is what origin holds now, the item's branch and its base alike.
+  const other = path.join(h.root, "other");
+  git(h.root, "clone", "-q", "-b", "feature", h.origin, other);
+  const pushed = h.commit(other, "app.js", "const a = 3;\nmodule.exports = a;\n");
+  git(other, "push", "-q", "origin", "feature");
+  h.gh({ headRefOid: pushed });
+  refused(h.run(), new RegExp(`the changed lines at ${pushed} hash to `));
+  git(other, "reset", "-q", "--hard", h.first);
+  git(other, "push", "-qf", "origin", "feature");
+  h.gh({ headRefOid: h.first });
+  h.commit(h.origin, "app.js", "const a = 9;\nmodule.exports = a;\n");
+  refused(h.run(), /conflicts with origin\/main in: app\.js$/);
+  // The item's own branch is the one the stale ref is in the way of: git's advice is in the reason, whole.
+  git(h.origin, "branch", "-m", "feature", "team/b");
+  h.state({ branch: "team/b" });
+  h.gh({ headRefName: "team/b", headRefOid: h.first });
+  cannot(h.run(), /^cannot check: git fetch origin failed: .*git remote prune origin/);
+  git(h.wt, "remote", "set-url", "origin", path.join(h.root, "none")); // a remote that is gone fails as before
+  cannot(h.run(), /^cannot check: git fetch origin failed: .*none/);
 });
 
 test("a walkDiff that differs from the hash refuses when no later round records the change, and is a note when one does", t => {
