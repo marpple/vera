@@ -46,11 +46,14 @@ Quoted strings in this file are examples, in English: write the same meaning in 
    - `open: <url> (round <n>)`: open the URL in front (`orca tab create --url "<url>" --split right --focus --json`; on the Claude app, `mcp__Claude_Browser__preview_start` with that `url`, as [claude-app.md](claude-app.md), "Pages", does), then ask the first question in its Plannotator form: review `spec.md` in that tab, approve it or annotate the lines to change, then answer here. Keep the summary in the question, so a developer can also answer from the chat alone.
    - `decided:`: the developer already decided that round in the page (you are here again after a compaction): run `read` as below, then ask what this step still needs.
 
+   Write every answer you hold into `spec.md` before `start`. An approval in an open page counts for nothing once `spec.md` changed: after a change they asked for run `start` again, but leave the page open while they ask to wait.
+
    When the developer answers, run `node <this skill's folder>/scripts/specreview.cjs read <hub>` before anything else, and act on its `decision:` line:
 
    | `decision:` | You |
    |---|---|
    | `approved` | The spec is confirmed. Lines after `feedback:` are the developer's words: change now what they ask to change, and show it; keep the rest as notes for the plan (H lines) where it matters |
+   | `changed` | They approved, but `spec.md` is not the text the page opened with, so nothing is approved. The line names the copy of that text: compare the two. What you rewrote: run `start` again, say why, and ask the summary question again. What the developer edited in the page: a change they ask for, as for `annotated`. Lines after `feedback:` count as notes |
    | `annotated` | Apply each note after `feedback:` to `spec.md`, or make it an open question (a Q line) when it needs a decision, and run `start` again for the next round. Ask the summary question again with what changed, in a few lines, at the top of the question itself. Ask again only that question and what the change left open, with any question of this subject you have not asked yet: the next subject waits until the spec is confirmed |
    | `pending` | The page is still open, and the developer may still be writing notes in it. When their chat answer confirms the spec, run `stop`. When it asks for changes, make them and run `start` again: it ends the old page and opens the new text as the next round. Otherwise (a question, or "still reading"), answer, leave the page open, and run `read` again with their next answer |
    | `dismissed` or `none` | The page gave no answer: the developer's chat answer to the summary question decides, as without Plannotator |

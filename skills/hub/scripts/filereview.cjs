@@ -4,9 +4,9 @@
 // headers say what each command prints. Plannotator is optional, and this installs nothing.
 //   file: the file shown; dir: where its rounds are kept (r<n>.json the decision, r<n>.log, open.json while a page is open,
 //   with the hash of the text it shows); what: the review's name in a sentence; inChat: what the hub does without a page;
-//   sameText: an approval counts only while the file still holds the text the page opened with (r<n>.md keeps that text),
-//   and a decision counts once: r<n>.read keeps the hash the file had when it was first read, and a file rewritten since
-//   then asks for a new round.
+//   sameText: a decision counts once: a file rewritten since it was first read asks for a new round.
+// An approval counts only for the text the page opened with, which r<n>.md keeps. The first read of a decision compares the
+// two and keeps the file's hash in r<n>.read, so a later read says the same whatever the hub wrote into the file since.
 // drop sets the last round's decision aside: the developer took it back in the chat, and no later read may give it again.
 // start, read, stop, and drop resolve { out, code }; start adds opened, { round, pid }, when it opened a new page.
 const { spawn } = require("node:child_process");
@@ -103,6 +103,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     const n = nextRound();
     const text = fs.readFileSync(file), hash = crypto.createHash("sha1").update(text).digest("hex");
     const args = ["annotate", file, "--gate", "--json", ...(title ? ["--title", title] : []), "--result-file", result(n)];
+    fs.writeFileSync(shownOf(n), text); // before the page: an approval of a round with no copy could not be compared
     const log = fs.openSync(logOf(n), "a");
     let child;
     try {
@@ -119,7 +120,6 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     const { url, why } = await pn.opened(child, readyOf(n), logOf(n), waitMs);
     if (!url) return { out: `failed: ${why}`, code: 1 };
     fs.writeFileSync(openFile, JSON.stringify({ pid: child.pid, round: n, url, spec: hash }) + "\n");
-    if (sameText) fs.writeFileSync(shownOf(n), text);
     return { out: `open: ${url} (round ${n})`, code: 0, opened: { round: n, pid: child.pid } };
   }
 
@@ -145,12 +145,14 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, sameText = fa
     }
     if (decided) {
       if (open) { await end(open); fs.rmSync(openFile, { force: true }); }
-      if (sameText && readHash(n) !== String(fileHash())) {
+      const first = readHash(n);
+      if (sameText && first !== String(fileHash())) {
         return { out: `decision: none (round ${n}): its decision was read before, and ${path.basename(file)} holds another text since: run start to show that one`, code: 0 };
       }
       const how = decided.closedBy === "tab" ? ", the page was closed" : "";
-      const shown = sameText && hashOf(shownOf(n));
-      const lines = [sameText && decided.decision === "approved" && !(shown && shown === fileHash())
+      // Only a page that a version before the copies opened has none: without sameText its approval stands, as it did there.
+      const shown = hashOf(shownOf(n)), same = shown ? shown === first : !sameText;
+      const lines = [decided.decision === "approved" && !same
         ? `decision: changed (round ${n}): ${path.basename(file)} is not the text the page opened with (${shownOf(n)}), so nothing is approved`
         : `decision: ${decided.decision} (round ${n}${how})`];
       return { out: [...lines, ...feedbackOf(n)].join("\n"), code: 0 };

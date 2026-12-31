@@ -15,8 +15,11 @@
 // When spec.md changed since the open round's page started, start ends that page and opens the next round on the new text.
 // read prints "decision: approved|annotated|dismissed (round <n>...)", then "feedback:" and the developer's words when
 // there are any; "decision: pending (round <n>) ..." when the page is still open with no decision, which it leaves open;
-// or "decision: none ..." when the page ended with no decision. stop ends an open page and prints "stopped: ...",
-// "nothing open: ...", or "decided: ..." when a decision came first. A usage error prints "refused: ..." and exits 2.
+// or "decision: none ..." when the page ended with no decision. In place of approved it prints "decision: changed (round
+// <n>): ..." when spec.md, at the first read of that approval, was not the text the page opened with, which
+// spec-review/r<n>.md keeps: nothing is approved. A later read prints the same, whatever spec.md holds by then. stop ends
+// an open page and prints "stopped: ...", "nothing open: ...", or "decided: ..." when a decision came first. A usage error
+// prints "refused: ..." and exits 2.
 //   VERA_SPEC_REVIEW_WAIT_MS: how long start waits for the address, 10000 by default; VERA_SPEC_REVIEW_GRACE_MS: how
 //   long read waits for a decision on its way from a page that is still open, 4000 by default (tests).
 const fs = require("node:fs");

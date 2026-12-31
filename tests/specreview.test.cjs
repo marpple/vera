@@ -3,9 +3,10 @@
 // starts one detached `plannotator annotate <hub>/spec.md --gate --json --result-file <hub>/spec-review/r<n>.json` with
 // no browser of its own, prints the page's address, and prints it again instead of starting a second page, until
 // spec.md changes; `read` gives the developer's decision even when it is read in the moments before Plannotator writes
-// it, and leaves a page with no decision open; no decision is lost, to the next round or to an exit asked at the same
-// moment; it never ends a process that is not this round's session, and knows its own in a hub folder whose name holds
-// letters outside ASCII, with no locale set; and it works without `ps`, as in a sandbox that refuses it.
+// it, and leaves a page with no decision open; an approval counts only for the text the page opened with, as the first
+// `read` finds it; no decision is lost, to the next round or to an exit asked at the same moment; it never ends a process
+// that is not this round's session, and knows its own in a hub folder whose name holds letters outside ASCII, with no
+// locale set; and it works without `ps`, as in a sandbox that refuses it.
 // A fake `plannotator` stands in for the real one. It records how it was started, writes PLANNOTATOR_READY_FILE (unless
 // FAKE_PN_NOREADY, as an older Plannotator), serves a page on 127.0.0.1 while printing a localhost address (as
 // Plannotator does) that names its file at GET /api/plan, takes a decision from `decide.json` in the result's folder or
@@ -66,6 +67,8 @@ const decide = (ctx, d) => publishDecision(path.join(ctx.hub, "spec-review", "de
 const taken = ctx => !fs.existsSync(path.join(ctx.hub, "spec-review", "decide.json"));
 const result = (ctx, n) => fs.existsSync(path.join(ctx.hub, "spec-review", `r${n}.json`));
 const sha1 = f => require("node:crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex");
+// What read prints for an approval of a text that spec.md no longer holds.
+const changed = (ctx, n) => `decision: changed (round ${n}): spec.md is not the text the page opened with (${path.join(ctx.hub, "spec-review", `r${n}.md`)}), so nothing is approved`;
 const openJson = ctx => JSON.parse(fs.readFileSync(path.join(ctx.hub, "spec-review", "open.json"), "utf8"));
 
 // Every session a test starts is ended by the test, or here: each by its own pid, whether start printed its address or
@@ -236,8 +239,56 @@ test("a decision that arrives while stop or start ends the page is kept for read
   await until("the page to take the decision", () => taken(ctx));
   fs.appendFileSync(path.join(ctx.hub, "spec.md"), "- G3.\n");
   assert.strictEqual((await run(ctx, ["start", ctx.hub], env)).out, "decided: round 2 has a decision; run read");
-  assert.strictEqual((await run(ctx, ["read", ctx.hub], env)).out, "decision: approved (round 2)");
+  assert.strictEqual((await run(ctx, ["read", ctx.hub], env)).out, changed(ctx, 2), "the decision is kept, and it is about the text before G3");
   assert.strictEqual(starts(ctx).length, 2);
+});
+
+test("an approval of a spec.md that changed since the page opened is no approval, and what the hub writes after the first read changes no answer", async () => {
+  const ctx = setup(), spec = path.join(ctx.hub, "spec.md");
+  const add = line => fs.appendFileSync(spec, `${line}\n`);
+  const read = async () => (await run(ctx, ["read", ctx.hub])).out;
+  const shown = fs.readFileSync(spec, "utf8");
+  await opened(ctx);
+  add("- G2: share notes.");
+  decide(ctx, { decision: "approved", feedback: "Good." });
+  assert.strictEqual(await read(), `${changed(ctx, 1)}\nfeedback:\nGood.`);
+  assert.strictEqual(fs.readFileSync(path.join(ctx.hub, "spec-review", "r1.md"), "utf8"), shown, "the copy the line names is the text they approved");
+  // Read again after a compaction: the same, also once spec.md holds the approved text again.
+  assert.strictEqual(await read(), `${changed(ctx, 1)}\nfeedback:\nGood.`);
+  fs.writeFileSync(spec, shown);
+  assert.strictEqual(await read(), `${changed(ctx, 1)}\nfeedback:\nGood.`);
+
+  // The hub records the answers of the same step in the spec they approved: that takes no approval back.
+  assert.strictEqual((await opened(ctx)).round, 2);
+  decide(ctx, { decision: "approved" });
+  assert.strictEqual(await read(), "decision: approved (round 2)");
+  add("- Q1: answered.");
+  assert.strictEqual(await read(), "decision: approved (round 2)");
+
+  // Notes and a closed page say what they say, whatever the file holds.
+  assert.strictEqual((await opened(ctx)).round, 3);
+  add("- G3: export notes.");
+  decide(ctx, { decision: "annotated", feedback: "G1: no." });
+  for (let i = 0; i < 2; i++) assert.strictEqual(await read(), "decision: annotated (round 3)\nfeedback:\nG1: no.");
+  assert.strictEqual((await opened(ctx)).round, 4);
+  add("- G4: print notes.");
+  decide(ctx, { decision: "dismissed", closedBy: "tab" });
+  assert.strictEqual(await read(), "decision: dismissed (round 4, the page was closed)");
+
+  // A page that a version before the copies opened has none: its approval stands, as it did there.
+  assert.strictEqual((await opened(ctx)).round, 5);
+  fs.rmSync(path.join(ctx.hub, "spec-review", "r5.md"), { force: true });
+  decide(ctx, { decision: "approved" });
+  assert.strictEqual(await read(), "decision: approved (round 5)");
+});
+
+test("no page opens when the copy of its text cannot be kept", async () => {
+  const ctx = setup(), copy = path.join(ctx.hub, "spec-review", "r1.md");
+  fs.mkdirSync(copy, { recursive: true });
+  const r = await run(ctx, ["start", ctx.hub]);
+  assert.deepStrictEqual([r.code, r.out.startsWith("failed: "), starts(ctx).length, fs.existsSync(path.join(ctx.hub, "spec-review", "open.json"))], [1, true, 0, false], r.out);
+  fs.rmdirSync(copy);
+  assert.strictEqual((await opened(ctx)).round, 1);
 });
 
 test("a page that does not answer its exit is ended with a signal", async () => {
