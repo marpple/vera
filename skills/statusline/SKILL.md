@@ -16,7 +16,7 @@ node "<skill>/scripts/setup.cjs" <client> <action>
 |---|---|
 | None | `status`: report the current setup and available commands. |
 | `install` | Install or update the renderer and its settings. |
-| `doctor` | Read-only check of settings, runtime, and renderer. |
+| `doctor` | Read-only check of settings, runtime, renderer, and the Node that starts it. |
 | `uninstall` | Restore the settings saved at the first install and remove Vera's renderer. |
 
 The Claude renderer uses the separately distributed Claude HUD plugin (0.23.0 or newer, Node 22.18 or newer). If install reports it missing, explain the dependency and, as part of the requested install, run `claude plugin marketplace add jarrodwatts/claude-hud` if needed, then `claude plugin install claude-hud@claude-hud --scope user` and retry. Do not run the upstream HUD setup, which would replace the status line. An optional macOS usage bridge reads Claude Code's existing OAuth access token via Keychain to query Anthropic's usage endpoint, with caching and no token refresh. Enable it by adding `--usage-bridge` to install only when the developer asks for that behavior. The standard setup uses the client's reported usage and works without Keychain or Orca.

@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const { isDeepStrictEqual: equal } = require("node:util");
 const { withConfig } = require("./codex-config.cjs");
 const { findHud } = require("./claude-hud.cjs");
@@ -30,6 +31,14 @@ function keyValue(obj, keys) {
   return keys.reduce((current, key) => current?.[key], obj) ?? null;
 }
 function quote(value) { return "'" + value.replaceAll("'", "'\\''") + "'"; }
+// The Node an install wrote into the settings: Codex's as it is, Claude Code's as the first word quote() made of it.
+function nodeOf(client, installed) {
+  if (client === "codex") return installed[CODEX_KEYS[1]].command;
+  return installed[CLAUDE_KEYS[0]].command.match(/^'((?:[^']|'\\'')*)'/)?.[1].replaceAll("'\\''", "'");
+}
+function runs(file) {
+  return Boolean(file) && spawnSync(file, ["--version"], { timeout: 5000 }).status === 0;
+}
 function merge(base, patch) {
   const result = { ...base };
   for (const [key, value] of Object.entries(patch)) {
@@ -100,6 +109,8 @@ async function main(client, action, args) {
         dependencyOk);
       if (!runtimeOk || !configOk || !effectiveOk || !dependencyOk || !rendererOk)
         throw new Error(`doctor: runtime=${runtimeOk}, settings=${configOk}, effective=${effectiveOk}, dependency=${dependencyOk}, renderer=${rendererOk}`);
+      const node = nodeOf(client, state.installed);
+      if (!runs(node)) throw new Error(`doctor: the Node that starts the statusline is gone or cannot run (${node ?? "no path in the settings"}); run install again`);
       console.log(`ok: Vera statusline is installed for ${client}${state.bridge ? " (usage bridge enabled)" : ""}`);
       return;
     }
