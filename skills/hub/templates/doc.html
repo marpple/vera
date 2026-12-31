@@ -141,7 +141,7 @@ const arr = x => Array.isArray(x) ? x : [];
 const F = new URLSearchParams(location.search).get("f") || "";
 const OK = /^[A-Za-z0-9_.\/-]+\.md$/.test(F) && !/^\/|\.\.|\/\//.test(F);
 const TASK = /^specs\/([A-Za-z0-9_-]+)\.md$/.exec(F)?.[1] || "", KIND = TASK ? "task" : F === "spec.md" ? "feature" : F === "protocol.md" ? "protocol" : "other";
-let S = null, DOC = null, PROTO = "", lastKey = null, booted = false;
+let S = null, raw = null, A = null, DOC = null, PROTO = "", lastKey = null, booted = false;
 
 // Resolves the global the file assigns, null when the file loaded but did not assign it (syntax error), undefined when it is missing.
 function load(src, global) {
@@ -177,7 +177,8 @@ function link(text, href) {
   if (/\.md$/.test(to)) return `<a href="doc.html?f=${esc(to)}">${t}</a>`;
   return text === href ? `<code>${esc(href)}</code>` : `${t} <code>${esc(href)}</code>`;
 }
-const INLINE = "(`+)(?!`)([\\s\\S]*?[^`])\\1(?!`)|\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)|<(https:\\/\\/[^\\s<>]+)>|(https:\\/\\/[^\\s<>`]+)|\\*\\*(?=\\S)([\\s\\S]+?\\S)\\*\\*|~~(?=\\S)([\\s\\S]+?\\S)~~|\\*(?=[^\\s*])([^*\\n]*?[^\\s*])\\*";
+// In a bare address a Hangul letter stands only at the start of a part (wiki/한국어, _(언어)), and behind another one: a Korean particle follows the address with no space (pull/7에서) and is no part of it.
+const INLINE = "(`+)(?!`)([\\s\\S]*?[^`])\\1(?!`)|\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)|<(https:\\/\\/[^\\s<>]+)>|(https:\\/\\/(?:[^\\s<>`\\u1100-\\u11ff\\u3131-\\u318e\\uac00-\\ud7a3]|(?<=[/=_(\\u1100-\\u11ff\\u3131-\\u318e\\uac00-\\ud7a3-])[\\u1100-\\u11ff\\u3131-\\u318e\\uac00-\\ud7a3])+)|\\*\\*(?=\\S)([\\s\\S]+?\\S)\\*\\*|~~(?=\\S)([\\s\\S]+?\\S)~~|\\*(?=[^\\s*])([^*\\n]*?[^\\s*])\\*";
 function inline(src) {
   const s = String(src), re = new RegExp(INLINE, "g");
   let out = "", at = 0, m;
@@ -186,7 +187,7 @@ function inline(src) {
     if (m[1]) h = `<code>${esc(m[2].replace(/^ ([\s\S]*\S[\s\S]*) $/, "$1"))}</code>`;
     else if (m[3]) h = link(m[3], m[4]);
     else if (m[5]) h = `<a href="${esc(m[5])}" target="_blank" rel="noopener">${esc(m[5])}</a>`;
-    else if (m[6]) { const u = m[6].replace(/[.,;:!?)\]'"]+$/, ""); re.lastIndex = m.index + u.length; h = `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`; }
+    else if (m[6]) { let u = m[6].replace(/[.,;:!?)\]'"]+$/, ""); if (/\([^)]*$/.test(u) && m[6][u.length] === ")") u += ")"; /* its own: _(language) */ re.lastIndex = m.index + u.length; h = `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`; }
     else if (m[7] != null) h = `<b>${inline(m[7])}</b>`;
     else if (m[8] != null) h = `<s>${inline(m[8])}</s>`;
     else { // *one star*: only around words, so 2 * 3 * 4 and *.md stay as they are
@@ -336,9 +337,16 @@ function peek() {
   const a = links[at], box = a.parentElement;
   if (a.offsetLeft < box.scrollLeft) box.scrollLeft = a.offsetLeft; else if (a.offsetLeft + a.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = a.offsetLeft + a.offsetWidth - box.clientWidth;
 }
+// A merged item's walkthrough and PR stand in archive.js once scripts/archive.cjs moved them there: its fields under those state.js still has.
+const withArchive = (s, a) => {
+  const old = a && a.items && typeof a.items === "object" ? a.items : {}, has = i => i && Object.prototype.hasOwnProperty.call(old, i.id);
+  return { ...s, lanes: arr(s.lanes).map(l => ({ ...l, items: arr(l && l.items).map(i => has(i) ? { ...old[i.id], ...i } : i) })) };
+};
 async function tick() {
-  const s = await load("state.js", "HUB_STATE");
-  if (s) S = s;
+  const s = await load("state.js", "HUB_STATE"), a = await load("archive.js", "HUB_ARCHIVE"); // after state.js, which archive.cjs writes second
+  if (a) A = a; else if (a === undefined && s) A = null; // missing beside a state.js: the hub moved nothing. One that does not run, or a server that is gone, keeps the last good read
+  if (s) raw = s;
+  if (raw) S = withArchive(raw, A);
   if (OK) {
     const d = await copyOf(F);
     if (d) DOC = d;
