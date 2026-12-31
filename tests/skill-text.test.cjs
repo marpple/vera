@@ -211,7 +211,7 @@ test("a non-blocking finding names its kind, the final report groups the follow-
   const report = lines.findIndex((l) => l.startsWith("4. **The final report.**")), ask = lines.findIndex((l) => l.startsWith("5. **Where the follow-ups go.**"));
   const groups = lines.slice(report + 1, ask).find((l) => l.startsWith("   - An item's follow-ups come in four groups, in this order"));
   assert.ok(groups, "the groups are a bullet of the report's step");
-  const order = ["what may be wrong in what merged (a finding tagged `[non-blocking:unconfirmed]` or `[non-blocking:late]`, and an overruled finding)",
+  const order = ["what may be wrong in what merged (a finding tagged `[non-blocking:unconfirmed]` or `[non-blocking:late]`)",
     "what was wrong before this work (`existing`)", "what would make it better (`hardening`, `tests`, `structure`, and a finding whose tag names no kind or another word)",
     "what was put off (deferred contract steps, and the later work the developer asked for)"].map((said) => groups.indexOf(said));
   assert.ok(order.every((at, i) => at > (i ? order[i - 1] : 0)), "the four groups, the possible defects first");
@@ -1237,7 +1237,7 @@ for (const [channel, dir] of [["Stable", skillDir], ["Canary", path.join(root, "
   test(`${channel}: a message gives the number of a review's optional notes, and the final report gives what they say`, () => {
     assert.match(long(), /\n- In such a turn, the notes of a review that do not block take one sentence: how many there are, and that the final report lists them\. Leave out what they say, unless the developer asks\.\n/);
     // The report does list them, so the sentence promises nothing that no step does.
-    assert.match(read(path.join(dir, "references", "cleanup.md")), /`followUps` starts with an entry for each finding nobody fixed, each overruled finding, and each later work a walkthrough names/);
+    assert.match(read(path.join(dir, "references", "cleanup.md")), /`followUps` starts with an entry for each finding nobody fixed and each later work a walkthrough names/);
     const examples = section(read(path.join(dir, "references", "voice.md")), "Examples").split("\n");
     assert.ok(examples.some((l) => /non-blocking.* \| ".*two notes that block nothing; the final report will list them\./.test(l)), "no example of a message with a review's notes");
   });

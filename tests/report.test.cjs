@@ -57,9 +57,9 @@ test("every record that is open stands in the report, and none is written while 
   const r = h.run();
   assert.strictEqual(r.status, 1);
   assert.deepStrictEqual(r.lines, [
-    'missing: followUps: write "title" and "text" for N1 r1.1; N1 r2.1; N1 r2.2; N1 overruled.1; N1 later.1',
+    'missing: followUps: write "title" and "text" for N1 r1.1; N1 r2.1; N1 r2.2; N1 later.1',
     'missing: followUps: set "group" to bug, old, more or put, since no reviewer named the kind of N1 later.1',
-    'missing: followUps: set "seen", true only for a bug that was seen to happen, else false: N1 r2.2; N1 overruled.1',
+    'missing: followUps: set "seen", true only for a bug that was seen to happen, else false: N1 r2.2',
     'missing: care: write "text", or move it to "settled" when it was verified since: N1 unverified.1',
     'missing: alone: write "why" for D1, from the log',
     "missing: lead: say what became of the feature, in one or two sentences",
@@ -73,7 +73,7 @@ test("every record that is open stands in the report, and none is written while 
   assert.deepStrictEqual(h.run().lines, ['missing: care: write "text", or move it to "settled" when it was verified since: N1 unverified.1']);
   assert.ok(!exists(h, "report.md"));
   h.say(x => { x.care[0].text = "Safari was not tried."; });
-  assert.strictEqual(h.run().out, "ok: report.md: 1 merged, 5 left to do");
+  assert.strictEqual(h.run().out, "ok: report.md: 1 merged, 4 left to do");
   assert.deepStrictEqual(fs.readdirSync(h.dir).sort(), ["report.json", "report.md", "reviews", "state.js", "walkthroughs"], "it leaves no other file");
 });
 
@@ -241,7 +241,7 @@ test("what archive.cjs moved is read as well, and the stub in state.js wins", t 
   h.done();
   assert.match(h.md(), /\| N1 \| \[#41\]\(https:\/\/github\.com\/acme\/app\/pull\/41\) \| fedcba9 \| Moved\. \| 2 rounds \| \[N1-w1\]\(file:/);
   assert.match(h.md(), /- Old\? Yes\. It is easy to turn back\./);
-  assert.ok(h.json().records["N1 overruled.1"]);
+  assert.ok(h.md().includes('The review of N1 said: "no". The hub set it aside: why'));
 });
 
 test("a Korean hub gets a Korean report", t => {
@@ -251,6 +251,9 @@ test("a Korean hub gets a Korean report", t => {
   assert.ok(h.md().endsWith("\n\n허브를 닫았습니다. 이 세션은 닫으셔도 됩니다.\n"));
   h.say(r => { r.followUps[0].seen = true; });
   h.run();
+  const all = hub(t, { state: { lang: "ko" }, findings: [finding("r1.1", { outcome: "fixed" })], n1: { overruled: ["잠금이 필요합니다 — 쓰는 프로세스가 하나뿐입니다."] } });
+  all.done();
+  for (const words of ["지적이 1건 나왔고, 모두 더 할 일이 없습니다.", '- N1 리뷰의 지적을 받아들이지 않았습니다: "잠금이 필요합니다". 쓰는 프로세스가 하나뿐입니다.', "남은 일이 없습니다."]) assert.ok(all.md().includes(words), words);
   assert.ok(h.md().includes("**버그**") && !h.md().includes("**버그 의심**"));
 });
 
@@ -300,27 +303,34 @@ test("a value of another form is said and never dropped, and nothing is written 
   }
 });
 
-test("words never move to another record, and one the hub set aside is always named", t => {
-  const h = hub(t, { n1: { overruled: ["It needs a lock — one process writes", "It leaks — it does not"] }, walk: { unverified: "Nobody tried Safari." } });
-  h.run();
-  h.say(r => { r.followUps[0].text = "About the lock."; r.followUps[0].title = "A lock"; r.settled = [{ of: ["N1 overruled.2"], why: "Not true." }]; });
-  h.fill();
-  assert.deepStrictEqual(h.run().lines, ["missing: settled 1: N1 overruled.2 is a finding you set aside, which the report always names; write its entry in followUps"]);
-  h.say(r => { r.settled = []; });
-  h.run(); h.fill();
-  assert.strictEqual(h.run().status, 0);
+test("words never move to another record", t => {
+  const walk = (...unverified) => js("HUB_WALK", { item: "N1", round: 1, changes: [], followups: [], unverified });
+  const h = hub(t, { walk: { unverified: "Nobody tried Safari." } });
+  h.done();
   assert.strictEqual(h.json().records["N1 unverified.1"].what, "Nobody tried Safari.", "a round of an older template holds one text");
-  // The first of the two leaves the list, so its number names the other one now: the words about the lock do not go with the number.
-  h.put("state.js", fs.readFileSync(path.join(h.dir, "state.js"), "utf8").replace('"It needs a lock — one process writes",', ""));
-  const told = ['missing: followUps 1: N1 overruled.1 is another record now; take "N1 overruled.1, before: It needs a lock — one process writes" out of "of", and correct the words that were about it',
-    'missing: followUps 2: N1 overruled.2 is no open record; take it out of "of", and correct the words that were about it', 'missing: followUps: write "title" and "text" for N1 overruled.1', 'missing: followUps: set "seen", true only for a bug that was seen to happen, else false: N1 overruled.1'];
-  assert.deepStrictEqual(h.run().lines, told);
-  told[0] = 'missing: followUps 1: N1 overruled.1, before: It needs a lock — one process writes is no open record; take it out of "of", and correct the words that were about it';
-  assert.deepStrictEqual(h.run().lines.slice(0, 1), told.slice(0, 1), "it is asked for until the hub corrected it");
-  h.say(r => { r.followUps = r.followUps.filter(e => !e.title); });
+  h.say(r => { r.care[0].text = "Try it in Safari."; });
+  h.put("walkthroughs/N1-w1.js", walk({ what: "Nobody tried 1,000 users." }));
+  assert.deepStrictEqual(h.run().lines, ['missing: care 1: N1 unverified.1 is another record now; take "N1 unverified.1, before: Nobody tried Safari." out of "of", and correct the words that were about it',
+    'missing: care: write "text", or move it to "settled" when it was verified since: N1 unverified.1']);
+  assert.strictEqual(h.run().lines[0], 'missing: care 1: N1 unverified.1, before: Nobody tried Safari. is no open record; take it out of "of", and correct the words that were about it', "it is asked for until the hub corrected it");
+  h.say(r => { r.care = r.care.filter(e => !e.text); });
   h.run(); h.fill();
   assert.strictEqual(h.run().status, 0);
-  assert.ok(!h.md().includes("About the lock."));
+  assert.ok(!h.md().includes("Safari"));
+});
+
+test("a finding the hub set aside is told with its decisions, with its reason, and not as something that is left", t => {
+  const h = hub(t, { findings: [finding("r1.1", { what: "it ends with 0 — always", kind: "unconfirmed" }), finding("r1.2")], n1: { overruled: ["it ends with 0 — always — it ends with 2", "It needs a lock"] } });
+  assert.ok(h.run().lines.includes('missing: alone: write "why" for N1 overruled.2, from the log'), "one without a reason asks for it");
+  assert.deepStrictEqual(Object.keys(h.json().records), ["N1 r1.2"], "a finding that did not block and was set aside is not asked for twice");
+  h.fill();
+  assert.strictEqual(h.run().out, "ok: report.md: 1 merged, 1 left to do");
+  assert.ok(h.md().includes('## What the hub decided alone\n\n- The review of N1 said: "it ends with 0 — always". The hub set it aside: it ends with 2\n- The review of N1 said: "It needs a lock". The hub set it aside: It is easy to turn back.\n'));
+  assert.match(h.md(), /The reviews left 2 notes that did not block\. 1 of them needs nothing more\./);
+  assert.doesNotMatch(h.md(), /Suspected bugs/);
+  h.say(r => { r.alone[0].why = "The CLI ends with 2, as I saw."; });
+  h.run();
+  assert.ok(h.md().includes("The hub set it aside: The CLI ends with 2, as I saw."), "the hub's own words win");
 });
 
 test("each decision the hub took alone keeps its own reason, and one that is recorded nowhere is said", t => {

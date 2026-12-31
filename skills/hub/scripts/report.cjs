@@ -13,7 +13,8 @@
 //                decides it; the hub writes it where no reviewer named one. seen, for a bug: true only when it was seen to happen.
 //                issue: the link, once it is filed
 //   settled      [{ of, why }]    records nothing is left of: fixed since, verified since, or not true
-//   alone        the script fills it with the decisions the hub took alone; the hub adds the why of each
+//   alone        the script fills it with the decisions the hub took alone and the findings it set aside ("<item> overruled.<i>", with the reason
+//                state.js holds after the last " — "); the hub adds each why that is empty
 //   specChanges  [text]   each line of the spec the developer changed, with what it said before
 //   offBaseline  [text]   each worker started off the baseline model or effort, with the reason
 //   kept         [text]   each kept branch, and each patch and bundle in handoff/, by its file name
@@ -21,8 +22,7 @@
 //   deleted      [text]   what the developer had deleted of the folder after the close
 // A list that is null was not answered yet; [] says there is nothing.
 // The script writes, and takes anew each time: feature, items, records and each entry's n, text of a decision and answer. A record is one of
-//   "<item> r<round>.<i>"     a finding that did not block and that nobody fixed (reviews/<item>.findings.json, or the saved verdicts)
-//   "<item> overruled.<i>"    a finding the hub set aside
+//   "<item> r<round>.<i>"     a finding that did not block, and that nobody fixed or set aside (reviews/<item>.findings.json, or the saved verdicts)
 //   "<item> later.<i>"        later work the last walkthrough names
 //   "<item> unverified.<i>"   what the last walkthrough says nobody verified
 //   "<item> r<round>", "<item> w<round>"   a saved verdict or a walkthrough that is not there or cannot be read
@@ -47,7 +47,8 @@ const WORDS = {
     title: f => `${f}: final report`, merged: "Merged pull requests", table: ["Item", "PR", "Commit", "What changed", "Review", "Walkthrough"], rounds: n => `${n} round${n === 1 ? "" : "s"}`, noCi: "no CI ran",
     checked: "How each was checked", after: "Changed after the walkthrough was approved", other: "Not merged", held: n => `Its reviews left ${n} note${n === 1 ? "" : "s"}, in `+"`reviews/`"+".", care: "What to know",
     left: "What is left", none: "Nothing is left to do.", groups: { seen: "Bugs", bug: "Suspected bugs, not confirmed", old: "Problems from before this work", more: "What would make it better", put: "Put off" },
-    count: (all, done) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block. ${done} of them ${done === 1 ? "needs" : "need"} nothing more.`,
+    count: (all, done) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block. ${done === all ? all === 1 ? "It needs nothing more" : "None of them needs anything more" : `${done} of them ${done === 1 ? "needs" : "need"} nothing more`}.`,
+    aside: (item, what) => `The review of ${item} said: "${what}". The hub set it aside:`,
     specChanges: "What you changed on the way", alone: "What the hub decided alone", offBaseline: "Workers started on another model or effort", kept: "What was kept", next: "The next stages", deleted: "What was deleted from this folder",
     end: "The hub is closed, and you can close this session.",
   },
@@ -55,7 +56,8 @@ const WORDS = {
     title: f => `${f}: 최종 보고서`, merged: "병합한 PR", table: ["항목", "PR", "병합 커밋", "달라진 점", "리뷰", "워크스루"], rounds: n => `${n}회`, noCi: "CI 없음",
     checked: "PR마다 확인한 것", after: "워크스루를 승인하신 뒤에 바뀐 것", other: "병합하지 않은 것", held: n => `리뷰 지적 ${n}건은 `+"`reviews/`"+"에 있습니다.", care: "알아 두실 것",
     left: "남은 일", none: "남은 일이 없습니다.", groups: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
-    count: (all, done) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, 그중 ${done}건은 더 할 일이 없습니다.`,
+    count: (all, done) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, ${done === all ? "모두" : `그중 ${done}건은`} 더 할 일이 없습니다.`,
+    aside: (item, what) => `${item} 리뷰의 지적을 받아들이지 않았습니다: "${what}".`,
     specChanges: "진행 중에 바꾸신 약속", alone: "허브가 혼자 정한 것", offBaseline: "다른 모델이나 노력 수준으로 시작한 작업자", kept: "남겨 둔 것", next: "다음 단계", deleted: "이 폴더에서 지운 것",
     end: "허브를 닫았습니다. 이 세션은 닫으셔도 됩니다.",
   },
@@ -112,7 +114,7 @@ function facts(hub) {
   const state = load(path.join(hub, "state.js"), "HUB_STATE"), archive = load(path.join(hub, "archive.js"), "HUB_ARCHIVE", true);
   const moved = isObj(archive.items) ? archive.items : {}, workers = [...list(archive.workers), ...list(state.workers)].filter(isObj).map(w => String(w.item));
   const all = list(state.lanes).filter(isObj).flatMap(l => list(l.items).filter(isObj).map(i => ({ ...moved[i.id], ...i, lane: l.countsAsPr !== false })));
-  const items = [], other = [], records = {};
+  const items = [], other = [], aside = [], records = {};
   let raised = 0, done = 0;
   for (const i of all) {
     const reviewed = findings(hub, i.id, Number(i.reviewRound) || 0), overruled = texts(i.overruled);
@@ -124,14 +126,15 @@ function facts(hub) {
       checked: isObj(last.verify) && said(last.verify.summary) ? last.verify.summary : "", after: [...texts(i.sinceWalk), ...seen.filter(w => w.afterApproval === true).reverse().flatMap(w => texts(w.changes))] });
     for (const f of reviewed) {
       if (/\./.test(f.id)) raised++;
-      if (f.outcome === "fixed" || f.outcome === "same") { done++; continue; }
+      // One the hub set aside is told with its decisions, and not a second time as something that is left.
+      if (f.outcome === "fixed" || f.outcome === "same" || overruled.some(o => o.startsWith(f.what))) { done++; continue; }
       const at = f.now && f.now.line || f.line;
       put(f.id, { group: GROUP_OF[f.kind] || "more", place: f.file ? `${f.file}:${at}` : "", what: f.what, why: f.why, suggests: f.suggests, ...(f.outcome === "look" ? { look: f.how || "nobody looked" } : {}) });
     }
     for (const w of saved.filter(x => x.unread)) put(`w${w.n}`, { what: `walkthroughs/${i.id}-w${w.n}.js cannot be read (${w.unread})` });
     const round = /-w([1-9]\d*)$/.exec(i.walkthrough || "");
     if (round && !saved.some(w => w.n === Number(round[1]))) put(`w${round[1]}`, { what: `walkthroughs/${i.walkthrough}.js is not there` });
-    overruled.forEach((o, k) => put(`overruled.${k + 1}`, { group: "bug", what: o }));
+    overruled.forEach((o, k) => { const at = o.lastIndexOf(" — "); aside.push({ id: `${i.id} overruled.${k + 1}`, text: at < 0 ? o : o.slice(0, at), answer: "", why: at < 0 ? "" : o.slice(at + 3) }); });
     texts(last.followups).forEach((w, k) => put(`later.${k + 1}`, { what: w }));
     [].concat(last.unverified || []).filter(Boolean).forEach((u, k) => put(`unverified.${k + 1}`, { what: texts(u)[0] || "", risk: u.risk || "", check: u.check || "" }));
   }
@@ -139,7 +142,7 @@ function facts(hub) {
   const alone = new Map([...list(archive.decisions), ...list(state.decisions)].filter(d => isObj(d) && d.by === "hub" && d.status === "answered" && d.id !== "HIGH-TOLD")
     .map(d => ({ id: String(d.id || ""), text: String(d.text || ""), answer: String(d.answer || "") })).map(d => [JSON.stringify(d), d]));
   const left = names(path.join(hub, "handoff")).filter(n => /\.(patch|bundle)$/i.test(n)).sort();
-  return { state, items, other, records, raised, done, alone: [...alone.values()], left };
+  return { state, items, other, records, raised, done, alone: [...alone.values(), ...aside], left };
 }
 
 // What in report.json has another form than the head of this file says, or null. The hub wrote it, so it is said and never dropped.
@@ -172,7 +175,6 @@ function merge(old, now) {
   for (const x of Object.values(mine).flat().filter(x => !x.blank)) x.of = x.of.map(id => {
     if (!now.records[id]) { miss(x.where, `${id} is no open record; take it out of "of", and correct the words that were about it`); return id; }
     if (!same(id)) { const before = `${id}, before: ${flat(was[id].what).slice(0, 60)}`; miss(x.where, `${id} is another record now; take "${before}" out of "of", and correct the words that were about it`); return before; }
-    if (x.key === "settled" && / overruled\.\d+$/.test(id)) { miss(x.where, `${id} is a finding you set aside, which the report always names; write its entry in followUps`); return id; }
     if (taken.has(id)) miss(x.where, `${id} stands in ${taken.get(id)} already; take it out of one`); else taken.set(id, x.where);
     return id;
   });
@@ -208,7 +210,7 @@ function merge(old, now) {
 
   // A decision is known by its id and its words: the id alone can be missing, or stand twice.
   const spoken = list(old.alone).filter(d => said(d.why)), key = d => JSON.stringify([d.id || "", d.text || "", d.answer || ""]), called = d => d.id || flat(d.text || d.answer || "one without words").slice(0, 60);
-  const alone = now.alone.map(d => ({ ...d, why: (spoken.find(o => key(o) === key(d)) || {}).why || "" }));
+  const alone = now.alone.map(d => ({ ...d, why: (spoken.find(o => key(o) === key(d)) || d).why || "" }));
   for (const o of spoken.filter(o => !alone.some(d => key(d) === key(o)))) { alone.push(o); miss("alone", `no decision of yours in state.js reads like ${called(o)}; record it there first, or move its "why" and take it out`); }
   const silent = alone.filter(d => !said(d.why)).map(called);
   if (silent.length) miss("alone", `write "why" for ${silent.join("; ")}, from the log`);
@@ -262,7 +264,7 @@ function markdown(r, lang, files) {
     }).join("\n"));
   }
   section(w.specChanges, r.specChanges.map(l => `- ${flat(l)}`));
-  section(w.alone, r.alone.map(d => `- ${[d.text, d.answer, d.why].filter(said).map(flat).join(" ")}`));
+  section(w.alone, r.alone.map(d => `- ${[...(/ overruled\.\d+$/.test(d.id) ? [w.aside(d.id.split(" ")[0], flat(d.text))] : [d.text, d.answer]), d.why].filter(said).map(flat).join(" ")}`));
   section(w.offBaseline, r.offBaseline.map(l => `- ${flat(l)}`));
   section(w.kept, r.kept.map(l => `- ${flat(l)}`));
   if (said(r.next)) md.push(`## ${w.next}`, r.next.trim());
