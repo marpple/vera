@@ -29,7 +29,8 @@ for (const level of ["very-low", "low", "medium", "high"]) test(level + " change
   call("canary", "write", level);
   const preview = read();
   for (const k of ["allow", "ask", "deny"]) {
-    const other = p => (p.claude[k] || []).filter(s => !s.startsWith("Bash(rm "));
+    // The line a full check takes its turn with names the copy's own folder: tests/canary-check-turns.test.cjs holds that rule.
+    const other = p => (p.claude[k] || []).filter(s => !s.startsWith("Bash(rm ") && !s.endsWith('/scripts/checkturn.cjs")'));
     assert.deepEqual(other(preview), other(stable), k);
   }
   assert.ok(preview.claude.allow?.some(s => s === "Bash" || s === "Bash(rm *)"));

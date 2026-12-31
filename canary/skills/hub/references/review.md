@@ -68,6 +68,7 @@ Read `git -C <path> diff origin/<base>...HEAD`, the changed files in that worktr
 <After a rebase, when `rebasedelta.cjs` printed a list ("After a rebase"): Since the patch that round passed, these parts are the ones to read, and no other: <every line it printed>. So read these parts as reviewer.md, "A later round", says for each kind, and what it names for them, in place of the whole diff and the changed files.>
 <After the developer's approval: The developer approved walkthrough round <k>. Since then: <the new round's `changes`>.>
 Follow <this skill's folder>/references/reviewer.md: it holds the six checks, in order, and the form of your answer. If you cannot read that file, answer only `CANNOT READ reviewer.md` and stop.
+A full check you run takes its turn among the full checks of this machine: reviewer.md, "The full check".
 Write your answer, in that form, to <hub>/reviews/<id>-r<n>.md, then answer with one line: `VERDICT: <PASS|CHANGES>, <b> blocking, <n> non-blocking`, the verdict and the counts of that file. If you cannot write that file, answer with the whole answer instead.
 Write the three parts of each finding in <the PR language: SKILL.md, "Language">, all in one register (in Korean the formal polite style, unless the repo's convention says otherwise) and with one word for each thing; the verdict line and the tags stay in English, exactly as the form writes them.
 ```

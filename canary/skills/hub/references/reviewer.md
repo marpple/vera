@@ -13,6 +13,10 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 5. Shape: within the size budget in the spec; no mechanical change mixed into behaviour.
 6. Walkthrough: its purpose, map, flow, guide, terms, and design say what the code really does, and each note of the guide stands at the line it speaks of. Anything that would give the developer a wrong picture of the code is a blocking finding.
 
+## The full check
+
+When you run the item's full check, the commands of rule 5 of the protocol at the end of the task spec that run the whole suite, start it as that rule says: as the one line whose first part is `checkturn.cjs` and whose second part, after the `;`, is the check. The first part waits until no other full check runs on this machine, so that yours does not fail for the load of another, and runs nothing itself. Run the line with the longest time limit your tool gives one command, and the whole line again when it was cut off. When the line is refused, run the check alone. A single test file or a quick check takes no turn. Where rule 5 names no such line, run the check as it is.
+
 ## What blocks
 
 A finding is blocking only when it is one of these:
