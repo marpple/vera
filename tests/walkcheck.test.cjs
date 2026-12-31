@@ -42,11 +42,11 @@ function setup(t) {
   return { root, wt, data };
 }
 
-function walkcheck({ root, wt, script = WALKCHECK }, data, base = "origin/main", conf = {}) {
+function walkcheck({ root, wt, script = WALKCHECK, left = [] }, data, base = "origin/main", conf = {}) {
   const file = path.join(root, "walks", "S9-w1.js");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, "window.HUB_WALK = " + JSON.stringify(data) + ";\n");
-  const r = spawnSync(process.execPath, [script, file, wt, base], { env: { ...env, ...conf }, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [script, file, wt, base, ...left.flatMap(f => ["--left", f])], { env: { ...env, ...conf }, encoding: "utf8" });
   return { code: r.status, out: r.stdout, err: r.stderr, diff: path.join(root, "walks", "S9-w1.diff.js") };
 }
 
@@ -140,7 +140,7 @@ test("walkcheck says it cannot check when the data file does not exist", t => {
 test("walkcheck says it cannot check when the arguments are missing", t => {
   const s = setup(t);
   const r = spawnSync(process.execPath, [WALKCHECK, path.join(s.root, "walks", "S9-w1.js")], { env, encoding: "utf8" });
-  assertCannotCheck({ code: r.status, out: r.stdout, err: r.stderr, diff: path.join(s.root, "walks", "S9-w1.diff.js") }, /^cannot check: usage: walkcheck\.cjs <data\.js> <worktree> origin\/<base>\n$/);
+  assertCannotCheck({ code: r.status, out: r.stdout, err: r.stderr, diff: path.join(s.root, "walks", "S9-w1.diff.js") }, /^cannot check: usage: walkcheck\.cjs <data\.js> <worktree> origin\/<base> \[--left <untracked path>\]\.\.\.\n$/);
 });
 
 test("walkcheck says it cannot check when the path is a bare repo, not a work tree", t => {
@@ -249,7 +249,7 @@ function withConfig(root, settings) {
   for (const [key, value] of settings) git(root, "config", "--file", file, key, value);
   return { GIT_CONFIG_GLOBAL: file };
 }
-const DIRTY = "the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again\n";
+const dirty = (...files) => `the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again: ${files.join(", ")}${files.some(f => f.endsWith(" (untracked)")) ? ". An untracked file that stays on purpose, as after a refused rm, passes with --left <path>, one for each: never a file the pull request needs" : ""}\n`;
 const diffFiles = file => JSON.parse(fs.readFileSync(file, "utf8").slice(18).replace(/;\n$/, "")).files;
 
 // setup, and a submodule "mod" that the feature commit moves from its first commit to its second, beside files whose diff
@@ -283,7 +283,7 @@ test("walkcheck finds a new file that was not committed under status.showUntrack
   const conf = withConfig(s.root, [["status.showUntrackedFiles", "no"]]);
   assert.strictEqual(git(s.wt, "status", "--porcelain"), "?? forgotten.js\n", "the fixture: one new file");
   const r = walkcheck(s, s.data, "origin/main", conf);
-  assert.deepStrictEqual([r.code, r.out], [1, DIRTY]);
+  assert.deepStrictEqual([r.code, r.out], [1, dirty("forgotten.js (untracked)")]);
   assert.ok(!fs.existsSync(r.diff));
 });
 
@@ -292,7 +292,7 @@ test("walkcheck finds a new file inside a submodule under status.showUntrackedFi
   fs.writeFileSync(path.join(s.mod, "forgotten"), "x\n");
   for (const conf of [{}, withConfig(s.root, [["status.showUntrackedFiles", "no"]])]) {
     const r = walkcheck(s, s.data, "origin/main", conf);
-    assert.deepStrictEqual([r.code, r.out], [1, DIRTY]);
+    assert.deepStrictEqual([r.code, r.out], [1, dirty("mod")]);
   }
 });
 
@@ -331,7 +331,7 @@ test("walkcheck finds a submodule that moved and was not committed, whatever the
   git(s.mod, "checkout", "-q", "HEAD~1");
   for (const key of ["diff.ignoreSubmodules", "submodule.mod.ignore"]) await t.test(key, () => {
     const r = walkcheck(s, s.data, "origin/main", withConfig(s.root, [[key, "all"]]));
-    assert.deepStrictEqual([r.code, r.out], [1, DIRTY]);
+    assert.deepStrictEqual([r.code, r.out], [1, dirty("mod")]);
   });
 });
 
@@ -499,5 +499,48 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\nPATH="$REAL_PATH" git "$@" || exit\ncase " $* " in *" --unified=3 "*) echo "diff --git a/ghost b/ghost";; esac\n`, { mode: 0o755 });
     assertCannotCheck(walkcheck(s, s.data, "origin/main", { PATH: bin + path.delimiter + env.PATH, REAL_PATH: env.PATH }), /3 files in the patch and 2 in the counts/);
+  });
+}
+
+// #908: a refused rm leaves a file that the worker may neither delete nor commit. The one who runs the check names it, and nothing else passes.
+for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
+  test(`${channel}: walkcheck passes an untracked file that is named with --left, and refuses and names every other uncommitted change`, t => {
+    const s = { ...setupWide(t), script }, put = f => { fs.mkdirSync(path.dirname(path.join(s.wt, f)), { recursive: true }); fs.writeFileSync(path.join(s.wt, f), "x\n"); };
+    const says = (...left) => { const r = walkcheck({ ...s, left }, s.data); return [r.code, r.out]; }, u = f => `${f} (untracked)`;
+    put("tmp/probe.txt"); put("tmp/it's \"left\" 메모.txt");
+    const odd = "tmp/it's \"left\" 메모.txt", both = ["tmp/probe.txt", odd];
+    assert.deepStrictEqual(says(), [1, dirty(u(JSON.stringify(odd)), u("tmp/probe.txt"))]);
+    assert.deepStrictEqual(says("tmp/probe.txt"), [1, dirty(u(JSON.stringify(odd)))], "one is named, and the other is not");
+    for (const near of ["tmp", "tmp/", ".", "tmp/*", "probe.txt", "TMP/probe.txt"]) assert.deepStrictEqual(says(odd, near), [1, dirty(u("tmp/probe.txt"))], near);
+    assert.deepStrictEqual(says(...both), [0, "ok\n"]);
+    assert.deepStrictEqual(walkcheck({ ...s, wt: path.join(s.wt, "dir"), left: both }, s.data).out, "ok\n", "the path is the one from the top of the worktree");
+    // git lists a repo inside the worktree as one entry, and never what is in it.
+    git(s.root, "init", "-q", path.join(s.wt, "clone")); put("clone/a.js");
+    assert.deepStrictEqual(says(...both, "clone"), [1, dirty(u("clone/"))]);
+    assert.deepStrictEqual(says(...both, "clone/"), [0, "ok\n"]);
+    // What git tracks is never left over: changed, staged, renamed, deleted, or a submodule's.
+    fs.appendFileSync(path.join(s.wt, "app.js"), "x\n");
+    both.push("clone/");
+    assert.deepStrictEqual(says(...both, "app.js"), [1, dirty("app.js")]);
+    git(s.wt, "checkout", "-q", "app.js"); put("staged.js"); git(s.wt, "add", "staged.js"); git(s.wt, "mv", "lines.txt", "?? tmp");
+    assert.deepStrictEqual(says(...both, "staged.js", "lines.txt", "?? tmp", "tmp"), [1, dirty('"?? tmp"', "lines.txt", "staged.js")]);
+    git(s.wt, "reset", "-q", "--hard"); fs.rmSync(path.join(s.wt, "lib.js")); fs.writeFileSync(path.join(s.mod, "new"), "x\n");
+    assert.deepStrictEqual(says(...both, "lib.js", "mod", "mod/new"), [1, dirty("lib.js", "mod")]);
+  });
+
+  test(`${channel}: the hub passes --left only for a file it knows a refused line left over`, () => {
+    const text = fs.readFileSync(path.join(path.dirname(script), "..", "references", "walkthrough.md"), "utf8"), check = text.slice(text.indexOf("\n## Check it, then have it reviewed\n"), text.indexOf("\n## Show it to the developer\n"));
+    assert.match(check, /^- A line about uncommitted changes names the files\. Pass `--left <path>` for one marked `\(untracked\)`, one for each, only when your log or its worker says that a refused line left it over \(\[allow-list\.md\]\(allow-list\.md\), "Without the line"\)\. Any other one the worker may have forgotten to commit: that line goes back\.$/m);
+  });
+
+  test(`${channel}: walkcheck names ten uncommitted files and counts the rest, and cannot check with an option it does not know`, t => {
+    const s = { ...setup(t), script };
+    for (let n = 10; n < 23; n++) fs.writeFileSync(path.join(s.wt, `f${n}`), "x\n");
+    assert.ok(walkcheck(s, s.data).out.includes("f18 (untracked), f19 (untracked), and 3 more. An untracked file"), walkcheck(s, s.data).out);
+    const file = path.join(s.root, "walks", "S9-w1.js"), usage = /^cannot check: usage: walkcheck\.cjs <data\.js> <worktree> origin\/<base> \[--left <untracked path>\]\.\.\.\n$/;
+    for (const more of [["--left"], ["--lef", "f10"], ["f10"]]) {
+      const r = spawnSync(process.execPath, [script, file, s.wt, "origin/main", ...more], { env, encoding: "utf8" });
+      assertCannotCheck({ code: r.status, out: r.stdout, err: r.stderr, diff: path.join(s.root, "walks", "S9-w1.diff.js") }, usage);
+    }
   });
 }

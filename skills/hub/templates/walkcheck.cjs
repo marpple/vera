@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /* Checks a walkthrough data file against the worker's committed head, before anyone shows it to the developer.
-   Usage: node <hub>/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>
+   Usage: node <hub>/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base> [--left <untracked path>]...
+   --left names, by its path from the top of the worktree, one untracked file that stays there on purpose: the worker may not delete it
+   (a refused rm) and does not commit it. It covers that file alone, and never a change to a file git tracks.
    Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok", and under it at most one line "note: ..." about the
    writing, which is no problem of the file. Exit 2: the check could not run (wrong arguments, or the
    data file, the worktree path, or the base ref is unusable): it prints one line "cannot check: <reason>" and writes nothing. That line is
@@ -13,9 +15,10 @@ const path = require("path");
 const vm = require("vm");
 const { execFileSync } = require("child_process");
 
-const [file, wt, base] = process.argv.slice(2);
+const [file, wt, base, ...more] = process.argv.slice(2);
 const cannot = why => { console.log(`cannot check: ${why}`); process.exit(2); };
-if (!file || !wt || !base) cannot("usage: walkcheck.cjs <data.js> <worktree> origin/<base>");
+if (!file || !wt || !base || more.length % 2 || more.some((a, i) => i % 2 === 0 && a !== "--left")) cannot("usage: walkcheck.cjs <data.js> <worktree> origin/<base> [--left <untracked path>]...");
+const left = more.filter((_, i) => i % 2);
 const problems = [];
 // GIT_DIFF_OPTS would win over the lines of context asked for below.
 const runWith = (conf, ...a) => execFileSync("git", ["-c", "core.quotePath=false", ...conf.flatMap(c => ["-c", c]), "-C", wt, ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_DIFF_OPTS: "" } });
@@ -79,7 +82,13 @@ objs(D.review, "review").forEach(r => objs(r.findings, `review[${arr(D.review).i
 // aside. New files are asked for by a setting too: git hands it down to each submodule, and no flag.
 const ofRepo = key => { try { return run("config", "--blob", "HEAD:.gitmodules", "--get", key).trim(); } catch { return "none"; } }; // not set there
 const ignores = git("config", "--list", "--name-only", "-z").split("\0").filter(k => /^submodule\..*\.ignore$/.test(k)).map(k => `${k}=${ofRepo(k)}`);
-if (gitWith(["status.showUntrackedFiles=all", "diff.ignoreSubmodules=none", ...ignores], "status", "--porcelain").trim()) problems.push("the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again");
+// Each entry is two letters, a space and the path as it is on disk ("??" for an untracked one). Without renames every entry holds one path.
+const dirty = gitWith(["status.showUntrackedFiles=all", "diff.ignoreSubmodules=none", ...ignores], "status", "--porcelain", "--no-renames", "-z").split("\0").filter(Boolean)
+  .map(e => ({ path: e.slice(3), untracked: e.startsWith("?? ") })).filter(e => !(e.untracked && left.includes(e.path)));
+if (dirty.length) {
+  const names = dirty.slice(0, 10).map(e => (/^[\w@%+=:,.\/-]+$/.test(e.path) ? e.path : JSON.stringify(e.path)) + (e.untracked ? " (untracked)" : "")).join(", ");
+  problems.push(`the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again: ${names}${dirty.length > 10 ? `, and ${dirty.length - 10} more` : ""}${dirty.some(e => e.untracked) ? ". An untracked file that stays on purpose, as after a refused rm, passes with --left <path>, one for each: never a file the pull request needs" : ""}`);
+}
 const head = git("rev-parse", "HEAD").trim();
 if (!/^[0-9a-f]{7,40}$/.test(String(D.head || "")) || !head.startsWith(String(D.head))) problems.push(`head ${D.head} is not the worktree's head ${head.slice(0, 7)}`);
 

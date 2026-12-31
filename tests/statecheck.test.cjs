@@ -741,3 +741,61 @@ for (const [channel, root] of [["Stable", HUB], ["Canary", path.join(HUB, "..", 
     for (const old of [1, null, "x"]) assert.match(run(hub(high(old)))[1] || "", /^warn: HIGH-TOLD: /, JSON.stringify(old));
   });
 }
+
+for (const [channel, root] of [["Stable", HUB], ["Canary", path.join(HUB, "..", "..", "canary", "skills", "hub")]]) {
+  const run = (dir, args = []) => { const r = node(path.join(root, "scripts", "statecheck.cjs"), dir, ...args); return [r.status, ...r.stdout.split("\n").filter(Boolean)]; };
+  const with_ = (decisions, more = {}) => state({ ...small(), runId: "run_1", decisions, ...more }), d = (id, status, more = {}) => ({ id, status, text: `${id} ${status}`, ...more });
+  const open = (id, n = 2) => `problem: ${id}: id is used by ${n} open decisions: an answer to one of them on the page counts for the first: give each an id of its own`;
+  const cut = (id, n = 2) => `problem: ${id}: id is used by ${n} decisions: the last one hides the others: give each a number of its own, above the highest that state.js and archive.js hold (references/staging.md, "Stage review")`;
+  const move = { verdict: "move", to: 2, moved: ["B1"], items: [] };
+
+  // #909: the page and the sync find an open decision by its id and take the first, and stageplan.cjs keeps the last CUT-<k> of an id.
+  test(`${channel}: two open decisions with one id are refused, and so are two CUT-<k> records of one number`, () => {
+    for (const [decisions, ...says] of [
+      [[d("S3", "open"), d("S3", "open")], open("S3")],
+      [[d("PLAN", "open"), d("Q1", "open"), d("PLAN", "open"), d("PLAN", "answered"), d("PLAN", "open")], open("PLAN", 3)],
+      [[d(3, "open"), d("3", "open")], open("3")],
+      [[d("CUT-1", "answered", move), d("CUT-1", "answered", move)], cut("CUT-1")],
+      [[d("CUT-2", "answered", move), d("CUT-2", "open"), d("S3", "open"), d("S3", "open")], cut("CUT-2"), open("S3")],
+    ]) for (const args of [[], ["--resume"]]) assert.deepStrictEqual(run(hub(with_(decisions)), args).slice(0, 2 + says.length), [2, `refused: ${says.length} problem${says.length > 1 ? "s" : ""} in state.js`, ...says], JSON.stringify(decisions));
+  });
+
+  // spec-change.md: a line that changes a second time gets a second decision under the same ID, and the earlier one stays.
+  test(`${channel}: decisions that may share an id pass without a word`, () => {
+    for (const decisions of [
+      [d("S3", "answered"), d("S3", "answered")], [d("S3", "answered"), d("S3", "open")], [d("S3", "watching"), d("S3", "open")],
+      [d(undefined, "open"), d(undefined, "open"), d("", "open"), d("", "open"), d(null, "open")], [d("Q 1", "open"), d("Q 1", "open", { text: "Another" })],
+    ]) assert.deepStrictEqual(run(hub(with_(decisions)), ["--resume"]), [0, `ok: 1 item in 1 lane, 1 worker row, ${decisions.length} decisions`], JSON.stringify(decisions));
+    // archive.cjs moves the first decision about a line, and one that was cut short leaves a decision in both files.
+    const dir = hub(with_([d("S3", "open"), d("CUT-1", "answered", move)]));
+    fs.writeFileSync(path.join(dir, "archive.js"), `window.HUB_ARCHIVE = ${JSON.stringify({ items: {}, decisions: [d("S3", "open"), d("S3", "answered"), d("CUT-1", "answered", move)], workers: [] })};\n`);
+    assert.deepStrictEqual(run(dir), [0, "ok: 1 item in 1 lane, 1 worker row, 2 decisions"]);
+  });
+
+  test(`${channel}: a hub whose saved copy holds a CUT-<k> twice passes once each record has a number of its own`, () => {
+    const keep = { by: "hub", verdict: "keep", limit: 20, items: [] }, first = d("CUT-1", "answered", { verdict: "keep", limit: 18, items: [] }), last = d("CUT-1", "answered", move), dir = hub("");
+    put(dir, with_([first, last], { planLimit: 18 }));
+    assert.strictEqual(run(dir)[0], 2);
+    fs.copyFileSync(path.join(dir, "state.js"), path.join(dir, "state.good.js"));
+    put(dir, with_([first, { ...last, id: "CUT-2" }], { planLimit: 18 }));
+    assert.deepStrictEqual(run(dir, ["--resume"]), [0, "ok: 1 item in 1 lane, 1 worker row, 2 decisions"]);
+    // The copy is clean from then on, and an answered record does not change.
+    put(dir, with_([{ ...first, ...keep }, { ...last, id: "CUT-2" }], { planLimit: 18 }));
+    assert.strictEqual(run(dir)[0], 2);
+  });
+
+  // #910: since #823 the ticket of an open pull request has the button too.
+  test(`${channel}: a walkthrough that waits without reviewedDiff or reviewHead warns with a pull request as without one`, () => {
+    const says = (o, more = {}) => run(hub(state({ ...small(), autonomy: "low", lanes: [{ name: "Base", countsAsPr: true, items: [{ id: "N1", status: "walk", walkthrough: "N1-w1", ...o }] }], workers: [{ item: "N1", tone: "support" }], ...more })));
+    const ok = "ok: 1 item in 1 lane, 1 worker row, 0 decisions", warn = k => `warn: N1: it waits for the walkthrough approval without ${k}: the page shows no Approve button until it is set`;
+    for (const pr of [{}, { pr: 12 }]) {
+      assert.deepStrictEqual(says({ ...pr, reviewedDiff: HASH }), [0, ok, warn("reviewHead")]);
+      assert.deepStrictEqual(says({ ...pr, reviewHead: "abc1234" }, { autonomy: "very-low" }), [0, ok, warn("reviewedDiff")]);
+      assert.deepStrictEqual(says({ ...pr, reviewedDiff: HASH, reviewHead: "abc1234" }), [0, ok]);
+      for (const level of ["medium", "high"]) assert.deepStrictEqual(says({ ...pr, reviewedDiff: HASH }, { autonomy: level }), [0, ok], level);
+      // What an open pull request holds before its walkthrough passed a review, and after the approval.
+      for (const o of [{ status: "pr", walkPending: true }, { status: "ready", walkPending: true, reviewPending: true }, { status: "review" }]) assert.ok(!says({ ...pr, ...o }).join("\n").includes("walkthrough approval"), JSON.stringify(o));
+      assert.deepStrictEqual(says({ ...pr, walkApproved: "N1-w1", walkDiff: HASH }), [0, ok]);
+    }
+  });
+}
