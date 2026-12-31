@@ -229,5 +229,9 @@ function main() {
   console.log([`ok: ${v.verdict}, ${v.blocking.length} blocking, ${v.findings.length - v.blocking.length} non-blocking${held}`, ...places].join("\n"));
 }
 
-try { main(); }
-catch (e) { refuse(`unexpected (${e && e.message})`); }
+// findings.cjs reads the same saved files, by the same form.
+module.exports = { FINDING };
+if (require.main === module) {
+  try { main(); }
+  catch (e) { refuse(`unexpected (${e && e.message})`); }
+}
