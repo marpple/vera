@@ -131,6 +131,15 @@ const ROLLUPS = {
   "two jobs of one run, one still running": { rollup: [jobOf("111/job/1", "", T1), jobOf("111/job/2", "SUCCESS", T2)], pass: ["ci / test"], open: ["ci / test"] },
   "a run that failed, then a newer run that passed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("222/job/3", "SUCCESS", T2)], pass: ["ci / test"] },
   "a run with one of two jobs failed, then a newer run with both passed": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("111/job/2", "SUCCESS", T1), jobOf("222/job/3", "SUCCESS", T2), jobOf("222/job/4", "SUCCESS", T2)], pass: ["ci / test", "ci / test"] },
+  // A skipped job ran nothing (an `if:` that was false for the newer event), so a run of skipped jobs alone replaces no other.
+  "failed, then skipped": { rollup: [checkRun("ci", "lint", "FAILURE", T1), checkRun("ci", "lint", "SKIPPED", T2)], pass: ["ci / lint"], fail: ["ci / lint"] },
+  "cancelled, then skipped": { rollup: [checkRun("ci", "lint", "CANCELLED", T1), checkRun("ci", "lint", "SKIPPED", T2)], pass: ["ci / lint"], fail: ["ci / lint"] },
+  "running, then skipped": { rollup: [openRun("ci", "lint", "IN_PROGRESS", T1), checkRun("ci", "lint", "SKIPPED", T2)], pass: ["ci / lint"], open: ["ci / lint"] },
+  "passed, then skipped": { rollup: [checkRun("ci", "lint", "SUCCESS", T1), checkRun("ci", "lint", "SKIPPED", T2)], pass: ["ci / lint", "ci / lint"] },
+  "failed, then passed, then skipped": { rollup: [checkRun("ci", "lint", "FAILURE", T1), checkRun("ci", "lint", "SUCCESS", T2), checkRun("ci", "lint", "SKIPPED", T3)], pass: ["ci / lint", "ci / lint"] },
+  "skipped, then passed": { rollup: [checkRun("ci", "lint", "SKIPPED", T1), checkRun("ci", "lint", "SUCCESS", T2)], pass: ["ci / lint"] },
+  "skipped, and no other run": { rollup: [checkRun("ci", "lint", "SKIPPED", T1)], pass: ["ci / lint"] },
+  "a run that failed, then a newer run with one of two jobs skipped": { rollup: [jobOf("111/job/1", "FAILURE", T1), jobOf("222/job/3", "SKIPPED", T2), jobOf("222/job/4", "SUCCESS", T2)], pass: ["ci / test", "ci / test"] },
   // A run replaces another only when all its jobs started later: a late job of the older run hides nothing of the newer one, nor the other way round.
   "a run that failed between the two jobs of an older run that passed": { rollup: [jobOf("111/job/1", "SUCCESS", T1), jobOf("222/job/3", "FAILURE", T2), jobOf("111/job/2", "SUCCESS", T3)], pass: ["ci / test", "ci / test"], fail: ["ci / test"] },
   "a run that still runs, started between the two jobs of an older run that passed": { rollup: [jobOf("111/job/1", "SUCCESS", T1), jobOf("222/job/3", "", T2), jobOf("111/job/2", "SUCCESS", T3)], pass: ["ci / test", "ci / test"], open: ["ci / test"] },

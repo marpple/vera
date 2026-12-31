@@ -20,7 +20,8 @@
 // "<workflowName> / <name>" when it has a workflow, or a status context (state), named by its context. When one check has
 // several entries, all count but those of a run that a newer one replaced, whose own entries of this check all started later: two
 // jobs of one workflow run may share a name, two runs may overlap (the rollup does not name the event, so a push run and a
-// pull_request run of one workflow are two runs of one check), and one that failed or still runs must not hide behind another. The
+// pull_request run of one workflow are two runs of one check), and one that failed or still runs must not hide behind another. A
+// run whose entries of this check were all skipped replaces none: it ran nothing, so it says nothing about the one before. The
 // link of a check run (detailsUrl) names its workflow run; an entry whose link names none is a run of its own. An entry started at
 // its startedAt, or completedAt for a completed one that never started; one not completed with no start time (gh gives year 1 for a
 // run still queued) is later than any that started. A rerun starts later, in the same workflow run: should GitHub list the attempt
@@ -72,14 +73,16 @@ function checks(rollup) {
     const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
     const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
     const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity);
-    const link = !context && /\/actions\/runs\/(\d+)/.exec(c.detailsUrl), id = `${key}\n${link ? link[1] : `#${i}`}`, group = runs.get(id) || { key, first: at, last: at, entries: [] };
+    const link = !context && /\/actions\/runs\/(\d+)/.exec(c.detailsUrl), id = `${key}\n${link ? link[1] : `#${i}`}`, group = runs.get(id) || { key, run: link ? `run ${link[1]}` : "an older run", first: at, last: at, entries: [] };
     group.entries.push({ name: key, result, status });
     if (at < group.first) group.first = at;
     if (at > group.last) group.last = at;
     runs.set(id, group);
   });
   const all = [...runs.values()];
-  return all.filter(old => !all.some(later => later.key === old.key && later.first > old.last)).flatMap(group => group.entries);
+  const later = old => all.filter(l => l.key === old.key && l.first > old.last);
+  // An older run that later ones only skipped still counts, and its entries say which one it is: `gh pr checks` shows the later one.
+  return all.filter(old => !later(old).some(l => l.entries.some(e => e.result !== "SKIPPED"))).flatMap(old => later(old).length ? old.entries.map(e => ({ ...e, past: old.run })) : old.entries);
 }
 
 const start = Date.now(), deadline = start + timeout, pause = new Int32Array(new SharedArrayBuffer(4));
@@ -90,7 +93,7 @@ for (;;) {
   if (!old && computed && all.length && !open.length) {
     if (state === "BEHIND") say(1, "behind", pr.headRefOid);
     const failed = all.filter(c => !PASSED.includes(c.result));
-    if (failed.length) say(1, "failed", `${failed.map(c => `${c.name} (${c.result})`).join(", ")}; at ${pr.headRefOid}, ${state}`);
+    if (failed.length) say(1, "failed", `${failed.map(c => `${c.name} (${c.result}${c.past ? ` in ${c.past}: a newer run only skipped it` : ""})`).join(", ")}; at ${pr.headRefOid}, ${state}`);
     const sig = JSON.stringify([pr.headRefOid, all.map(c => c.name).sort()]);
     if (seen && seen.sig === sig && asked - seen.at >= interval) say(0, "ok", `${pr.headRefOid}, ${state}`);
     if (!seen || seen.sig !== sig) seen = { sig, at: asked };
