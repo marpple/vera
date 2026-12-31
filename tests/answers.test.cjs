@@ -1064,6 +1064,28 @@ for (const lang of ["en", "ko"]) test(`${lang}: a press on the ticket of an open
   assert.match(buttons(await draws({ status: "ready", phases: 7, walkApproved: "N1-w1" })).join(), /^(Merge N1|N1 병합),/, "its one approval is the merge");
 });
 
+// Two items with their pull requests open. The approval of one is refused as its to-do leaves the list: the row that stays answers nothing and asks for nothing.
+for (const lang of ["en", "ko"]) test(`${lang}: an approval refused on the ticket of an open pull request leaves a row that answers nothing, until the to-do of the next round comes`, async () => {
+  const T = WITH_PR[lang], gone = { status: "active" }, next = { walkthrough: "N1-w2", reviewedDiff: "ffff" }, at = o => ({ state: { lang, lanes: [{ name: "Lane", countsAsPr: true, items: [opened("N1", o), opened("N2", { pr: 42 })] }] }, live: { walkReady: o === gone ? ["N2"] : ["N1", "N2"] } });
+  let status = 409;
+  const p = await draw(path.relative(ROOT, path.join(HUB, "templates", "dashboard.html")), { ...at(), fetch: url => ({ ok: true, status: /\/answer$/.test(url) ? status : 202, json: async () => ({ why: "changed" }) }) }), list = {};
+  const rows = () => (p.html().match(/<ol class="todo">([\s\S]*?)<\/ol>/) || ["", ""])[1].split("</li>").filter(Boolean), row = () => rows().find(x => x.includes("<b>N1</b>")) || "";
+  p.app.querySelectorAll = q => q === "ol.todo > li" ? list[p.html()] ??= rows().map(() => ({ dataset: {}, style: {}, classList: { add() {} }, closest: () => null, querySelector: () => null, getBoundingClientRect: () => ({ left: 0, top: 0 }) })) : [];
+  const sees = async o => { p.set(at(o)); await p.tick(); return { names: p.app.querySelectorAll("ol.todo > li").map(e => e.dataset.row), lost: row().startsWith('<li class="lost">'), button: row().includes(T.button), count: p.html().match(/id="requests"[^]*?<b>(\d+)<\/b><\/h2>/)[1] }; };
+  const sends = async () => { const ans = row().match(/<form class="say" data-ans="(\d+)"/)[1]; p.run("movedAt = 0");
+    p.press({ "button[data-ans][data-opt]": { dataset: { ans, opt: "0" }, closest: () => null } });
+    p.listener("submit", "form.say[data-ans]")({ preventDefault() {}, target: { closest: q => q === "form.say[data-ans]" ? { dataset: { ans }, elements: { t: { value: "" } }, querySelector: () => null, closest: () => null } : null } }); await p.settle(); };
+  const names = ["walk:N1", "walk:N2"];
+  assert.deepStrictEqual(await sees(), { names, lost: false, button: true, count: "2" });
+  await sends();
+  assert.deepStrictEqual(await sees(gone), { names, lost: true, button: false, count: "1" }, "the row stays under its name, and is no to-do");
+  assert.ok(/class="sent fail"/.test(row()) && !/data-ans|<textarea|data-put/.test(row()) && !row().includes(T.how) && !row().includes(T.old), row());
+  assert.deepStrictEqual(await sees(next), { names, lost: false, button: true, count: "2" }, "the next round's to-do stands there in its place");
+  status = 201; await sends();
+  assert.deepStrictEqual(p.posts.filter(x => /\/answer$/.test(x.url)).map(x => [x.body.kind, x.body.round, x.body.diff, x.body.pr]), [["walk", "N1-w1", "0f1e2d3c", 41], ["walk", "N1-w2", "ffff", 41]]);
+  assert.deepStrictEqual((await sees(gone)).names, ["walk:N2"], "an approval that arrived leaves no row");
+});
+
 test("the hub sends the developer only to a place that takes the answer, and follows an approval with a pull request as one", () => {
   const skill = read("SKILL.md"), walk = read("references", "walkthrough.md"), part = (from, to) => walk.slice(walk.indexOf(from), walk.indexOf(to, walk.indexOf(from) + 5));
   assert.match(skill, /^\*\*Where they answer\.\*\* Name a button only when the ticket has it at that moment, and for a worker's permission prompt that worker's terminal\. Else name the chat, or no place: \[references\/walkthrough\.md\]\(references\/walkthrough\.md\), "Where you send the developer"\.$/m);
