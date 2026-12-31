@@ -28,8 +28,9 @@
 //     memory already is then unknown. One the sync lists with a sign of life has it, however long ago that was.
 //   - the memory cannot be read: the other hubs and the cores still decide.
 // Exit 0: one "ok:" line. "<id> waits for no unmerged item: it starts from <baseBranch>", or "<id> can stack on <dep> (#<n>)
-//   at <S>: ...", S being the head GitHub shows for the PR of its one unmerged dependency. S is the dependency's `reviewHead`,
-//   or it moved (a rebase, a base update) and the changed lines at S still hash to its `reviewedDiff`.
+//   at <S>: ...", S being the head GitHub shows for the PR of its one unmerged dependency. The changed lines at S hash to the
+//   dependency's `reviewedDiff`: at its `reviewHead`, or at a head that moved (a rebase, a base update). `reviewHead` alone says
+//   nothing: it is the head that went to the last review round, whether that round passed it or not.
 // Exit 1: one "held: <reason>" per reason. The item stays in todo: it has started before, the Run holds a worker for it, it is on
 //   hold, no place under the ceiling is free, the machine has no room for one more worker, it has two or more unmerged
 //   dependencies, its dependency has no PR, no passed review or a review or walkthrough to come, the PR is not open,
@@ -46,7 +47,8 @@
 // What it does not decide stays the hub's: the PR's CI (green, or references/no-ci.md), the stack depth, a shared file, the
 // ceiling, backpressure, and an open decision (references/splitting.md).
 // Its gh calls ask as the account state.js names in `ghUser`, as mergecheck.cjs does. It starts nothing, and writes no file but
-// starts.json. Only when the head moved it runs `git fetch origin` in the repo path, and this skill's own templates/diffhash.cjs.
+// starts.json. For an item that would stack it runs `git fetch origin` in the repo path, as mergecheck.cjs does, and this skill's
+// own templates/diffhash.cjs.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -238,12 +240,10 @@ if (pr.state !== "OPEN") no.push(`#${dep.pr} of ${dep.id} is ${pr.state} on GitH
 else if (pr.headRefName !== dep.branch) no.push(`the branch of #${dep.pr} on GitHub is ${pr.headRefName}, and state.js says ${dep.branch} for ${dep.id}`);
 if (no.length) say(1, "held", no);
 
-// 3. The head against the review. The same commit is the usual case and asks git nothing.
+// 3. The head against the review: only the hash of its changed lines, the one a merge compares, tells the lines that passed from
+// lines a round refused, and a rebase from new lines.
 const S = pr.headRefOid, reviewed = typeof dep.reviewHead === "string" && /^[0-9a-f]{7,40}$/.test(dep.reviewHead) ? dep.reviewHead : "";
 const stack = how => ok(`${id} can stack on ${dep.id} (#${dep.pr}) at ${S}: ${how}. Its CI is yours to read: green, or no-ci.md`);
-if (reviewed && S.startsWith(reviewed)) stack("the head the reviewer passed");
-
-// 4. The head moved: only the hash of its changed lines, the one a merge compares, tells a rebase from new lines.
 if (state.hashForm !== 2) cannot("the hashes are in the old form: resume first");
 const base = typeof dep.base === "string" && dep.base || main;
 const git = (what, a, other) => ask(what, "git", ["-c", "core.quotePath=false", "-C", repoPath, ...a], undefined, other);
@@ -257,5 +257,7 @@ if (!whole || git("git fetch origin", ["fetch", "--quiet", "origin"], 1) === nul
 const at = git(`git rev-parse origin/${dep.branch}`, ["rev-parse", "--verify", "--quiet", `origin/${dep.branch}^{commit}`]);
 if (at !== S) cannot(`GitHub's head of #${dep.pr} is ${S}, and origin/${dep.branch} is ${at}: run this again once they agree`);
 const hash = ask("diffhash.cjs", process.execPath, [DIFFHASH, repoPath, `origin/${base}`, S]);
-if (hash === dep.reviewedDiff) stack(`the head moved from ${reviewed || "the reviewed one"}, and its changed lines still hash to ${hash}, the hash the reviewer passed`);
-say(1, "held", [`#${dep.pr} of ${dep.id} is at ${S}, and the reviewer passed ${reviewed || "another head"}: its changed lines hash to ${hash}, not the reviewed ${dep.reviewedDiff}. Leave ${id} in todo until a review passes the new lines`]);
+const same = Boolean(reviewed) && S.startsWith(reviewed);
+if (hash === dep.reviewedDiff) stack(same ? "the head the reviewer passed" : `the head moved from ${reviewed || "the reviewed one"}, and its changed lines still hash to ${hash}, the hash the reviewer passed`);
+say(1, "held", [same ? `#${dep.pr} of ${dep.id} is at ${S}, the head of its last review round, and its changed lines hash to ${hash}, not the reviewed ${dep.reviewedDiff}: that round did not pass them, or a rebase of ${dep.id} is not pushed yet. Leave ${id} in todo until they hash to what a review passed`
+  : `#${dep.pr} of ${dep.id} is at ${S}, and its last review round read ${reviewed || "another head"}: its changed lines hash to ${hash}, not the reviewed ${dep.reviewedDiff}. Leave ${id} in todo until a review passes the new lines`]);
