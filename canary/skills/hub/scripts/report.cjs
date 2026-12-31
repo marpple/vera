@@ -2,7 +2,8 @@
 "use strict";
 // Builds a hub's final report from its own records (cleanup.md, "Closing the hub", step 4). The facts come from the records, the words for
 // the developer from the hub, and no report is written while a record stands nowhere or an entry has no words.
-//   node <this skill's folder>/scripts/report.cjs <hub folder>
+//   node <this skill's folder>/scripts/report.cjs <hub folder> [--answers <id or JSON>]
+// --answers writes the developer's decisions at the close into report.json first (decide(), below).
 // It reads state.js, archive.js, live.js, reviews/, walkthroughs/ and the names in handoff/, and writes report.json and report.md, no other file.
 // report.json is the one source of the report. Each run takes the facts anew and keeps every word of the hub. The hub writes:
 //   lead         text: what became of the feature, one or two sentences
@@ -20,6 +21,8 @@
 //                The script writes four standard ones where the hub wrote none; the hub's own are two or more, with names that differ and one
 //                that does "later", and they stay. recommend: the name of one of them. why: the reason
 //                issue: the link, once it is filed
+//                answer: { option, by, note }, once the developer decided: the name of one of the options, "self" or "recommended", and their own
+//                words or "". --answers writes it. Without it, nobody decided
 //   settled      [{ of, why }]    records nothing is left of: fixed since, verified since, or not true
 //   alone        the script fills it with the decisions the hub took alone and the findings it set aside ("<item> overruled.<i>", with the reason
 //                state.js holds after the last " — "); the hub adds each why that is empty
@@ -50,6 +53,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { run } = require("./statefile.cjs");
 const { savedRounds } = require("./findings.cjs");
+const { asked } = require("./asked.cjs");
 
 const GROUPS = ["bug", "old", "more", "put"];
 const GROUP_OF = { unconfirmed: "bug", late: "bug", existing: "old" }; // every other kind, and none, would make it better
@@ -63,34 +67,37 @@ const WORDS = {
   en: {
     title: f => `${f}: final report`, merged: "Merged pull requests", table: ["Item", "PR", "Commit", "What changed", "Review", "Walkthrough"], rounds: n => `${n} round${n === 1 ? "" : "s"}`, noCi: "no CI ran",
     checked: "How each was checked", after: "Changed after the walkthrough was approved", other: "Not merged", held: n => `Its reviews left ${n} note${n === 1 ? "" : "s"}, in `+"`reviews/`"+".", care: "What to know",
-    left: "What is left", none: "Nothing is left to do.", groups: { seen: "Bugs", bug: "Suspected bugs, not confirmed", old: "Problems from before this work", more: "What would make it better", put: "Put off" },
+    decided: rec => rec ? "Decided, as recommended:" : "Decided:", left: "What is left", none: "Nothing is left to do.", groups: { seen: "Bugs", bug: "Suspected bugs, not confirmed", old: "Problems from before this work", more: "What would make it better", put: "Put off" },
     count: (all, done) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block. ${done === all ? all === 1 ? "It needs nothing more" : "None of them needs anything more" : `${done} of them ${done === 1 ? "needs" : "need"} nothing more`}.`,
     aside: (item, what) => `The review of ${item} said: "${what}". The hub set it aside:`,
     checks: "What was checked at the end", passed: ok => ok ? "passed" : "failed", stalls: "What stood still", still: "Nothing stood still.", long: (h, m) => [h && `${h} h`, m && `${m} min`],
     span: (began, merged) => began ? `The run began at ${began}${merged ? `, and the last merge was at ${merged}` : ""}.` : `The last merge was at ${merged}.`,
     specChanges: "What you changed on the way", alone: "What the hub decided alone", offBaseline: "Workers started on another model or effort", kept: "What was kept", next: "The next stages", deleted: "What was deleted from this folder",
     end: "Once the hub is closed, you can close this session.",
-    options: [option("File it as an issue", "A new session files the issue in the repo. It fixes nothing.", "work"), option("Fix it right away", "A new session fixes it in a small pull request, which goes through the review and your merge approval again.", "work"),
-      option("Do not do it", "It stays in this report alone.", "none"), option("Decide later", "It goes into the hand-over as open, and the hub closes.", "later")],
+    options: [option("File it as an issue", "Files the issue in the repo. It fixes nothing.", "work"), option("Fix it right away", "A new session fixes it in a small pull request, which goes through the review and your merge approval again.", "work"),
+      option("Do not do it", "It stays in this report alone.", "none"), option("Decide later", "It stays open, and the hub closes.", "later")],
   },
   ko: {
     title: f => `${f}: 최종 보고서`, merged: "병합한 PR", table: ["항목", "PR", "병합 커밋", "달라진 점", "리뷰", "워크스루"], rounds: n => `${n}회`, noCi: "CI 없음",
     checked: "PR마다 확인한 것", after: "워크스루를 승인하신 뒤에 바뀐 것", other: "병합하지 않은 것", held: n => `리뷰 지적 ${n}건은 `+"`reviews/`"+"에 있습니다.", care: "알아 두실 것",
-    left: "남은 일", none: "남은 일이 없습니다.", groups: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
+    decided: rec => rec ? "추천대로 정하심:" : "정하신 것:", left: "남은 일", none: "남은 일이 없습니다.", groups: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
     count: (all, done) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, ${done === all ? "모두" : `그중 ${done}건은`} 더 할 일이 없습니다.`,
     aside: (item, what) => `${item} 리뷰의 지적을 받아들이지 않았습니다: "${what}".`,
     checks: "마지막에 확인한 것", passed: ok => ok ? "통과" : "실패", stalls: "멈춘 일", still: "멈춘 일은 없습니다.", long: (h, m) => [h && `${h}시간`, m && `${m}분`],
     span: (began, merged) => [began && `${began}에 시작${merged ? "해" : "했습니다."}`, merged && `${merged}에 마지막으로 병합했습니다.`].filter(Boolean).join(" "),
     specChanges: "진행 중에 바꾸신 약속", alone: "허브가 혼자 정한 것", offBaseline: "다른 모델이나 노력 수준으로 시작한 작업자", kept: "남겨 둔 것", next: "다음 단계", deleted: "이 폴더에서 지운 것",
     end: "허브가 닫히면 이 세션은 닫으셔도 됩니다.",
-    options: [option("이슈로 등록", "새 세션이 저장소에 이슈를 만듭니다. 고치지는 않습니다.", "work"), option("바로 고치기", "새 세션이 작은 PR로 고칩니다. 검토와 병합 승인을 다시 거칩니다.", "work"),
-      option("하지 않음", "이 보고서에만 남깁니다.", "none"), option("나중에 정함", "인계 문서에 미결로 넘기고 허브는 닫습니다.", "later")],
+    options: [option("이슈로 등록", "저장소에 이슈를 만듭니다. 고치지는 않습니다.", "work"), option("바로 고치기", "새 세션이 작은 PR로 고칩니다. 검토와 병합 승인을 다시 거칩니다.", "work"),
+      option("하지 않음", "이 보고서에만 남깁니다.", "none"), option("나중에 정함", "정하지 않은 일로 남기고 허브는 닫습니다.", "later")],
   },
 };
 
 const wordsOf = lang => WORDS[lang === "en" ? "en" : "ko"];
 // The options of an entry are the hub's own unless they read, name for name and text for text, like the standard ones of either language.
-const reads = options => JSON.stringify(options.map(o => [o.name, o.text, o.does]));
+// A report.json from before two of their texts changed holds the former ones: they are the standard ones too.
+const FORMER = { "A new session files the issue in the repo. It fixes nothing.": "Files the issue in the repo. It fixes nothing.", "It goes into the hand-over as open, and the hub closes.": "It stays open, and the hub closes.",
+  "새 세션이 저장소에 이슈를 만듭니다. 고치지는 않습니다.": "저장소에 이슈를 만듭니다. 고치지는 않습니다.", "인계 문서에 미결로 넘기고 허브는 닫습니다.": "정하지 않은 일로 남기고 허브는 닫습니다." };
+const reads = options => JSON.stringify(options.map(o => [o.name, FORMER[o.text] || o.text, o.does]));
 const own = e => list(e.options).length > 0 && !Object.values(WORDS).some(w => reads(w.options) === reads(e.options));
 const cannot = why => { console.log(`cannot report: ${String(why).replace(/\s*\n\s*/g, " ")}`); process.exit(2); };
 const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -205,6 +212,7 @@ function misshaped(r) {
       if (key === "followUps" && e.group && !GROUPS.includes(e.group)) return `${key} ${i + 1}: "group" is one of ${GROUPS.join(", ")}`;
       if (key === "followUps" && ![undefined, null, "", ...MARKS].includes(e.mark)) return `${key} ${i + 1}: "mark" is one of ${MARKS.join(", ")}`;
       if (key === "followUps" && ![undefined, null].includes(e.options) && !(Array.isArray(e.options) && e.options.every(o => isObj(o) && text(o.name) && text(o.text) && [undefined, null, "", ...DOES].includes(o.does)))) return `${key} ${i + 1}: "options" has to be a list of { name, text, does }, where "does" is one of ${DOES.join(", ")}`;
+      if (key === "followUps" && ![undefined, null].includes(e.answer) && !(isObj(e.answer) && said(e.answer.option) && ["self", "recommended"].includes(e.answer.by) && typeof e.answer.note === "string")) return `${key} ${i + 1}: "answer" has to be { option, by, note }, where "by" is self or recommended`;
       for (const f of key === "followUps" ? ["undo", "seen"] : []) if (![undefined, null, true, false].includes(e[f])) return `${key} ${i + 1}: "${f}" is true or false`;
       if (key === "checks" && ![undefined, null, true, false].includes(e.ok)) return `${key} ${i + 1}: "ok" is true or false`;
       if (key === "stalls" && ![undefined, null].includes(e.minutes) && !(Number.isInteger(e.minutes) && e.minutes > 0)) return `${key} ${i + 1}: "minutes" is a whole number above 0`;
@@ -255,7 +263,7 @@ function merge(old, now) {
   for (const e of shown) {
     const names = e.options.map(o => o.name), lacks = [names.length < 2 && "at least two", !e.options.every(o => said(o.name) && said(o.text) && o.does) && 'a "name", a "text" and a "does" in each', new Set(names).size < names.length && "names that differ", !e.options.some(o => o.does === "later") && 'one that "does" later'].filter(Boolean);
     if (lacks.length) miss(name(e), `"options" of its own need ${lacks.join(", ")}`);
-    if (said(e.recommend) && !names.includes(e.recommend)) miss(name(e), `"recommend" is "${flat(e.recommend)}", and its options are ${names.map(n => `"${n}"`).join(", ")}`);
+    for (const [field, named] of [["recommend", e.recommend], ["answer", e.answer?.option]]) if (said(named) && !names.includes(named)) miss(name(e), `"${field}" is "${flat(named)}", and its options are ${names.map(n => `"${n}"`).join(", ")}`);
   }
   if (wordless.care.length) miss("care", `write "title" and "text", or move it to "settled" when it was verified since: ${wordless.care.join("; ")}`);
   if (wordless.settled.length) miss("settled", `write "why" nothing is left of ${wordless.settled.join("; ")}`);
@@ -300,6 +308,7 @@ function merge(old, now) {
 
 const cell = s => String(s).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim();
 const flat = s => String(s).replace(/\s*\n\s*/g, " ").trim();
+const plain = s => flat(s).replace(/[\\`*_[\]<>&#|]/g, "\\$&"); // words that stand in the report as they were typed
 
 // The walkthroughs are linked as files: the page of the report can come from a server that ends with the hub.
 function markdown(r, lang, files) {
@@ -328,7 +337,7 @@ function markdown(r, lang, files) {
     md.push(`**${w.groups[g]}**`, mine.map(e => {
       const places = [...new Set(e.of.map(id => r.records[id].place).filter(Boolean))].map(p => `\`${p}\``);
       const where = [about(e), ...places].filter(Boolean).join(", ");
-      return `${e.n}. ${headed(e)}${where ? ` (${where})` : ""}${said(e.issue) ? ` → ${e.issue.trim()}` : ""}`;
+      return `${e.n}. ${headed(e)}${where ? ` (${where})` : ""}${e.answer ? ` **${w.decided(e.answer.by === "recommended")}** ${[e.answer.option, e.answer.note].filter(said).map(plain).join(". ")}` : ""}${said(e.issue) ? ` → ${e.issue.trim()}` : ""}`;
     }).join("\n"));
   }
   section(w.specChanges, r.specChanges.map(l => `- ${flat(l)}`));
@@ -350,10 +359,33 @@ function write(file, text) {
   catch (e) { fs.rmSync(tmp, { force: true }); cannot(`${path.basename(file)} cannot be written (${e.code || e.message})`); }
 }
 
+// The developer's decisions, each written under its follow-up, or none of them when one does not fit. `given` is the id of an answer that the sync saved, whose
+// file has another end once the hub closed or marked it, or the answers of the chat as JSON: [{ n, option, by, note }], for those they decided and no other.
+function decide(hub, given, report) {
+  let answers = null;
+  if (given.trim().startsWith("[")) { try { answers = JSON.parse(given); } catch (e) { cannot(`--answers is no JSON (${e.message})`); } }
+  else {
+    const file = /^[a-f0-9-]{36}$/.test(given) && ["", ".gone", ".done"].map(end => path.join(hub, "answers", `${given}${end}.json`)).find(f => fs.existsSync(f)), saved = file ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    if (saved.kind !== "close") cannot(`no answers of the close are saved as ${given}`);
+    if (saved.shownHash !== asked(report)) cannot("the answers are about another report than this one: tell the developer and ask again");
+    answers = saved.answers;
+  }
+  if (!answers.length) cannot("--answers names no follow-up");
+  const done = new Set();
+  for (const a of answers) {
+    const { n, option, by, note = "" } = isObj(a) ? a : {}, e = report.followUps.find(e => e.n === n && !said(e.issue)), names = list(e?.options).map(o => o.name);
+    const why = !e ? "no follow-up without an issue has this number" : done.has(n) ? "it stands there twice" : !names.includes(option) ? `"option" is "${option}", and its options are ${names.map(x => `"${x}"`).join(", ")}`
+      : by !== "self" && !(by === "recommended" && option === e.recommend) ? '"by" is "self", or "recommended" with the option that "recommend" names' : typeof note !== "string" ? '"note" holds their own words, or ""' : "";
+    if (why) cannot(`--answers, ${n}: ${why}`);
+    done.add(n);
+    e.answer = { option, by, note };
+  }
+}
+
 function main() {
-  const args = process.argv.slice(2);
-  if (args.length !== 1 || !args[0] || args[0].startsWith("--")) cannot("usage: report.cjs <hub folder>");
-  const hub = path.resolve(args[0]), file = path.join(hub, "report.json"), now = facts(hub);
+  const [dir, flag, id, ...more] = process.argv.slice(2);
+  if (!dir || dir.startsWith("--") || more.length || (flag !== undefined && !(flag === "--answers" && id))) cannot("usage: report.cjs <hub folder> [--answers <id or JSON>]");
+  const hub = path.resolve(dir), file = path.join(hub, "report.json"), now = facts(hub);
   let old = {};
   if (fs.existsSync(file)) {
     try { old = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { cannot(`report.json is not JSON (${e.message}); correct it, your words are in it`); }
@@ -361,6 +393,7 @@ function main() {
     const wrong = misshaped(old);
     if (wrong) cannot(`report.json: ${wrong}; correct it, your words are in it`);
   }
+  if (id) decide(hub, id, old);
   const { out, missing } = merge(old, now);
   write(file, JSON.stringify(out, null, 1) + "\n");
   if (!missing.length) write(path.join(hub, "report.md"), markdown(out, now.state.lang, pathToFileURL(hub).href));

@@ -1,0 +1,109 @@
+"use strict";
+// closing-page: how the developer's decisions at the close reach the report. A case makes a hub folder that waits at its close, runs the packaged sync over it, sends what a page
+// that takes the answers sends, and has the copy's own report.cjs take them, from the saved file or as the hub gives those of the chat. No page sends one yet.
+require("./git-env.cjs");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm");
+const { spawn, spawnSync } = require("node:child_process");
+const { until, atEnd } = require("./helpers.cjs"), { copies } = require("./channel.cjs");
+
+const NAME = "closing-page", ROOT = path.join(__dirname, ".."), FIX = "Fix it <now>", LATER = "Decide later", WORDS = 'Only <b>"after"</b> May\nand \'not\' before & then';
+const left = (title, more) => ({ of: [], group: "put", mark: "fact", undo: false, title, text: "x", when: "x", leave: "x", size: "x", evidence: "x", why: "x", recommend: FIX, options: [{ name: FIX, text: "x", does: "work" }, { name: LATER, text: "x", does: "later" }], ...more });
+const REPORT = { lead: "It merged.", noCi: [], care: [], followUps: [left("First"), left("Second"), left("Filed", { issue: "https://example.com/issues/9" })], settled: [], alone: [], specChanges: [], offBaseline: [], kept: [], checks: [], stalls: [], span: { began: "2026-11-08 08:08", merged: "2026-11-08 14:20" } };
+const OK = "ok: report.md: 1 merged, 3 left to do", said = (...of) => of.map(([n, option, note = "", by = "self"]) => ({ n, option, by, note })), BOTH = said([1, FIX, WORDS], [2, LATER]);
+
+// A hub folder that waits for two decisions, a third being an issue already. `sync`: its sync runs, with an `orca` that only notes what it was asked.
+async function hub(t, root, { sync = true, ...top } = {}) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "closing-answer-"))), at = (...p) => path.join(dir, "hub", ...p), bin = path.join(dir, "bin"), calls = path.join(dir, "calls"), env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "60", VERA_UPDATE_CHECK: "0" };
+  atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  for (const d of [at(), bin]) fs.mkdirSync(d);
+  for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$@" >> "${calls}"\necho '{}'\n`, { mode: 0o755 });
+  const read = name => JSON.parse(fs.readFileSync(at(name), "utf8")), js = (name, global) => { try { const c = { window: {} }; vm.runInNewContext(fs.readFileSync(at(name), "utf8"), c); return JSON.parse(JSON.stringify(c.window[global])); } catch { return null; } };
+  const write = more => fs.writeFileSync(at("state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "en", title: "F", lanes: [{ name: "L", countsAsPr: true, items: [{ id: "N1", title: "T", status: "merged", pr: 4 }] }], workers: [], decisions: [], needs: [], log: [], closing: { left: 2 }, ...top, ...more })};\n`);
+  const run = (file, ...args) => spawnSync(process.execPath, [file === "sync.cjs" ? at(file) : path.join(ROOT, root, "skills/hub/scripts", file), ...args], { encoding: "utf8", env, timeout: 30000 }).stdout.trim();
+  write();
+  fs.writeFileSync(at("report.json"), JSON.stringify(REPORT));
+  const build = (...args) => run("report.cjs", at(), ...args), asked = () => require(path.join(ROOT, root, "skills/hub/scripts/asked.cjs")).asked(read("report.json")), live = () => js("live.js", "HUB_LIVE");
+  assert.equal(build(), OK);
+  if (sync) {
+    fs.copyFileSync(path.join(ROOT, root, "skills/hub/templates/sync.cjs"), at("sync.cjs"));
+    const kid = spawn(process.execPath, [at("sync.cjs")], { env, stdio: "ignore" });
+    atEnd(t, async () => { kid.kill("SIGKILL"); await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); });
+    await until("the sync to take answers", () => live()?.walk && live().answers);
+  }
+  const post = async (more = {}) => { const { port, token } = live().walk, r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", body: JSON.stringify({ token, kind: "close", ref: "close", ...("shownHash" in more ? {} : { shownHash: asked() }), answers: BOTH, ...more }) }); return [r.status, (await r.json()).why]; };
+  return { at, run, read, write, build, asked, live, post, edit: change => { const r = read("report.json"); change(r); fs.writeFileSync(at("report.json"), JSON.stringify(r)); }, feedback: () => JSON.parse(run("sync.cjs", "--feedback")), saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")).filter(f => f.endsWith(".json")) : [], calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "" };
+}
+
+for (const { name, root } of copies(NAME)) {
+  test(`${name}: the answers of a close are one file with every question once, the hub is told once, and a second send is refused`, async t => {
+    const h = await hub(t, root), asked = h.asked();
+    assert.equal(await until("the sync to say which report it takes answers for", () => h.live().asked), asked);
+    assert.deepEqual(await h.post(), [201, undefined]);
+    assert.deepEqual([await h.post(), await h.post({ answers: said([1, LATER], [2, LATER]) }), h.saved().length], [[409, "sent"], [409, "sent"], 1]);
+    assert.deepEqual((await until("the answers in live.js", () => h.live().answers.find(a => a.kind === "close"))).answers, BOTH, "every open page can show them");
+    await until("the hub to be told", () => h.calls().includes("--subject close: page answer"));
+    const [a, ...more] = h.feedback();
+    assert.deepEqual([a.kind, a.ref, a.answers, a.shownHash, a.stale, more], ["close", "close", BOTH, asked, undefined, []]);
+    assert.equal(h.calls().split("page answer").length, 2, "one notice");
+    // The report changes before the hub acted: the answer is about other questions, and a new page may send its own.
+    h.edit(r => { r.followUps[0].title = "Another"; });
+    assert.equal(h.feedback()[0].stale, "the report changed after they answered");
+    h.build();
+    assert.deepEqual([await h.post(), h.feedback().length], [[201, undefined], 1]);
+    // The hub takes the last one: nothing is open any more.
+    h.write({ closing: { left: 0 } });
+    assert.deepEqual(h.feedback(), []);
+  });
+
+  test(`${name}: the sync refuses what does not fit the close as it is now, says why, and saves nothing`, async t => {
+    const h = await hub(t, root), one = BOTH[0], two = BOTH[1];
+    for (const [what, body, ...expected] of [["a wrong token", { token: "0".repeat(32) }, 403, undefined], ["a page that does not say what it asked", { shownHash: undefined }, 400, "old"], ["another report", { shownHash: "0".repeat(32) }, 409, "changed"], ["no answers", { answers: undefined }, 409, "missing"], ["a question missing", { answers: [one] }, 409, "missing"],
+      ["a question twice", { answers: [one, one] }, 409, "missing"], ["one more", { answers: [one, two, two] }, 409, "missing"], ["one that is an issue", { answers: [one, two, { ...one, n: 3 }] }, 409, "missing"], ["an option that is none", { answers: [one, { ...two, option: "Yes" }] }, 409, "option"], ["no option", { answers: [one, { n: 2, by: "self", note: "Later" }] }, 409, "option"],
+      ["a recommendation that is none", { answers: [one, { ...two, by: "recommended" }] }, 409, "option"], ["somebody else", { answers: [one, { ...two, by: "hub" }] }, 409, "option"], ["words without end", { answers: [one, { ...two, note: "x".repeat(2001) }] }, 409, "words"], ["words that are none", { answers: [one, { ...two, note: {} }] }, 409, "words"], ["another name", { ref: "x" }, 409, "gone"]]) assert.deepEqual(await h.post(body), expected, what);
+    const asked = h.asked();
+    for (const [what, change, why] of [["a word of the report changed", () => h.edit(r => { r.followUps[1].why = "y"; }), "changed"], ["no report", () => fs.rmSync(h.at("report.json")), "gone"]]) { change(); assert.deepEqual(await h.post({ shownHash: asked }), [409, why], what); }
+    fs.writeFileSync(h.at("report.json"), JSON.stringify(REPORT)); h.build();
+    for (const [what, more, why] of [["nothing left", { closing: { left: 0 } }, "gone"], ["no close", { closing: undefined }, "gone"], ["a closed hub", { closed: true }, "closed"]]) { h.write(more); assert.deepEqual(await h.post(), [409, why], what); }
+    assert.deepEqual(h.saved(), []);
+  });
+
+  test(`${name}: 60 questions with long words each fit into one send, and no other answer may be that long`, async t => {
+    const h = await hub(t, root), note = "말".repeat(2000);
+    h.edit(r => { r.followUps = Array.from({ length: 60 }, (_, i) => left(`Q${i}`)); }); h.build();
+    assert.deepEqual(await h.post({ kind: "need", ref: "x", text: "x".repeat(17000) }), [413, undefined]);
+    assert.deepEqual(await h.post({ answers: Array.from({ length: 60 }, (_, i) => ({ n: i + 1, option: LATER, by: "self", note })) }), [201, undefined]);
+  });
+
+  test(`${name}: report.cjs copies the answers of the saved file into the report, keeps them on every run, and report.md says what was decided`, async t => {
+    const h = await hub(t, root, { sync: false }), id = "0a".repeat(18), answers = () => h.read("report.json").followUps.map(e => e.answer), before = h.read("report.json");
+    const put = (end, more) => { fs.mkdirSync(h.at("answers"), { recursive: true }); fs.writeFileSync(h.at("answers", id + end), JSON.stringify({ id, kind: "close", ref: "close", shownHash: h.asked(), answers: said([1, FIX, WORDS, "recommended"], [2, LATER]), ...more })); };
+    for (const [why, more, which, line] of [["no such file", null, id, `no answers of the close are saved as ${id}`], ["a path", null, "../state", "no answers of the close are saved as ../state"], ["an answer to something else", { kind: "need" }, id, `no answers of the close are saved as ${id}`], ["another report", { shownHash: "0" }, id, "the answers are about another report than this one: tell the developer and ask again"]]) { if (more) put(".json", more); assert.deepEqual([h.build("--answers", which), h.read("report.json")], [`cannot report: ${line}`, before], why); }
+    fs.rmSync(h.at("answers", `${id}.json`));
+    put(".gone.json"); // the hub set `left: 0` first: the sync has put the file aside
+    for (const args of [["--answers", id], ["--answers", id], []]) assert.deepEqual([h.build(...args), answers()], [OK, [{ option: FIX, by: "recommended", note: WORDS }, { option: LATER, by: "self", note: "" }, undefined]]);
+    assert.deepEqual(fs.readFileSync(h.at("report.md"), "utf8").split("\n").filter(l => /^\d\. /.test(l)), ["1. First: x **Decided, as recommended:** Fix it \\<now\\>. Only \\<b\\>\"after\"\\</b\\> May and 'not' before \\& then", "2. Second: x **Decided:** Decide later", "3. Filed: x → https://example.com/issues/9"]);
+  });
+
+  test(`${name}: an answer of the chat goes into the report by the same script, one that nobody gave stays open, and one that does not fit is refused whole`, async t => {
+    const h = await hub(t, root, { sync: false }), take = (...of) => h.build("--answers", JSON.stringify(of)), answers = () => h.read("report.json").followUps.map(e => e.answer), one = { n: 1, option: FIX, by: "recommended" }, options = `its options are "${FIX}", "${LATER}"`;
+    for (const [of, line] of [[[], "--answers names no follow-up"], [[{ ...one, n: 4 }], "--answers, 4: no follow-up without an issue has this number"], [[{ ...one, n: 3 }], "--answers, 3: no follow-up without an issue has this number"], [[one, one], "--answers, 1: it stands there twice"], [[one, { ...one, n: 2, option: "Yes" }], `--answers, 2: "option" is "Yes", and ${options}`],
+      [[{ ...one, by: "hub" }], '--answers, 1: "by" is "self", or "recommended" with the option that "recommend" names'], [[{ ...one, option: LATER }], '--answers, 1: "by" is "self", or "recommended" with the option that "recommend" names'], [[{ ...one, note: 1 }], '--answers, 1: "note" holds their own words, or ""']]) assert.deepEqual([take(...of), answers()], [`cannot report: ${line}`, [undefined, undefined, undefined]]);
+    assert.match(h.build("--answers", "[{n:1}]"), /^cannot report: --answers is no JSON/);
+    assert.deepEqual([take({ ...one, note: WORDS }), answers()], [OK, [{ option: FIX, by: "recommended", note: WORDS }, undefined, undefined]]);
+    assert.deepEqual([take({ n: 2, option: LATER, by: "self" }), answers()[0].note, answers()[1]], [OK, WORDS, { option: LATER, by: "self", note: "" }], "a later answer leaves the earlier one");
+    // What stands in report.json is held against the same form on every run, since a hub writes links and corrections there by hand.
+    for (const [answer, line] of [[{ option: "Yes", by: "self", note: "" }, `missing: "First": "answer" is "Yes", and ${options}`], ...["Fix it", { option: FIX }, { option: FIX, by: "hub", note: "" }].map(a => [a, 'cannot report: report.json: followUps 1: "answer" has to be { option, by, note }, where "by" is self or recommended; correct it, your words are in it'])]) { h.edit(r => { r.followUps[0].answer = answer; }); assert.equal(h.build(), line); }
+  });
+
+  test(`${name}: the standard options say what holds at this close, and a report from before still counts as having them`, async t => {
+    for (const [lang, now, before] of [["en", ["Files the issue in the repo. It fixes nothing.", "It stays open, and the hub closes."], ["A new session files the issue in the repo. It fixes nothing.", "It goes into the hand-over as open, and the hub closes."]], ["ko", ["저장소에 이슈를 만듭니다. 고치지는 않습니다.", "정하지 않은 일로 남기고 허브는 닫습니다."], ["새 세션이 저장소에 이슈를 만듭니다. 고치지는 않습니다.", "인계 문서에 미결로 넘기고 허브는 닫습니다."]]]) {
+      const h = await hub(t, root, { sync: false, lang }), texts = () => { const o = h.read("report.json").followUps[0].options; return [o[0].text, o.at(-1).text]; };
+      h.edit(r => { r.followUps[0].options = []; }); h.build();
+      assert.deepEqual(texts(), now, lang);
+      h.edit(r => { const o = r.followUps[0].options; [o[0].text, o[3].text] = before; }); h.build();
+      assert.deepEqual(texts(), now, `${lang}: the former words are no words of the hub's own`);
+    }
+  });
+}
