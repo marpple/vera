@@ -215,6 +215,7 @@ test("every entry of a check counts but those of a run that a newer one replaced
       same(`${channel || "stable"} sync.cjs`, c, [ci, n.pass, n.fail, n.pending], [fail.length ? "fail" : open.length ? "pending" : "pass", pass.length, fail.length, open.length]);
     });
   }
+  const CONCLUSION = / \([A-Z_]+( in [^,()]+: a newer run only skipped it)?\)$/;
   const names = (out, re) => ((out.match(re) || [])[1] || "").split(", ").filter(Boolean).sort();
   await Promise.all(cases.map(async (c, i) => { // side by side: this script asks gh alone, and each has an answer of its own
     const { fail, open } = want(c), file = path.join(h.root, `rollup-${i}.json`);
@@ -222,16 +223,32 @@ test("every entry of a check counts but those of a run that a newer one replaced
     // An open check is waited for: one question, and its timeout is over.
     const [code, out] = await new Promise(done => execFile(process.execPath, [CHECKSWAIT, h.wt, "41", "--timeout-ms", open.length ? "1" : "20000"], { timeout: 30000,
       env: { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: file, VERA_CHECKSWAIT_INTERVAL_MS: "5" } }, (e, stdout) => done([e ? e.code : 0, stdout])));
-    const failed = names(out, /^failed: (.*); at /).map(n => n.replace(/ \([A-Z]+\)$/, "")), waits = names(out, /not concluded: (.*)/).map(n => n.replace(/ [A-Z_]+$/, ""));
+    const failed = names(out, /^failed: (.*); at /).map(n => n.replace(CONCLUSION, "")), waits = names(out, /not concluded: (.*)/).map(n => n.replace(/ [A-Z_]+$/, ""));
     same("checkswait.cjs", c, [code, failed, waits], [open.length ? 3 : fail.length ? 1 : 0, open.length ? [] : fail, open]);
   }));
   for (const c of cases) {
     const { fail, open } = want(c), code = fail.length || open.length ? 1 : 0;
     h.gh({ statusCheckRollup: c.rollup });
     const m = h.run();
-    same("mergecheck.cjs", c, [m.code, /^ok: /.test(m.out), names(m.out, /failed or was cancelled: (.*)/).map(n => n.replace(/ \([A-Z_]+\)$/, "")), names(m.out, /still runs: (.*)/).map(n => n.replace(/ [A-Z_]+$/, ""))], [code, !code, fail, open]);
+    same("mergecheck.cjs", c, [m.code, /^ok: /.test(m.out), names(m.out, /failed or was cancelled: (.*)/).map(n => n.replace(CONCLUSION, "")), names(m.out, /still runs: (.*)/).map(n => n.replace(/ [A-Z_]+$/, ""))], [code, !code, fail, open]);
   }
   assert.deepStrictEqual(wrong, []);
+});
+
+// `gh pr checks` keeps the newest run of a check alone: without the number the hub would run the skipped one again, for good.
+test("a check that a newer run only skipped is named with the run that counts, by mergecheck.cjs and checkswait.cjs", t => {
+  const h = setup(t), past = "a newer run only skipped it";
+  const job = (run, conclusion, at) => ({ ...PASS, conclusion, startedAt: `2026-12-01T00:0${at}:00Z`, ...(run ? { detailsUrl: `https://github.com/acme/app/actions/runs/${run}/job/7` } : {}) });
+  for (const [rollup, said] of [[[job(111, "CANCELLED", 1), job(222, "SKIPPED", 2)], `CANCELLED in run 111: ${past}`],
+    [[job(333, "SKIPPED", 3), job(111, "FAILURE", 1), job(222, "SKIPPED", 2)], `FAILURE in run 111: ${past}`],
+    [[job(0, "FAILURE", 1), job(0, "SKIPPED", 2)], `FAILURE in an older run: ${past}`],
+    [[job(111, "SKIPPED", 1), job(222, "CANCELLED", 2)], "CANCELLED"], // the newest one: the link of gh pr checks is right
+    [[job(111, "FAILURE", 3), job(222, "SKIPPED", 2)], "FAILURE"]]) { // the older run once it was run again
+    h.gh({ statusCheckRollup: rollup });
+    assert.deepStrictEqual(refused(h.run()).lines, [`refused: a check of #41 failed or was cancelled: test (18) (${said})`]);
+    const r = spawnSync(process.execPath, [CHECKSWAIT, h.wt, "41"], { encoding: "utf8", env: { ...env, PATH: h.bin + path.delimiter + process.env.PATH, GH_LOG: h.log, GH_ANSWER: h.answer } });
+    assert.deepStrictEqual([r.status, r.stdout], [1, `failed: test (18) (${said}); at ${h.first}, CLEAN\n`]);
+  }
 });
 
 test("a base or branch on GitHub that differs from state.js refuses, and so does a merged or closed PR", t => {
@@ -651,7 +668,7 @@ test("merging.md has the hub run the script before it asks and before it merges,
   const h = setup(t), merge = (...f) => h.merge("--method", "squash", ...f);
   const reset = () => { h.state(); h.gh(); h.list(); h.list([], "feature"); h.repo(); };
   const HASH = "- Hash differs from `reviewedDiff`", FIELD = "- A reason that names a field of `state.js`", HELD = "- The item is on hold", GONE = "- The PR is not open on GitHub",
-    NONE = "- No check has reported on the PR", FAILED = "- A run of a check that a newer run replaced does not count.", STATE = "- GitHub cannot merge the PR as it is", BUILT = "- An item or an open PR is built on the item's branch", CANNOT = "**`cannot check:`**";
+    NONE = "- No check has reported on the PR", FAILED = "- A run of a check that a newer run replaced does not count.", PAST = "- A check the line names with its run", STATE = "- GitHub cannot merge the PR as it is", BUILT = "- An item or an open PR is built on the item's branch", CANNOT = "**`cannot check:`**";
   const state = (re, where, item, top, more) => [re, where, () => { h.state(item, top, more); return h.run(); }];
   const github = (re, where, over, run = h.run) => [re, where, () => { h.gh(over); return run(); }];
   const check = (over = {}) => ({ statusCheckRollup: [{ ...PASS, ...over }] });
@@ -676,6 +693,8 @@ test("merging.md has the hub run the script before it asks and before it merges,
     github(/^refused: the branch of #41 on GitHub is other, and state\.js says feature$/, GONE, { headRefName: "other" }),
     github(/^refused: GitHub's head of #41 is a{40}, and origin\/feature is [0-9a-f]{40}: run this again once they agree$/, "- GitHub's head of the PR is not S", { headRefOid: "a".repeat(40) }),
     github(/^refused: a check of #41 failed or was cancelled: test \(18\) \(CANCELLED\)$/, FAILED, check({ conclusion: "CANCELLED" })),
+    github(/^refused: a check of #41 failed or was cancelled: test \(18\) \(CANCELLED in run 111: a newer run only skipped it\)$/, PAST, { statusCheckRollup: [["CANCELLED", 1], ["SKIPPED", 2]].map(([conclusion, n]) =>
+      ({ ...PASS, conclusion, startedAt: `2026-12-01T00:0${n}:00Z`, detailsUrl: `https://github.com/acme/app/actions/runs/${n}11/job/7` })) }),
     github(/^refused: a check of #41 still runs: test \(18\) IN_PROGRESS$/, "- A check still runs", check({ status: "IN_PROGRESS", conclusion: "" })),
     [/^refused: acme\/app does not allow --rebase merges$/, "- The repo does not allow the method", () => h.merge("--method", "rebase")],
     [/^refused: at very-low, codereview\.cjs check says unapproved: /, "- At `very-low`, a commit nobody approved", () => { h.state({}, { autonomy: "very-low" }); return h.run(); }],
@@ -714,8 +733,11 @@ test("merging.md has the hub run the script before it asks and before it merges,
     [HASH]: ["It gets a new walkthrough round and a review first ([walkthrough.md](walkthrough.md), \"Changes after the approval\").", "The same holds when the lines differ from `walkDiff` and no later round records the change."],
     "- A conflict with the base": ["name the conflicting files and send the rebase to the PR's worker."],
     [FAILED]: ["re-run it with `gh run rerun <run-id>`, the number after `/runs/` in the check's link (`gh pr checks <n>`)",
-      "The line names each check with its conclusion, `test (CANCELLED)`. `ACTION_REQUIRED` waits for a person ([no-ci.md](no-ci.md), \"Waits for an approval\"). Any other conclusion is red CI: `send` the worker the check's name, to fix by protocol rule 6d.",
+      "The line names each check with its conclusion, `test (CANCELLED)`. `ACTION_REQUIRED` waits for a person ([no-ci.md](no-ci.md), \"Waits for an approval\"). Any other conclusion, on a line that names no run, is red CI: `send` the worker the check's name, to fix by protocol rule 6d.",
       "You merge nothing past a check that failed, required or not"],
+    [PAST]: ["`lint (CANCELLED in run 111: a newer run only skipped it)`: that older run counts, and `gh pr checks` shows the skipped one in its place.",
+      "Re-run the run the line names, `gh run rerun 111`, once for this head, and log it. Wait until `gh run view 111 --json attempt,status` shows the new attempt as `completed`, also after a compaction. That attempt is then the newest run, in `gh pr checks` too: run the preflight again and go on by its line.",
+      "The item is `blocked`, with the line as its reason, when that line still names a run, or when it gives no number (`in an older run`)."],
     "- A check still runs": ["the line names each with its status, `test IN_PROGRESS`.", "Every check it names is `EXPECTED`: [no-ci.md](no-ci.md) comes first",
       "start `checkswait.cjs` as the `BEHIND` bullet below starts it, without `--after`, and go on by its line as steps 2 to 8 there say, the bound counted from that log line.",
       "Nothing was updated here, so on `behind:` run the preflight again in place of step 4.",

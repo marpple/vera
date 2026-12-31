@@ -166,14 +166,16 @@ function checks(rollup) {
     const result = context ? (STILL.includes(c.state) ? "" : c.state || "") : c.status === "COMPLETED" ? c.conclusion || "" : "";
     const status = String(context ? c.state || "PENDING" : c.status || "PENDING");
     const at = time(c.startedAt) || (context || c.status === "COMPLETED" ? time(c.completedAt) : Infinity);
-    const link = !context && /\/actions\/runs\/(\d+)/.exec(c.detailsUrl), id = `${key}\n${link ? link[1] : `#${i}`}`, group = runs.get(id) || { key, first: at, last: at, entries: [] };
+    const link = !context && /\/actions\/runs\/(\d+)/.exec(c.detailsUrl), id = `${key}\n${link ? link[1] : `#${i}`}`, group = runs.get(id) || { key, run: link ? `run ${link[1]}` : "an older run", first: at, last: at, entries: [] };
     group.entries.push({ name: key, result, status });
     if (at < group.first) group.first = at;
     if (at > group.last) group.last = at;
     runs.set(id, group);
   });
   const all = [...runs.values()];
-  return all.filter(old => !all.some(later => later.key === old.key && later.first > old.last)).flatMap(group => group.entries);
+  const later = old => all.filter(l => l.key === old.key && l.first > old.last);
+  // An older run that later ones only skipped still counts, and its entries say which one it is: `gh pr checks` shows the later one.
+  return all.filter(old => !later(old).some(l => l.entries.some(e => e.result !== "SKIPPED"))).flatMap(old => later(old).length ? old.entries.map(e => ({ ...e, past: old.run })) : old.entries);
 }
 // A run that is not completed still runs, and one that is neither passed nor running failed. No check at all is step 8's, and
 // with --no-ci, so are required checks that GitHub only expects. The rollup names no event, so a push run that failed is passed
@@ -181,7 +183,7 @@ function checks(rollup) {
 // but --admin passes over BLOCKED.
 const all = flag["--no-ci"] && pr.statusCheckRollup.every(c => c && c.state === "EXPECTED") ? [] : checks(pr.statusCheckRollup);
 const running = all.filter(c => !c.result).map(c => `${c.name} ${c.status}`);
-const failed = all.filter(c => c.result && !PASSED.includes(c.result)).map(c => `${c.name} (${c.result})`);
+const failed = all.filter(c => c.result && !PASSED.includes(c.result)).map(c => `${c.name} (${c.result}${c.past ? ` in ${c.past}: a newer run only skipped it` : ""})`);
 if (failed.length) no.push(`a check of #${it.pr} failed or was cancelled: ${failed.join(", ")}`);
 if (running.length) no.push(`a check of #${it.pr} still runs: ${running.join(", ")}`);
 if (no.length) say(1, "refused", no);
