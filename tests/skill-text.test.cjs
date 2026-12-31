@@ -1067,20 +1067,55 @@ test("no question call at the start holds two subjects, and the next subject wai
   assert.match(ruleOf("One subject in a call."), /Never put questions of two subjects into one question call, nor into one message where you ask without a question tool\./);
   const wait = ruleOf("Wait for the answer.");
   assert.match(wait, /Ask the next subject only after the answer to the one before it, once that answer is in `spec\.md`\./);
-  // What an unanswered question means is as it was.
-  assert.match(wait, /A skipped question means what its own text says, and never a yes: a merge line stays `unknown`, the level is `low`\./);
+  assert.match(wait, /A skipped question is never a yes\./);
   assert.doesNotMatch(step3Text(), /questions per|fit in one call|go together|question of this step you have not asked yet/, "step 3 still lets two subjects share a call");
 });
 
-// Two gaps #753 left in step 3. Each test reads the step as both channels ship it.
+// Three gaps #753 left in step 3. Each test reads the step as both channels ship it.
 const START_COPIES = [["Stable", skillDir], ["Canary", path.join(root, "canary", "skills", "hub")]].map(([channel, dir]) => {
   const start = read(path.join(dir, "references", "start.md"));
   const step3 = start.slice(start.indexOf("3. **Confirm the spec"), start.indexOf("4. **Plan items**"));
   const rule = (name) => step3.split("\n").find((l) => l.startsWith(`   - **${name}**`)) || "";
-  return { channel, step3, rule };
+  return { channel, start, step3, rule, approvals: read(path.join(dir, "references", "approvals.md")), staging: read(path.join(dir, "references", "staging.md")) };
 });
+// Every question of the step: the words of the rule for a skipped one that cover it, and the text of its own that says the
+// same. A question whose own text says nothing about being skipped has no such text (null) and falls under the other rule.
+const SKIPPED = [
+  ["Where approvals are shown", "approvals are shown in the chat", "approvals", /A skipped or unclear answer is `"chat"`/],
+  ["Is the spec summary right?", "The spec's summary", null],
+  ["The open questions that the first items depend on", "an open question stays open (step 4)", "start", /Each remaining open question becomes an `open` decision/],
+  ["What a merge sets off and what comes before one", "a merge line stays `unknown`", "step3", /A skipped question or "I don't know" leaves the line `unknown`/],
+  ["The autonomy level", "the level is `low`", "start", /At the start, a skipped or unclear answer is `low`/],
+  ['"When it is not installed", right after it', "nothing is installed", "approvals", /a skipped or unclear answer is "answer in the chat"/],
+  ["The other defaults", "the other defaults", null],
+];
 
 for (const c of START_COPIES) {
+  test(`${c.channel}: each question of the start says what a skipped answer means, or is asked once more and waited for (#769)`, () => {
+    const asked = c.step3.slice(c.step3.indexOf("**Subject 1:"), c.step3.indexOf("   Record the answers in"));
+    const heads = asked.split("\n").filter((l) => l.startsWith("   - ")).map((l) => l.slice(5));
+    for (const h of heads) assert.ok(SKIPPED.some(([q]) => h.startsWith(q)), `nothing says what a skipped answer to this question means: ${h}`);
+    assert.match(c.rule("Wait for the answer."), /A skipped question is never a yes\.$/, "never a yes, for every question");
+    const own = c.rule("What a skipped question means."), others = c.rule("Any other skipped question.");
+    assert.match(own, /Where its own text says what that means, record it and go on: /);
+    assert.ok(others, "no rule says what holds for a skipped question whose own text gives no meaning");
+    for (const [q, words, text, says] of SKIPPED) {
+      assert.ok(asked.includes(q), `the step no longer asks: ${q}`);
+      assert.ok((text ? own : others).includes(words), `the rule does not name "${words}" for: ${q}`);
+      if (text) assert.match(c[text], says, `its own text gives no meaning: ${q}`);
+    }
+    // The one question another reference adds to a subject of this step.
+    assert.match(own, /a stage's deploy wait is not confirmed \(\[staging\.md\]\(staging\.md\), "Starting a stage"\)/);
+    assert.match(c.staging, /An item that needs a wait they do not confirm stays `todo`[^\n]*This question belongs to the subject "What is built"/);
+    // No hub goes on without the answer, and none asks without end.
+    assert.match(others, /and any question whose text gives no meaning have no answer yet\./);
+    // What they decided in the spec's page counts, though they skipped the question in the chat.
+    assert.match(others, /With the spec open in Plannotator, run `read` first \(below\): `approved` or `annotated` there is their answer about the spec\. Otherwise ask/);
+    assert.match(others, /ask that question once more, in the message that ends your turn, with its options and your recommendation, and wait there\./);
+    assert.match(others, /Until they answer it, ask no next subject and do not leave this step\./);
+    assert.match(others, /When they write something else, answer that and say that the start waits for this question\.$/);
+  });
+
   test(`${c.channel}: after notes on the spec, the questions of its subject not asked yet are still asked (#770)`, () => {
     const row = c.step3.split("\n").find((l) => l.startsWith("   | `annotated` |"));
     assert.match(row, /Ask again only that question and what the change left open, with any question of this subject you have not asked yet: the next subject waits until the spec is confirmed \|$/);
