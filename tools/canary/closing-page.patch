@@ -923,7 +923,7 @@ index c9aef37..ec1f514 100644
 +  // closing: { left: 3 }: only at the close, once closing.html is there: how many decisions wait on it for the developer. The hub stays open while it is above 0 (references/cleanup.md, "A hub that waits").
    closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index d4190ee..89607b2 100644
+index d4190ee..acd667c 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -685,4 +685,5 @@ function undone(S, hub, found) {
@@ -938,12 +938,13 @@ index d4190ee..89607b2 100644
 -const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 +const shownHash = (s, kind, x) => { if (kind === "close") return closeAsked(x); const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
  // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
-@@ -1579,2 +1580,15 @@ KINDS.push("level");
+@@ -1579,2 +1580,16 @@ KINDS.push("level");
  KINDS.push("seen");
 +// The decisions at the close (references/cleanup.md, "A hub that waits"): a page sends them all as one answer, `close`, by the names of the options in report.json,
 +// while the hub waits for them. closeAsked is the hash of what was asked, by the rule of scripts/asked.cjs.
 +KINDS.push("close");
-+const closeAsks = () => { try { return rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).filter(e => !e.issue); } catch { return []; } };
++// closeAsks throws while report.json cannot be read, as readState does with state.js: that never means that nothing is left to ask.
++const closeAsks = () => rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).filter(e => !e.issue);
 +const closeAsked = asks => crypto.createHash("sha256").update(JSON.stringify(asks.map(({ answer, ...e }) => e))).digest("hex").slice(0, 32);
 +// What a page said of each question: every one once, with an option it has, and words of a sane length. { why } where it does not fit.
 +function closeSaid(asks, said) {
@@ -954,16 +955,21 @@ index d4190ee..89607b2 100644
 +  return { answers: of.map(([e, a]) => ({ n: e.n, option: a.option, by: a.by, note: a.note.trim() })) };
 +}
  // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
-@@ -1586,2 +1600,3 @@ function todoFor(s, kind, ref) {
+@@ -1586,2 +1601,3 @@ function todoFor(s, kind, ref) {
    if (kind === "seen") { const d = /^CUT-\d+$/.test(ref) && rows(s.decisions).find(x => x.id === ref); return d && d.by === "hub" && d.status === "answered" && d.verdict !== "base" && !d.seen ? { d } : null; }
 +  if (kind === "close") { const d = ref === "close" && !s.closed && s.closing?.left > 0 ? closeAsks() : []; return d.length ? { d } : null; }
    if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
-@@ -1614,3 +1629,3 @@ function staleWhy(s, a, t) {
+@@ -1614,3 +1630,3 @@ function staleWhy(s, a, t) {
    // One stored before the pages sent the hash has none, and is read as it was.
 -  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
 +  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "close" ? "the report changed after they answered" : a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
    return "";
-@@ -1814,7 +1829,8 @@ function answerRequest(req, res) {
+@@ -1642,3 +1658,3 @@ function openAnswers(s) {
+     }
+-    const t = todoFor(s, a.kind, a.ref);
++    let t; try { t = todoFor(s, a.kind, a.ref); } catch (e) { if (a.kind !== "close") throw e; return [a]; } // its report cannot be read just now: the answer waits as it is
+     if (!t) { setAside(a.id); return []; }
+@@ -1814,7 +1830,8 @@ function answerRequest(req, res) {
    req.setEncoding("utf8");
 -  req.on("data", chunk => { if (input.length <= 16384) input += chunk; });
 +  req.on("data", chunk => { if (input.length <= 262144) input += chunk; });
@@ -974,27 +980,27 @@ index d4190ee..89607b2 100644
        const b = JSON.parse(input);
 +      if (input.length > 16384 && b.kind !== "close") return end(413); // a close brings the words of many decisions at once
        const given = Buffer.from(String(b.token || "")), mine = Buffer.from(TOKEN);
-@@ -1824,2 +1840,3 @@ function answerRequest(req, res) {
+@@ -1824,2 +1841,3 @@ function answerRequest(req, res) {
        if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
 +      if (s.closed && b.kind === "close") return end(409, { why: "closed" });
        if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > (b.kind === "note" ? 2010 : 2000)) return end(400);
-@@ -1847,3 +1864,3 @@ function answerRequest(req, res) {
+@@ -1847,3 +1865,3 @@ function answerRequest(req, res) {
        const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
 -      if (["decision", "merge", "blocked"].includes(b.kind)) {
 +      if (["decision", "merge", "blocked", "close"].includes(b.kind)) {
          if (b.shownHash == null) return end(400, { why: "old" }); // a tab from before the update cannot say what it showed: it sends them to the chat
-@@ -1871,2 +1888,6 @@ function answerRequest(req, res) {
+@@ -1871,2 +1889,6 @@ function answerRequest(req, res) {
          if (about === "merge") { if (b.shownHash !== shownHash(s, about, t.i)) return end(409, { why: "changed" }); a.shownHash = b.shownHash; }
 +      } else if (b.kind === "close") {
 +        const { why, answers } = closeSaid(t.d, b.answers);
 +        if (why) return end(409, { why });
 +        a.answers = answers;
        } else if (b.kind === "blocked") {
-@@ -2660,3 +2681,6 @@ function writeLive(live) {
+@@ -2660,3 +2682,6 @@ function writeLive(live) {
      // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
 -    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
 +    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.answers ? { answers: a.answers } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
 +    // While the hub waits at its close: the report it takes the decisions for. A page can offer an answer for that one alone, and none with a sync that does not write this.
-+    let t = null; try { t = todoFor(readState(), "close", "close"); } catch {}
-+    if (t) live.asked = closeAsked(t.d); else delete live.asked;
++    // One of the two files cut off in the middle of a write changes nothing of it.
++    try { const t = todoFor(readState(), "close", "close"); if (t) live.asked = closeAsked(t.d); else delete live.asked; } catch { if (lastLive?.asked) live.asked = lastLive.asked; }
      lastLive = live;

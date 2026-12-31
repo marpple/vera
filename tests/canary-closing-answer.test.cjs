@@ -66,10 +66,22 @@ for (const { name, root } of copies(NAME)) {
       ["a question twice", { answers: [one, one] }, 409, "missing"], ["one more", { answers: [one, two, two] }, 409, "missing"], ["one that is an issue", { answers: [one, two, { ...one, n: 3 }] }, 409, "missing"], ["an option that is none", { answers: [one, { ...two, option: "Yes" }] }, 409, "option"], ["no option", { answers: [one, { n: 2, by: "self", note: "Later" }] }, 409, "option"],
       ["a recommendation that is none", { answers: [one, { ...two, by: "recommended" }] }, 409, "option"], ["somebody else", { answers: [one, { ...two, by: "hub" }] }, 409, "option"], ["words without end", { answers: [one, { ...two, note: "x".repeat(2001) }] }, 409, "words"], ["words that are none", { answers: [one, { ...two, note: {} }] }, 409, "words"], ["another name", { ref: "x" }, 409, "gone"]]) assert.deepEqual(await h.post(body), expected, what);
     const asked = h.asked();
-    for (const [what, change, why] of [["a word of the report changed", () => h.edit(r => { r.followUps[1].why = "y"; }), "changed"], ["no report", () => fs.rmSync(h.at("report.json")), "gone"]]) { change(); assert.deepEqual(await h.post({ shownHash: asked }), [409, why], what); }
+    for (const [what, change, why] of [["a word of the report changed", () => h.edit(r => { r.followUps[1].why = "y"; }), "changed"], ["no report, which nobody can read", () => fs.rmSync(h.at("report.json")), undefined], ["a report with nothing left to ask", () => fs.writeFileSync(h.at("report.json"), JSON.stringify({ ...REPORT, followUps: [] })), "gone"]]) { change(); assert.deepEqual(await h.post({ shownHash: asked }), [409, why], what); }
     fs.writeFileSync(h.at("report.json"), JSON.stringify(REPORT)); h.build();
     for (const [what, more, why] of [["nothing left", { closing: { left: 0 } }, "gone"], ["no close", { closing: undefined }, "gone"], ["a closed hub", { closed: true }, "closed"]]) { h.write(more); assert.deepEqual(await h.post(), [409, why], what); }
     assert.deepEqual(h.saved(), []);
+  });
+
+  test(`${name}: a report that cannot be read sets no saved answer aside, and the answer is there as it was once the file is whole`, async t => {
+    const h = await hub(t, root), asked = h.asked(), file = h.at("report.json"), whole = fs.readFileSync(file, "utf8"), seen = () => [h.feedback().map(a => [a.answers, a.stale, a.closed]), h.saved().map(f => f.slice(36))];
+    assert.deepEqual(await h.post(), [201, undefined]);
+    for (const [what, spoil] of [["cut off", () => fs.writeFileSync(file, whole.slice(0, 40))], ["empty", () => fs.writeFileSync(file, "")], ["away", () => fs.rmSync(file)]]) {
+      spoil();
+      const { asked: now, answers } = await h.next();
+      assert.deepEqual([now, answers.length, await h.post({ shownHash: asked }), ...seen()], [asked, 1, [409, undefined], [[BOTH, undefined, undefined]], [".json"]], what);
+      fs.writeFileSync(file, whole);
+      assert.deepEqual([(await h.next()).asked, await h.post(), ...seen()], [asked, [409, "sent"], [[BOTH, undefined, undefined]], [".json"]], `${what}, and whole again`);
+    }
   });
 
   test(`${name}: 60 questions with long words each fit into one send, and no other answer may be that long`, async t => {

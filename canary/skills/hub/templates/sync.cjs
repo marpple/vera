@@ -1610,7 +1610,8 @@ KINDS.push("seen");
 // The decisions at the close (references/cleanup.md, "A hub that waits"): a page sends them all as one answer, `close`, by the names of the options in report.json,
 // while the hub waits for them. closeAsked is the hash of what was asked, by the rule of scripts/asked.cjs.
 KINDS.push("close");
-const closeAsks = () => { try { return rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).filter(e => !e.issue); } catch { return []; } };
+// closeAsks throws while report.json cannot be read, as readState does with state.js: that never means that nothing is left to ask.
+const closeAsks = () => rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).filter(e => !e.issue);
 const closeAsked = asks => crypto.createHash("sha256").update(JSON.stringify(asks.map(({ answer, ...e }) => e))).digest("hex").slice(0, 32);
 // What a page said of each question: every one once, with an option it has, and words of a sane length. { why } where it does not fit.
 function closeSaid(asks, said) {
@@ -1684,7 +1685,7 @@ function openAnswers(s) {
       const launchFailed = launchFailure(a.id), by = installedBy(a.id), again = relaunches(a.id);
       return [{ ...a, installedAt: installedAt(a.id), ...(by ? { installedBy: by } : {}), ...(again ? { relaunched: again } : {}), ...(launchFailed ? { launchFailed } : {}) }];
     }
-    const t = todoFor(s, a.kind, a.ref);
+    let t; try { t = todoFor(s, a.kind, a.ref); } catch (e) { if (a.kind !== "close") throw e; return [a]; } // its report cannot be read just now: the answer waits as it is
     if (!t) { setAside(a.id); return []; }
     const stale = staleWhy(s, a, t);
     return [stale ? { ...a, stale } : a];
@@ -2710,8 +2711,8 @@ function writeLive(live) {
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
     live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.answers ? { answers: a.answers } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
     // While the hub waits at its close: the report it takes the decisions for. A page can offer an answer for that one alone, and none with a sync that does not write this.
-    let t = null; try { t = todoFor(readState(), "close", "close"); } catch {}
-    if (t) live.asked = closeAsked(t.d); else delete live.asked;
+    // One of the two files cut off in the middle of a write changes nothing of it.
+    try { const t = todoFor(readState(), "close", "close"); if (t) live.asked = closeAsked(t.d); else delete live.asked; } catch { if (lastLive?.asked) live.asked = lastLive.asked; }
     lastLive = live;
   }
   // A move that waits, also in the first cycle, before the page server listens: a page must not read a sync that starts again as a
