@@ -2583,9 +2583,9 @@ function render() {
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
     : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
-  // The redraw replaces what has the keyboard's focus: the same button or link gets it back.
+  // The redraw replaces what has the keyboard's focus: the same button, link or field gets it back, a field with its caret.
   const was = seen();
-  const had = document.activeElement, spot = had && had !== app && app.contains(had) && had.matches("a[href], button") ? spotOf(had) : "";
+  const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason]", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
   app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}${docsTop}</div>
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
@@ -2615,20 +2615,28 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   clock();
   inPhase();
   moved(was);
-  if (spot) [...app.querySelectorAll("a[href], button")].find(e => spotOf(e) === spot)?.focus({ preventScroll: true });
+  if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
   selectBack(picked);
 }
-// Which button or link this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
+// The page itself gives the focus, to a field too: that holds no redraw as a text being typed does, before a letter comes. The focus sets the time of the last letter (lastInput), which goes back to `since`.
+function giveFocus(e, caret, since = lastInput) {
+  if (!e) return;
+  e.focus({ preventScroll: true });
+  lastInput = since;
+  if (caret) e.setSelectionRange(...caret);
+}
+// Which button, link or field this is, for the redraw: what it does, on which row, in which section. Never its place in a list: the
 // next to-do's button could stand there by now, and Enter would approve that one.
 function spotOf(e) {
   if (e.dataset.worker) return JSON.stringify(["worker", e.dataset.key, e.dataset.worker]);
+  if (e.dataset.reason) return JSON.stringify(["reason", e.dataset.reason]);
   if (e.dataset.drop) return JSON.stringify(["drop", e.dataset.drop]); // also once the reason over it is gone
   const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
   // All that the to-do says above its buttons: the next change that waits under the same name is another question.
-  for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts")) break; said.push(n.textContent); }
+  for (const n of body ? body.childNodes : []) { if (n.matches && n.matches(".opts, form.say")) break; said.push(n.textContent); }
   const sec = e.closest("section");
   return JSON.stringify([e.closest(".mini") ? "bar" : sec ? sec.id || sec.getAttribute("aria-label") : "", id ? id.textContent : "", said.join(""),
-    e.dataset.open || e.dataset.focus || e.dataset.board || e.dataset.sum || (e.matches("a[href]") ? e.getAttribute("href") : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
+    e.dataset.open || e.dataset.focus || e.dataset.board || e.dataset.sum || (e.matches("a[href]") ? e.getAttribute("href") : e.matches("textarea") ? "field" : e.textContent), e.matches(".t .sess")]); // a card's id and its title do the same
 }
 // The id of a to-do or a card keeps one size whatever its length; only one wider than its column (CODE-<item>) shrinks to fit, and one
 // that would shrink below 12 px wraps instead.
