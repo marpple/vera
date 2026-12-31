@@ -241,7 +241,7 @@ test("README says what to do when a hub is stuck, and restarts the sync without 
     assert.strictEqual(found.length, 1, `no single line mentions ${needle}`);
     return found[0];
   };
-  // The banner gives two reasons (skills/hub/templates/dashboard.html), and a Codex user invokes the hub as $vera:hub.
+  // The dashboard gives two reasons, under the header's count (skills/hub/templates/dashboard.html), and a Codex user invokes the hub as $vera:hub.
   assert.match(one("hub not updated"), /asking you something[^.]*busy with other work/, "the hub not updated line does not give both reasons");
   assert.ok(one("`/reload-plugins`").includes("`$vera:hub`"), "the update line does not say how Codex invokes the hub");
   const sync = lines.filter((l) => l.includes("sync.cjs"));

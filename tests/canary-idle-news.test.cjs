@@ -88,9 +88,10 @@ test("the empty ticket is one card in every state, and says that the hub works o
     assert.strictEqual(await says({}), RUNS[lang]);
     assert.strictEqual(await says(lanes({ status: "review" })), RUNS[lang]);
     for (const [why, s, live] of [["nothing started", lanes({ status: "todo", phases: 0 })], ["on hold", lanes({ hold: "until Monday" })], ["no sync", {}, null],
-      ["a sync that stopped", {}, { at: "2026-12-24T09:50:00Z" }], ["a late hub", {}, { hubSession: { state: "late", since: "2026-12-24T09:50:00Z", say: "x", wakes: { count: 1, at: null } } }]])
+      ["a late hub", {}, { hubSession: { state: "late", since: "2026-12-24T09:50:00Z", say: "x", wakes: { count: 1, at: null } } }]])
       assert.strictEqual(await says(s, live), ON[lang], `${lang}: ${why}`);
     assert.strictEqual(await says({ closed: true }), PLAIN[lang], `${lang}: closed, the title alone`);
+    assert.doesNotMatch((await open({ state: state({ lang }), live: { at: "2026-12-24T09:50:00Z" } })).box(), /class="rn"/, `${lang}: a sync that stopped is a to-do, so there is no empty ticket`);
     // The same card with the check mark on its green stub, and never the plain ticket with a cup that stood here before.
     for (const [s, live, list] of [[lanes({ status: "todo", phases: 0 }), {}, "next"], [{ closed: true }, {}, ""], [{}, null, "under"]]) {
       const box = (await open({ state: state({ lang, ...s }), live })).box();
@@ -117,7 +118,7 @@ test("while the hub waits for a usage limit, the empty ticket says so and never 
       assert.deepStrictEqual(await at(waits({ cause: "limit", until }), o), [PLAIN[lang], LIMIT[lang]], `${hub === STABLE ? "Stable" : "Canary"}, ${lang}: until ${until}, ${o === idle ? "nothing started" : "an item under way"}`);
     assert.ok((await at(waits({})))[1].startsWith(RUNS[lang]), `${lang}: a hub that waits for its workers`);
     assert.ok((await at(waits({}), idle))[1].startsWith(ON[lang]), `${lang}: nothing started, and no limit`);
-    assert.ok((await at({ at: "2026-12-24T09:50:00Z", ...waits({ cause: "limit", until: null }) }))[1].startsWith(ON[lang]), `${lang}: a sync that stopped knows of no limit any more, as on the HUB card`);
+    assert.deepStrictEqual(await at({ at: "2026-12-24T09:50:00Z", ...waits({ cause: "limit", until: null }) }), [], `${lang}: a sync that stopped is a to-do, and knows of no limit any more, as on the HUB card`);
     assert.strictEqual((await at(waits({ cause: "limit", until: null }), { closed: true }))[1], undefined, `${lang}: closed, the title alone`);
   }
 });

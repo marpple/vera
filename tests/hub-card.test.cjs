@@ -81,7 +81,7 @@ test("the card says in words and in colour whether the hub works, waits, is late
   }
   assert.deepEqual(bodyOf(await draw({}, session("working", { say: null }))), ["s-working", body("[hub]Working", "", "for <b>12</b> min")], "nothing said and no message waits: the state and its time alone");
   // Late over a message (its time is `since`), the card counts what waits and never writes the message's subject. Another overdue thing, and the
-  // error an API gave, stand in their own words, and the messages under them once they are old enough for the page's banner.
+  // error an API gave, stand in their own words, and the messages under them once they are 3 minutes old.
   const counted = "2 worker messages are not handled yet (N4)", N4 = lag.hub, one = { count: 1, items: {}, oldestAt: ago(6) }, fresh = { ...N4, count: 1, oldestAt: ago(1) };
   for (const [lang, state, said, since, hub, ...lines] of [
     ["en", "stalled", "N4: verified", 6, N4, counted], ["en", "stalled", "N4: verified · API Error: 529", 6, N4, "API Error: 529", en], ["en", "stalled", "Q1: page answer", 8, N4, "Q1: page answer", en],
@@ -169,10 +169,12 @@ test("a hub that does not answer is the first to-do: for how long and why, what 
   assert.deepEqual([rows(stale).length, next(stale)[1]], [1, "1"], "the stalled hub does not turn a closed terminal prompt into a second task");
   const asks = await draw({ ask: "Approve N3 first" }, stalled());
   assert.deepEqual([rows(asks).length, count(rows(asks)[1], '<div class="q">Approve N3 first</div>'), next(asks)[1]], [2, 1, "2"], "what the hub asks for without a row of its own still stands");
-  for (const [why, state, live] of [["late", {}, session("late")], ["waiting", {}, session("waiting")], ["working", {}, session("working")], ["a sync that stopped", {}, { ...stalled(), at: ago(20) }], ["closed", { closed: true }, stalled()], ["the Claude app", { runtime: "claude-app" }, { hubSession: null }]]) {
+  for (const [why, state, live] of [["late", {}, session("late")], ["waiting", {}, session("waiting")], ["working", {}, session("working")], ["closed", { closed: true }, stalled()], ["the Claude app", { runtime: "claude-app" }, { hubSession: null }]]) {
     const html = await draw(state, live);
     assert.deepEqual([rows(html), next(html)], [[], []], why);
   }
+  const lost = rows(await draw({}, { ...stalled(), at: ago(20) }));
+  assert.ok(lost.length === 1 && lost[0].includes("<b>SYNC</b>"), "a sync that stopped: the one to-do is about the sync, and says nothing of a session it no longer reads");
 });
 
 // The page's own words for a hub that stands at a prompt: the ticket's title by the kind of the prompt, and what helps.
@@ -224,11 +226,13 @@ test("the ticket of a hub at a prompt goes by itself, and no other state has one
     assert.deepEqual([listed(p.html()).length, nextOf(p.html()), p.html().includes('<div class="rn">')], [0, [], true], `${file}: answered, in the next reading`);
     const plain = body("[wait]Waiting", "Reading the review of N3", "for <b>12</b> min");
     for (const [why, live, state, card] of [["a hub that rests, as an older live.js has a prompt too", session("waiting"), {}, plain], ["a cause this page does not know", session("waiting", { cause: "nap" }), {}, plain],
-      ["a sync that stopped", { ...PROMPT(), at: ago(20) }, {}], ["closed", PROMPT(), { closed: true }], ["the Claude app", { hubSession: null }, { runtime: "claude-app" }]]) {
+      ["closed", PROMPT(), { closed: true }], ["the Claude app", { hubSession: null }, { runtime: "claude-app" }]]) {
       const html = (await page.draw(file, { state: { ...STATE, ...state }, live: { ...LIVE, ...live }, now: NOW })).html();
       assert.deepEqual([listed(html), nextOf(html)], [[], []], `${file}: ${why}`);
       if (card) assert.equal(bodyOf(html)[1], card, `${file}: ${why}`);
     }
+    const lost = listed((await page.draw(file, { state: STATE, live: { ...LIVE, ...PROMPT(), at: ago(20) }, now: NOW })).html());
+    assert.ok(lost.length === 1 && lost[0].includes("<b>SYNC</b>"), `${file}: a sync that stopped has its own to-do in place of the prompt's`);
   }
 });
 
@@ -351,16 +355,17 @@ test("with no session to trust the card shows what state.js holds, with no durat
 const noSummary = html => html.replace(/<button type="button" class="sm-b[^"]*" data-sum[^>]*>.*?<\/button>/g, "");
 
 test("a live.js of an older sync draws no card and a list without a trunk, and a closed hub has neither", async () => {
-  const banner = /2 worker messages are not yet in the hub/;
+  const counted = /HUB: 2 unhandled messages · oldest 6 min ago/;
   const before = await draw({}, lag);
   assert.equal(noSettings(before), await draw({}, lag, { file: path.join(__dirname, "..", "skills", "hub", "templates", "dashboard.html") }), "Stable's page draws the same");
   assert.match(before, /<div class="sec-b"><div class="wn"><p class="wn-h">Workers 5<span>.*?<\/span><\/p><div class="wn-row /);
   assert.equal(listOf(before)[1], "Workers 5<span>0 working · 2 waiting · 3 unknown</span>");
-  assert.match(before, banner);
-  assert.doesNotMatch(await draw({}, { ...lag, ...session("late") }), banner, "the card names them");
+  assert.match(before, counted);
+  assert.doesNotMatch(await draw({}, { ...lag, ...session("late") }), counted, "the card names them, and the header has the hub's state");
   const app = await draw({ runtime: "claude-app" }, { ...lag, hubSession: null });
-  assert.match(app, banner, "a card that does not know the hub's state leaves it");
-  assert.doesNotMatch(app, /hb-woke/, "and does not name them too");
+  assert.match(app, counted, "the header, where the page does not know the hub's state");
+  assert.match(cardOf(app), /<div class="hb-say whole">2 worker messages not handled yet \(N4\) · oldest 6 min ago<\/div>/, "and the card");
+  assert.doesNotMatch(app, /hb-woke/, "which names them once");
   assert.doesNotMatch(await draw({ closed: true }, session("working")), /class="tk hb|HUB working|class="wn/, "the last live.js of a closed hub still says that it works");
 });
 
@@ -818,7 +823,9 @@ test("what state.js and live.js say is text on the card, the list and the summar
 
 test("dashboard.md says what the card, the list and the header show and that the hub writes nothing for it, and SKILL.md where waiting messages show", () => {
   const doc = fs.readFileSync(path.join(HUB, "references", "dashboard.md"), "utf8"), rowOf = start => doc.split("\n").find(l => l.startsWith("| " + start)) || "", row = rowOf("**HUB card**");
-  assert.match(row, /The header says the same state, in place of how long ago you last wrote `state\.js` \(the first row\), and in amber while your session works and you have written nothing for over 30 minutes/);
+  assert.match(row, /The header says the same state, in place of how long ago you last wrote `state\.js` \(the first row\), and in its amber only while your session works\./);
+  assert.match(row, /it says what `state\.js` holds: .*; and, as the header does, worker messages unhandled for 3 minutes\./);
+  assert.match(rowOf("**`state.js` cannot be read, or the sync stopped**"), /to-dos in this order.*take no answer and leave by themselves.*\| nothing: /);
   for (const words of ["how many work and how many wait", "a permission prompt comes first, in red", "The id opens that worker's session", "`claude://`"]) assert.ok(rowOf("**Workers**").includes(words), words);
   assert.match(rowOf("**Summary**"), /a stub with a dot for each PR item, filled for each merged one.*when you last wrote `state\.js`.*the first of them in bold.*decided alone.*\| `summary`/);
   assert.doesNotMatch(doc, /\*\*(Working now|Worker activity|Open session)\*\*|with `ask` while/);
@@ -837,8 +844,8 @@ test("dashboard.md says what the card, the list and the header show and that the
   assert.match(rowOf("**Flow**"), /`flowSummary`.*a band for each lane.*how many of its PRs are merged.*stays at the top.*badge.*PR link, walkthrough and task spec/);
   const skill = fs.readFileSync(path.join(HUB, "SKILL.md"), "utf8");
   assert.match(skill, /\n- When you do not answer .*first to-do.*one macOS notification/, "what the developer sees then");
-  assert.match(skill, /"hub not updated", and once it is 3 minutes old the HUB card names it \(a banner does where the page does not know what your session does\)/);
-  assert.doesNotMatch(skill, /with a banner once it is 3 minutes old/);
+  assert.match(skill, /"hub not updated", and once it is 3 minutes old the HUB card names it \(the header too, where the page does not know what your session does\)/);
+  assert.doesNotMatch(skill, /\bbanner\b/);
 });
 
 for (const [channel, file] of [["Stable", path.resolve("skills/hub/templates/dashboard.html")], ["Canary", PAGE]]) {
