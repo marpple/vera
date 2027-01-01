@@ -62,7 +62,7 @@ function data(hub, needs) {
   if (pages.length) all.there = Object.fromEntries(pages.map(name => [name, fs.existsSync(path.join(hub, name))]));
   return JSON.stringify(all).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
-// The questions of a start: in start-page.json, and after the developer answered in the chat in start-page.chat.json alone (startsteps.cjs --chat), which the page only shows.
+// The questions of a start: in start-page.json, and after the developer answered in the chat in start-page.chat.json alone (startsteps.cjs --chat). The page then takes no answer to them, and can still take the approval of the work plan, which goes to sync.cjs.
 const asks = hub => ["start-page.json", "start-page.chat.json"].find(name => fs.existsSync(path.join(hub, name))) || "start-page.json";
 // What a start asks and shows, as its own script reads it. That script is there only with the page that needs it.
 function starting(hub) {

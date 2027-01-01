@@ -74,7 +74,7 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
    This recording happens exactly once per hub folder: on a new hub, or on an upgrade whose `hubWorktree` was ""; a resume never records, except when it moves the tree to another workspace ([handover.md](handover.md), "When the hub's workspace changes").
 
-   **The start page.** What was answered there fills `autonomy`, the worker agent, `workerCap` and `approvals`, and the page is built once more: [start-page.md](start-page.md), "After the start". A folder without `start-page.json` has no page to build.
+   **The start page.** What was answered there fills `autonomy`, the worker agent, `workerCap` and `approvals`, and the page is built once more: [start-page.md](start-page.md), "After the start". A folder without `start-page.json` and `start-page.chat.json` has no page to build.
 
    **The base branch.** `baseBranch` is the repo's default branch (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`), unless the repo's rule documents send pull requests to another branch, such as `develop` beside a default `main`: then that one. Do not ask the developer about it. It is the `base` of every item that is not stacked.
 

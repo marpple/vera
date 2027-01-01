@@ -141,12 +141,13 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     const chat = made(); await chat.page(); chat.run("startsteps.cjs", "--chat"); runs(chat); is(await open(chat, { of }), "started", false, 1);
   });
 
-  it("once the hub runs the page promises no issue, since it may be taken back in the chat, and shows the link of each that was filed, however the start went on", async t => {
+  it("once the page takes no answer it promises no issue, since it may be taken back in the chat, and shows the link of each that was filed, however the start went on", async t => {
     for (const how of ["page", "chat"]) {
       const h = start(t, root, lang), night = h.closed("night", [0, 0, 3]); h.ask(); const at = await h.page(), [a, b, c] = h.left().map(e => e.id), n = [a, b, c].map(at.n), say = (id, k) => h.note([{ id, ask: "?", answer: O[k].name }]); assert.ok(text(at.li(n[0])).includes(S.after) && text(at.li(n[1])).includes(S.after));
       if (how === "page") { await at.press(n[2], "pick", 0); await finish(at, h); h.run("startsteps.cjs", "--take"); } else { h.run("startsteps.cjs", "--chat"); say(c, 0); } say(b, 2); assert.ok(h.lines().at(-1).includes(`"${O[2].name}". ${S.chat}`), "taken back in the chat");
-      h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); const look = async () => { const now = await open(h, { of: { state: { lang }, live: {} } }); return n.map(i => now.li(i)); }, now = await look(); assert.ok(now.every(li => !text(li).includes(S.after) && !/data-do=/.test(li)), how);
-      const report = JSON.parse(fs.readFileSync(night.at("report.json"), "utf8")); for (const i of [0, 2]) report.followUps[i].issue = `https://x.test/${i}`; fs.writeFileSync(night.at("report.json"), JSON.stringify(report)); assert.deepEqual((await look()).map(li => li.match(/<a href="(.*?)">/)?.[1]), ["https://x.test/0", undefined, "https://x.test/2"], how);
+      const look = async of => { const now = await open(h, { of }); return n.map(i => now.li(i)); }, no = async of => assert.ok((await look(of)).every(li => !text(li).includes(S.after) && !/data-do=/.test(li)), `${how}, ${of ? "the hub runs" : "before state.js"}`), runs = { state: { lang }, live: {} };
+      h.run("startserve.cjs", "--stop"); await no(); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); await no(runs);
+      const report = JSON.parse(fs.readFileSync(night.at("report.json"), "utf8")); for (const i of [0, 2]) report.followUps[i].issue = `https://x.test/${i}`; fs.writeFileSync(night.at("report.json"), JSON.stringify(report)); assert.deepEqual((await look(runs)).map(li => li.match(/<a href="(.*?)">/)?.[1]), ["https://x.test/0", undefined, "https://x.test/2"], how);
     }
   });
 

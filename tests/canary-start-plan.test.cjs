@@ -63,6 +63,11 @@ async function started(t, root, lang) {
 for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entries(SAID)) {
   const it = (title, fn) => test(`${name}, ${lang}: ${title}`, fn);
 
+  it("after a start by the chat the page that is built from its questions takes no answer to them, and still takes the approval of the plan", async t => {
+    const h = only(t, root, lang, { questions: [question("built", "made")] }); fs.writeFileSync(h.at("spec.md"), "# Night\n"); h.run("startsteps.cjs", "--chat"); assert.ok(!fs.existsSync(h.at("start-page.json")) && fs.existsSync(h.at("start-page.chat.json")));
+    const at = await shown(h, { state: state() }); assert.deepEqual([at.p.run("mode()"), plan(at).ways.map(w => w[0]), [...at.p.html().matchAll(/data-do="(\w+)"/g)].map(m => m[1])], ["started", ["go", "change"], ["plan", "plan"]]);
+  });
+
   it("while PLAN is open at Low and Very low the page shows every pull request once, which ones start at once and what the others wait for, and how many work at a time", async t => {
     const h = only(t, root, lang);
     for (const autonomy of ["low", "very-low", undefined]) {
