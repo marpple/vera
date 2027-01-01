@@ -7,17 +7,22 @@
 //
 //   node tools/sandbox-run.cjs prepare --commit <sha> --sandbox <dir> --name <slug> [--canary] [--dir <frozen copy>] [--root <dir>]
 //     Checks that the commit exists, is pushed (a remote branch holds it) and holds the plugin, that <slug> has no hub
-//     folder yet, and that the sandbox's .claude/settings.local.json can be read. Then it makes the frozen copy,
+//     folder of either channel and no seed's record yet, as `seed` does, and that the sandbox's
+//     .claude/settings.local.json can be read. Then it makes the frozen copy,
 //     `git worktree add --detach <dir> <sha>` (by default under the temp folder; one that already stands at the commit is
 //     used again), turns both installed plugins off in that settings file, keeping every other key, and prints the lines
 //     to type. The hub folder is <root>/_hub/<slug>, or <root>/_hub-canary/<slug> with --canary; <root> is the folder
 //     Orca keeps the sandbox's worktrees under, by default the parent of <dir>: give --root for a checkout elsewhere.
 //     Where <dir> is a linked worktree of the sandbox (an Orca workspace), the cleanup it prints names the sandbox's main
 //     clone and the workspace's branch, so that it still works once the workspace is removed.
+//     A name that only `seed` refuses, for its form or for a command or a branch the sandbox had at the last fetch, it
+//     takes, and says so above the lines: a run from the first message can use it.
+//     The lines it prints name this file by its full path, so they run from any folder. Only where this file is the
+//     frozen copy's own does the cleanup not: it has to run at the root of another checkout, and the output says so.
 //   node tools/sandbox-run.cjs name --sandbox <dir> [--like <command>] [--root <dir>]
-//     Prints the first name of the list below that the sandbox has no command, no branch and no hub folder for. With
-//     --like, a second line names the existing command to model the feature on. It reads the checkout as it stands and
-//     fetches nothing: when the checkout is behind its upstream as last fetched, it says so on stderr.
+//     Prints the first name of the list below that the sandbox has no command, no branch, no hub folder and no seed's
+//     record for. With --like, a second line names the existing command to model the feature on. It reads the checkout
+//     as it stands and fetches nothing: when the checkout is behind its upstream as last fetched, it says so on stderr.
 //   node tools/sandbox-run.cjs wait --hub <hub folder> --for <condition> [--timeout <seconds>] [--every <seconds>]
 //     Reads the hub folder every 5 s (--every) and exits 0 with an `ok:` line once the condition holds, 1 with a
 //     `timeout:` line after 1800 s (--timeout). Conditions:
@@ -71,7 +76,8 @@
 //     be a session that coordinates another Run: the Run binds to it until the hub's `run-use` takes it), the worker's
 //     workspace, and the worker, a real session that is told the work is done and reports it, so that the hub's `send`
 //     reaches a worker that holds the spec. It needs `orca` and `gh`, and the network: the other subcommands need neither.
-//     It writes <root>/_hub-seeds/<command>.json before it makes anything, with all it is about to make.
+//     It writes <root>/_hub-seeds/<command>.json before it makes anything, with all it is about to make, and prints the
+//     cleanup with that <root>, by the full path of this file.
 //   node tools/sandbox-run.cjs clean --sandbox <dir> --seed <command> [--root <dir>] [--yes] [--even-live]
 //     Removes what that record names, and only that: it closes the pull request when it is open and its branch is the
 //     seed's, deletes the branch on GitHub and here, removes the worker's workspace, the hub folder and the record.
@@ -88,10 +94,10 @@ const { execFileSync } = require("node:child_process");
 const { run } = require("../skills/hub/scripts/statefile.cjs");
 
 // The sandbox's commands are throwaway features: a run asks the hub for one more, and nothing uses them afterwards.
-// So a name only has to be free there. Plural nouns, as the notes CLI names its commands.
+// So a name only has to be free there. Plural nouns, as the notes CLI names its commands, of at most the 10 letters `seed` takes.
 const CANDIDATES = ["bookmarks", "reminders", "labels", "drafts", "folders", "shortcuts", "templates", "checklists", "snippets",
   "highlights", "favorites", "journals", "digests", "streaks", "badges", "quotes", "outlines", "footnotes", "aliases", "macros",
-  "mentions", "stickers", "ratings", "backlinks", "attachments", "citations", "glossaries", "timelines", "summaries", "previews"];
+  "mentions", "stickers", "ratings", "backlinks", "citations", "glossaries", "timelines", "summaries", "previews"];
 // What `evidence` copies when the hub folder holds it.
 const KEPT = ["state.js", "live.js", "spec.md", "specs", "answers", "decisions", "talks", "reviews", "walkthroughs", "walk-feedback", "report.md", "sync.log"];
 // And the copies of state.js the hub keeps as the last good ones: state.good.js, state.good.<n>.js.
@@ -127,6 +133,20 @@ const exists = (p) => { try { fs.lstatSync(p); return true; } catch { return fal
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 const oneLine = (v, max = 120) => String(v).replace(/\s+/g, " ").trim().slice(0, max);
 const quote = (p) => `'${String(p).replaceAll("'", `'\\''`)}'`;
+
+// This tool as a printed line names it, so that the line runs in whatever folder it is typed.
+const SELF = `node ${quote(__filename)}`;
+// What already stands under a name: a hub folder of either channel, or the record of a seed. Every step that takes a name looks here.
+const takenBy = (root, name) => [path.join(root, "_hub", name), path.join(root, "_hub-canary", name), path.join(root, "_hub-seeds", `${name}.json`)].find(exists);
+// Why `seed` refuses a name beside that, or "": its form, or a command or a branch of the sandbox as last fetched. `prepare`
+// says it and goes on, since a run from the first message can take such a name.
+const COMMAND = /^[a-z]{3,10}$/;
+const formOf = (name) => (COMMAND.test(name) ? "" : `${oneLine(name, 60)} is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name`);
+function heldIn(sandbox, name) {
+  if (gitOk(sandbox, "cat-file", "-e", `origin/main:src/commands/${name}.js`)) return `the sandbox has a command ${name} already`;
+  const branch = `feat/notes-${name}`;
+  return git(sandbox, "branch", "-a", "--list", branch, `origin/${branch}`) ? `the sandbox has a branch ${branch} already` : "";
+}
 
 function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -194,8 +214,8 @@ function prepare(o, repo) {
   const manifest = path.posix.join(c.plugin, ".claude-plugin/plugin.json");
   if (!gitOk(repo, "cat-file", "-e", `${sha}:${manifest}`)) refuse(`${sha} holds no ${manifest}`);
   const { sandbox, root } = sandboxOf(o);
-  const hub = path.join(root, c.hubs, o.name);
-  if (exists(hub)) refuse(`${hub} exists already: take another name, or clean the earlier run up first`);
+  const hub = path.join(root, c.hubs, o.name), taken = takenBy(root, o.name);
+  if (taken) refuse(`${taken} exists already: take another name, or clean the earlier run up first`);
   const settingsFile = path.join(sandbox, ".claude", "settings.local.json");
   let settings = {};
   if (exists(settingsFile)) {
@@ -217,12 +237,16 @@ function prepare(o, repo) {
   let branch = "";
   if (main) try { branch = git(sandbox, "symbolic-ref", "-q", "--short", "HEAD"); } catch {}
   if (["main", "master"].includes(branch)) branch = "";
-  const cleanup = `  node tools/sandbox-run.cjs clean --sandbox ${quote(main || sandbox)} --hub ${quote(hub)} --frozen ${quote(frozen)}`;
+  // `clean` refuses to remove the copy it runs from: run from the frozen copy, this tool cannot name itself for it.
+  const inside = real(frozen) === real(path.join(__dirname, "..")), clone = o.repo === undefined ? "" : ` --repo ${quote(repo)}`;
+  const unseedable = formOf(o.name) || (gitOk(sandbox, "rev-parse", "--git-dir") ? heldIn(sandbox, o.name) : "");
+  const cleanup = `  ${inside ? "node tools/sandbox-run.cjs" : SELF} clean --sandbox ${quote(main || sandbox)} --hub ${quote(hub)} --frozen ${quote(frozen)}${clone}`;
   console.log([
     `commit: ${sha}`,
     `frozen copy: ${frozen}${standing ? " (it stood there already)" : ""}`,
     `settings: ${settingsFile} turns vera@mco and vera-canary@mco off`,
     `hub folder: ${hub}`,
+    ...(unseedable ? [`note: a run from the first message can use this name, \`seed\` refuses it: ${unseedable}`] : []),
     "",
     "In a terminal of the sandbox, type:",
     `  cd ${quote(sandbox)}`,
@@ -233,13 +257,14 @@ function prepare(o, repo) {
     'tests/AGENTS.md, "Trying a change in a real hub", says how to link the skill for that case.',
     "",
     "Afterwards:",
-    `  node tools/sandbox-run.cjs evidence --hub ${quote(hub)} --commit ${sha}${o.canary ? " --canary" : ""}`,
+    `  ${SELF} evidence --hub ${quote(hub)} --commit ${sha}${o.canary ? " --canary" : ""}${clone}`,
     cleanup,
     ...(main ? [
       ...(branch ? [`${cleanup} --branch ${quote(branch)}`] : []),
       `${sandbox} is a linked worktree of ${main}, so the cleanup names that clone: it works before and after the workspace is removed.`,
       ...(branch ? [`The second line also deletes the workspace's branch ${branch}: it is refused, and removes nothing, while a worktree still holds that branch.`] : []),
     ] : []),
+    `${inside ? "Run the cleanup at the root of another checkout of this repository" : `The cleanup runs from any folder, with the tool of ${path.join(__dirname, "..")}. If that checkout is gone, run it with the tool of another one`}, never with the frozen copy's own tool, which refuses to remove the copy it runs from.`,
   ].join("\n"));
   return 0;
 }
@@ -254,9 +279,9 @@ function name(o) {
   if (o.like !== undefined && !taken.includes(o.like.toLowerCase())) refuse(`the sandbox has no command ${oneLine(o.like, 60)} in src/commands/`);
   let branches = "";
   try { branches = git(sandbox, "branch", "-a", "--format=%(refname:short)").toLowerCase(); } catch {}
-  // A name is taken by a command, by a branch that holds it as a word, and by a hub folder of either channel.
+  // A name is taken by a command, by a branch that holds it as a word, and by what stands under it.
   const free = CANDIDATES.find((n) => !taken.includes(n) && !new RegExp(`(^|[^a-z0-9])${n}([^a-z0-9]|$)`, "m").test(branches)
-    && !exists(path.join(root, "_hub", n)) && !exists(path.join(root, "_hub-canary", n)));
+    && !takenBy(root, n));
   if (!free) refuse(`every name of the list is taken in ${sandbox}: add names to CANDIDATES in tools/sandbox-run.cjs`);
   // No fetch here: the tool does not touch the network. What the last fetch brought is enough to say that the checkout is old.
   let behind = 0;
@@ -601,18 +626,19 @@ async function seed(o, repo) {
   const point = o._[0];
   if (!point || !o.sandbox || !o.name) return null;
   if (!POINTS.includes(point)) refuse(`${oneLine(point, 40)} is no point: ${POINTS.join(", ")}`);
-  if (!/^[a-z]{3,10}$/.test(o.name)) refuse(`${oneLine(o.name, 60)} is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name`);
+  if (formOf(o.name)) refuse(formOf(o.name));
   if (!o.from) refuse("name the terminal the Run is made as, --from <terminal handle>: a terminal of the sandbox that runs no hub, never the session of a hub");
   const fixture = fixtureOf(point), cap = fixture.captured;
   const { sandbox, root } = sandboxOf(o);
   const hub = path.join(root, "_hub", o.name), record = path.join(root, "_hub-seeds", `${o.name}.json`);
   const scripts = path.join(repo, "skills", "hub", "scripts");
   if (!exists(path.join(scripts, "statecheck.cjs"))) refuse(`${repo} holds no skills/hub/scripts: name the copy under test with --repo`);
-  for (const p of [hub, path.join(root, "_hub-canary", o.name), record]) if (exists(p)) refuse(`${p} exists already: take another name, or clean the earlier seed up first`);
+  const taken = takenBy(root, o.name);
+  if (taken) refuse(`${taken} exists already: take another name, or clean the earlier seed up first`);
   const main = mainCloneOf(sandbox) || sandbox, branch = `feat/notes-${o.name}`;
   try { git(sandbox, "fetch", "origin"); } catch (e) { refuse(`git fetch origin failed in ${sandbox}: ${said(e)}`); }
-  if (gitOk(sandbox, "cat-file", "-e", `origin/main:src/commands/${o.name}.js`)) refuse(`the sandbox has a command ${o.name} already`);
-  if (git(sandbox, "branch", "-a", "--list", branch, `origin/${branch}`)) refuse(`the sandbox has a branch ${branch} already`);
+  const held = heldIn(sandbox, o.name);
+  if (held) refuse(held);
   let slug, repoId, row;
   try {
     slug = tool("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], sandbox);
@@ -743,14 +769,14 @@ async function seed(o, repo) {
   say(`statecheck ${checked.split("\n")[0]}`);
   keep({ done: new Date().toISOString() });
   console.log([`seeded: ${point} at ${hub}`, "", `Close the terminal ${o.from} first: it holds the Run, and a hub that resumes beside it tells the developer that an earlier session is still open.`, "", "Then, in a terminal of the sandbox, type:", `  cd ${quote(sandbox)}`, `  claude --plugin-dir ${quote(repo)}`, `  /vera:hub ${o.name}`, "",
-    "Afterwards:", `  node tools/sandbox-run.cjs clean --sandbox ${quote(main)} --seed ${o.name} --yes`].join("\n"));
+    "Afterwards:", `  ${SELF} clean --sandbox ${quote(main)} --seed ${o.name} --root ${quote(root)} --yes`].join("\n"));
   return 0;
 }
 
 // What a seed made, by its record, and nothing that record does not name.
 function cleanSeed(o) {
   const { sandbox, root } = sandboxOf(o);
-  if (!/^[a-z]{3,10}$/.test(o.seed)) refuse(`${oneLine(o.seed, 60)} is no command name`);
+  if (!COMMAND.test(o.seed)) refuse(`${oneLine(o.seed, 60)} is no command name`);
   const record = path.join(root, "_hub-seeds", `${o.seed}.json`);
   let made;
   try { made = JSON.parse(fs.readFileSync(record, "utf8")); } catch { refuse(`no seed ${o.seed} was made here: ${record} is not there, and this tool removes only what its record names`); }

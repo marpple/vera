@@ -47,6 +47,10 @@ function plugin(t) {
   return { dir, repo, pushed, local: git(repo, "rev-parse", "HEAD") };
 }
 
+// The line of a command the tool printed, and what it does when it is typed as it stands, in the folder `cwd`.
+const printed = (out, command) => { const l = out.split("\n").filter((x) => /^ {2}node /.test(x) && x.includes(` ${command} `)); assert.ok(l.length, `no ${command} line:\n${out}`); return l[0].trim(); };
+const type = (line, cwd, env = process.env) => spawnSync("/bin/sh", ["-c", line], { cwd, env, encoding: "utf8" });
+
 // A sandbox checkout under a root of its own, with the commands named.
 function sandbox(t, commands = ["add", "list", "tags"]) {
   const rootDir = temp(t, "root"), dir = path.join(rootDir, "run-1");
@@ -90,8 +94,8 @@ test("prepare freezes the pushed commit, turns both installs off and prints the 
     { permissions: { allow: ["Bash(ls:*)"] }, enabledPlugins: { "other@mco": true, "vera@mco": false, "vera-canary@mco": false } });
   const hub = path.join(s.root, "_hub", "bookmarks");
   for (const line of [`commit: ${p.pushed}`, `hub folder: ${hub}`, `  cd '${s.dir}'`, `  claude --plugin-dir '${frozen}'`, "  /vera:hub bookmarks",
-    `  node tools/sandbox-run.cjs evidence --hub '${hub}' --commit ${p.pushed}`,
-    `  node tools/sandbox-run.cjs clean --sandbox '${s.dir}' --hub '${hub}' --frozen '${frozen}'`])
+    `  node '${script}' evidence --hub '${hub}' --commit ${p.pushed} --repo '${p.repo}'`,
+    `  node '${script}' clean --sandbox '${s.dir}' --hub '${hub}' --frozen '${frozen}' --repo '${p.repo}'`])
     assert.ok(r.stdout.split("\n").includes(line), `prepare does not print: ${line}\n${r.stdout}`);
   assert.ok(!fs.existsSync(hub), "prepare makes no hub folder: the hub does");
 
@@ -137,6 +141,43 @@ test("prepare refuses before it changes anything", (t) => {
   const taken = prepare("--commit", p.pushed, "--name", "drafts");
   assert.strictEqual(taken.status, 2);
   assert.match(taken.stderr, /^refused: .*frozen exists already and is no worktree/);
+});
+
+test("prepare and name take no name that seed refuses for what stands under it: a hub folder of either channel, or a seed's record", (t) => {
+  const p = plugin(t), s = sandbox(t), frozen = path.join(p.dir, "frozen");
+  for (const taken of ["_hub/bookmarks/state.js", "_hub-canary/bookmarks/state.js", "_hub-seeds/bookmarks.json"]) {
+    write(path.join(s.root, taken), "{}\n");
+    const at = path.join(s.root, taken.replace("/state.js", ""));
+    const seed = run("seed", "decided", "--repo", root, "--sandbox", s.dir, "--name", "bookmarks", "--from", "term_1");
+    assert.ok(seed.stderr.startsWith(`refused: ${at} exists already`), seed.stderr);
+    for (const more of [[], ["--canary"]]) {
+      const r = run("prepare", "--repo", p.repo, "--commit", p.pushed, "--sandbox", s.dir, "--name", "bookmarks", "--dir", frozen, ...more);
+      assert.strictEqual(r.status, 2, `prepare ${more} takes a name that ${taken} has`);
+      assert.strictEqual(r.stderr, `refused: ${at} exists already: take another name, or clean the earlier run up first\n`);
+      assert.ok(!fs.existsSync(frozen) && !fs.existsSync(path.join(s.dir, ".claude")), "something was written");
+    }
+    assert.strictEqual(run("name", "--sandbox", s.dir).stdout, `${CANDIDATES[1]}\n`, `name prints a name that ${taken} has`);
+    fs.rmSync(path.join(s.root, taken.split("/")[0]), { recursive: true });
+  }
+  // And each name of the list has the form seed asks of a command.
+  assert.deepStrictEqual(CANDIDATES.filter((n) => !/^[a-z]{3,10}$/.test(n)), []);
+});
+
+test("prepare says that seed will not take a name for its form, a command or a branch, before the lines to type, and takes it for a run from the first message", (t) => {
+  const p = plugin(t), s = sandbox(t), frozen = path.join(p.dir, "frozen");
+  git(s.root, "init", "-q", "--bare", "remote.git"); git(s.dir, "remote", "add", "origin", path.join(s.root, "remote.git"));
+  git(s.dir, "push", "-q", "origin", "main", "main:refs/heads/feat/notes-drafts");
+  git(s.dir, "branch", "feat/notes-labels");
+  const prepare = (name) => run("prepare", "--repo", p.repo, "--commit", p.pushed, "--sandbox", s.dir, "--name", name, "--dir", frozen);
+  for (const [name, why] of [["tags", "the sandbox has a command tags already"], ["labels", "the sandbox has a branch feat/notes-labels already"], ["drafts", "the sandbox has a branch feat/notes-drafts already"],
+    ["attachments", "attachments is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name"], ["bookmarks-2", "bookmarks-2 is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name"]]) {
+    const r = prepare(name);
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes(`\nnote: a run from the first message can use this name, \`seed\` refuses it: ${why}\n\nIn a terminal of the sandbox, type:\n`), `${name}:\n${r.stdout}`);
+    // What it says is what seed says, word for word.
+    assert.strictEqual(run("seed", "decided", "--repo", root, "--sandbox", s.dir, "--name", name, "--from", "term_1").stderr, `refused: ${why}\n`);
+  }
+  assert.ok(!prepare("bookmarks").stdout.includes("note:"), "a name that seed takes has a note");
 });
 
 test("name prints the first name the sandbox has no command, branch or hub folder for", (t) => {
@@ -394,7 +435,7 @@ test("prepare prints a cleanup for a sandbox that is a linked worktree, and clea
   const r = run("prepare", "--repo", p.repo, "--commit", p.pushed, "--sandbox", workspace, "--name", "bookmarks", "--dir", frozen);
   assert.strictEqual(r.status, 0, r.stderr);
   const hub = path.join(s.root, "_hub", "bookmarks");
-  const cleanup = `  node tools/sandbox-run.cjs clean --sandbox '${s.dir}' --hub '${hub}' --frozen '${frozen}'`;
+  const cleanup = `  node '${script}' clean --sandbox '${s.dir}' --hub '${hub}' --frozen '${frozen}' --repo '${p.repo}'`;
   for (const line of [`  cd '${workspace}'`, cleanup, `${cleanup} --branch 'devmarpple/bookmarks-run'`,
     `${workspace} is a linked worktree of ${s.dir}, so the cleanup names that clone: it works before and after the workspace is removed.`,
     "The second line also deletes the workspace's branch devmarpple/bookmarks-run: it is refused, and removes nothing, while a worktree still holds that branch."])
@@ -446,7 +487,37 @@ test("prepare prints a cleanup for a sandbox that is a linked worktree, and clea
   assert.ok(detached.stdout.includes(`clean --sandbox '${s.dir}' --hub '${path.join(s.root, "_hub", "labels")}'`) && !detached.stdout.includes("--branch"), detached.stdout);
   const plain = run("prepare", "--repo", p.repo, "--commit", p.pushed, "--sandbox", s.dir, "--name", "drafts", "--dir", path.join(p.dir, "frozen-2"));
   assert.strictEqual(plain.status, 0, plain.stderr);
-  assert.ok(plain.stdout.endsWith(`clean --sandbox '${s.dir}' --hub '${path.join(s.root, "_hub", "drafts")}' --frozen '${path.join(p.dir, "frozen-2")}'\n`), plain.stdout);
+  assert.ok(plain.stdout.includes(`clean --sandbox '${s.dir}' --hub '${path.join(s.root, "_hub", "drafts")}' --frozen '${path.join(p.dir, "frozen-2")}' --repo '${p.repo}'\nThe cleanup runs from any folder`), plain.stdout);
+});
+
+test("the evidence and the cleanup that prepare prints run as printed, from any folder, and it says from where when it runs in the frozen copy itself", (t) => {
+  // A clone that holds the tool, as Vera's own does: so the frozen copy holds it too, and a session stands in that copy.
+  const p = plugin(t), s = sandbox(t), frozen = path.join(p.dir, "frozen"), other = path.join(p.dir, "frozen-2");
+  for (const file of ["tools/sandbox-run.cjs", "skills/hub/scripts/statefile.cjs"]) write(path.join(p.repo, file), fs.readFileSync(path.join(root, file), "utf8"));
+  git(p.repo, "add", "-A"); git(p.repo, "commit", "-q", "-m", "Add the tool"); git(p.repo, "push", "-q", "origin", "main");
+  const sha = git(p.repo, "rev-parse", "HEAD"), hub = hubFolder(s.root, "bookmarks", { closed: true });
+  fs.renameSync(hub, `${hub}-later`);
+  const prepare = (from, dir, ...more) => spawnSync(process.execPath, [path.join(from, "tools/sandbox-run.cjs"), "prepare", "--commit", sha, "--sandbox", s.dir, "--name", "bookmarks", "--dir", dir, ...more], { encoding: "utf8" });
+  const own = prepare(p.repo, frozen), given = prepare(root, other, "--repo", p.repo), inside = prepare(frozen, frozen);
+  for (const r of [own, given, inside]) assert.strictEqual(r.status, 0, r.stderr);
+  fs.renameSync(`${hub}-later`, hub);
+  for (const [r, dir, cwds] of [[own, frozen, [frozen, s.dir, p.repo]], [given, other, [root, s.dir]], [inside, frozen, [p.repo]]]) for (const cwd of cwds) {
+    const c = type(printed(r.stdout, "clean"), cwd);
+    assert.strictEqual(c.status, 0, c.stderr);
+    assert.ok(c.stdout.startsWith(`would remove: the hub folder ${hub}\nwould remove: the frozen copy ${dir} (git worktree remove --force)\n`), c.stdout);
+    const e = type(`${printed(r.stdout, "evidence")} --out '${path.join(temp(t, "out"), "copy")}'`, cwd);
+    assert.strictEqual(e.status, 0, e.stderr);
+  }
+  // The refusal stands: the copy never removes itself, and what prepare prints says so, and where the line has to run.
+  const self = spawnSync(process.execPath, [path.join(frozen, "tools/sandbox-run.cjs"), "clean", "--sandbox", s.dir, "--hub", hub, "--frozen", frozen, "--yes"], { encoding: "utf8" });
+  assert.match(self.stderr, /^refused: .*frozen is the worktree this tool runs from\n$/);
+  assert.ok(fs.existsSync(hub) && fs.existsSync(frozen));
+  const never = "never with the frozen copy's own tool, which refuses to remove the copy it runs from.";
+  assert.ok(own.stdout.includes(`\nThe cleanup runs from any folder, with the tool of ${p.repo}. If that checkout is gone, run it with the tool of another one, ${never}\n`), own.stdout);
+  assert.ok(inside.stdout.includes(`\nRun the cleanup at the root of another checkout of this repository, ${never}\n`), inside.stdout);
+  const yes = type(`${printed(own.stdout, "clean")} --yes`, frozen);
+  assert.strictEqual(yes.status, 0, yes.stdout + yes.stderr);
+  assert.ok(!fs.existsSync(hub) && !fs.existsSync(frozen) && fs.existsSync(other) && fs.existsSync(s.dir));
 });
 
 test("clean refuses a path that is not the hub folder or the frozen copy, a live sync and an unmerged branch", (t) => {
@@ -796,7 +867,7 @@ else process.exit(1);`);
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   const hub = path.join(box.root, "_hub", "tulips"), record = path.join(box.root, "_hub-seeds", "tulips.json");
   assert.match(r.stdout, /statecheck ok: 1 item in 1 lane, 0 worker rows, 6 decisions\nseeded: decided at /);
-  for (const needle of ["Close the terminal term_scratch first: it holds the Run", `  claude --plugin-dir '${root}'`, "  /vera:hub tulips", `clean --sandbox '${box.dir}' --seed tulips --yes`])
+  for (const needle of ["Close the terminal term_scratch first: it holds the Run", `  claude --plugin-dir '${root}'`, "  /vera:hub tulips", `clean --sandbox '${box.dir}' --seed tulips --root '${box.root}' --yes`])
     assert.ok(r.stdout.includes(needle), `seed does not print: ${needle}`);
   assert.ok(fs.readFileSync(calls, "utf8").includes("orca orchestration run-create --objective notes tulips --from term_scratch --json\n"));
   // No session, no worker and no pull request for this point: Orca made the Run and nothing else.
@@ -812,6 +883,28 @@ else process.exit(1);`);
   const cleaned = spawnSync(process.execPath, [script, "clean", "--sandbox", box.dir, "--seed", "tulips", "--yes"], { encoding: "utf8", env });
   assert.strictEqual(cleaned.status, 0, cleaned.stdout + cleaned.stderr);
   assert.ok(!fs.existsSync(hub) && !fs.existsSync(record));
+});
+
+test("the cleanup that seed prints for an Orca workspace, or under a --root, runs as printed", (t) => {
+  // The main clone stands in one folder, and Orca keeps the workspace in another: the hub folders are beside the workspace.
+  for (const given of [false, true]) {
+    const box = sandbox(t), orca = temp(t, "orca"), bin = temp(t, "bin"), workspace = path.join(orca, "run-2"), top = given ? temp(t, "given") : orca;
+    git(box.root, "init", "-q", "--bare", "remote.git"); git(box.dir, "remote", "add", "origin", path.join(box.root, "remote.git")); git(box.dir, "push", "-q", "origin", "main");
+    git(box.dir, "worktree", "add", "-q", "-b", "devmarpple/run-2", workspace);
+    const stand = (name, body) => { write(path.join(bin, name), `#!${process.execPath}\nconst a = process.argv.slice(2);\n${body}\n`); fs.chmodSync(path.join(bin, name), 0o755); };
+    stand("orca", `console.log(JSON.stringify({ result: a[0] === "repo" ? { repos: [{ id: "repo-1", path: ${JSON.stringify(box.dir)} }] } : a[0] === "worktree" ? { worktrees: [{ path: ${JSON.stringify(workspace)}, displayName: "run two" }] } : { runId: "run_0a1b2c3d4e5f" } }));`);
+    stand("gh", `console.log(a[0] === "repo" ? "acme/sandbox" : "someone");`);
+    const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+    const r = spawnSync(process.execPath, [script, "seed", "decided", "--sandbox", workspace, "--name", "tulips", "--from", "term_scratch", ...(given ? ["--root", top] : [])], { encoding: "utf8", env });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    const made = [path.join(top, "_hub", "tulips"), path.join(top, "_hub-seeds", "tulips.json")];
+    assert.ok(made.every((m) => fs.existsSync(m)));
+    const c = type(printed(r.stdout, "clean"), root, env);
+    assert.strictEqual(c.status, 0, c.stderr);
+    assert.ok(made.every((m) => !fs.existsSync(m)) && fs.existsSync(workspace), c.stdout);
+    // The terminal that typed the lines stands in the workspace: there the line still finds the tool, and says that nothing is left.
+    assert.match(type(printed(r.stdout, "clean"), workspace, env).stderr, /^refused: no seed tulips was made here/);
+  }
 });
 
 for (const point of ["walk-waiting", "review-waiting"]) test(`seed ${point}, beside a stand-in orca and gh: the commit stays unpushed, no pull request is made, and the worker's ask is ${point === "walk-waiting" ? "the one state.js names" : "left unread for the hub"}`, (t) => {
