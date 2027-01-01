@@ -373,7 +373,7 @@ test("a plannotator that exits at once, or prints no address, gives failed: with
 // round's result file.
 test("a pid in open.json that is not this round's session is never ended, not even another Plannotator session", async () => {
   const ctx = setup();
-  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", "plannotator", "annotate", "/elsewhere/spec.md",
+  const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)", "plannotator", "annotate", "/elsewhere/spec.md",
     "--gate", "--json", "--result-file", "/elsewhere/spec-review/r1.json"], { stdio: "ignore" });
   leftover.push(other.pid);
   try {

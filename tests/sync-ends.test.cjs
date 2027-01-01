@@ -255,8 +255,7 @@ test("no test starts a sync.cjs with an environment that leaves VERA_TEST_PID ou
   assert.deepEqual(found, [], "start the environment with ...process.env, or give it VERA_TEST_PID: process.env.VERA_TEST_PID");
 });
 
-// specreview.test.cjs still has one, which its own cleanup ends but a signal does not.
 test("no test starts a process that waits without end and names no folder", () => {
-  const found = fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs") && name !== "specreview.test.cjs" && /"-e", "setInterval\(\(\) => \{\}, \d+\)"(?:\]|, "(?!\/))/.test(fs.readFileSync(path.join(__dirname, name), "utf8")));
+  const found = fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs") && /"-e", "setInterval\(\(\) => \{\}, \d+\)"(?:\]|, "(?!\/))/.test(fs.readFileSync(path.join(__dirname, name), "utf8")));
   assert.deepEqual(found, [], "let it wait with setTimeout, or name a folder of the test in its command");
 });
