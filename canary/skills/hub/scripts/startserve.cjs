@@ -13,7 +13,7 @@
 // What is asked, <hub>/start-page.json. The hub writes it, and nobody else changes it.
 //   lang, runtime   "ko" or "en"; "orca" or "claude-app", as in state.js
 //   questions       [{ id, group, name, ask, text, cells, options: [{ name, text }], recommend, why, words, bulk }], in the order they are asked, which is the order of their groups
-//     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two
+//     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two. An id with a number behind it, as "merge-2", is asked once more and follows every rule of its first form
 //     group         "settings" what every start settles, "made" whether what is made is right, "yours" a decision the developer judges themselves, "rest" one where the recommendation will do
 //     name          what the question is about, in one or two short words: it stands beside the number
 //     ask, text     the question, and what it is about in a sentence or two
@@ -54,6 +54,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const { writeTemp, rename } = require("./statefile.cjs");
 
 const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
+const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
 const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
 const CYCLE = Number(process.env.VERA_CYCLE_MS) || 5000, NOBODY = Number(process.env.VERA_START_NOBODY_MS) || 72 * 3600000; // the two are for the tests, as VERA_PORT is
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
@@ -105,12 +106,12 @@ function unlike(options, names) {
 // What is wrong with a question about the workers, or "": its options have to be the ones startcrew.cjs writes, and say of an agent what the facts on the same page say.
 function unstaffed(q, { facts, runtime, lang }) {
   const like = wanted => Array.isArray(q.options) && q.options.length === wanted.length && wanted.every((w, i) => isObj(q.options[i]) && Object.entries(w).every(([k, v]) => q.options[i][k] === v));
-  if (q.id === "worker-agent") {
+  if (first(q.id) === "worker-agent") {
     const all = Object.entries(AGENTS).map(([agent, name]) => ({ agent, name, state: standing(facts, runtime, agent) }));
     if (!like(all)) return `its options are not ${all.map(o => `"${o.name}" (${o.agent}, ${o.state})`).join(" and ")}, in this order and as the facts say`;
     return SHUT.includes(all.find(o => o.name === q.recommend)?.state) ? "recommend names an agent that cannot work" : "";
   }
-  if (q.id !== "worker-count" || !COUNTS[lang]) return "";
+  if (first(q.id) !== "worker-count" || !COUNTS[lang]) return "";
   const { auto, ...many } = COUNTS[lang], whole = v => Number.isInteger(v) && v > 0;
   if (!like([{ count: "auto", name: auto }, ...Object.entries(many).map(([n, name]) => ({ count: Number(n), name }))])) return `its options are not "${auto}" (auto) and "${many[1]}" (1) to "${many[5]}" (5), in this order`;
   if (!(q.now === null && q.carries === null || whole(q.now) && whole(q.carries) && q.now <= q.carries)) return "now and carries are neither two whole numbers, the first not above the second, nor both null";
@@ -127,9 +128,10 @@ function check(data) {
   data.questions.forEach((q, i) => {
     const named = isObj(q) && typeof q.id === "string" && /^[a-z0-9-]{1,40}$/.test(q.id), no = why => wrong.push(`question ${i + 1}${named ? ` (${q.id})` : ""}: ${why}`);
     if (!isObj(q)) return no("it is no object");
+    const kind = first(q.id), key = keyOf(q.id) || ALONE.includes(kind) ? kind : q.id; // of these one page holds one
     if (!named) no("id is not made of small letters, digits and hyphens");
-    else if (ids.has(q.id)) no("another question has its id");
-    ids.add(q.id);
+    else if (ids.has(key)) no("another question has its id");
+    ids.add(key);
     if (!GROUPS.includes(q.group)) no(`group is none of ${GROUPS.join(", ")}`);
     else if (GROUPS.indexOf(q.group) < GROUPS.indexOf(data.questions[i - 1]?.group)) no("its group stands over the one before it on the page");
     for (const key of ["name", "ask", "text"]) if (!said(q[key])) no(`${key} says nothing`);
@@ -137,16 +139,16 @@ function check(data) {
     const names = Array.isArray(q.options) ? q.options.map(o => isObj(o) && o.name) : [];
     if (!names.length || !names.every(said)) no("options holds no option, or one without a name");
     else if (new Set(names).size < names.length) no("two of its options have one name");
-    const wanted = q.id === "level" && LEVELS[data.lang], other = wanted && names.length && unlike(q.options, wanted);
+    const wanted = kind === "level" && LEVELS[data.lang], other = wanted && names.length && unlike(q.options, wanted);
     if (other) no(other);
-    if (q.id !== "level" && names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
-    const staff = unstaffed(q, data), idle = q.id === "worker-agent" && q.recommend === "" && !staff && q.options.every(o => SHUT.includes(o.state)); // idle: no agent can work
+    if (kind !== "level" && names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
+    const staff = unstaffed(q, data), idle = kind === "worker-agent" && q.recommend === "" && !staff && q.options.every(o => SHUT.includes(o.state)); // idle: no agent can work
     if (staff) no(staff);
     if (!idle && (!said(q.recommend) || !names.includes(q.recommend))) no("recommend names none of its options");
     if (!said(q.why)) no("why says nothing");
     for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
-    if ((ALONE.includes(q.id) || idle) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
-    if (q.id === "level" && q.words === true) no("words has to be false: a level takes no words");
+    if ((ALONE.includes(kind) || idle) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
+    if (kind === "level" && q.words === true) no("words has to be false: a level takes no words");
   });
   return wrong;
 }
@@ -204,10 +206,10 @@ function held(questions, given) {
   if (!Array.isArray(given) || given.length !== questions.length || of.some(x => x.length !== 2)) return { why: "missing" };
   const answers = [];
   for (const [{ id, options, recommend, words, bulk }, { open, option, by, text }] of of) {
-    const left = open === true, at = options.find(o => o.name === option && !(id === "worker-agent" && SHUT.includes(o.state))), value = VALUES[id];
+    const left = open === true, at = options.find(o => o.name === option && !(first(id) === "worker-agent" && SHUT.includes(o.state))), value = keyOf(id);
     if (left ? option !== undefined || by !== undefined : !at || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
     if (by === "bulk" && !bulk) return { why: "bulk", id };
-    if (id === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
+    if (first(id) === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
     if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
     answers.push(left ? { id, open, text } : { id, option, by, text, ...(value && { [value]: at[value] }) });
   }
@@ -328,6 +330,6 @@ function answered(ids) {
 }
 
 const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, VALUES, LEVELS, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
+if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
 else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();

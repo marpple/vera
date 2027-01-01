@@ -14,6 +14,7 @@ const TEXT = {
   en: { head: "## Answers from the start page", answer: "Answer:", by: { self: "The developer chose it.", recommended: "The developer took the recommendation for this question.", bulk: "The developer took the recommendation for several questions at once." }, open: "Not answered, so it is no yes.", shown: "Shown with it:", words: "Their words:" },
   ko: { head: "## 시작 화면의 답", answer: "답:", by: { self: "개발자가 직접 골랐습니다.", recommended: "개발자가 이 질문에 허브의 추천을 골랐습니다.", bulk: "개발자가 여러 질문에 허브의 추천을 한 번에 골랐습니다." }, open: "답하지 않았으므로 승낙이 아닙니다.", shown: "함께 보여 드린 값:", words: "덧붙인 말:" },
 };
+const FIX = (...lines) => `fix: correct these lines of spec.md first: ${lines.join("; ")}`;
 const SETTLED = "settled: spec.md holds every answer the start waits for";
 
 // A hub folder before its start, with spec.md, and the script over it.
@@ -64,12 +65,39 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(h.steps("--take").said, chat("What is built: built", "How much you check: level", "How the work runs: defaults"));
     assert.ok(h.lines().every(l => l.includes(", open): ") && l.includes(TEXT.en.open)) && !/`level: /.test(h.spec()), "nothing of it reads as an answer");
     fs.appendFileSync(h.at("spec.md"), '- S20 (built): "Right?" Answer: "Yes". In the chat.\n- S21 (defaults): "These?" Answer: "These". In the chat.\n- S22 (level): "How much?" Answer: "the usual". In the chat.\n');
-    assert.equal(h.where(), chat("How much you check: level"), "words that name none of the four levels set none");
+    assert.equal(h.where(), FIX("S22 (level) lacks its value, such as (`level: low`)", "S21 (defaults) lacks `Shown with it:` and its values"), "words that name none of the four levels set none");
+    fs.appendFileSync(h.at("spec.md"), '- S24 (defaults): "These?" Answer: "These". In the chat. Shown with it: "Reviewer: a fresh one"\n');
     fs.appendFileSync(h.at("spec.md"), '- S23 (level): "How much?" Answer: "Low" (`level: low`). In the chat.\n');
     assert.equal(h.where(), SETTLED);
     const none = folder(t, root, { questions: [question("built", "made")] });
     none.start(), await none.send();
     assert.equal(none.steps("--take").said, chat("How much you check: level"), "a page that never asked for the level has none either");
+  });
+
+  test(`${name}: a level skipped in the terminal is low by a line that says so, and one left open on the page is not`, async t => {
+    const h = folder(t, root), line = s => { fs.writeFileSync(h.at("spec.md"), `${SPEC}${s}\n`); return h.where(); }, ask = chat("What is built: built, default, days", "What a merge does: merge", "How much you check: level"), rest = chat("What is built: built, default, days", "What a merge does: merge");
+    h.steps("--chat");
+    for (const s of ['- S4 (level, open): "How much?" Not answered.', '- S4 (level, open): "How much?" Not answered. (`level: low`)', '- S4 (level, skipped): "How much?" Skipped in the chat, so it is (`level: high`).', '- S4 (merge-2, skipped): "Right?" Skipped.']) assert.equal(line(s), ask, s);
+    assert.equal(line('- S4 (level, skipped): "How much?" Skipped in the chat, so it is (`level: low`).'), rest);
+  });
+
+  test(`${name}: a line of the terminal without its agent, its number or the values of the defaults is named, and nothing goes on from it`, t => {
+    const h = folder(t, root, { questions: [level("en"), question("worker-x", "settings")] }), good = `${SPEC}- S4 (level): "How much?" Answer: "Low" (\`level: low\`). In the chat.\n- S5 (worker-x): "?" Answer: "This". In the chat.\n`, is = (lines, says) => { fs.writeFileSync(h.at("spec.md"), good + lines.join("\n") + "\n"); assert.equal(h.where(), says, lines.join()); };
+    h.steps("--chat");
+    is(['- S6 (worker-agent): "Which?" Answer: "Codex". In the chat. Their words: "(`agent: codex`)"', '- S7 (worker-count-2): "How many?" Answer: "7". In the chat.', '- S8 (defaults): "These?" Answer: "These". In the chat. Shown with it: ""'],
+      FIX("S6 (worker-agent) lacks its value, such as (`agent: codex`)", "S7 (worker-count-2) lacks its value, such as (`count: 2`)", "S8 (defaults) lacks `Shown with it:` and its values"));
+    is(['- S6 (worker-agent): "Which?" Answer: "Codex" (`agent: codex`). In the chat.', '- S7 (worker-count-2): "How many?" Answer: "7" (`count: 7`). In the chat.', '- S8 (defaults): "These?" Answer: "These". In the chat. Shown with it: "Reviewer: a fresh one"'], SETTLED);
+    is(['- S6 (worker-agent): "Which?" Answer: "Codex". In the chat.', '- S7 (worker-agent): "Which?" Answer: "Codex" (`agent: codex`). In the chat.'], SETTLED);
+  });
+
+  test(`${name}: an id with a number behind it follows the rules of its first form, on the page and in the terminal`, t => {
+    const h = folder(t, root), put = (...questions) => { fs.writeFileSync(h.at("own.json"), JSON.stringify(form({ questions }))), fs.writeFileSync(h.at("facts.json"), JSON.stringify(FACTS)); return h.steps("--ask", h.at("own.json"), h.at("facts.json"), "claude").said; }, again = (id, group, more) => question(id, group, more), low = level("en", { id: "level-2" });
+    assert.match(put(low, again("merge-2", "settings", { bulk: true }), again("built-2", "made")), /^problem: question 4 \(merge-2\): bulk has to be false/);
+    assert.match(put({ ...low, bulk: true }, again("built-2", "made")), /^problem: question 1 \(level-2\): bulk has to be false/);
+    assert.match(put(level("en"), low), /^problem: question 4 \(level-2\): another question has its id$/, "two levels on one page would leave open which one counts");
+    assert.match(put(low, again("merge-2", "settings", { bulk: false }), again("defaults-2", "settings"), again("deploy-2", "settings"), again("deploy-3", "settings"), again("built-2", "made")), /^open: /);
+    assert.deepEqual(JSON.parse(fs.readFileSync(h.at("start-page.json"), "utf8")).questions.map(q => q.id), ["level-2", "worker-agent", "worker-count", "merge-2", "defaults-2", "deploy-2", "deploy-3", "built-2"]);
+    assert.equal(h.steps("--chat").said, chat("What is built: deploy-2, deploy-3, built-2", "What a merge does: merge-2", "How much you check: level-2", "How the work runs: worker-agent, defaults-2"));
   });
 
   test(`${name}: an answer to questions that changed since counts for nothing, and the page goes on waiting`, async t => {
@@ -136,6 +164,8 @@ for (const { name, root } of copies(NAME)) {
     is("write");
     fs.writeFileSync(h.at("start-page.json"), asked);
     assert.equal(h.where(), `open: the questions are written, with facts of ${FACTS.at}, and no server takes the answers`), is("open");
+    h.steps("--chat"), is("chat");
+    fs.renameSync(h.at("start-page.chat.json"), h.at("start-page.json"));
     h.start(), is("waits");
     await h.send(), is("take");
     h.steps("--take"), is("settled");
@@ -184,7 +214,7 @@ for (const { name, root } of copies(NAME)) {
     for (const [, file, title] of steps.matchAll(/\[[\w.-]+\]\(([\w./-]+\.md)\)(?:, "([^"]+)")?/g)) assert.ok(read(path.join("references", file)).includes(title ? title.replace(/,$/, "") : ""), `${file}: ${title}`);
     for (const [, script, flags] of steps.matchAll(/scripts\/([\w.-]+\.cjs)((?: [^`]*)?)`/g)) for (const [flag] of flags.matchAll(/--[a-z-]+/g)) assert.ok(read(`scripts/${script}`).includes(`"${flag}"`), `${script} ${flag}`);
     const words = [...steps.slice(steps.indexOf("## Where the start stands")).split("\n## ")[0].matchAll(/^\| `(\w+):`/gm)].map(m => m[1]);
-    assert.deepEqual(words, ["write", "open", "waits", "take", "chat", "settled", "prepared", "started"], "each first word has its row");
+    assert.deepEqual(words, ["write", "open", "waits", "take", "fix", "chat", "settled", "prepared", "started"], "each first word has its row");
     const own = read("references/start.md"), step3 = own.split("\n").find(l => l.startsWith("3. **Confirm the spec"));
     assert.match(step3, /\[start-page\.md\]\(start-page\.md\)/);
     assert.match(own.slice(own.indexOf("\n5. **Build"), own.indexOf("\n6. **Start items")), /\[start-page\.md\]\(start-page\.md\), "After the start"/);

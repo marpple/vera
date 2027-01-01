@@ -16,6 +16,7 @@ Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come 
 | `open:` | Do "Open the page and wait". When the facts it names are more than an hour old, do "Write the questions" first |
 | `waits:` | The page takes answers. Do "Open the page and wait" from its step 1, which changes nothing that runs |
 | `take:` | Do "Take the answers" |
+| `fix:` | Correct each line of `spec.md` that it names, by "Ask in the terminal", step 3, with what they answered. Then run it again. Do nothing else before |
 | `chat:` | Do "Ask in the terminal" from its step 2 |
 | `settled:` | `spec.md` holds the answers. Ask none of them again. Do "Take the answers" from its step 3 |
 | `prepared:` | Go on by [handover.md](handover.md), "A handover that was cut short" |
@@ -28,14 +29,16 @@ Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come 
 
    | `id` | `group` | The question |
    |---|---|---|
-   | `level` | `settings` | The autonomy level, with what step 3 recommends |
+   | `level` | `settings` | The autonomy level, with what step 3 recommends. The page itself says what workers and reviewers may delete with `rm` |
    | `defaults` | `settings` | The other defaults, each as a cell with its name and its value, without the worker agent. Add the cell "Where approvals are shown": Plannotator when `node <this skill's folder>/scripts/codereview.cjs tool` prints `ok:`, otherwise the chat. Options: start with these, or change some in their own words (`words: true`) |
    | `merge` | `settings` | What a merge does: each of the two lines as a cell, with the document it came from. Options: right, not right, or they do not know |
    | `deploy`, `deploy-2`, … | `settings` | Only for a later stage: one question for each deploy wait ([staging.md](staging.md), "Starting a stage") |
    | `built` | `made` | Whether the spec is right. `made` and `notMade` show its summary |
    | a name of your own | `yours` or `rest` | Each open question that the first items depend on: `yours` when the developer has to judge it, `rest` when your recommendation will do |
 
-   What they answered in the conversation is not asked again. First write it into `spec.md` as a line in the form of "Ask in the terminal", step 3. Then put it under `settled`, with the same `id`, and leave out its question. `built` is always asked.
+   What they answered in the conversation is not asked again. First write it into `spec.md` as a line in the form of "Ask in the terminal", step 3. Then put it under `settled`, with the same `id`, and leave out its question. `built` is asked all the same, except in stage 1 of a project, where they confirmed the spec with the stages.
+
+   To ask a question once more on a new page, put a number behind its `id`: `built-2`, `merge-2`. It follows the same rules.
 3. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --ask <hub>/start-page.own.json <hub>/start-page.facts.json <agent>`, where `<agent>` is the agent you run as, `claude` or `codex`. For each `problem:` line correct your file and run it again. When you cannot correct it, do "Ask in the terminal".
 
 ## Open the page and wait
@@ -60,19 +63,23 @@ When a step here fails, do "Ask in the terminal".
    - `settled:`: go on with 3.
 3. Read the S lines and do what they say. Where the developer's own words differ from the option, their words hold.
    - A line that says `open` is no yes: it goes the way step 3 gives a skipped question.
-   - Where they said that the spec or what a merge does is not right, correct `spec.md`. Then ask only what they corrected once more: "Write the questions" with a new `id` (`built-2`) and every answer so far under `settled`.
+   - Where they said that the spec or what a merge does is not right, correct `spec.md`. Then ask only what they corrected once more: "Write the questions" with a number behind its `id` (`built-2`) and every answer so far under `settled`.
 4. Ask nothing more of step 3: no Plannotator page for the spec, and no offer to install it. Go on with "**Hand over here**" in step 3.
 
 ## Ask in the terminal
 
 1. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --chat`. It ends the page for this start, so that it can take no answer any more. When it prints `take:`, an answer came first: do "Take the answers".
 2. Say in one sentence why the page is not used. Then ask by the subjects and the rules of step 3, only the questions that the `chat:` line names. Where it names none by its `id`, ask each that `spec.md` does not answer.
-3. Before the next subject, write each answer into `spec.md` on one line: `- S<n> (<id>): "<the question>" Answer: "<the option or their words>". In the chat.` For the level, put its value after the answer: `` Answer: "Low" (`level: low`). `` A skipped question is `- S<n> (<id>, open): "<the question>" Not answered.` A level they skip here is `low`, as step 3 says.
+3. Before the next subject, write each answer into `spec.md` on one line, with the `id` of the table in "Write the questions". A script reads these lines, so in every language keep what stands outside the quotes as it is here:
+   - `- S<n> (<id>): "<the question>" Answer: "<the option or their words>". In the chat.`
+   - `level`, `worker-agent` and `worker-count` need their value right after the answer: `` Answer: "Low" (`level: low`). ``, `` (`agent: codex`) ``, `` (`count: 2`) `` or `` (`count: auto`) ``.
+   - `defaults` needs the values that stood in the question at its end, where approvals are shown among them: `In the chat. Shown with it: "<name>: <value>; <name>: <value>"`.
+   - A skipped question: `- S<n> (<id>, open): "<the question>" Not answered.` A level they skip here is `low`, as step 3 says: `` - S<n> (level, skipped): "<the question>" Skipped in the chat, so it is (`level: low`). ``
 4. Run `startsteps.cjs <hub>` again, and go on once it prints `settled:`. Where no question had an `id`, go on once step 3 is done.
 
 ## After the start
 
-Step 5 of [start.md](start.md) takes these from the S lines:
+Step 5 of [start.md](start.md) takes these from the S lines. Where a question has more than one (`merge`, `merge-2`), the last holds:
 
 - `autonomy` from `level: …`.
 - The worker agent from `agent: …`. Without it, the default of step 3 holds.

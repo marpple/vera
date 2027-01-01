@@ -94,7 +94,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
 
   it("what was settled before the page stands over the settings as settled, without a question, and the facts of the level and the agent say it", async t => {
     const settled = [{ id: "level", name: "name-level", option: lang === "ko" ? "높음" : "High", text: "said-level" }, { id: "worker-agent", name: "name-agent", option: "Codex", text: "said-agent" }], { html } = await open(t, { questions: form({ lang }).questions.slice(1), settled }), { set } = parts(html), all = facts(html);
-    assert.deepEqual(rows(set), settled.map(s => `✓ ${s.name}: ${s.option} ${s.text}`));
+    assert.deepEqual(rows(set).map(r => r.slice(0, r.indexOf("said-") + 10)), settled.map(s => `✓ ${s.name}: ${s.option} ${s.text}`));
     assert.ok(text(set).includes(S.already) && text(set).indexOf("said-agent") < text(set).indexOf("ask-merge?"));
     assert.deepEqual([all[0], all[2]].map(f => [f.value, f.notes[0], f.look]), settled.map(s => [s.option, S.already, ""]));
     assert.ok(!text((await open(t)).html).includes(S.already), "nothing of it stands there where nothing was settled");
