@@ -271,10 +271,10 @@ test("AGENTS.md says once when the full check runs, and no other guide says some
     "While you build and in every review round, run the test files you changed, those that test a script or page you changed, and, when the preview is concerned, `node tools/package-canary.cjs --check`.",
     "Run the full check once: on the final head, after the review passed and after any rebase, right before the push.",
     "Push no changed line without a full check that passed on exactly that head.",
-    "the fix is reviewed before the push", "a review stands only for the lines it read", "run that file alone and report both results", "goes before the worker protocol of a hub", "`--now` starts at once",
+    "the fix is reviewed before the push", "a review stands only for the lines it read", "run that file alone and report both results", "goes before the worker protocol of a hub", "`--now` starts at once", "Runs that come later wait for it too; those already waiting do not",
     "a test fails before its code is written", "a review reads every line", "CI runs the whole suite before a merge", "`test` and `sandbox` stay required",
   ]) assert.ok(section.includes(says), `AGENTS.md, "The full check runs once", does not say: ${says}`);
   const sends = execFileSync("git", ["ls-files", "*.md"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean).flatMap((rel) => read(rel).split("\n").filter((line) => /\br[ua]n `?node tools\/test-changed\.cjs/i.test(line)).map((line) => [rel, line]));
   for (const [rel, line] of sends) assert.match(line, /\bpush(ed)?\b/, `${rel} sends a reader to the full check at another time than the push: ${line.slice(0, 200)}`);
-  for (const rel of ["CONTRIBUTING.md", "tests/AGENTS.md", "docs/maintaining-channels.md"]) assert.ok(read(rel).includes("The full check runs once"), `${rel} does not point to the rule`);
+  for (const [rel, says = "The full check runs once"] of [["CONTRIBUTING.md"], ["tests/AGENTS.md"], ["docs/maintaining-channels.md"], ["docs/maintaining-channels.md", "A test that failed for load alone and passes alone does not stop the push"]]) assert.ok(read(rel).includes(says), `${rel} does not say: ${says}`);
 });

@@ -20,10 +20,10 @@
 // picked the reading test for 505 of them.
 // --list prints the picked files and runs nothing. It exits as `node --test` does, 0 when it picked nothing, and 128 and
 // the signal's number when it was interrupted.
-// The full checks of one user on one computer take turns: several at once take longer than one after the other. A run that
-// would start tests first lets TURN wait for its place, in the list that the preview's hubs use too; that script says on
-// stderr what it waits for, and after 30 minutes the run goes on without a turn. The place is this process's and free once
-// it is gone. --list asks for no place. --now takes one beside the others, for a person who knows why: later runs wait for it.
+// The full checks of one user on one computer take turns. A run that would start tests first lets TURN wait for its place,
+// in the list that the preview's hubs use too: TURN says on stderr what it waits for, and gives up after 30 minutes. The place
+// is free once this process is gone. --list asks for no place. --now takes one beside the others, for a person who knows why:
+// runs that come later wait for it, those already waiting do not.
 // Started by git (a hook, `git rebase --exec`), it reads this repo all the same, not the one git's variables name.
 require("../tests/git-env.cjs");
 const { execFileSync, spawn } = require("node:child_process");
