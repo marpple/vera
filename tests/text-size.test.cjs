@@ -95,8 +95,10 @@ for (const root of ["", "canary/"]) {
     for (const [all, row, back] of [[rules, ".mini .rest", [".mini .nm", ".mini .rest > b"]], [page, ".mini > div", [".mini .home", ".mini > div > b"]]]) {
       const the = (selector, prop) => said(all.filter(r => !r.at.length), selector, prop)[0];
       assert.deepEqual([the(row, "flex-flow"), the(row, "align-content"), the(row, "overflow")], ["row-reverse wrap", "flex-start", "clip"], "laid from the right: the first that has no room goes on a second line, which the bar does not show");
+      assert.equal(the(all === page ? ".mini > div::before" : ".toc", "height"), "var(--bar)", "the first line is as high as the bar, so the second starts under it");
       assert.deepEqual(back.map(selector => the(selector, "order")), ["1", "2"], "so the number is the first to go, and stands where it is written");
       assert.deepEqual(all.filter(r => /\.mini\b.*\bb\b/.test(r.selector) && /display: none/.test(r.body)).map(r => r.selector), [], "no width and no count of letters hides it");
+      if (all === page) assert.equal(the(".mini .nm", "max-height"), "var(--bar)", "a document's name that wraps after a slash makes no line higher than the bar");
       assert.deepEqual(all.filter(r => /\.rest\b/.test(r.selector) && !r.selector.startsWith(".mini .rest")).map(r => r.selector), [], "the bar's own class stands in no rule outside it");
       assert.ok(all.some(r => /^\.toc$/.test(r.selector) && /flex: 1 1 calc\(6rem - 96px\);/.test(r.body)), "the links keep a strip that is nothing at the usual text size, where no number may leave that had room");
     }
