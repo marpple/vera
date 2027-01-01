@@ -102,6 +102,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { run, topFields, writeTemp, rename } = require("./statefile.cjs");
 const { capacity } = require("../templates/sync.cjs"); // loaded, it starts nothing
+const planStarts = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), all = rows(s.lanes).flatMap(l => rows(l.items)), own = rows(s.lanes).filter(l => l.countsAsPr), open = rows(s.decisions).filter(d => d.status === "open"), live = rows(s.workers).filter(w => w.tone !== "done"), is = (a, b) => String(a) === String(b); if (!open.some(d => d.id === "PLAN")) return []; const taken = new Set([...live.filter(w => w.tone === "active").map(w => String(w.item)), ...own.flatMap(l => rows(l.items)).filter(i => i.status === "active" && !live.some(w => is(w.item, i.id))).map(i => String(i.id))]); return own.flatMap(l => rows(l.items).filter((i, k, lane) => i.status === "todo" && !taken.has(String(i.id)) && !String(i.ext || "").trim() && !i.hold && !open.some(d => d.id !== "PLAN" && [].concat(d.items ?? []).some(id => is(id, i.id))) && ![].concat(i.after || [], k ? lane[k - 1].id : []).some(id => all.some(o => is(o.id, id) && o.status !== "merged")))).slice(0, Math.max((Number(s.workerCap) || Infinity) - taken.size, 0)).map(i => String(i.id)); }; // The items that start once the developer approves the open PLAN: in todo with no worker yet and no reason to wait (`ext`, `hold`, an open decision, an item before it that is not merged), as many as places are free. The page of the start, the dashboard and statecheck.cjs hold this line, each word alike.
 const plan = require("./stageplan.cjs");
 
 const STATUS = ["todo", "active", "review", "walk", "pr", "ready", "merged", "blocked"];
@@ -332,8 +333,10 @@ function standing(S, src, A, dir) {
   const held = id => objs(S.decisions).some(d => d.status === "open" && (d.id === "PLAN" || [].concat(d.items ?? []).map(String).includes(id))); // it cannot start yet
   // The plan: what stageplan.cjs counts. At the limit a free place starts nothing more, and an item that a record moves away never starts here.
   const V = plan.review(S, A, dir), away = plan.leaving(S, A), passed = plan.counts(S, A).passed, full = V.limit !== null && V.passed >= V.limit;
+  const go = planStarts(S).filter(id => !away.has(id) && !(full && !passed.has(id))); // their reason is the plan that waits
   for (const { id } of free ? next.filter(i => named(i.id) && !String(i.ext || "").trim()) : []) {
     const waits = held(id) || away.has(id);
+    if (go.includes(id)) continue;
     out.push(`warn: ${id}: it is in todo with an empty ext while a place under workerCap is free: ${!waits && full && !passed.has(id) ? `write what it waits for: the plan's limit of ${V.limit} is reached, so it starts only after a stage review ${READ}` : `${waits ? "" : "start it, or "}write what it waits for`}`);
   }
   for (const [c, ids] of S.closed === true ? [] : V.half) out.push(`warn: ${c.id}: ${ids.join(", ")} ${ids.length > 1 ? "are" : "is"} in its moved and still in state.js: go on from step 2 of the move, and decide nothing again ${READ}`);
