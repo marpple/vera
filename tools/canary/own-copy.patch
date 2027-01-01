@@ -45,7 +45,7 @@ index 80e16f2..89c4122 100644
  - **A `send` that reopened a worker.** A result with `delivery` `reopened` and the warning `turn_start_unobserved` says that the text was typed in and that nobody saw a turn start. Do not send again at once. Write a `lookAgain` two minutes on, and then look: `orca orchestration worker-read --dispatch <the new id>` and the worker's row in `orca worktree ps --agent-wait --json`. A turn that began after the send, or your text in its output: it has it. A session at an empty prompt with no turn since the send, or an `escalation` with `stopReason: needs-input` for that dispatch: it never got it. Send the same text once more, and write the `dispatchId` of that result into the worker's `dispatch`, as [SKILL.md](../SKILL.md) says of a `send` to a worker that is done.
 diff --git a/skills/hub/references/own-copy.md b/skills/hub/references/own-copy.md
 new file mode 100644
-index 0000000..18d226e
+index 0000000..b7b74f3
 --- /dev/null
 +++ b/skills/hub/references/own-copy.md
 @@ -0,0 +1,40 @@
@@ -86,7 +86,7 @@ index 0000000..18d226e
 +1. Run `node <the new version's folder>/scripts/owncopy.cjs "<the new version's folder>"`.
 +2. On `copy:`, write the folder after that word into `state.js` as `skill`, then run `node <that folder>/scripts/owncopy.cjs --named <hub>`. On `client:`, take `skill` out: the hub goes on without a copy of its own, and you say so in one sentence.
 +
-+Keep the old value of `skill`. The old copy stays until the hub is closed, and its scripts print `wrong folder:` from now on.
++Write the old value of `skill` into the log line of the update. The old copy stays until the hub is closed, but its scripts print `wrong folder:` from now on. When no new session takes the hub and you go on with it, you run the new version: read its `SKILL.md` whole, and copy the templates as "Resume" there does.
 +
 +Never delete a copy yourself, and never change one: another hub may run from it.
 diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
@@ -98,7 +98,7 @@ index 4acc1d2..697dbd1 100644
 +   **The copy you run from.** When `owncopy.cjs` printed `copy:` at the start, write that folder into `state.js` as `skill`, then run `node <this skill's folder>/scripts/owncopy.cjs --named <hub>`: from then on the copy stays for as long as this hub is open ([own-copy.md](own-copy.md)). When it prints `refused:`, run it once more, in Codex outside the sandbox. Refused again, take `skill` out again, go on from the newest version folder of your client, and tell the developer in one sentence that this hub runs without a copy of its own. Without a copy leave `skill` out.
  6. **Start items that can start**, but none while the `PLAN` decision is open ("The work plan" below): up to the cap (workers with tone `support` do not count) while fewer items than the cap wait for the developer (backpressure: splitting.md, "How many workers at once"). An item whose core shape depends on an `open` decision (a table key, a contract field, a screen flow) does not start until it is answered; prefer items free of open decisions. An item that had a worker before is set `todo` first, by [worker-model.md](worker-model.md), "A replacement worker". For each, one at a time:
 diff --git a/skills/hub/references/update.md b/skills/hub/references/update.md
-index 671391d..81f8482 100644
+index 671391d..0548b19 100644
 --- a/skills/hub/references/update.md
 +++ b/skills/hub/references/update.md
 @@ -12,3 +12,3 @@ When `needs` in `state.js` already holds an `update:` entry, replace it with thi
@@ -106,10 +106,10 @@ index 671391d..81f8482 100644
 -A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do.
 +A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, do [own-copy.md](own-copy.md), "When an update was installed", when `state.js` has a `skill`, and then ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do.
  
-@@ -37,2 +37,3 @@ For a page answer, keep its exact id and version. Check the installed version fi
- 4. **Move.** For a verified install record `node <hub>/sync.cjs --update-installed <id>` for that page answer before launch. Keep it open. Never run `--answered` in the outgoing session. Launch once as in "Moving a running hub". Check ownership as below. Tell the developer which version is installed and which other hubs from step 1 still need to move.
-+   **Before that launch, when `state.js` has a `skill`**, do [own-copy.md](own-copy.md), "When an update was installed": the one edit that comes after step 1. When the developer gives the move up later, write the old one back.
- 5. **When the launch fails.** A launch receipt is not takeover. Poll `orca orchestration run-current --json` here every five seconds for up to two minutes. The same `runId` means no transfer yet. Inspect the launched terminal with `orca terminal read --terminal <handle> --screen`, or ask what the new tab shows. Only `run-current` decides ownership: it is unknown when that command fails or cannot be read, and a terminal that cannot be read changes nothing about it. On loss or uncertainty stop all hub actions, including writes, launches and `run-use`; tell the developer once what the command printed and that you do nothing to this hub until it answers, and run it again at their next message and at the sync's notice. Never reclaim the Run. On the Claude app check the change of `hubSession` instead.
+@@ -35,2 +35,3 @@ For a page answer, keep its exact id and version. Check the installed version fi
+ 2. **Update.** Run the commands of that line, with the `--scope` repeat of "Asking", only for the requested version. When the line is missing or names another version, run `latest.cjs` once more. If it still does, close the request with `node <hub>/sync.cjs --update-failed <id>`, say why, and go on as the hub: the page offers what the sync reads next. Verify the installed version with the client's plugin list or the installed skill's `VERSION`. A command exit alone proves neither installation nor takeover.
++   **Once it is verified, and before step 4 records it, when `state.js` has a `skill`**, do [own-copy.md](own-copy.md), "When an update was installed": the one edit that comes after step 1. When the developer gives the move up later, write the old one back.
+ 3. **When the commands fail.** Relay the error. Only for a confirmed failed install with the old copy intact, close that page request with `--update-failed <id>` as in step 2 and continue. If the result is uncertain, pause and verify before retrying.
 diff --git a/skills/hub/scripts/archive.cjs b/skills/hub/scripts/archive.cjs
 index 9bf5a44..73f4ba3 100644
 --- a/skills/hub/scripts/archive.cjs
@@ -538,7 +538,7 @@ index 93c90cc..909b326 100644
 +  // skill: "/Users/alex/.vera/skills/<plugin>/0.1.0/hub": the copy of this skill that this hub runs from, only when owncopy.cjs printed one (references/own-copy.md). A copy that no open hub names is deleted.
    hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (references/upgrade.md, "From hashes in the old form")
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index cef262b..6ac92ca 100644
+index cef262b..2ad30ed 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -845,2 +845,14 @@ const MOVE_SAY = {
@@ -548,9 +548,9 @@ index cef262b..6ac92ca 100644
 +function runsFrom({ skill }) {
 +  if (!skill) return "";
 +  try {
-+    const base = process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), is = fs.realpathSync(skill), [plugin, name] = is.split(path.sep).slice(-3), at = path.join(base, plugin, name, "hub");
++    const place = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), "vera@mco".split("@")[0]), name = path.basename(path.dirname(skill)), at = path.join(place, name, "hub");
 +    const { files } = JSON.parse(fs.readFileSync(path.join(at, "..", "origin.json"), "utf8")), inside = fs.readdirSync(at, { recursive: true, withFileTypes: true }), sum = f => crypto.createHash("sha256").update(fs.readFileSync(path.join(at, f))).digest("hex");
-+    if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && is === path.join(fs.realpathSync(base), plugin, name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
++    if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && fs.realpathSync(skill) === path.join(fs.realpathSync(place), name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
 +      return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
 +  } catch { /* it is gone, or a file of it */ }
 +  return " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";

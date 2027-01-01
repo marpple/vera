@@ -35,6 +35,6 @@ Say nothing to the developer about a copy that was made.
 1. Run `node <the new version's folder>/scripts/owncopy.cjs "<the new version's folder>"`.
 2. On `copy:`, write the folder after that word into `state.js` as `skill`, then run `node <that folder>/scripts/owncopy.cjs --named <hub>`. On `client:`, take `skill` out: the hub goes on without a copy of its own, and you say so in one sentence.
 
-Keep the old value of `skill`. The old copy stays until the hub is closed, and its scripts print `wrong folder:` from now on.
+Write the old value of `skill` into the log line of the update. The old copy stays until the hub is closed, but its scripts print `wrong folder:` from now on. When no new session takes the hub and you go on with it, you run the new version: read its `SKILL.md` whole, and copy the templates as "Resume" there does.
 
 Never delete a copy yourself, and never change one: another hub may run from it.

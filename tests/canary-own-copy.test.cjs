@@ -157,14 +157,20 @@ for (const { name, root } of copies(FEATURE)) {
       fs.writeFileSync(path.join(h.hub, "sync.cjs"), version(OLD, h.copy(OLD))), fs.writeFileSync(path.join(h.skill(NEW), "templates/sync.cjs"), version(NEW, h.skill(NEW)));
       h.from(h.copy(OLD), "owncopy.cjs", "--named", h.hub);
       h.put(path.join(h.hub, "answers", `${id}.json`), JSON.stringify({ id, at: Date.now(), action: "answer", kind: "update", ref: NEW }));
-      const marked = sync("term_out", "--update-installed", id);
-      assert.equal(marked.code, 0, marked.err);
       // The last steps of the outgoing session, by the commands that the text gives.
       const steps = doc(root, "references/own-copy.md").split("\n## When an update was installed\n")[1] || "", commands = [...steps.matchAll(/`(node <[^`]+)`/g)].map(m => m[1]);
       const does = (k, names) => h.run("/bin/sh", ["-c", Object.entries(names).reduce((s, [a, b]) => s.replaceAll(a, b), commands[k] || "echo none")], can ? {} : { env: { ...h.env, VERA_SKILLS_DIR: "/dev/null/no" } }).out;
       const [word, folder] = does(0, { "<the new version's folder>": h.skill(NEW) }).split(": ");
       if (word === "copy") h.named(folder), assert.match(does(1, { "<that folder>": folder, "<hub>": h.hub }), /^ok: this hub holds /);
       if (word === "client") h.named(null);
+      if (can) { // no session takes the hub: the outgoing one is led to the new copy, each script works there, and the old value leads back
+        assert.ok(h.hook(h.skill(NEW), "compact").includes(`${folder}/SKILL.md`));
+        const go = () => GUARDED(h).map(([f, ...args]) => { const r = h.from(h.copy(OLD), f, ...args), to = (r.out.match(WRONG) || [])[1]; return [r.code, to ? h.run("/bin/sh", ["-c", to]).code : ""]; });
+        assert.deepEqual(go(), GUARDED(h).map(() => [2, 0]));
+        h.named(h.copy(OLD)), assert.deepEqual(go(), GUARDED(h).map(() => [0, ""])), h.named(folder);
+      }
+      const marked = sync("term_out", "--update-installed", id);
+      assert.equal(marked.code, 0, marked.err);
       // The session that takes the hub: its first script, the templates, the workers' line, and the end of the request.
       const first = h.from(h.skill(NEW), "trimlog.cjs", h.hub), at = first.code === 2 ? path.dirname(path.dirname(first.out.match(WRONG)[1].split(" ")[1])) : h.skill(NEW);
       assert.equal(at, can ? h.copy(NEW) : h.skill(NEW), "it is not led back to the old copy");
@@ -178,7 +184,10 @@ for (const { name, root } of copies(FEATURE)) {
     }
     const update = doc(root, "references/update.md"), part = t => update.split(`\n## ${t}\n`)[1].split("\n## ")[0], HERE = '[own-copy.md](own-copy.md), "When an update was installed"';
     for (const t of ["After the update", "An update asked for on the dashboard"]) assert.ok(part(t).includes(HERE), t);
-    assert.match(update, /^4\. \*\*Move\.\*\* .*\n {3}\*\*Before that launch, when `state\.js` has a `skill`\*\*, .*gives the move up later, write the old one back/m);
+    // A session cut off in between leaves no record of an install whose hub still names the old copy.
+    assert.match(update, /^2\. \*\*Update\.\*\* .*\n {3}\*\*Once it is verified, and before step 4 records it, when `state\.js` has a `skill`\*\*, .*gives the move up later, write the old one back.*\n3\. /m);
+    const text = doc(root, "references/own-copy.md").split("\n## When an update was installed\n")[1];
+    assert.match(text, /^Write the old value of `skill` into the log line of the update/m), assert.match(text, /When no new session takes the hub and you go on with it, .*copy the templates as "Resume" .* does/);
   });
 
   test(`${name}: a script of an older and of a newer version does nothing for the hub and prints the same command with the right folder`, async t => {
