@@ -5,7 +5,9 @@
 //                   sums of its origin.json. { folder, lost }, the client's folder, for one that is missing, damaged or no copy: `lost` is what was named
 //   guard(hub)      ends a script that is in another folder than that one before it does anything: two versions never change the files of one hub. It never
 //                   does so for a hub without a copy, or one whose copy is gone. With `tell` the script says of a lost one, after its own lines
-//   moveLine(hub)   the sentence on a change-over that was cut off (move.cjs, its record move.json), "" for none. A guarded script says it with `tell`, and does
+//   runUse(hub)     the command that gives this session the hub's Run, "" for none
+//   moveLine(hub)   the sentence on a change-over that was cut off (move.cjs, its record move.json), "" for none. A session that resumes the hub does not
+//                   hold the Run yet when it reads that, and move.cjs works for no other. A guarded script says it with `tell`, and does
 //                   nothing at all in the middle of a swap, when the folder holds two versions
 //   turnLine(hub)   the first part of a worker's line for a full check (checkturn.cjs), "" for none, undefined for a hub that names no copy, but for one that
 //                   asks in its copy: a start writes the protocol before `skill`. It names turnline.cjs, put beside the copies as checkturn.cjs, and so no version
@@ -30,9 +32,14 @@ const lostLine = ({ folder, lost }) => `This hub's own copy of Vera, ${lost}, is
 
 const word = text => /^[\w./:=@%+,-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 const lineOf = (folder, script, ...args) => ["node", path.join(folder, "scripts", script), ...args].map(word).join(" ");
+function runUse(hub) {
+  let runId;
+  try { ({ runId } = topFields(fs.readFileSync(path.join(hub, "state.js"), "utf8"), ["runId"])); } catch { /* none then */ }
+  return /^[\w.-]{1,80}$/.test(String(runId)) ? `orca orchestration run-use --id ${runId}` : "";
+}
 function moveLine(hub, at = inForce(hub)) {
   const { step } = at.copy ? json(path.join(hub, "move.json")) : {};
-  return ["copy", "read", "swap", "swapped", "rest"].includes(step) ? `A change-over of this hub was cut off. Run this first, it says how that goes on: ${lineOf(at.folder, "move.cjs", hub)}` : "";
+  return ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? `A change-over of this hub was cut off.${runUse(hub) && ` When the developer asked this session to resume this hub, it first runs \`${runUse(hub)}\`.`} Run this before anything else, it says how that goes on: ${lineOf(at.folder, "move.cjs", hub)}` : "";
 }
 function guard(hub, tell) {
   const at = inForce(hub), script = path.basename(process.argv[1]), cut = script === "move.cjs" ? "" : moveLine(hub, at);
@@ -53,4 +60,4 @@ function turnLine(hub) {
   } catch { /* no line then */ }
   return isLine() && /^[\p{L}\p{M}\p{N}_ .\/@+=,%"-]+$/u.test(line) && line.split('"').length === 5 ? line : "";
 }
-module.exports = { inForce, isCopy, lostLine, moveLine, lineOf, guard, turnLine, COPIED: Boolean(ORIGIN) };
+module.exports = { inForce, isCopy, lostLine, runUse, moveLine, lineOf, guard, turnLine, COPIED: Boolean(ORIGIN) };

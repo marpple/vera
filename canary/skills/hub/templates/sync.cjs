@@ -701,7 +701,7 @@ function underWay(S, inbox, talking) {
 }
 // A change-over that was cut off (move.json): the hub goes on with it at once when it is awake, and is woken for it else.
 const OVER = { ko: "새 버전으로 바꾸는 일이 끝나지 않았습니다", en: "The change to the newer version is not finished" };
-const cutOver = S => { try { const { step, at } = JSON.parse(fs.readFileSync(path.join(HUB, "move.json"), "utf8")); return S.skill && ["copy", "read", "swap", "swapped", "rest"].includes(step) ? at : NaN; } catch { return NaN; } };
+const cutOver = S => { try { const { step, at } = JSON.parse(fs.readFileSync(path.join(HUB, "move.json"), "utf8")); return S.skill && ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? at : NaN; } catch { return NaN; } };
 const ROOM = { // 이 after a digit or letter that is read with a final consonant, else 가
   ko: (n, ids) => `동시 작업에 여유가 ${n}자리 있고 ${ids}${/[013678lmnr]$/i.test(ids) ? "이" : "가"} 기다립니다`,
   en: (n, ids) => `There is room for ${n} more worker${n > 1 ? "s" : ""}, and ${ids} wait${ids.includes(",") ? "" : "s"}`
@@ -2763,12 +2763,13 @@ const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch
 // text of dashboard.html's first script, as the page works it out of the script it runs. A tab that reads another value than its own runs
 // an older script, which may not read what this sync writes, and asks for a reload. Line ends as a browser reads them.
 const fnv = text => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, "0"); };
-let pageRead = ["", ""]; // the file as it was hashed last (its time and size), and the hash
-function pageHash() {
+// walkthrough.html has its own (walkHash): the page of a hub that changed over to another version loads the new one by itself.
+const pageRead = {}; // of each page the file as it was hashed last (its time and size), and the hash
+function pageHash(name) {
   try {
-    const file = path.join(HUB, "dashboard.html"), st = fs.statSync(file), as = `${st.mtimeMs} ${st.size}`;
-    if (pageRead[0] !== as) { const m = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n")); pageRead = [as, m ? fnv(m[1]) : ""]; }
-    return pageRead[1];
+    const file = path.join(HUB, name), st = fs.statSync(file), as = `${st.mtimeMs} ${st.size}`;
+    if (pageRead[name]?.[0] !== as) { const m = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n")); pageRead[name] = [as, m ? fnv(m[1]) : ""]; }
+    return pageRead[name][1];
   } catch { return ""; } // no page in the folder, or one being copied: the next cycle reads it
 }
 function writeLive(live) {
@@ -2781,8 +2782,7 @@ function writeLive(live) {
   const has = name => fs.existsSync(path.join(HUB, name));
   live.pages = { start: has("start-page.html"), dashboard: has("dashboard.html"), ...(lastS?.closing && { closing: has("closing.html") }) }; // where the tabs of the three stages lead: `closing` only beside the field it is read with
   live.syncVersion = OWN_VERSION;
-  const page = pageHash();
-  if (page) live.pageHash = page; else delete live.pageHash;
+  for (const [key, name] of [["pageHash", "dashboard.html"], ["walkHash", "walkthrough.html"]]) { const page = pageHash(name); if (page) live[key] = page; else delete live[key]; }
   if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };

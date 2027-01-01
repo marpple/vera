@@ -6,7 +6,7 @@ For a hub whose `state.js` has a `skill`: it runs from a copy of this skill of i
 
 - **The developer wants the update**: a page answer of the kind `update`, their word in the chat, or their yes to "Asking" in [update.md](update.md). First end what you are in the middle of: the events that wait, a review, a merge, a deploy step, a resume. Start nothing new. Then run `node <this skill's folder>/scripts/move.cjs <hub> --to <the version they said yes to>`.
 - **After a compaction**, before you read `SKILL.md` again, run `node <this skill's folder>/scripts/move.cjs <hub>`. Leave it out in the middle of a merge or a deploy step.
-- **A change-over was cut off**, as the hook, a script or a notice says: run the line it gives before anything else.
+- **A change-over was cut off**, as the hook, a script or a notice says: run the line it gives before anything else. `move.cjs` works only in the session that holds the Run: when the developer asked you to resume this hub, run the `run-use` line that stands before it first, and go on with the resume after it.
 
 ## What you do next
 
@@ -19,14 +19,15 @@ Go by the first word it prints. Where the last line begins with `then:`, that is
 | `done:` | Note both versions in `log` with your next edit of `state.js`, tell the developer in one sentence, and go on |
 | `later:` | What it names comes first. When the developer wants the update, do that and run the same line again, at your next event at the latest. After a compaction, leave the update. The older text holds: read it when you hold only the newer one |
 | `back:` | It failed, and the hub runs the older version as before. Read that `SKILL.md` again. When the developer wants the update, run the first line once more, and otherwise leave it |
+| `no sync:` | It failed, the files of the older version are back, and no sync runs: the dashboard stands still and nothing wakes you. Tell the developer so in one sentence. Read that `SKILL.md` again, go on with your work, and run the last line at each event until its first word is another one |
 | `install:` | The client does not hold that version yet. Do steps 2 and 3 of [update.md](update.md), "An update asked for on the dashboard", without the part on `skill`, and then run the last command it names |
 | `tab:` | This hub needs a new session for that version, which the developer said yes to: do [update.md](update.md), "An update asked for on the dashboard", from its step 1 |
 | `none:` | Nothing to do. Go on |
 | `wait:` | Run the line it gives |
-| `stop:` | Do nothing to this hub, and read the part of [handover.md](handover.md) it names |
+| `stop:` | You do not hold the Run. When the developer asked you to resume this hub, run the two lines it gives. Otherwise do nothing to this hub, and read the part of [handover.md](handover.md) it names |
 
 ## What you leave alone
 
 - **The page answer.** The new sync closes it. Give it no `--update-installed` and no `--answered`.
-- **Open pages.** The dashboard loads itself, and while it holds words the developer did not send it offers that to them. Reload none.
+- **Open pages.** The dashboard and the walkthrough pages load themselves, and while one holds words the developer did not send it offers that to them. Reload none.
 - **`move.json`** in the hub folder, and the old copy, which stays until the hub is closed.

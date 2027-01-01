@@ -9,7 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const { execFile, execFileSync, spawnSync } = require("node:child_process");
+const { execFile, execFileSync, spawn, spawnSync } = require("node:child_process");
 const { copies } = require("./channel.cjs");
 const { until, atEnd } = require("./helpers.cjs");
 const { draw } = require("./page.cjs");
@@ -18,24 +18,30 @@ const { behaviour } = require("./talk.cjs");
 const FEATURE = "own-copy", ROOT = path.join(__dirname, ".."), OLD = "0.1.0", NEW = "0.1.1", ID = "00000000-0000-4000-a000-00000000000";
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8"), maybe = file => fs.existsSync(file) ? read(file) : "";
 const SYNCS = /^(live\.js|wakes\.json|sync\.(log|pid|port)|md(\/.*)?)(\.\d+\.tmp)?$/; // what a sync writes by itself
-// Each step of move.cjs that changes the disk or starts a process, by name. ROLE and AT end the process before that step, the one of the swap with the call that waits for it; before the step WHEN, DROP moves into its place.
-const STEPS = `const fs = require("fs"), cp = require("child_process"), path = require("path"), { ROLE, AT, LABELS, WHEN, DROP, TO } = process.env, rename = fs.renameSync;
+// Each step of move.cjs that changes the disk or starts a process, by name. ROLE and AT end the process before that step, the one of the swap with the call that waits for it; before the step WHEN, DROP moves into its place. At PAUSE, its n-th step of a name, the process of the swap sleeps until DROP is taken away.
+const STEPS = `const fs = require("fs"), cp = require("child_process"), path = require("path"), { ROLE, AT, LABELS, WHEN, DROP, TO, PAUSE } = process.env, rename = fs.renameSync;
 if (path.basename(process.argv[1] || "") === "move.cjs") {
-  const role = process.argv.includes("--child") ? "swap" : "call", log = text => { const to = fs.openSync(LABELS, "a"); fs.writeSync(to, text); fs.closeSync(to); }; let n = 0;
-  const step = label => { n++; if (LABELS) log([role, n, label].join(" ") + "\\n"); if (role === ROLE && n === Number(AT)) for (const pid of [role === "swap" && process.ppid, process.pid]) if (pid) process.kill(pid, "SIGKILL"); if (WHEN === label && fs.existsSync(DROP)) rename(DROP, TO); };
+  const role = process.argv.includes("--child") ? "swap" : "call", log = text => { const to = fs.openSync(LABELS, "a"); fs.writeSync(to, text); fs.closeSync(to); }; let n = 0, seen = 0;
+  const step = label => { n++; if (PAUSE && role === "swap" && label === PAUSE.split("#")[0] && ++seen === Number(PAUSE.split("#")[1])) { fs.writeFileSync(DROP, ""); while (fs.existsSync(DROP)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); } if (LABELS) log([role, n, label].join(" ") + "\\n"); if (role === ROLE && n === Number(AT)) for (const pid of [role === "swap" && process.ppid, process.pid]) if (pid) process.kill(pid, "SIGKILL"); if (WHEN === label && fs.existsSync(DROP)) rename(DROP, TO); };
   for (const name of ["renameSync", "rmSync"]) { const real = fs[name]; fs[name] = (...a) => { step(name + " " + path.basename(a[name === "renameSync" ? 1 : 0])); return real(...a); }; }
   for (const name of ["spawn", "spawnSync"]) { const real = cp[name]; cp[name] = (cmd, args, ...o) => { step([path.basename(cmd), ...args.map(x => path.basename(x))].join(" ")); return real(cmd, args, ...o); }; }
 }`;
 
+const SILENT = '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => { fs.unlinkSync(PID); process.exit(0); }); return; }';
+const fnv = text => { let h = 0x811c9dc5; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193); return (h >>> 0).toString(16).padStart(8, "0"); };
+
 // A computer whose client holds both versions, and a hub that runs from its copy of OLD with its sync. `differ`: the newer one has another protocol, page, template and allow.cjs.
-async function world(t, root, { differ = true, state = {}, versions = [NEW] } = {}) {
+// `night`: the hub folder. `old`: what the file "mood" says is how the sync of OLD then is: "silent" starts and writes nothing, "deaf" does not end, "dead" neither ends nor writes.
+async function world(t, root, { differ = true, state = {}, versions = [NEW], night = "night", old = false } = {}) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-move-"))), at = (...p) => path.join(top, ...p), plugin = root ? "vera-canary" : "vera";
-  const hub = at("user/orca/workspaces/app", root ? "_hub-canary" : "_hub", "night"), bin = at("bin"), calls = at("calls"), repo = at("ws/app/main");
+  const hub = at("user/orca/workspaces/app", root ? "_hub-canary" : "_hub", night), bin = at("bin"), calls = at("calls"), repo = at("ws/app/main");
   const put = (file, text, mode) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }); }, edit = (file, fn) => fs.writeFileSync(file, fn(read(file)));
   const skill = v => at("home/plugins/cache/mco", plugin, v, "skills/hub"), copy = v => at("copies", plugin, v, "hub");
   for (const v of [OLD, ...versions]) {
     fs.cpSync(path.join(ROOT, root, "skills/hub"), skill(v), { recursive: true }), put(path.join(skill(v), "../../.claude-plugin/plugin.json"), "{}"), fs.writeFileSync(path.join(skill(v), "VERSION"), `${v}\n`);
     edit(path.join(skill(v), "templates/sync.cjs"), s => s.replace(/^const OWN_VERSION = ".*";$/m, `const OWN_VERSION = "${v}";`));
+    if (v === OLD && old) edit(path.join(skill(v), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `const mood = () => { try { return fs.readFileSync(${JSON.stringify(at("mood"))}, "utf8"); } catch { return ""; } };\nif (require.main === module && !process.argv[2] && mood() === "silent") ${SILENT}\n$&`)
+      .replace("const stop = () => {", '$& if (/^dea/.test(mood())) return;').replace("const cycleOnce = async () => {", '$& if (mood() === "dead") await new Promise(() => setInterval(() => {}, 1000));'));
     if (v === OLD || !differ) continue;
     edit(path.join(skill(v), "references/worker-spec.md"), s => s.replace(/^## protocol\.md.*$/m, `$&\n\nA new rule of ${v}.`)), edit(path.join(skill(v), "templates/dashboard.html"), s => s.replace("<script>", `<script>\n// ${v}`));
     for (const f of ["scripts/allow.cjs", "templates/walkcheck.cjs"]) fs.appendFileSync(path.join(skill(v), f), `\n// ${v}\n`);
@@ -43,7 +49,7 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW] } = 
   }
   for (const f of ["known_marketplaces.json", "installed_plugins.json"]) put(at("home/plugins", f), "{}");
   // From the call that `taken` counts on, run-current names another Run, and the hub folder is kept as it was at the first of these calls.
-  put(at("steps.cjs"), STEPS), put(path.join(bin, "orca"), `#!/bin/sh\necho "$*" >> "${calls}"\nif [ "$2" = run-current ] && [ -f "${bin}/taken" ] && [ "$(grep -c run-current "${calls}")" -ge "$(cat "${bin}/taken")" ]; then\n[ -d "${at("then")}" ] || cp -R "${hub}" "${at("then")}"\necho '{"result":{"runId":"run_2"}}'; exit 0\nfi\n[ -f "${bin}/$2.json" ] && cat "${bin}/$2.json" || echo '{}'\n`, 0o755);
+  put(at("steps.cjs"), STEPS), put(path.join(bin, "orca"), `#!/bin/sh\necho "$*" >> "${calls}"\nif [ "$2" = run-current ] && [ -f "${bin}/taken" ] && [ "$(grep -c run-current "${calls}")" -ge "$(cat "${bin}/taken")" ]; then\n[ -d "${at("then")}" ] || cp -R "${hub}" "${at("then")}"\necho '{"result":{"runId":"run_2"}}'; exit 0\nfi\n[ "$2" = run-use ] && echo '{"result":{"runId":"'"$4"'"}}' > "${bin}/run-current.json"\n[ -f "${bin}/$2.json" ] && cat "${bin}/$2.json" || echo '{}'\n`, 0o755);
   put(path.join(bin, "run-current.json"), '{"result":{"runId":"run_1"}}'), put(path.join(repo, "a"), "");
   const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: at("user"), CLAUDE_CONFIG_DIR: at("home"), VERA_SKILLS_DIR: at("copies"), VERA_CACHE_DIR: at("cache"), VERA_TEST_PID: String(process.pid), VERA_UPDATE_CHECK: "0", VERA_TALK: "0",
     VERA_CYCLE_MS: "50", VERA_LOST_MS: "1e12", VERA_MOVE_MS: "15000", ORCA_TERMINAL_HANDLE: "term_1" };
@@ -61,12 +67,14 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW] } = 
   const write = (v, more = {}) => put(path.join(hub, "state.js"), `/* skill: "a comment" */\nwindow.HUB_STATE = ${JSON.stringify({ ...S, ...(v && { skill: copy(v) }), ...more }, null, 1)};\n`);
   const named = () => path.basename(path.dirname(JSON.parse(read(hub, "state.js").match(/^ "skill": (".*")/m)[1])));
   spawnSync("git", ["init", "-q", repo]), await node([path.join(skill(OLD), "scripts/owncopy.cjs"), skill(OLD)]);
-  const hash = (await run(OLD, "protocolhash.cjs")).out, turn = (await run(OLD, "allow.cjs", "turn", hub)).out;
-  const w = { at, hub, put, edit, skill, copy, hash, node, sync, syncs, live, run, move, write, named, calls: () => maybe(calls), record: () => JSON.parse(maybe(path.join(hub, "move.json")) || null),
+  const hash = (await run(OLD, "protocolhash.cjs")).out, said = await run(OLD, "allow.cjs", "turn", hub), turn = said.code ? "" : said.out; // none: the hub leaves that part out (references/worker-spec.md)
+  const sh = line => new Promise(done => execFile("/bin/sh", ["-c", line], { cwd: repo, env, encoding: "utf8" }, (e, out) => done({ out: out.trim(), word: out.split(":")[0] })));
+  const w = { at, hub, sh, put, edit, skill, copy, hash, node, sync, syncs, live, run, move, write, named, calls: () => maybe(calls), record: () => JSON.parse(maybe(path.join(hub, "move.json")) || null),
     with: (more, ...args) => node([path.join(copy(OLD), "scripts/move.cjs"), hub, ...args], more),
     // What the hub folder holds, by file, but for what a sync writes.
     held: (dir = hub) => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter(f => !SYNCS.test(f) && fs.statSync(path.join(dir, f)).isFile()).sort().map(f => [f, createHash("sha256").update(fs.readFileSync(path.join(dir, f))).digest("hex")])),
     answer: (n, kind, ref, more = {}) => [path.join(hub, "answers", `${ID}${n}.json`), JSON.stringify({ id: ID + n, at: Date.now(), action: "answer", kind, ref, ...more })],
+    rest: () => { const { "move.json": record, ...files } = w.held(); return files; }, // all of it but the record
     // The hub as it was before: the templates, the records and the sync of OLD.
     begin: async () => {
       if (fs.existsSync(path.join(hub, "sync.cjs"))) await sync("--stop");
@@ -93,14 +101,14 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.equal(first.word, "read", first.out + first.err);
     assert.ok(first.out.includes(`${w.copy(NEW)}/SKILL.md`) && first.out.endsWith(`then: node ${w.copy(OLD)}/scripts/move.cjs ${w.hub} --swap`), first.out);
     assert.match(first.out, /^changed: references\/worker-spec\.md, scripts\/allow\.cjs, templates\/added\.js, templates\/dashboard\.html, templates\/sync\.cjs, templates\/walkcheck\.cjs$/m);
-    const { "move.json": record, ...rest } = w.held();
-    assert.ok(record && w.syncs().join() === old.join(), "the old sync runs while the hub reads"), assert.deepEqual(rest, before, "nothing but the record is written before the swap");
+    assert.ok(w.record() && w.syncs().join() === old.join(), "the old sync runs while the hub reads"), assert.deepEqual(w.rest(), before, "nothing but the record is written before the swap");
     const { from, to, step, run, term } = w.record();
     assert.deepEqual({ from, to, step, run, term }, { from: w.copy(OLD), to: w.copy(NEW), step: "read", run: "run_1", term: "term_1" });
     const swap = await w.move("--swap");
     assert.equal(swap.word, "left", swap.out + swap.err);
     assert.ok(/^- Protocol/m.test(swap.out) && /^- Allow list/m.test(swap.out) && swap.out.includes(w.copy(NEW)) && swap.out.endsWith(`then: node ${w.copy(NEW)}/scripts/move.cjs ${w.hub} --done`), swap.out);
     await w.fits(NEW, "after the swap");
+    for (const [key, page] of [["pageHash", "dashboard.html"], ["walkHash", "walkthrough.html"]]) assert.equal(w.live()[key], fnv(read(w.hub, page).match(/<script>([\s\S]*?)<\/script>/)[1]), `${page}: what an open one compares with its own`);
     assert.ok(!w.syncs().includes(old[0]));
     const early = await w.run(NEW, "move.cjs", w.hub, "--done");
     assert.ok(early.word === "left" && /^- Protocol/m.test(early.out) && !/^- Allow list/m.test(early.out), `the protocol is looked at, not taken on trust: ${early.out}`);
@@ -137,18 +145,100 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.ok(ends.has("left") && ends.has("back") === (ROLE === "swap"), [...ends].join());
   });
 
-  for (const [what, wrong] of Object.entries({ "does not start": "process.exit(1);", "writes no live.js": '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => { fs.unlinkSync(PID); process.exit(0); }); return; }', "ends at once": "setTimeout(() => process.exit(1), 300);" }))
+  for (const [what, wrong] of Object.entries({ "does not start": "process.exit(1);", "writes no live.js": SILENT, "writes nothing and does not end at SIGTERM": '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => {}); return; }', "never takes sync.pid": "{ setInterval(() => {}, 1000); return; }", "ends at once": "setTimeout(() => process.exit(1), 300);" }))
     test(`a new sync that ${what} leaves the old templates and the old sync, and after two failures the hub moves to a new tab`, async t => {
       const w = await world(t, root), before = w.held();
       w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) ${wrong}\n$&`));
       for (const n of [1, 2]) {
         assert.equal((await w.move()).word, "read");
-        const r = await w.with({ VERA_MOVE_MS: what === "writes no live.js" ? "1500" : "15000" }, "--swap"), { "move.json": record, ...rest } = w.held();
+        const r = await w.with({ VERA_MOVE_MS: what.startsWith("writes") ? "1500" : "15000", VERA_STOP_MS: "1000" }, "--swap");
         assert.match(r.out, new RegExp(`^back: .*${NEW}.*`), r.out + r.err), assert.ok(r.out.includes(`${w.copy(OLD)}/SKILL.md`), "its text is read again");
-        assert.deepEqual(rest, before, "byte for byte"), assert.equal(w.record().failed, n), await w.fits(OLD, what);
+        assert.deepEqual(w.rest(), before, "byte for byte"), assert.equal(w.record().failed, n), await w.fits(OLD, what); // its one sync is the old one: nothing of the new one is left
       }
       assert.equal((await w.move("--to", NEW)).word, "tab"), assert.equal((await w.move()).word, "none", "without the developer's word no new session is opened");
     });
+
+  test("where the old sync does not run again either, that is said, and the next call tries once more", async t => {
+    const w = await world(t, root, { old: true }), before = w.held(), swap = () => w.with({ VERA_MOVE_MS: "1500" }, "--swap");
+    w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", "if (require.main === module && !process.argv[2]) process.exit(1);\n$&"));
+    assert.equal((await w.move()).word, "read"), w.put(w.at("mood"), "silent");
+    for (const n of [1, 2]) {
+      const r = await swap();
+      assert.match(r.out, /^no sync: .*wrote no live\.js/, `${n}: ${r.out}${r.err}`), assert.ok(r.out.includes(`node ${w.copy(OLD)}/scripts/move.cjs ${w.hub}`), r.out);
+      assert.deepEqual(w.rest(), before, "byte for byte"), assert.equal(w.record().failed, 1, "one failure, however often it tries");
+      const trim = await w.run(OLD, "trimlog.cjs", w.hub);
+      assert.ok(trim.code === 0 && /was cut off/.test(trim.out), "the hub works on, and is told: " + trim.out);
+    }
+    fs.rmSync(w.at("mood"));
+    const r = await w.move();
+    assert.match(r.out, /^back: .*runs again/, r.out + r.err), await w.fits(OLD, "in the end"), assert.deepEqual([w.record().step, w.record().failed], ["failed", 1]);
+  });
+
+  test("an old sync that does not end before the swap is left alone, and nothing is swapped", async t => {
+    const w = await world(t, root, { old: true }), before = w.held(), [pid] = w.syncs(), swap = async () => { assert.equal((await w.move()).word, "read"); return w.with({ VERA_MOVE_MS: "1500", VERA_STOP_MS: "300" }, "--swap"); };
+    w.put(w.at("mood"), "deaf");
+    const works = await swap();
+    assert.match(works.out, /^back: .*the old sync did not end/, works.out + works.err), assert.deepEqual([w.syncs(), w.rest()], [[pid], before], "it works on");
+    w.put(w.at("mood"), "dead");
+    const hangs = await swap();
+    assert.match(hangs.out, new RegExp(`^no sync: .*${pid}`), hangs.out + hangs.err), assert.deepEqual([w.syncs(), w.rest()], [[pid], before], "no process is ended that the swap did not start");
+    process.kill(pid, "SIGKILL"), fs.rmSync(w.at("mood"));
+    assert.equal((await w.move()).word, "back"), await w.fits(OLD, "once it is gone");
+  });
+
+  test("a process that the record names is ended only when it is the sync that the swap started", async t => {
+    const w = await world(t, root, { old: true }), born = pid => execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, TZ: "UTC", LC_ALL: "en_US.UTF-8" } }).trim(), lives = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", w.at("another program")], { stdio: "ignore" }), cut = sync => w.put(path.join(w.hub, "move.json"), JSON.stringify({ from: w.copy(OLD), to: w.copy(NEW), step: "swap", run: "run_1", at: 1, sync }));
+    cut({ pid: other.pid, born: born(other.pid) });
+    assert.equal((await w.move()).word, "back"), assert.ok(lives(other.pid), "it is no sync of this hub");
+    const [now] = w.syncs();
+    w.put(w.at("mood"), "deaf"), cut({ pid: now, born: "Fri Jan  1 00:00:00 2027" });
+    assert.equal((await w.with({ VERA_STOP_MS: "300" })).word, "back"), assert.deepEqual(w.syncs(), [now], "another one has its pid by now");
+  });
+
+  // The computer slept in the middle of a swap: the call that waits takes it back, and then the process wakes up.
+  for (const [where, PAUSE] of [["at its second look", "node sync.cjs --busy#2"], ["at the last template", "renameSync walkthrough.html#1"]]) test(`a swap that was taken back while its process slept ${where} does nothing more`, async t => {
+    const w = await world(t, root), before = w.held(), sleeps = w.at("sleeps");
+    assert.equal((await w.move()).word, "read");
+    const call = w.with({ PAUSE, DROP: sleeps, LABELS: w.at("labels") }, "--swap");
+    await until("the swap to sleep", () => fs.existsSync(sleeps));
+    const { pid } = w.record(), had = maybe(w.at("labels")).split("\n").filter(l => l.startsWith("swap ")).length;
+    w.put(path.join(w.hub, "move.json"), JSON.stringify({ ...w.record(), at: 1 }));
+    const r = await call;
+    assert.equal(r.word, "back", r.out + r.err), fs.rmSync(sleeps);
+    await until("the process of the swap to end", () => { try { process.kill(pid, 0); } catch { return true; } });
+    assert.deepEqual(maybe(w.at("labels")).split("\n").filter(l => l.startsWith("swap ")).slice(had + 1), [], "no step but the one it slept in");
+    assert.deepEqual(w.rest(), before), await w.fits(OLD, where);
+  });
+
+  test("a hub whose full checks take no turn is done, whatever the reason there is no line", async t => {
+    for (const [why, o] of [["a newer turnline.cjs", {}], ["a folder with a character that no rule takes", { night: "night (2)" }]]) {
+      const w = await world(t, root, { differ: false, ...o });
+      if (!o.night) fs.appendFileSync(path.join(w.skill(NEW), "scripts/turnline.cjs"), "\n// another text\n");
+      assert.equal((await w.move()).word, "read", why);
+      const swap = await w.move("--swap");
+      assert.equal(swap.word, o.night ? "done" : "left", why + swap.out + swap.err), assert.doesNotMatch(swap.out, /^- Protocol/m, why);
+      if (!o.night) assert.equal((await w.run(NEW, "move.cjs", w.hub, "--done")).word, "done", why);
+      assert.equal(w.record(), null, why), assert.match((await w.run(NEW, "allow.cjs", "turn", w.hub)).out, /^none:/, why);
+    }
+  });
+
+  test("a session that resumes the hub is led through a cut-off change-over in the order of a resume", async t => {
+    const w = await world(t, root), cut = (step, more) => w.put(path.join(w.hub, "move.json"), JSON.stringify({ from: w.copy(OLD), to: w.copy(NEW), step, run: "run_1", term: "term_1", at: 1, ...more }));
+    for (const [step, word] of [["read", "read"], ["swap", "back"], ["stuck", "back"], ["rest", "left"]]) {
+      await w.begin();
+      if (step === "read") assert.equal((await w.move()).word, "read"); else if (step === "rest") { await w.move(); assert.equal((await w.move("--swap")).word, "left"); } else await w.sync("--stop"), cut(step, { failed: 1 });
+      w.put(w.at("bin/run-current.json"), '{"result":{"runId":"run_9"}}');
+      const v = w.named(), line = `node ${w.copy(v)}/scripts/move.cjs ${w.hub}`, take = "orca orchestration run-use --id run_1", trim = await w.run(v, "trimlog.cjs", w.hub), before = w.held();
+      assert.ok(trim.out.indexOf(take) > 0 && trim.out.indexOf(take) < trim.out.indexOf(line), `${step}: ${trim.out}`);
+      const no = await w.run(v, "move.cjs", w.hub), lines = [...no.out.matchAll(/`((?:orca|node) [^`]+)`/g)].map(m => m[1]);
+      assert.equal(no.word, "stop", no.out + no.err), assert.deepEqual(w.held(), before), assert.deepEqual(lines, [take, line], no.out);
+      await w.sh(lines[0]);
+      const r = await w.sh(lines[1]);
+      assert.equal(r.word, word, `${step}: ${r.out}`), await w.fits(step === "rest" ? NEW : OLD, step);
+      for (const script of ["trimlog.cjs", "statecheck.cjs"]) assert.equal((await w.run(v, script, w.hub)).code, 0, `${step}: ${script}`);
+    }
+  });
 
   for (const what of ["an answer", "a merge approval", "a worker's message"]) test(`${what} right before, during and right after the swap is there once`, async t => {
     const item = { id: "N1", title: "T", status: "ready", head: "abc", pr: 4, base: "main", reviewedDiff: "d", walkApproved: "N1-w1", walkthrough: "N1-w1" };
@@ -224,9 +314,9 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     const line = `node ${w.copy(OLD)}/scripts/move.cjs ${w.hub}`, cut = step => w.put(path.join(w.hub, "move.json"), JSON.stringify({ from: w.copy(OLD), to: w.copy(NEW), step, run: "run_1", term: "term_1", at: 1 }));
     await until("the sync to list its hub", () => hook("compact"));
     assert.ok(hook("compact").includes(line) && !hook("resume").includes("move.cjs"), hook("compact"));
-    for (const step of ["copy", "read", "swap", "swapped", "rest"]) {
+    for (const step of ["copy", "read", "swap", "swapped", "stuck", "rest"]) {
       cut(step);
-      for (const source of ["compact", "resume"]) assert.ok(hook(source).includes(`A change-over of this hub was cut off. Run this first, it says how that goes on: ${line}`), `${step}, ${source}`);
+      for (const source of ["compact", "resume"]) assert.ok(/A change-over of this hub was cut off\./.test(hook(source)) && hook(source).includes(`it says how that goes on: ${line}`), `${step}, ${source}`);
       const trim = await w.run(OLD, "trimlog.cjs", w.hub), check = await w.run(OLD, "statecheck.cjs", w.hub), mid = step.startsWith("swap");
       assert.deepEqual([trim.code, check.code], mid ? [2, 2] : [0, 0], `${step}: ${trim.out}\n${check.out}`), assert.ok(trim.out.includes(line), trim.out);
     }
@@ -256,17 +346,44 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       p.ctx.sessionStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }, p.ctx.location.reload = () => loads.push(1);
       if (prepare) p.run(prepare);
       p.set({ live }), await p.tick(), await p.tick(), p.settings.press("open", p.listeners.filter(l => l.type === "click").map(l => l.fn));
-      return [loads.length, /data-up="reload"/.test(p.settings.notice()), p.settings.notice()];
+      return [loads.length, /data-up="reload"/.test(p.settings.notice()), p.settings.notice(), p.run("T.upSteps[2]")];
     };
     assert.deepEqual((await opened(asks)).slice(0, 2), [1, true], "once, not at each reading");
     for (const begun of ['DRAFT["decision:Q1"] = "not yet"', 'OLD["decision:Q1"] = "kept words"', 'PICK["decision:Q1"] = { k: 0, of: "{}" }', 'qaOf("Q1").busy = true', 'document.querySelectorAll = q => /textarea/.test(q) ? [{ value: "a question" }] : []']) assert.deepEqual((await opened(asks, begun)).slice(0, 2), [0, true], begun);
     assert.equal((await opened({ ...asks, skill: undefined }))[0], 0, "a hub without a copy: as before");
     assert.equal((await opened(asks, "", { syncVersion: OLD }))[0], 0, "the page is the one of the folder");
-    const offer = { syncVersion: OLD, update: { version: "99.0.0" } };
+    const offer = { syncVersion: OLD, update: { version: "99.0.0" } }, moves = { syncVersion: OLD, update: { version: "99.0.0", installedAt: Date.now() } };
+    for (const [lang, here, tab] of [["en", "Change over", "New session"], ["ko", "전환", "새 세션"]]) {
+      assert.equal((await opened({ ...asks, lang }, "", offer))[3], tab, "what the page holds of its words is as it was");
+      const said = (await opened({ ...asks, lang }, "", moves))[2];
+      assert.ok(said.includes(`>${tab}<`) && !said.includes(`>${here}<`), `a page that was open before a move to a new session says so: ${said}`);
+    }
     for (const [lang, here, tab] of [["en", "in its own session", "in a new session"], ["ko", "이 세션에서", "새 세션에서"]]) for (const skill of [asks.skill, undefined]) {
       const said = (await opened({ ...asks, lang, skill }, "", offer))[2];
       assert.ok(said.includes(skill ? here : tab) && !said.includes(skill ? tab : here), said);
     }
+  });
+
+  test("an open walkthrough page does the same, and keeps the words of a form", async () => {
+    const round = { item: "N1", round: 1, head: "abc1234", title: "Adds one", owner: "D", worker: "W", base: "main", branch: "b", kind: "behaviour", purpose: { why: "W.", after: "A.", spec: [], notHere: [] }, files: [], review: [], qa: [] };
+    const opened = async (prepare = "", { skill = "/copies/0.1.1/hub", lang = "en", live = { walkHash: "00000000" }, kept = {} } = {}) => {
+      const box = () => ({ innerHTML: "", hidden: false, offsetHeight: 60, dataset: {}, style: {}, contains: () => false, querySelector: () => null, querySelectorAll: () => [] }), parts = { reviewDock: box(), composer: { ...box(), open: false } }, loads = [];
+      const p = await draw(`${root}skills/hub/templates/walkthrough.html`, { search: "?w=N1-w1", parts, early: () => `document.currentScript = { textContent: "this page" }; const tab = ${JSON.stringify(kept)}, went = []; sessionStorage = { getItem: k => tab[k] ?? null, setItem: (k, v) => { tab[k] = v; } }; scrollY = 700; scrollTo = o => went.push(o.top);`, more: { "walkthroughs/N1-w1.js": ["HUB_WALK", round] },
+        state: { lang, skill, lanes: [{ name: "L", countsAsPr: true, items: [{ id: "N1", title: "T", status: "walk", head: "abc1234", walkthrough: "N1-w1", reviewedDiff: "aa", branch: "b", base: "main" }] }] }, fetch: () => ({ ok: true, status: 200, json: async () => ({ mail: [], ready: true, canOpen: true, level: "low" }) }) });
+      p.ctx.location.reload = () => loads.push(1);
+      if (prepare) p.run(prepare);
+      p.set({ live }), await p.tick(), await p.tick();
+      const n = loads.length, offers = /data-load/.test(parts.reviewDock.innerHTML);
+      if (offers) p.press({ button: { dataset: { load: "" }, closest: () => null } });
+      return [n, offers, loads.length - n, parts.reviewDock.innerHTML, p.run("tab"), [...p.run("went")]];
+    };
+    assert.equal((await opened())[0], 1, "once, not at each reading");
+    for (const begun of ['kept.set("a", { words: "not sent", aim: "" })', "composer.open = true", "sending = true"]) assert.deepEqual((await opened(begun)).slice(0, 3), [0, true, 1], begun);
+    for (const [lang, word] of [["en", /drops the words you have not sent.*>Load the new page</s], ["ko", /아직 보내지 않은 글은 사라집니다.*>새 화면 열기</s]]) assert.match((await opened('kept.set("a", { words: "not sent", aim: "" })', { lang }))[3].replace(/title="[^"]*"/g, ""), word, lang);
+    // The reader stays where they read: what the old page kept for the new one is used once.
+    const same = { walkHash: fnv("this page") }, tab = (await opened("", { live: same, kept: { ...(await opened())[4], "vera-walk": (await opened())[4]["vera-walk"].replace("00000000", same.walkHash) } }));
+    assert.deepEqual(tab[5], [700], "at its place again"), assert.deepEqual((await opened("", { live: same, kept: { ...tab[4] } }))[5], [], "and not at each load");
+    for (const [why, o] of [["a hub without a copy: as before", { skill: null }], ["the page is the one of the folder", { live: { walkHash: fnv("this page") } }], ["a sync that says nothing of it", { live: {} }]]) assert.deepEqual((await opened("", o)).slice(0, 2), [0, false], why);
   });
 });
 

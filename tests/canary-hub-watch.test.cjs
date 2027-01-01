@@ -301,7 +301,7 @@ test("a hub whose change-over to another version was cut off is woken for it, an
   const h = await undone(t, IDLE, HANDLED), put = step => fs.writeFileSync(path.join(h.dir, "move.json"), JSON.stringify({ step, at: at(0), to: "/elsewhere; rm" }));
   put("swap"), assert.strictEqual((await h.see(5)).wakes.count, 0, "no copy");
   h.write({ ...HANDLED, skill: "/copies/0.1.0/hub" }), put("failed"), assert.strictEqual((await h.see(6)).wakes.count, 0, "it ended");
-  put("swapped"), assert.strictEqual((await h.see(7)).wakes.count, 1);
+  put("stuck"), assert.strictEqual((await h.see(7)).wakes.count, 1);
   assert.ok(/the change-over of this hub to a newer version, which was cut off \(run scripts\/move\.cjs <hub> /.test(h.wakes()[0]) && !h.wakes()[0].includes("elsewhere"), h.wakes()[0]);
 });
 
