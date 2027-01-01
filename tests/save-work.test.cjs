@@ -74,18 +74,19 @@ test("the hand-off of rule 2 saves what nobody staged, and a patch an older hub'
   assert.strictEqual(lab.tree(), before, "the old command's patch");
 });
 
-// The developer said that this file stays: rule 2's own `git add -A` would move it into the patch and its reset would delete it (#988).
-for (const [channel, skill] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]])
-  test(`${channel}: with the add that walkthrough.md gives, the hand-off of rule 2 leaves a file that stays where it is`, (t) => {
-    const [, add] = refs(skill)("walkthrough.md").match(/`(git add -A -- [^`]+)` where protocol rule 2 has `git add -A`/) || assert.fail("walkthrough.md gives no such add");
-    const lab = gitLab(t), run = runIn(lab), stays = "notes [1].txt", [save] = given(skill).handoff;
+// The developer said that this file stays: rule 2's own `git add -A` would move it into the patch and its reset would delete it (#988). Rule 2 names no
+// folder for the save, and its add takes the whole worktree from any: so does this one, and it finds the file by its path from the top.
+for (const [channel, skill] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]]) for (const folder of ["", "src"])
+  test(`${channel}: with the add that walkthrough.md gives, the hand-off of rule 2 leaves a file that stays where it is, run from ${folder || "the top"}`, (t) => {
+    const [, add] = refs(skill)("walkthrough.md").match(/`(git add -A [^`]+)` where protocol rule 2 has `git add -A`/) || assert.fail("walkthrough.md gives no such add");
+    const lab = gitLab(t), stays = "src/notes [1].txt", [save] = given(skill).handoff;
     lab.work();
     const before = lab.tree();
     lab.write({ [stays]: "a person's\n" });
-    assert.strictEqual(run(save.replace("git add -A", add.replace("<path>", stays))).code, 0);
-    assert.strictEqual(lab.sh("git status --porcelain").out, `?? "${stays}"\n`, "it is still there, and alone");
+    assert.strictEqual(runIn(lab, "", path.join(lab.wt, folder))(save.replace("git add -A", add.replace("<path>", stays))).code, 0);
+    assert.strictEqual(lab.sh("git status --porcelain --untracked-files=all").out, `?? "${stays}"\n`, "it is still there, and alone");
     fs.rmSync(path.join(lab.wt, stays));
-    run(cmd.apply);
+    runIn(lab)(cmd.apply);
     assert.strictEqual(lab.tree(), before, "the patch holds the rest and not the file");
   });
 

@@ -539,7 +539,7 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
     ["each answer of the developer leads on", "- The answer that it stays lets you pass that path, and no other. With the answer that the pull request needs it, or that it goes, the line goes back and says which. At `very-low`, say in the question that a file that stays goes into the worker's next commit, if one follows (protocol rule 14)."],
     ["a line that goes back says what the worker does with the file", "- A line goes back as `FIX-DOC`, on which the worker fixes only the walkthrough file (protocol rule 6c). So say in so many words what it does with each file, commit it or delete it, and that after a commit the walkthrough's `head` and `files` follow."],
     ["the worker hears a passed path in the next message, whatever carries it", "- Tell the worker each path you pass, for its own run, in your next message to it, a reply or a `send`, whatever that one says. Send no message for it alone."],
-    ["a passed file stays out of the worker's commits and patches", "- With the path, say that the worker keeps the file out of its commits and patches: `git add -A -- . ':(exclude)<path>'` where protocol rule 2 has `git add -A`. Not at `very-low`, where it goes into the next commit (above)."],
+    ["a passed file stays out of the worker's commits and patches", "- With the path, say that the worker keeps the file out of its commits and patches: `git add -A && git reset -q -- ':(top,literal)<path>'` where protocol rule 2 has `git add -A`. Not at `very-low`, where it goes into the next commit (above)."],
   ]) test(`${channel}: ${what}`, () => assert.ok(check.includes(`\n${line}\n`), `missing: ${line}`));
 
   for (const [what, words] of [
