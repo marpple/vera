@@ -2746,6 +2746,8 @@ function writeLive(live) {
   if (myPort && talkHere) live.talk = true; else delete live.talk; // a decision's ticket may open a talk
   if (myPort && talkHere && TALK_WEB) live.talkWeb = true; else delete live.talkWeb; // and a new talk may look things up on the web
   if (myPort && talkHere && talkFromNow) live.talkFrom = talkFromNow; else delete live.talkFrom; // and which of them go on from another's
+  const has = name => fs.existsSync(path.join(HUB, name));
+  live.pages = { start: has("start-page.html"), dashboard: has("dashboard.html"), ...(lastS?.closing && { closing: has("closing.html") }) }; // where the tabs of the three stages lead: `closing` only beside the field it is read with
   live.syncVersion = OWN_VERSION;
   const page = pageHash();
   if (page) live.pageHash = page; else delete live.pageHash;

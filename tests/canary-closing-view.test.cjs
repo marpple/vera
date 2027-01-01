@@ -26,6 +26,7 @@ async function closing(t, root, { lang = "ko", project = "", change = () => {}, 
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "closing-view-"))), at = name => path.join(dir, name), item = (id, more) => ({ id, title: `Title ${id}`, status: "merged", pr: 41, prUrl: "https://github.com/acme/app/pull/41", mergeSha: "abcdef1234567", ...more });
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of ["reviews", "walkthroughs"]) fs.mkdirSync(at(name));
+  fs.writeFileSync(at("dashboard.html"), ""); // a hub that closes has one, and a tab leads only to a page that is there
   fs.writeFileSync(at("state.js"), js("HUB_STATE", { title: "feature1", repo: "acme/app", lang, project, decisions: [{ id: "D1", by: "hub", status: "answered", text: "alone1", answer: "alone2" }],
     lanes: [{ items: [item("N1", { done: "done1", reviewRound: 1, walkthrough: "N1-w1", overruled: ["aside1 — aside2"], sinceWalk: ["after1"] }), item("N2", { pr: 42, prUrl: "" }), item("N3", { status: "todo", pr: null, title: "other1", ext: "other2" })] }] }));
   fs.writeFileSync(at("walkthroughs/N1-w1.js"), js("HUB_WALK", { verify: { summary: "checked1" }, unverified: ["Nobody tried it."] }));

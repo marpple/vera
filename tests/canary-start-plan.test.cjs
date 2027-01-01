@@ -14,9 +14,9 @@ const item = (id, more) => ({ id, title: `Title <${id}>`, status: "todo", phases
 const LANES = [{ name: "Before", countsAsPr: false, items: [item("P30", { status: "merged" }), item("P31", { status: "pr", ext: "sam-builds-it" })] }, lane("Base", item("N1"), item("N2", { ext: "ext-of-N2" }), item("N3")), lane("UI", item("N4", { after: ["N3"], ext: "  " })), lane("A", item("N5", { ext: " \n " })), lane("B", item("N6")), lane("C", item("N7")), lane("D", item("N8", { after: ["N1"], ext: "same-file-as-N1" })), lane("E", item("N9", { hold: "until <Friday>" })), lane("F", item("N0", { after: ["P31"] })), { name: "On <hold>", countsAsPr: false, items: [item("P32", { ext: "you-want-it-later" })] }];
 const Q1 = { id: "Q1", status: "open", text: "Which?", options: ["a", "b"], items: ["N7"] }, state = more => ({ autonomy: "low", workerCap: 2, lanes: LANES, decisions: [PLAN, Q1], ...more }), said = { ...PLAN, status: "answered", answer: GO, items: [] };
 const SAID = {
-  en: { now: "Starts once you approve", wait: "Waits", all: "The plan you approved", cap: n => `At most ${n} workers at a time.`, into: "Merges go into develop.", after: id => `Starts after ${id}`, ask: "Waits for an open decision", place: "Starts once a place is free", sent: /^Your approval is with the hub/, both: /^Your approval and your words are with the hub.*only if they ask for no change/, words: /^Your words are with the hub.*Nothing is approved/, yes: /^You approved this plan/, chat: /sync does not run.*"start" in the hub chat/, file: /opened as a file.*"start" in the hub chat/, anew: /^The plan changed.*counts for nothing/,
+  en: { now: "Starts once you approve", wait: "Waits", all: "The plan you approved", cap: n => `At most ${n} workers at a time.`, into: "Merges go into develop.", after: id => `Starts after ${id}`, ask: "Waits for an open decision", place: "Starts once a place is free", sent: /^Your approval is with the hub/, both: /^Your approval and your words are with the hub.*only if they ask for no change/, words: /^Your words are with the hub.*Nothing is approved/, yes: /^You approved this plan/, ran: /^The work started by this plan/, chat: /sync does not run.*"start" in the hub chat/, file: /opened as a file.*"start" in the hub chat/, anew: /^The plan changed.*counts for nothing/,
     empty: /^Write what to change/, lost: /^It did not reach the hub, so nothing is approved/, token: /started again, so nothing is approved/, starts: "Starts once you approve the plan", alone: "Waits for no other", twice: /^The hub already has an answer/, changed: /nothing was sent|nothing is approved/, line: /The work plan below waits/, next: "The plan waits for you", dev: "Open the development" },
-  ko: { now: "승인하시면 바로 시작", wait: "기다렸다가 시작", all: "승인하신 계획", cap: n => `한 번에 최대 ${n}명이 일합니다.`, into: "병합은 develop 브랜치로 합니다.", after: id => `${id} 다음에 시작합니다`, ask: "아직 정하지 않은 결정을 기다립니다", place: "자리가 나면 시작합니다", sent: /^승인을 허브에 보냈습니다/, both: /^승인과 적으신 말씀을 허브에 보냈습니다.*바꾸실 것이 없을 때만/, words: /^적으신 말씀을 허브에 보냈습니다.*아직 승인된 것은 없습니다/, yes: /^이 계획을 승인하셨습니다/, chat: /동기화가 돌지 않아.*허브 채팅에서 "시작"/, file: /파일로 연 화면.*허브 채팅에서 "시작"/, anew: /^계획이 바뀌어.*승인으로 치지 않습니다/,
+  ko: { now: "승인하시면 바로 시작", wait: "기다렸다가 시작", all: "승인하신 계획", cap: n => `한 번에 최대 ${n}명이 일합니다.`, into: "병합은 develop 브랜치로 합니다.", after: id => `${id} 다음에 시작합니다`, ask: "아직 정하지 않은 결정을 기다립니다", place: "자리가 나면 시작합니다", sent: /^승인을 허브에 보냈습니다/, both: /^승인과 적으신 말씀을 허브에 보냈습니다.*바꾸실 것이 없을 때만/, words: /^적으신 말씀을 허브에 보냈습니다.*아직 승인된 것은 없습니다/, yes: /^이 계획을 승인하셨습니다/, ran: /^이 계획으로 작업을 시작했습니다/, chat: /동기화가 돌지 않아.*허브 채팅에서 "시작"/, file: /파일로 연 화면.*허브 채팅에서 "시작"/, anew: /^계획이 바뀌어.*승인으로 치지 않습니다/,
     empty: /^바꾸실 것을 먼저/, lost: /^허브에 닿지 않아 승인되지 않았습니다/, token: /다시 시작되어 승인되지 않았습니다/, starts: "계획을 승인하시면 시작합니다", alone: "따로 대기", twice: /^이 계획에 대한 답이 이미/, changed: /승인되지 않았습니다/, line: /아래의 작업 계획이 승인을 기다립니다/, next: "승인을 기다리는 작업 계획", dev: "개발 화면 열기" } };
 
 // What the page shows of the plan, which has to be there: each band with its rows as [id, title, what it waits for], the lines over the rows, the question or what was said of it, what it says of the answer, what went wrong, and the buttons that answer.
@@ -82,9 +82,10 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
 
   it("at Medium and High, with no PLAN and in a hub that closed on an open one, it shows nothing of it", async t => {
     const h = only(t, root, lang), bare = await shown(h, { state: { decisions: [] } });
-    for (const more of [{ autonomy: "medium" }, { autonomy: "high" }, { decisions: [Q1] }, { closed: true }, { autonomy: "high", decisions: [said] }]) { const at = await shown(h, { state: state(more) }); assert.deepEqual([none(at), at.p.html() === bare.p.html()], [true, true], JSON.stringify(more)); }
+    for (const more of [{ autonomy: "medium" }, { autonomy: "high" }, { decisions: [Q1] }, { closed: true }]) { const at = await shown(h, { state: state(more) }); assert.deepEqual([none(at), at.p.html() === bare.p.html()], [true, true], JSON.stringify(more)); }
     fs.rmSync(h.at("dashboard.html")); const before = await open(h, { live: () => null, of: { state: state() } });
-    assert.deepEqual([none(before), before.p.loads.includes("state.js")], [true, false], "before the start there is no state.js to read");
+    assert.equal(none(before), false, "a page that no server serves finds by itself that the hub runs");
+    const risen = await shown(h, { state: state({ autonomy: "high", decisions: [said] }) }); assert.match(plan(risen).says, S.ran, "a plan that was answered before the level rose is no approval by that alone");
   });
 
   it("it says by the same hash as the dashboard which plan it showed, and sends only the first option as an approval", async t => {
@@ -176,9 +177,9 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
 
   it("no press for several questions and no other press of the page answers it", async t => {
     const h = folder(t, root, { lang }); fs.writeFileSync(h.at("dashboard.html"), ""); const at = await open(h, { of: { state: state() } });
-    assert.ok(at.takes() && plan(at).ways.length === 2);
-    await at.press(1, "pick", 1); await at.press(2, "pick", 1); await at.press(0, "group", 2); await at.press(0, "all"); await at.press(0, "end"); await at.press(0, "send"); await at.p.tick();
-    assert.deepEqual([at.p.posts.map(p => [p.body.kind, p.body.answers.map(a => a.id).includes("PLAN")]), plan(at).ways.length, plan(at).done], [[[undefined, false]], 2, false]);
+    assert.deepEqual([[...at.p.html().matchAll(/data-do="(\w+)"/g)].map(m => m[1]), plan(at).ways.length], [["plan", "plan"], 2], "once state.js stands the questions of the start take nothing, so none of their buttons stands beside the plan");
+    for (const of of [[1, "pick", 1], [2, "pick", 1], [0, "group", 2], [0, "all"], [0, "end"], [0, "send"]]) { at.p.press(at.near(...of)); await at.idle(); } await at.p.tick();
+    assert.deepEqual([at.p.posts, plan(at).ways.length, plan(at).done], [[], 2, false]);
   });
 }
 

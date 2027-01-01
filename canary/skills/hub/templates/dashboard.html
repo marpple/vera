@@ -1109,11 +1109,14 @@ html[data-view="s"] .fm-h { padding-right: 8.5rem; } @media (max-width: 43.75em)
    yellow of the development), and the strip of the channel stands at their right, above them where both do not fit. Below it, the green of the close: its tab and its to-do. */
 nav.ph { display: flex; flex-wrap: wrap-reverse; align-items: flex-start; max-width: 75rem; margin: 0 auto; padding: 10px 20px 0; } html[data-view="s"] nav.ph { max-width: 110rem; padding-top: 6px; } html[data-view="l"] nav.ph { max-width: 80rem; }
 .ph > ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph :is(#vc, #vs) { min-height: 2.125rem; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc > i { display: none; } .ph .up-note { white-space: normal; } html[data-view="s"] .ph #vc { min-height: 1.75rem; }
-.ph > ol > li > * { display: flex; align-items: center; gap: 8px; height: 2.125rem; padding: 0 16px; border-right: 1px dashed var(--perf); background: var(--card); color: var(--text-3); font: 700 .875rem/1 var(--sans); text-decoration: none; white-space: nowrap; } html[data-view="s"] .ph > ol > li > * { height: 1.75rem; padding-inline: 12px; font-size: .8125rem; } html[data-view="l"] .ph > ol > li > * { height: 2.5rem; font-size: 1rem; }
+.ph > ol > li > * { display: flex; align-items: center; gap: 8px; min-height: 2.125rem; padding: 0 16px; border-right: 1px dashed var(--perf); background: var(--card); color: var(--text-3); font: 700 .875rem/1 var(--sans); text-decoration: none; white-space: nowrap; } html[data-view="s"] .ph > ol > li > * { min-height: 1.75rem; padding-inline: 12px; font-size: .8125rem; } html[data-view="l"] .ph > ol > li > * { min-height: 2.5rem; font-size: 1rem; }
 .ph > ol > li > *::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; } .ph > ol > li > a { color: var(--text-2); } .ph > ol > li > a::before { background: currentColor; } .ph > ol > li > a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; } .ph > ol small { font: 600 .75rem/1 var(--sans); opacity: .75; }
 .ph > ol > .on > * { background: var(--ph, var(--clay)); color: var(--on-solid); font-weight: 800; } .ph > ol > .on > *::before { border-radius: 0; background: currentColor; }
 .ph > ol > .end > a, .ph > ol > .end > a:hover { color: #85dfa1; box-shadow: inset 0 2px 0 #85dfa1; } .ph > ol > .end > a::before { background: none; } .ph > ol > .end small { opacity: 1; }
-@media (max-width: 53.75em) { .ph > ol > li:not(.end) small { display: none; } } @media (max-width: 40em) { nav.ph.ph { flex-direction: column-reverse; flex-wrap: nowrap; align-items: stretch; padding: 0 12px; } .ph #vc { width: 100%; white-space: normal; } .ph > ol > li > * { padding-inline: 11px; } } @media (max-width: 28.75em) { html[data-view="l"] .ph > ol > li > * { font-size: .875rem; } }
+@media (max-width: 53.75em) { .ph > ol > li:not(.end) > a small, .ph > ol > .on small { display: none; } }
+.ph > ol > li { display: grid; } .ph > ol > li > * { grid-area: 1 / 1; } .ph > ol > li > .was { visibility: hidden; } /* what a tab can come to say has its room from the start, on a page that stays open */
+@media (max-width: 40em) { .ph > ol > li:not(.on) > span:has(small) { flex-wrap: wrap; align-content: center; gap: 2px 8px; padding: 5px 12px; white-space: normal; word-break: keep-all; } .ph > ol > li:not(.on) > span small { flex: 0 0 100%; line-height: 1.25; } } /* why a tab leads nowhere stands under its name */
+@media (max-width: 40em) { nav.ph.ph { flex-direction: column-reverse; flex-wrap: nowrap; align-items: stretch; padding: 0 12px; } .ph #vc { width: 100%; white-space: normal; } .ph > ol > li > * { padding-inline: 11px; } } @media (max-width: 28.75em) { html[data-view="l"] .ph > ol > li > * { font-size: .875rem; } }
 @media (max-width: 28.75em) { .ph > ol > .end small:has(b) { font-size: 0; } .ph > ol > .end small b { font-size: .8125rem; } } /* the number alone */
 @media (max-width: 35em) { .ph .up-note { left: 8px; right: 8px; } } /* 20px from the page's edge, as without the tabs: the row of the tabs has 12px */
 @media (max-width: 22em) { .ph > ol { flex-wrap: wrap; } } /* larger letters: a tab that does not fit beside the others goes under them */
@@ -1590,18 +1593,20 @@ L10N.ko.ansAsk = "잘 모르겠음. 더 자세히 쉽게 설명해줘"; L10N.en.
 // What a to-do asks for, as the class that colours its stub. The card of a hub that does not answer is a problem too.
 const toneOf = t => t.tone ? t.tone : t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind !== T.kDec ? "do" : String(t.id).startsWith("CODE-") || t.id === "PLAN" ? "ok" : "ask"; // ok: a question whose first option approves a plan or a change
 // The close of a hub (references/cleanup.md, "A hub that waits"): state.js holds `closing` once closing.html is there, and `left` is how many decisions wait on it. The names of the tabs are closing.html's own.
-L10N.ko.close = { tabs: ["시작", "개발", "마무리"], loop: "PR마다 워크스루", left: n => `정하실 것 <b>${n}</b>건`, done: "보고서", next: "마무리 화면에서 남은 일을 정해 주세요", text: n => `마무리 화면에서 남은 일 ${n}건을 정해 주세요`, open: "마무리 화면 열기 →",
+L10N.ko.close = { tabs: ["시작", "개발", "마무리"], loop: "PR마다 워크스루", chat: "채팅에서 정했습니다", later: "모두 병합한 뒤에 열립니다", none: "화면이 없습니다", left: n => `정하실 것 <b>${n}</b>건`, done: "보고서", next: "마무리 화면에서 남은 일을 정해 주세요", text: n => `마무리 화면에서 남은 일 ${n}건을 정해 주세요`, open: "마무리 화면 열기 →",
   how: { page: "마무리 화면에서 정하고 맨 아래 단추로 보내 주세요. 그때까지 허브는 기다립니다.", sent: "답을 허브에 보냈습니다. 허브가 인계 문서에 적고 닫습니다.", chat: "마무리 화면에서 읽고 허브 대화에서 답해 주세요. 정하실 때까지 허브는 기다립니다." }, waits: "PR을 모두 병합했습니다. 남은 일을 정하실 때까지 HUB가 기다립니다.",
   tab: ["이어받는 중", "이어받지 못함"], stands: "새 세션이 이어받지 못했습니다. 어떻게 할지 정하실 때까지 HUB가 기다립니다.", hand: { write: ["인계 문서를 쓰고 있습니다", "다 쓰면 새 세션을 엽니다. 따로 하실 일은 없습니다."], opening: ["새 세션을 열고 있습니다", "새 세션이 인계 문서를 이어받으면 허브가 닫힙니다. 따로 하실 일은 없습니다."], taken: ["새 세션이 이어받았습니다", "이 허브는 곧 닫힙니다. 따로 하실 일은 없습니다."], failed: ["새 세션이 이어받지 못했습니다"] },
   word: { page: "마무리 화면에서 다시 시도하거나 닫기만 하실 수 있습니다.", sent: "답을 허브가 받았습니다.", chat: "마무리 화면에서 읽고, 허브 대화에서 다시 시도할지 닫기만 할지 말씀해 주세요." } };
-L10N.en.close = { tabs: ["Start", "Development", "Close"], loop: "a walkthrough for each PR", left: n => `<b>${n}</b> to decide`, done: "Report", next: "Decide what is left on the closing page", text: n => `Decide on the closing page what to do with the ${n === 1 ? "one thing that is" : `${n} things that are`} left`, open: "Open the closing page →",
+L10N.en.close = { tabs: ["Start", "Development", "Close"], loop: "a walkthrough for each PR", chat: "settled in the chat", later: "opens once all is merged", none: "has no page", left: n => `<b>${n}</b> to decide`, done: "Report", next: "Decide what is left on the closing page", text: n => `Decide on the closing page what to do with the ${n === 1 ? "one thing that is" : `${n} things that are`} left`, open: "Open the closing page →",
   how: { page: "Decide them on the closing page, and send them with the button at its foot. The hub waits until then.", sent: "Your answers are with the hub. It writes them into a hand-over document and closes.", chat: "Read the closing page, and answer in the hub chat. The hub waits until you have decided." }, waits: "Every PR is merged. The hub waits until you have decided what is left.",
   tab: ["Handover", "Not taken"], stands: "The new session did not take over. The hub waits for your word on it.", hand: { write: ["The hub is writing the hand-over document", "It opens a new session then. Nothing is asked of you."], opening: ["A new session is being opened", "The hub closes once that session took the document over. Nothing is asked of you."], taken: ["The new session took over", "This hub closes in a moment. Nothing is asked of you."], failed: ["The new session did not take over"] },
   word: { page: "Try again or close only on the closing page.", sent: "The hub has your word.", chat: "Read the closing page, and say try again or close only in the hub chat." } };
 const TABS = { at: document.getElementById("tabs"), html: "" };
+// Each leads to a page that the folder holds, as live.js `pages` says, and says why where there is none.
 function drawTabs(left, small) {
-  const [start, now, end] = T.close.tabs, html = `<li><span>${start}</span></li><li class="on" aria-current="step"><span>${now}<small>${T.close.loop}</small></span></li>`
-    + (left < 0 ? `<li><span>${end}</span></li>` : `<li class="end"><a href="closing.html">${end}${small && `<small>${small}</small>`}</a></li>`);
+  const [start, now, end] = T.close.tabs, { start: began, closing } = L?.pages || {}, tab = (name, to, small) => `<${to ? `a href="${to}"` : "span"}>${name}${small ? `<small>${small}</small>` : ""}</${to ? "a" : "span"}>`;
+  const html = `<li>${tab(start, began && "start-page.html", began === false && T.close.chat)}</li><li class="on" aria-current="step"><span>${now}<small>${T.close.loop}</small></span></li>`
+    + (left < 0 || closing === false ? `<li>${tab(end, "", left < 0 && !S.closed ? T.close.later : T.close.none)}</li>` : `<li class="end">${tab(end, "closing.html", small)}</li>`);
   if (TABS.at && html !== TABS.html) TABS.at.innerHTML = TABS.html = html; // only when it changed: a link under the pointer or the focus stays
 }
 const refsOf = t => (t.refs || [t.links]).filter(Boolean);
@@ -2847,7 +2852,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
       : { text: gone ? T.warn.gone : T.warn.stopped(ago(L.at)), how: gone ? T.warn.goneHow : T.warn.stoppedHow }) }].filter(Boolean);
   if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
   const endBy = (kind, takes) => !stale && list(L?.answers).some(a => a && a.kind === kind) ? "sent" : stale || !answerAt() || !takes ? "chat" : "page", [endHead, endHow] = hand ? T.close.hand[hand] : [T.close.next];
-  if (waitsEnd || hand) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: endHead, text: hand ? endHead : T.close.text(endN), opts: `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: fell ? `${esc(S.closing.why)} ${T.close.word[endBy("handover", L?.failed)]}` : endHow || T.close.how[endBy("close", L?.asked)] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
+  if (waitsEnd || hand) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: endHead, text: hand ? endHead : T.close.text(endN), opts: L?.pages?.closing === false ? "" : `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: fell ? `${esc(S.closing.why)} ${T.close.word[endBy("handover", L?.failed)]}` : endHow || T.close.how[endBy("close", L?.asked)] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
   if (warns.length) todoN = todo.unshift(...warns);
   if (prompted) todoN = todo.unshift({ id: "HUB", tone: "do", kind: asksFor === "permission" ? WAIT[T.lang].permission : T.kWait, opens: hubOpens, text: HK.prompt[asksFor] + (lasts && ` · ${lasts.replace(/<\/?b>/g, "")}`),
     how: HK.promptHow + (asksFor === "question" && openDecisions.length ? " " + HK.promptBoth : ""), tail: H.count ? HK.waits(...waits) : "" });
@@ -3695,6 +3700,22 @@ function clock() {
   for (const e of app.querySelectorAll(".since b")) e.textContent = t;
 }
 setInterval(clock, 1000);
+// A look at another page of the hub, or a reload, loses nothing that was typed or chosen here and not sent, and no list, talk or panel they opened: this tab of the browser keeps it from the moment the page is left until it is opened again, and once alone, so that nothing that was sent since comes back.
+const keptAs = () => `vera-board-${location.pathname}`, LEFT = (() => { try { const was = JSON.parse(sessionStorage.getItem(keptAs())); sessionStorage.removeItem(keptAs()); return was || {}; } catch { return {}; } })();
+for (const [all, was] of [[DRAFT, LEFT.draft], [WROTE, LEFT.wrote], [OLD, LEFT.old], [PICK, LEFT.pick], [OPEN, LEFT.open]]) Object.assign(all, was);
+const viewed = () => document.documentElement?.dataset?.view;
+if (LEFT.view === viewed() || ![LEFT.view, viewed()].includes("s")) Object.assign(SUM, LEFT.sum); // else the lanes start as the view shows them, as on a page that was open when it changed
+for (const [key, reason] of Object.entries(LEFT.why || {})) promptStatus(key).reason = reason;
+if (LEFT.bulk) BULK = { ...LEFT.bulk, busy: null }; // the open list, with the rows they left out of it
+[lvOpen, lvSel] = LEFT.level || [false, ""]; // never the second press that high asks for
+let level = null; // as it stood at a press on a tab, which shuts its panel like any press beside it: until the next press or key elsewhere, since the next page can be slow to answer
+for (const type of ["pointerdown", "keydown", "click"]) document.addEventListener(type, e => { if (!e.target?.closest?.("#tabs a")) level = null; else if (type === "click") level ||= [lvOpen, lvSel]; }, true);
+window.addEventListener("pagehide", () => {
+  const qa = { ...LEFT.qa }, why = {};
+  for (const [id, el] of QA_BOX) { const text = el.querySelector("textarea").value; if (text.trim()) qa[id] = text; }
+  for (const [key, { reason }] of waitUI) if (reason) why[key] = reason;
+  try { sessionStorage.setItem(keptAs(), JSON.stringify({ draft: DRAFT, wrote: WROTE, old: OLD, pick: PICK, bulk: BULK, level: level || [lvOpen, lvSel], why, qa, talks: [...QA_OPEN], open: OPEN, sum: SUM, view: viewed() })); } catch {} // a browser that keeps nothing
+});
 tick();
 // A worker's session on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the id, or beside
 // a card's id or title, until the next draw.
@@ -4008,7 +4029,7 @@ const qaFrom = id => { const p = L && L.talkFrom && L.talkFrom[id]; return typeo
 L10N.ko.qaWeb = "웹 검색이 켜져 있습니다. 세션이 공개 문서를 찾아볼 수 있습니다."; L10N.en.qaWeb = "Web lookups are on: the session may search public documentation.";
 const qaWeb = id => { const t = QA[id]; return t && t.web != null ? t.web === true : !!(L && L.talkWeb === true); };
 const qaNotes = id => [qaKind(id) ? T.qaApNote : "", qaFrom(id) ? T.qaFrom(qaFrom(id)) : "", qaWeb(id) ? T.qaWeb : ""].filter(Boolean);
-const QA_OPEN = new Set(), QA_SHUT = new Set();    // the talks that are open, and those that are sliding shut
+const QA_OPEN = new Set(LEFT.talks), QA_SHUT = new Set();    // the talks that are open, and those that are sliding shut
 const QA_FOLD = new Map(), QA_BOX = new Map(), QA_CHIP = new Map(); // what they folded by "id:turn"; each talk's element and each stub's button, which live through a redraw
 let qaListed = "", qaPaintT = 0, qaHeld = null, qaAll = null;
 const QA_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6"/></svg>', QA_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" fill="currentColor" stroke="none"/></svg>';
@@ -4100,6 +4121,7 @@ function qaBoxOf(id) {
   el = document.createElement("div"); el.className = "qa"; el.dataset.qaBox = id;
   el.innerHTML = `<div class="qa-thread" tabindex="0" role="group"></div><div class="qa-head"></div><form class="qa-form" data-qa-form="${id}"><div class="qa-sugg"></div><div class="qa-field"><textarea name="t" rows="1" maxlength="4000" autocomplete="off"></textarea><button class="qa-go"></button></div></form>`;
   el.firstChild.addEventListener("scroll", e => { const m = e.target; el._top = m.scrollTop; el._stick = m.scrollHeight - m.scrollTop - m.clientHeight < 60; }, { passive: true });
+  if (LEFT.qa?.[id]) { const ta = el.querySelector("textarea"); ta.value = LEFT.qa[id]; delete LEFT.qa[id]; requestAnimationFrame(() => qaGrow(ta)); }
   QA_BOX.set(id, el);
   return el;
 }

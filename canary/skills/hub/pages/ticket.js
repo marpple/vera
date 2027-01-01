@@ -1,7 +1,7 @@
 // The questions of a page and what answers them: the ticket, the hub's recommendation for one, a group or all that is left, the way back, the draft in this browser, and how all of it is drawn, moves and takes a press.
 // pages.cjs puts it into the page's own script. It knows its page by PAGE alone, which the page declares before it:
 //   lang, stage, leads   "ko" or "en"; which of the three tabs is this page, from 0; where each tab leads, "" or nothing for nowhere
-//   soon                 where there is one: what each tab that leads nowhere says of when its stage opens
+//   soon                 where there is one: what each tab that leads nowhere says of when its stage opens, or of why it has no page
 //   secs, art            the name and the drawing of each section, by its id, in their order
 //   groups               the questions in the order they are asked, a list for each group: { n, title, text, why, recommend, options: [{ name, text }], ask, answer, name }. n: its number. name: where there is one, what stands over the question, folded too. ask: it is the developer's own to judge. answer: what was
 //                        decided before the page was built, { option, by, note }. words: false where none of their own may stand
@@ -37,7 +37,8 @@ const sec = (id, n, body, look = "") => `<section class="sec" id="${id}" aria-la
 const band = (name, small, right, act = "") => `<div class="lane-t gb"><b>${name}${small ? `<small>${small}</small>` : ""}</b>${right ? `<span>${right}</span>` : ""}${act}</div>`;
 const rows = (list, look = "") => list.map(([s, t, p = [], more = ""]) => `<div class="rw ${look}"><span class="s">${s}</span><div>${t && `<b class="t">${t}</b>`}${p.filter(Boolean).map(x => `<p>${x}</p>`).join("")}${more}</div></div>`).join("");
 const told = (text, look = "") => `<p${look} role="alert"${text ? "" : " hidden"}>${text}</p>`; // its place is always there, so that what stands after it is never drawn anew
-document.getElementById("tabs").innerHTML = WORDS.tabs.map((name, i) => { const to = PAGE.leads[i], small = !to && PAGE.soon?.[i] || (i === 1 ? WORDS.loop : ""), text = `${name}${small ? `<small>${small}</small>` : ""}`; return `<li${i === PAGE.stage ? ' class="on" aria-current="step"' : ""}>${to ? `<a href="${to}">${text}</a>` : `<span>${text}</span>`}</li>`; }).join("");
+const stageTab = (i, to, soon) => { const small = !to && soon || (i === 1 ? WORDS.loop : ""), text = `${WORDS.tabs[i]}${small ? `<small>${small}</small>` : ""}`; return to ? `<a href="${to}">${text}</a>` : `<span>${text}</span>`; };
+document.getElementById("tabs").innerHTML = WORDS.tabs.map((_, i) => `<li${i === PAGE.stage ? ' class="on" aria-current="step"' : ""}>${stageTab(i, PAGE.leads[i], PAGE.soon?.[i])}</li>`).join("");
 root.lang = PAGE.lang;
 
 // now: the question that is open. busy: a request of the page is out. held: a press that will turn the ticket in a moment. fail: what went wrong with the last request.
@@ -69,11 +70,11 @@ let end = null, seen = "", quiet = 0, down = null, key = null;
 const win = document.getElementById("end"), sees = () => JSON.stringify([PAGE.sees(), PAGE.takes() ? said : 0]);
 // A press counts only for what the developer could read as it began: for a moment after the page was drawn, by them or by the hub, none does, as on the dashboard after a fold. Else the second click of a double click, or a second
 // Enter, would answer the next decision or send. A key that is held presses once. quiet: until when; down and key: when the press of a pointer or of a key that is under way began. A click is judged by its own alone: a pointer's has a `detail`, a key's comes before the key is up
-// again, and one of assistive technology has neither. A press that gives no click, such as the right button or a finger that scrolls, leaves nothing behind. It stands before every other listener.
+// again, and one of assistive technology has neither. A press that gives no click, such as the right button or a finger that scrolls, leaves nothing behind. A tab answers nothing, so it always counts. It stands before every other listener.
 for (const type of ["pointerdown", "pointercancel", "contextmenu", "keydown", "keyup", "click"]) document.addEventListener(type, e => {
   if (type.startsWith("key")) { if (!["Enter", " "].includes(e.key)) return; if (type === "keyup") setTimeout(() => { key = null; }); else if (e.target.closest("button, a")) { if (e.repeat) e.preventDefault(); else key = e.timeStamp; } return; }
   if (type !== "click") { down = type === "pointerdown" ? e.timeStamp : null; return; }
-  if (((e.detail > 0 ? down : key) ?? e.timeStamp) < quiet) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (((e.detail > 0 ? down : key) ?? e.timeStamp) < quiet && !e.target.closest("#tabs a")) { e.preventDefault(); e.stopImmediatePropagation(); }
   down = key = null;
 }, true);
 // The window is over the page, so a press that began before it opened or shut counts on neither.
@@ -221,8 +222,9 @@ function look() {
   meet();
   if (busy || held || seen === sees()) return;
   if (win?.open) win.close(); // it showed what is over
-  const here = () => app.contains(document.activeElement), had = here();
+  const here = () => app.contains(document.activeElement), had = here(), top = !scrollY && !had;
   turn(() => { fail = ""; PAGE.anew?.(); goOn(); }, () => ({ focus: had && !here() && PAGE.line }), true);
+  if (top) scrollTo({ top: 0, behavior: "instant" }); // nobody pressed or scrolled: the tabs over the page stay in sight
   for (const own of app.querySelectorAll("[data-own]")) { const note = said[own.closest(".dz").dataset.n]?.note || ""; if (own.value !== note) own.value = note; } // typed in another tab
 }
 // A choice of view and motion made on a dashboard in another tab holds here too, and so does what another tab of this page decided.

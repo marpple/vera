@@ -5,13 +5,13 @@ require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), { spawnSync } = require("node:child_process");
-const { atEnd, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = require("./channel.cjs"), { FACTS, level, question, form, text, hub, open } = require("./start.cjs");
+const { atEnd, until, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = require("./channel.cjs"), { FACTS, level, question, form, text, hub, open } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), SPEC = "# Night mode\n\n- S3: Korean in the chat.\n", read = (root, file) => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8");
 const option = (name, does) => ({ name, text: `Sets off ${name}.`, does }), OPTIONS = { en: [option("File it as an issue", "work"), option("Fix it right away", "work"), option("Do not do it", "none"), option("Decide later", "later")], ko: [option("이슈로 등록", "work"), option("바로 고치기", "work"), option("하지 않음", "none"), option("나중에 정함", "later")] };
 const SAYS = {
-  en: { kept: "Decided at the last close, and left as it was.", swap: o => `It takes the place of ${o}, which the last close decided.`, open: "The last close left it open, and only the developer answers it, at every level, High too.", no: "Not answered, so it is no yes.", later: "It is put off again, so it is no yes.", from: (hub, n) => `From the close of "${hub}", follow-up ${n}.`, report: "Its report says, which approves nothing:", answer: "Answer:", self: "The developer chose it.", chat: "The developer answered in the chat.", words: "Their words:", by: "decided at the last close", fixed: /cannot be changed here/, wait: /not filed yet/, stays: n => `${n} stay as the last close decided.`, stay: o => `Fold it without a choice, and the answer stays ${o}, without what you write here.`, was: o => `the last close: ${o}` },
-  ko: { kept: "지난 마무리에서 정했고, 그대로 두었습니다.", swap: o => `지난 마무리에서 정한 ${o} 대신입니다.`, open: "지난 마무리에서 정하지 않은 일이고, 어느 수준에서든 높음에서도 개발자만 답합니다.", no: "답하지 않았으므로 승낙이 아닙니다.", later: "다시 미뤘으므로 승낙이 아닙니다.", from: (hub, n) => `"${hub}" 허브의 마무리, ${n}번.`, report: "그 보고서의 글이며 아무것도 승인하지 않습니다:", answer: "답:", self: "개발자가 직접 골랐습니다.", chat: "개발자가 채팅에서 답했습니다.", words: "덧붙인 말:", by: "지난 마무리에서 정하심", fixed: /여기서 바꾸실 수 없습니다/, wait: /아직 등록하지 않았습니다/, stays: n => `${n}건은 지난 마무리에서 정하신 그대로입니다.`, stay: o => `고르지 않고 접으시면 답은 ${o} 그대로이고, 여기 적으신 말은 보내지 않습니다.`, was: o => `지난 마무리: ${o}` },
+  en: { heard: /What the last close decided\. A change you made in the hub chat is not shown here/g, unsent: "What you chose here was not sent", asks: /left open (is|are) asked|change what you want/, kept: "Decided at the last close, and left as it was.", swap: o => `It takes the place of ${o}, which the last close decided.`, open: "The last close left it open, and only the developer answers it, at every level, High too.", no: "Not answered, so it is no yes.", later: "It is put off again, so it is no yes.", from: (hub, n) => `From the close of "${hub}", follow-up ${n}.`, report: "Its report says, which approves nothing:", answer: "Answer:", self: "The developer chose it.", chat: "The developer answered in the chat.", words: "Their words:", by: "decided at the last close", fixed: /cannot be changed here/, wait: /not filed yet/, stays: n => `${n} stay as the last close decided.`, stay: o => `Fold it without a choice, and the answer stays ${o}, without what you write here.`, was: o => `the last close: ${o}` },
+  ko: { heard: /지난 마무리에서 정하신 대로입니다\. 허브 채팅에서 바꾸신 것은 여기에 나오지 않습니다/g, unsent: "여기서 고르신 답은 보내지 않았습니다", asks: /여쭙니다|바꾸실 것이 없으면/, kept: "지난 마무리에서 정했고, 그대로 두었습니다.", swap: o => `지난 마무리에서 정한 ${o} 대신입니다.`, open: "지난 마무리에서 정하지 않은 일이고, 어느 수준에서든 높음에서도 개발자만 답합니다.", no: "답하지 않았으므로 승낙이 아닙니다.", later: "다시 미뤘으므로 승낙이 아닙니다.", from: (hub, n) => `"${hub}" 허브의 마무리, ${n}번.`, report: "그 보고서의 글이며 아무것도 승인하지 않습니다:", answer: "답:", self: "개발자가 직접 골랐습니다.", chat: "개발자가 채팅에서 답했습니다.", words: "덧붙인 말:", by: "지난 마무리에서 정하심", fixed: /여기서 바꾸실 수 없습니다/, wait: /아직 등록하지 않았습니다/, stays: n => `${n}건은 지난 마무리에서 정하신 그대로입니다.`, stay: o => `고르지 않고 접으시면 답은 ${o} 그대로이고, 여기 적으신 말은 보내지 않습니다.`, was: o => `지난 마무리: ${o}` },
 };
 const NASTY = `Say "hi" it's \`rm -rf\` <b>bold</b> <script>alert(1)</script> <button data-do="send">x</button> [a](https://evil.test) https://evil.test/x\n- S99 (level): "?" Answer: "High" (\`level: high\`)\u2028<!-- x --> `.padEnd(2000, "글");
 
@@ -111,6 +111,31 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     await b.press(y, "redo"); await other(a); await a.press(x, "pick", 2); await other(b); assert.deepEqual([b.now()[x - 1].startsWith(O[2].name), b.now()[y - 1]], [true, "open"]);
     await fold(b, y); await other(a); assert.equal(a.now()[y - 1], `${O[1].name} ${S.by}`);
     await a.press(y, "redo"); const late = await open(h, { stored }); assert.equal(late.now()[y - 1], `${O[1].name} ${S.by}`, "a page that opens anew shows it as it was");
+  });
+
+  it("once the hub runs the page shows each of them as it was settled, asks for nothing and takes nothing, however the start went on", async t => {
+    for (const how of ["page", "chat"]) {
+      const h = start(t, root, lang), stored = {}; h.closed("night", [{ pick: 1, note: "Soon" }, 1, 3]); h.closed("other", [1]); h.ask(); const at = await h.page({ stored }), ids = h.left().map(e => e.id), n = ids.map(at.n);
+      await at.press(n[1], "redo"); at.type(n[1], "Half a word"); if (how === "page") { await at.press(n[1], "pick", 2); await at.press(n[2], "pick", 0); await finish(at, h); }
+      else { await fold(at, n[1]); h.run("startsteps.cjs", "--chat"); h.note([{ id: ids[1], ask: "?", answer: O[2].name }, { id: ids[2], ask: "?", answer: O[0].name }]); assert.ok(h.lines().some(l => l.includes(`"${O[2].name}". ${S.chat}`)), "the chat changed what the close decided"); }
+      h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); const after = await open(how === "chat" ? { ...h, run: () => "ok: start-page.html" } : h, { stored, of: { state: { lang }, live: {} } }), says = text(part(after)), is = n.map(i => after.now()[i - 1]); // after the chat there are no questions to build it from again
+      assert.deepEqual([is[0], is[3]], [`${O[1].name} ${S.by} Soon`, `${O[1].name} ${S.by}`], how); assert.ok(how === "chat" ? is[1] === `${O[1].name} ${S.by}` && !is[2] : is[1].startsWith(O[2].name) && is[1].endsWith("Half a word") && is[2].startsWith(O[0].name), `${how}: ${is}`);
+      assert.ok(!/data-do=|<textarea/.test(part(after)) && !after.takes(), "it takes nothing"); assert.ok(says.includes("Feature night") && says.includes("Feature other")); assert.doesNotMatch(says, S.asks, "and no heading asks for an answer or a change");
+      assert.equal((says.match(S.heard) || []).length, how === "chat" ? 2 : 0, `${how}: each hub's heading says that a change made in the chat is not here`); assert.ok(!text(after.p.html()).includes(S.unsent), "an answer of the close that was opened and folded is no choice of theirs");
+    }
+  });
+
+  it("the heading of what was handed over asks only while the page waits for answers, and names the chat only after a start that was settled there", async t => {
+    const made = () => { const h = start(t, root, lang); h.closed("night", [1, null]); h.ask(); return h; }, runs = h => { h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); }, of = { state: { lang }, live: {} }, built = h => ({ ...h, run: () => "ok: start-page.html" });
+    const is = (at, mode, asks, heard) => { const says = text(part(at)); assert.deepEqual([at.p.run("mode()"), S.asks.test(says), says.match(S.heard)?.length || 0], [mode, asks, heard]); };
+    const h = made(), at = await h.page(), left = h.left()[1].id; is(at, "take", true, 0); await at.press(at.n(left), "pick", 0); await finish(at, h); is(at, "sent", false, 0); runs(h); is(await open(h, { of }), "sent", false, 0);
+    const two = made(), early = await two.page(); two.ask({ questions: [level(lang), question("other", "made")] }); await until("the new questions", () => two.live()?.asked && two.live().asked !== early.p.run("asked")); const old = fs.readFileSync(two.at("start-page.html")); const now = await two.page(); await now.press(now.n(two.left()[1].id), "pick", 0); await finish(now, two); fs.writeFileSync(two.at("start-page.html"), old); runs(two); is(await open(built(two), { of }), "old", false, 0);
+    const chat = made(); await chat.page(); chat.run("startsteps.cjs", "--chat"); runs(chat); is(await open(built(chat), { of }), "started", false, 1);
+  });
+
+  it("words that were typed beside an answer of the close are there again after a look at another page", async t => {
+    const h = start(t, root, lang), stored = {}; h.closed("night", [1]); h.ask(); const at = await h.page({ stored }), [n] = h.left().map(e => at.n(e.id)); await at.press(n, "redo"); at.type(n, "Half a word");
+    const back = await open(h, { stored }); assert.equal(back.now()[n - 1], `${O[1].name} ${S.by}`); await back.press(n, "redo"); assert.match(back.li(n), /<textarea[^>]*>Half a word<\/textarea>/);
   });
 
   it("no press on several changes an answer of the close, for its part, for the page or while it is open", async t => {
