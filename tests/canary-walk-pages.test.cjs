@@ -122,6 +122,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
       for (const x of [p, q]) assert.deepEqual([x.now(), [...x.log.shown]], [page, target ? [target] : []], `${hash}, a section at the foot of another page`);
     }
     assert.equal((await at({ hash: "#s4", chapters: [0] })).now(), "c2", "the guide opens at the first chapter that is not read");
+    for (const hash of ["#s4", "#4"]) assert.equal((await at({ hash, chapters: [0, 1] })).now(), "c1", "and at its first one once all are read");
     const p = await at({ hash: "#s3" });
     p.press({ k: "1" });
     assert.deepEqual([p.now(), [...p.log.shown]], ["c2", ["the line"]], "a step of the flow");
@@ -169,6 +170,19 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     q.stored[KEY] = "long"; q.tell("storage");
     assert.equal(q.form(), "long");
     assert.equal((await at({ form: "?" })).form(), "pages");
+  });
+
+  t("the other form keeps what was under the bar as far under it, where the bar is higher or lower there", async () => {
+    for (const [from, was, will] of [["long", 57, 94], ["pages", 94, 57]]) {
+      const p = await at({ hash: "#c2", form: from }), ends = { [from]: was, [from === "long" ? "pages" : "long"]: will };
+      let top = was + 5; // a line whose first 5px under the bar are free
+      const line = { id: "ch1", tagName: "LI", textContent: "a line", closest: q => q === "[id]" ? line : null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top }) }, find = p.ctx.document.getElementById;
+      p.app.contains = () => true; p.parts.pages.getBoundingClientRect = () => ({ bottom: p.form() === "pages" ? ends.pages : -500 });
+      Object.assign(p.ctx, { scrollBy: o => { top -= o.top; } });
+      Object.assign(p.ctx.document, { activeElement: null, elementsFromPoint: () => [line], querySelector: q => q === ".mini.on" && p.form() === "long" ? { offsetHeight: ends.long, getBoundingClientRect: () => ({ bottom: 0 }) } : null, getElementById: k => k === "ch1" ? line : find(k) });
+      p.press({ form: from === "long" ? "pages" : "long" });
+      assert.equal(top, will + 5, `from ${from}`);
+    }
   });
 
   t("a redraw in the middle stays on its page, and a page that came or went moves no reader", async () => {
@@ -222,8 +236,8 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
   });
 
   t("what is said above all else stands on every page", async () => {
-    const MARK = { en: [/This is an earlier round/, /The code changed after the walkthrough was approved/, /A new worker started the item again/], ko: [/이전 회차입니다/, /워크스루가 승인된 뒤 코드가 바뀌었습니다/, /교체된 작업자의 회차입니다/] }[lang];
-    const cases = [{ it: { walkthrough: "N1-w3" } }, { round: { ...FULL, afterApproval: true } }, { it: { walkthrough: "N1-w9", branch: "other" } }];
+    const MARK = { en: [/This is an earlier round/, /The code changed after the walkthrough was approved/, /A new worker started the item again/, /PR #7 .*Closed/], ko: [/이전 회차입니다/, /워크스루가 승인된 뒤 코드가 바뀌었습니다/, /교체된 작업자의 회차입니다/, /PR #7.*닫/] }[lang];
+    const cases = [{ it: { walkthrough: "N1-w3" } }, { round: { ...FULL, afterApproval: true } }, { it: { walkthrough: "N1-w9", branch: "other" } }, { it: { walkApproved: "N1-w2" }, live: { prs: { N1: { pr: 7, state: "CLOSED" } } } }];
     cases[2].it.walkthrough = undefined;
     for (const [k, o] of cases.entries()) {
       const p = await at(o);

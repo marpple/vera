@@ -946,7 +946,7 @@ function banner(above) { // above: only what is said above all else, for the pag
   // The worker writes the next round before the hub records it as the item's, which before the approval waits for its review: a page newer than the recorded round is no earlier one, and nobody can approve it yet.
   const newer = !!i && ID_RE.test(String(i.walkthrough || "")) && nth(id) > nth(i.walkthrough);
   const latest = i && i.walkthrough && i.walkthrough !== id && !newer && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
-  if (i && i.walkApproved === id) return above && !latest ? "" : line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : shut ? T.closedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
+  if (i && i.walkApproved === id) return above && !latest && !shut ? "" : line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : shut ? T.closedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
   if (latest) return line(`${T.older}${latest}`);
   if (replaced(i)) return line(T.replaced);
   if (stopped(i)) return line(T.stopped);
@@ -1124,8 +1124,8 @@ const paged = () => form === "pages";
 if (nav) document.documentElement.dataset.form = form;
 const on = keys => paged() ? ` data-p="${keys}"${keys.split(" ").includes(page) ? "" : " data-off"}` : "", group = (key, html) => paged() ? `<div${on(key)}>${html}</div>` : html;
 const pagesOf = sec => L.filter(x => x.secs.includes(sec)).map(x => x.key).join(" "), readKey = key => key[0] === "c" ? Number(key.slice(1)) - 1 : key; // READ holds a chapter by its number, and any other page by its key
-// The page of a section, and the first chapter that is not read for the guide; and the page that shows a line: its chapter, or the list of files.
-const pageOf = sec => (L.find(x => x.secs.includes(sec) && !(sec === 4 && READ.has(readKey(x.key)))) || L.find(x => x.secs.includes(sec)) || L[0]).key;
+// The page of a section, which for the guide is the first chapter that is not read, or the first of all; and the page that shows a line: its chapter, or the list of files.
+const pageOf = sec => (L.find(x => sec === 4 && x.key[0] === "c" && !READ.has(readKey(x.key))) || L.find(x => x.secs.includes(sec)) || L[0]).key;
 const pageAt = (path, line) => { const c = line ? chapterOf(path, line) : -1; return c >= 0 ? "c" + (c + 1) : "files"; };
 // A section that holds nothing of this round says so at the foot of the page before it, in place of a page of its own.
 function setPages() {
@@ -1178,10 +1178,10 @@ const alikes = (box, was) => [...box.querySelectorAll(was.tag)].filter(x => x.te
 const trace = e => { const box = e.closest("[id]"), was = { id: box.id, tag: e.tagName, text: e.textContent }; return { ...was, n: alikes(box, was).indexOf(e) }; };
 const again = was => { const box = document.getElementById(was.id); return was.n < 0 ? box : box && alikes(box, was)[was.n]; };
 function keepFocus(box, then) { const had = document.activeElement, was = had && had !== box && box.contains?.(had) && trace(had); then(); if (was) again(was)?.focus({ preventScroll: true }); }
-// The other form, with what stood under the bar at the top at the same height in the window.
+// The other form, with what stood under the bar at the top as far under it as before: the bar is higher on a page than on the long one.
+const barEnd = () => Math.max(0, nav.getBoundingClientRect?.().bottom || 0, document.querySelector(".mini.on")?.offsetHeight || 0); // .mini slides in: where it is going counts
 function setForm(to, keep) {
-  const edge = Math.max(0, ...[nav, document.querySelector(".mini.on")].map(e => e?.getBoundingClientRect().bottom || 0)) + 24;
-  const spot = document.elementsFromPoint?.(innerWidth / 2, edge).find(e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend")), was = spot && trace(spot), y = spot && spot.getBoundingClientRect().top;
+  const end = barEnd(), spot = document.elementsFromPoint?.(innerWidth / 2, end + 24).find(e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend")), was = spot && trace(spot), y = spot && spot.getBoundingClientRect().top;
   form = to; document.documentElement.dataset.form = to;
   if (keep) try { localStorage.setItem(FORM_KEY, to); } catch {}
   if (!D) return;
@@ -1189,8 +1189,8 @@ function setForm(to, keep) {
   render();
   const now = was && (again(was) || document.getElementById(was.id));
   if (paged()) { if (now) show(now.closest("[data-p]")?.dataset.p.split(" ")[0] || page); else address(); }
-  if (now && now !== app) scrollBy({ top: now.getBoundingClientRect().top - y, behavior: "instant" });
-  peek();
+  const by = top => { scrollBy({ top, behavior: "instant" }); peek(); };
+  if (now && now !== app) { by(now.getBoundingClientRect().top - y); by(now.getBoundingClientRect().top - y - barEnd() + end); } else peek();
   if (keep) (document.querySelector(".mini.on [data-form]") || nav.querySelector("[data-form]"))?.focus({ preventScroll: true });
 }
 // The arrows turn the page where they have no other work: not in a text, a form, a list that is open over the page, or a box that scrolls sideways.
