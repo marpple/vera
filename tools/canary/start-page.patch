@@ -8,10 +8,10 @@ index 71b2c69..091b84f 100644
  const WORK = /\.(patch|bundle)$/i;
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 0000000..97d59d2
+index 0000000..101661e
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,255 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -19,7 +19,8 @@ index 0000000..97d59d2
 +//   node <this skill's folder>/scripts/startserve.cjs <hub> <command>
 +//   --start                 starts the server as a process of its own and returns once it takes answers. One that runs already stays as it is
 +//   --feedback [--follow]   prints the saved answers that are not handled yet, as a JSON list, the oldest first. --follow waits until there is one: in Claude Code
-+//                           as a background command, whose end wakes the session, in Codex in the foreground
++//                           as a background command, whose end wakes the session, in Codex in the foreground. While start-page.json does not fit, both name that
++//                           in place of a list, --follow once it lasted 10 seconds
 +//   --answered <id>...      marks them as handled: answers/<id>.json becomes <id>.done.json, and --feedback never lists it again
 +//   --stop                  ends the server of this folder and no other process
 +//
@@ -44,10 +45,10 @@ index 0000000..97d59d2
 +// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
 +//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody".
 +//
-+// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the page, start-page.html. It ends when state.js is there or the folder
++// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js is there or the folder
 +// is gone, and after 72 hours in which the hub wrote nothing and no answer came: a start left on a Friday evening can be answered on Monday morning, and its facts are old after that.
 +//   started: pid <n>[, <address>], running: ..., stopped: ..., not ended: ..., none: ..., answered: <id>      exit 0
-+//   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started
++//   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started or listed
 +//   usage: ...             exit 2
 +//   cannot serve: <why>    no server can run here, or ended: <what>, none runs any more for --follow: exit 3, and the hub asks in the terminal
 +const crypto = require("node:crypto"), fs = require("node:fs"), http = require("node:http"), path = require("node:path");
@@ -61,7 +62,7 @@ index 0000000..97d59d2
 +const say = (line, code = 0) => { console.log(line); process.exitCode = code; }, sleep = ms => new Promise(done => setTimeout(done, ms));
 +const [dir, command, ...rest] = process.argv.slice(2);
 +let hub = "";
-+try { hub = fs.statSync(dir).isDirectory() ? fs.realpathSync(dir) : ""; } catch {} // none: the usage
++try { hub = fs.statSync(dir).isDirectory() ? fs.realpathSync.native(dir) : ""; } catch {} // none: the usage. native: the name as the disk holds it, since macOS reaches one folder in any letter case
 +const ASKED = path.join(hub, "start-page.json"), LIVE = path.join(hub, "start-page.js"), PID = path.join(hub, "start-page.pid"), ANSWERS = path.join(hub, "answers"), STATE = path.join(hub, "state.js");
 +
 +// What does not fit the form, a sentence for each. The id of a question is named only where it is one, so that no text begins a line of its own.
@@ -113,7 +114,7 @@ index 0000000..97d59d2
 +const alive = pid => { try { return pid > 0 && process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
 +// Whether the process start-page.pid names is the server of this folder, as sync.cjs tells it: by its command, since after a restart the id can belong to another program.
 +// The command ends with the whole path of the folder, so that the server of one with a longer name is not this one. null: ps did not say. Such a process is never ended; when
-+// it is the server after all, it ends by itself once start-page.pid does not name it any more.
++// it is the server after all, --start finds that by its token, and after --stop it ends by itself, since start-page.pid does not name it any more.
 +function own(pid) {
 +  if (!alive(pid)) return false;
 +  // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8, and macOS reaches one folder by its name in NFC or in NFD.
@@ -126,7 +127,15 @@ index 0000000..97d59d2
 +  const { asked } = load(), answer = asked && answerTo(asked);
 +  put(LIVE, `window.START_PAGE = ${JSON.stringify({ at: Date.now(), ...door, asked, answer })};\n`);
 +}
-+const address = () => { try { const { port } = JSON.parse(fs.readFileSync(LIVE, "utf8").replace(/^.*?= |;\n$/g, "")); return load().data.runtime === "claude-app" ? `, http://127.0.0.1:${port}/` : ""; } catch { return ""; } };
++const shown = () => { try { return JSON.parse(fs.readFileSync(LIVE, "utf8").replace(/^.*?= |;\n$/g, "")); } catch { return {}; } };
++const address = () => (load().data || {}).runtime === "claude-app" ? `, http://127.0.0.1:${shown().port}/` : "";
++// Whether a server answers at the port in start-page.js and knows the token beside it: only the one of this folder does. Asked where ps does not tell.
++const answers = () => new Promise(done => {
++  const { port, token } = shown();
++  if (!port) return done(false);
++  const req = http.request({ host: "127.0.0.1", port, path: "/answer", method: "POST", timeout: 2000 }, res => { let text = ""; res.setEncoding("utf8").on("data", d => { text += d; }).on("end", () => done(/"why":"(changed|form|origin|started)"/.test(text))); });
++  req.on("timeout", () => req.destroy()).on("error", () => {}).on("close", () => done(false)).end(JSON.stringify({ token }));
++});
 +
 +// Holds what the page sent against the questions, in their order: { answers } as they are saved, or { why, id } of the first that does not fit.
 +function held(questions, given) {
@@ -169,7 +178,7 @@ index 0000000..97d59d2
 +  });
 +}
 +
-+// The page and what it reads, for the Claude app, as sync.cjs serves the dashboard there: by the real path, so that a link in the folder leads to no file outside it.
++// The page and the other .html, .js and .md files of the folder, for the Claude app, as sync.cjs serves them beside the dashboard there: by the real path, so that a link in the folder leads to no file outside it.
 +function page(req, res, name) {
 +  let file = "";
 +  try { file = fs.realpathSync(path.join(hub, name || "start-page.html")); } catch {}
@@ -191,14 +200,19 @@ index 0000000..97d59d2
 +    try { name = decodeURIComponent(new URL(`http://x${req.url}`).pathname).slice(1); } catch { return end(400, { why: "request" }); }
 +    return name === "answer" ? take(req, end, token) : page(req, res, name);
 +  });
-+  const leave = ended => { if (named() === process.pid) { try { show({ ended }); } catch {} fs.rmSync(PID, { force: true }); } process.exit(0); };
++  const leave = ended => {
++    const id = named();
++    if (!id || id === process.pid) try { show({ ended }); } catch {} // another id: the page is that server's now
++    if (id === process.pid) fs.rmSync(PID, { force: true });
++    process.exit(0);
++  };
 +  const wrote = file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
 +  server.on("error", e => tell(flat(e))).listen(Number(process.env.VERA_PORT) || 0, "127.0.0.1", () => {
 +    for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => leave("stopped"));
-+    try { fs.writeFileSync(PID, String(process.pid)); show(door = { port: server.address().port, token }); } catch (e) { fs.rmSync(PID, { force: true }); return tell(flat(e)); }
++    try { put(PID, String(process.pid)); show(door = { port: server.address().port, token }); } catch (e) { fs.rmSync(PID, { force: true }); return tell(flat(e)); }
 +    tell("");
 +    setInterval(() => {
-+      if (named() !== process.pid) process.exit(0); // the folder is gone, or a server that was started after this one has it
++      if (named() !== process.pid) leave("stopped"); // --stop took the id away, the folder is gone, or a server that was started after this one has it
 +      if (fs.existsSync(STATE)) leave("started");
 +      if (Date.now() - Math.max(...[PID, ASKED, ANSWERS].map(wrote)) > NOBODY) leave("nobody");
 +      again();
@@ -206,11 +220,12 @@ index 0000000..97d59d2
 +  });
 +}
 +
-+function start() {
-+  const { wrong } = load(), pid = named();
++const problems = wrong => wrong.map(why => `problem: ${why}`).join("\n");
++async function start() {
++  const { wrong } = load(), pid = named(), mine = own(pid);
 +  if (fs.existsSync(STATE)) return say("problem: state.js is there, so this start has ended", 1);
-+  if (wrong.length) return say(wrong.map(why => `problem: ${why}`).join("\n"), 1);
-+  if (own(pid)) return say(`running: pid ${pid}${address()}`);
++  if (wrong.length) return say(problems(wrong), 1);
++  if (mine || mine === null && await answers()) return say(`running: pid ${pid}${address()}`);
 +  // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
 +  const child = spawn(process.execPath, [__filename, hub, "--serve"], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"] });
 +  const done = why => { say(why ? `cannot serve: ${why}` : `started: pid ${child.pid}${address()}`, why ? 3 : 0); process.exit(); };
@@ -230,9 +245,12 @@ index 0000000..97d59d2
 +}
 +
 +async function feedback(wait) {
-+  for (let there = wait && own(named()) !== false; ; there = alive(named())) { // looked at before the list, so that an answer saved right before the end is still seen
-+    const { asked } = load(), list = saved(".json").map(a => a.asked === asked ? a : { ...a, stale: "the questions changed after they answered" });
-+    if (!wait || list.length) return say(JSON.stringify(list));
++  for (let there = wait && own(named()) !== false, fitted = Date.now(); ; there = alive(named())) { // looked at before the list, so that an answer saved right before the end is still seen
++    const { wrong, asked } = load(), list = saved(".json").map(a => a.asked === asked ? a : { ...a, stale: "the questions changed after they answered" });
++    if (asked) {
++      fitted = Date.now();
++      if (!wait || list.length) return say(JSON.stringify(list));
++    } else if (!wait || !there || Date.now() - fitted > 2 * CYCLE) return say(problems(wrong), 1); // whether an answer is stale cannot be told. A wait goes on while the file is only being written
 +    if (!there) return say("ended: no server of this folder runs, so no answer can come", 3);
 +    await sleep(Math.min(CYCLE, 1000));
 +  }

@@ -30,10 +30,12 @@ function hub(t, root, data = start()) {
   atEnd(t, () => fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   fs.mkdirSync(dir);
   fs.writeFileSync(at("spec.md"), "# Night mode\n");
-  const write = what => fs.writeFileSync(at("start-page.json"), typeof what === "string" ? what : JSON.stringify(what)), files = () => fs.readdirSync(dir).sort(), read = name => fs.readFileSync(at(name), "utf8");
+  const write = what => { fs.writeFileSync(path.join(top, "new"), typeof what === "string" ? what : JSON.stringify(what)), fs.renameSync(path.join(top, "new"), at("start-page.json")); }, files = () => fs.readdirSync(dir).sort(), read = name => fs.readFileSync(at(name), "utf8");
   write(data);
   const run = (...args) => { const r = spawnSync(process.execPath, [script(root), dir, ...args], { encoding: "utf8", env, timeout: 30000 }); return { code: r.status, said: r.stdout + r.stderr }; };
   atEnd(t, () => { if (fs.existsSync(at("start-page.pid"))) run("--stop"); });
+  // The same where no ps is found, so that nothing tells whose a process is.
+  const blind = (...args) => { const PATH = env.PATH; env.PATH = dir; try { return run(...args); } finally { env.PATH = PATH; } };
   // What a page reads of the server.
   const live = () => { const c = { window: {} }; vm.runInNewContext(read("start-page.js"), c); return JSON.parse(JSON.stringify(c.window.START_PAGE)); };
   // A request as a browser makes it for a page opened as a file; `to` changes it. It gives the status, the reply and its headers.
@@ -54,7 +56,7 @@ function hub(t, root, data = start()) {
     return { got, end: async () => { await until("the wait to end", () => got.code !== null); return got; } };
   };
   const ends = pid => until("the server to end", () => !lives(pid));
-  return { top, dir, at, env, write, files, read, run, live, send, post, saved, list, follow, ends };
+  return { top, dir, at, env, write, files, read, run, blind, live, send, post, saved, list, follow, ends };
 }
 const lives = pid => { try { return process.kill(Number(pid), 0); } catch { return false; } };
 
@@ -94,8 +96,19 @@ for (const { name, root } of copies(NAME)) {
     fs.writeFileSync(h.at("start-page.pid"), String(kid.pid));
     assert.deepEqual([h.run("--stop"), lives(kid.pid)], [{ code: 0, said: "none: no server of this folder runs\n" }, true]);
     fs.writeFileSync(h.at("start-page.pid"), String(kid.pid));
+    fs.linkSync(h.at("start-page.pid"), path.join(h.top, "old"));
     assert.match(h.run("--start").said, /^started: pid \d+\n$/);
     assert.deepEqual([h.read("start-page.pid") === String(kid.pid), lives(kid.pid)], [false, true]);
+    assert.equal(h.read("../old"), String(kid.pid), "the new id takes the place of the old one at once: no other server reads a file that is being written");
+  });
+
+  test(`${name}: a server takes away no process id but its own`, async t => {
+    const h = hub(t, root);
+    assert.equal(h.run("--start").code, 0);
+    const pid = h.read("start-page.pid");
+    fs.writeFileSync(h.at("start-page.pid"), "");
+    await h.ends(pid);
+    assert.deepEqual([h.read("start-page.pid"), h.live().ended], ["", "stopped"]);
   });
 
   for (const lang of ["en", "ko"]) test(`${name}: an answer to every kind of question is saved once and read back word for word, with the option's name and how it came (${lang})`, async t => {
@@ -182,6 +195,22 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(await last.end(), none);
   });
 
+  test(`${name}: while start-page.json does not fit its form, no answer is called stale: --feedback names what does not fit, and a wait goes on for a moment in which it is written`, async t => {
+    const h = hub(t, root), whole = h.read("start-page.json");
+    assert.equal(h.run("--start").code, 0);
+    await h.post();
+    const list = h.list();
+    h.write(whole.slice(0, -9));
+    for (const { code, said } of [h.run("--feedback"), h.run("--feedback", "--follow")]) assert.deepEqual([code, /^problem: start-page\.json cannot be read: [^\n]+\n$/.test(said)], [1, true], said);
+    h.env.VERA_CYCLE_MS = "600000"; // a moment of two looks is long then
+    const wait = await h.follow();
+    await sleep(300);
+    assert.deepEqual(wait.got, { code: null, said: "" });
+    h.write(whole);
+    const { code, said } = await wait.end();
+    assert.deepEqual([code, JSON.parse(said), list[0].stale], [0, list, undefined]);
+  });
+
   test(`${name}: the server ends once state.js is there, and from then on takes no answer`, async t => {
     const h = hub(t, root), state = () => fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n");
     assert.equal(h.run("--start").code, 0);
@@ -199,7 +228,7 @@ for (const { name, root } of copies(NAME)) {
     const gone = hub(t, root), h = hub(t, root), at = (ms, name = "start-page.json") => fs.utimesSync(h.at(name), new Date(), new Date(Date.now() + ms));
     assert.equal(gone.run("--start").code, 0);
     const pid = gone.read("start-page.pid");
-    fs.rmSync(gone.dir, { recursive: true });
+    fs.renameSync(gone.dir, path.join(gone.top, "away")); // at once: a deletion meets what the server writes meanwhile
     await gone.ends(pid);
     assert.equal(fs.existsSync(gone.dir), false, "it makes no folder anew");
     h.env.VERA_START_NOBODY_MS = "300", at(3600000);
@@ -225,18 +254,43 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: two starts at the same moment leave one server, and where ps cannot tell whose process it is, none is ended`, async t => {
-    const h = hub(t, root), codes = await Promise.all([1, 2].map(() => new Promise(done => { const k = spawn(process.execPath, [script(root), h.dir, "--start"], { env: h.env }); let said = ""; k.stdout.on("data", d => { said += d; }), k.on("close", code => done([code, said.split(" ").at(-1).trim()])); })));
+    const h = hub(t, root);
+    h.env.VERA_CYCLE_MS = "1"; // each looks for its id while the other writes it
+    const codes = await Promise.all([1, 2].map(() => new Promise(done => { const k = spawn(process.execPath, [script(root), h.dir, "--start"], { env: h.env }); let said = ""; k.stdout.on("data", d => { said += d; }), k.on("close", code => done([code, said.split(" ").at(-1).trim()])); })));
     const pids = codes.map(c => c[1]), pid = await until("one of them to leave", () => { const left = [...new Set(pids)].filter(lives); return left.length === 1 && left[0]; });
     assert.deepEqual([codes.map(c => c[0]), h.read("start-page.pid")], [[0, 0], pid]);
     await until("the page to read the door of the one that stays", async () => (await h.post())[0] === 201);
-    const kid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }), path_ = h.env.PATH;
+    const kid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }), stop = of => assert.deepEqual(h.blind("--stop"), { code: 0, said: `not ended: ps does not tell whose pid ${of} is. The server of this folder ends by itself at its next look, within 0.001 seconds\n` });
     atEnd(t, () => kid.kill("SIGKILL"));
-    const blind = of => { h.env.PATH = h.at(), assert.deepEqual(h.run("--stop"), { code: 0, said: `not ended: ps does not tell whose pid ${of} is. The server of this folder ends by itself at its next look, within 0.04 seconds\n` }), h.env.PATH = path_; };
-    blind(pid);
-    await h.ends(pid);
+    stop(pid), await h.ends(pid);
+    assert.deepEqual([h.live().ended, h.live().port], ["stopped", undefined], "an open page reads that it ended");
     fs.writeFileSync(h.at("start-page.pid"), String(kid.pid));
-    blind(kid.pid);
+    stop(kid.pid);
     assert.equal(lives(kid.pid), true);
+  });
+
+  test(`${name}: where ps cannot tell, --start keeps the server that knows the token of start-page.js, and starts one when none does`, async t => {
+    for (const runtime of ["orca", "claude-app"]) {
+      const h = hub(t, root, start("en", { runtime }));
+      assert.equal(h.run("--start").code, 0);
+      const { port, token } = h.live(), pid = h.read("start-page.pid"), { code, said } = h.blind("--start");
+      assert.deepEqual([code, said.startsWith(`running: pid ${pid}`), h.live().port, h.live().token], [0, true, port, token], said);
+    }
+    const h = hub(t, root), kid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }), other = http.createServer((req, res) => res.writeHead(403).end('{"why":"token"}'));
+    await new Promise(done => other.listen(0, "127.0.0.1", done)), atEnd(t, () => { kid.kill("SIGKILL"), other.close(); });
+    for (const port of [undefined, other.address().port]) { // what a server left that was cut off, and its port has somebody else since
+      fs.writeFileSync(h.at("start-page.pid"), String(kid.pid)), fs.writeFileSync(h.at("start-page.js"), `window.START_PAGE = ${JSON.stringify({ at: 1, port, token: "x" })};\n`);
+      const { said } = await new Promise(done => { const k = spawn(process.execPath, [script(root), h.dir, "--start"], { env: { ...h.env, PATH: h.dir } }); let said = ""; k.stdout.on("data", d => { said += d; }), k.on("close", () => done({ said })); });
+      assert.match(said, /^started: pid \d+\n$/);
+      assert.deepEqual([h.run("--stop").code, lives(kid.pid)], [0, true]);
+    }
+  });
+
+  test(`${name}: a folder named in other letter case is the same folder`, { skip: fs.existsSync(__filename.toUpperCase()) ? false : "this disk tells them apart" }, t => {
+    const h = hub(t, root), upper = path.join(h.top, "밤 MODE"), run = command => { const r = spawnSync(process.execPath, [script(root), upper, command], { encoding: "utf8", env: h.env }); return r.stdout + r.stderr; };
+    assert.equal(h.run("--start").code, 0);
+    const pid = h.read("start-page.pid");
+    assert.deepEqual([run("--start"), h.read("start-page.pid"), run("--stop"), lives(pid)], [`running: pid ${pid}\n`, pid, `stopped: pid ${pid}\n`, false]);
   });
 
   test(`${name}: on the Claude app the server serves the page too, to this machine's own pages alone, and an Orca hub's serves none`, async t => {
