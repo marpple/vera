@@ -14,9 +14,9 @@ const REPORT = { lead: "It merged.", noCi: [], care: [], followUps: [left("First
 const FAILED = { left: 0, then: "go-on", session: "failed", line: "/vera-canary:hub f-next", why: "14:31: it stands at a <sign-in>." };
 // What the page says of the close, by language: the window, the band of the hand-over, and what it says where it can send nothing.
 const ENDS = {
-  en: { head: n => n ? `The hub closes, and ${n} things are left to go on with` : "The hub closes, and nothing is left to go on with", says: /asks you before it builds anything.*The hub writes the hand-over document after that/, stay: "Go back", only: "Close only", on: "Close and go on", close: "Close", sent: /^Your answers are with the hub.*a new session/, n: n => `${n}`, write: "The hub is writing the hand-over document", opening: "A new session is being opened", taken: "The new session took over", ends: "The hub is closing", closed: "The hub is closed", none: "No stage that is left can start yet",
+  en: { head: n => n ? `The hub closes, and ${n} things are left to go on with` : "The hub closes, and nothing is left to go on with", says: /asks you before it builds anything.*The hub writes the hand-over document after that/, stay: "Go back", only: "Close only", on: "Close and go on", close: "Close", sent: /^Your answers are with the hub.*a new session/, n: n => `${n}`, write: "The hub is writing the hand-over document", opening: "A new session is being opened", taken: "The new session took over", ends: "The hub is closing", closed: "The hub is closed",
     there: /The new session has what you decided/, later: /type this line in a new session/, put: /put off/, rest: /session may be closed too/, failed: "The new session did not take over", again: "Try again", out: { again: "The hub has your word and tries again.", close: "The hub has your word and only closes." }, chat: /in the hub chat[^<]*try again[^<]*close only/ },
-  ko: { head: n => n ? `허브를 닫습니다. 이어서 할 일이 ${n}건 있습니다` : "허브를 닫습니다. 이어서 할 일은 없습니다", says: /무엇이든 만들기 전에 먼저 여쭙니다.*인계 문서는 허브가 그 뒤에 씁니다/, stay: "돌아가기", only: "닫기만", on: "닫고 이어서 시작", close: "닫기", sent: /^답을 허브에 보냈습니다.*새 세션/, n: n => `${n} 건`, write: "인계 문서를 쓰고 있습니다", opening: "새 세션을 열고 있습니다", taken: "새 세션이 이어받았습니다", ends: "허브를 닫고 있습니다", closed: "허브를 닫았습니다", none: "남은 단계가 아직 시작할 수 없어",
+  ko: { head: n => n ? `허브를 닫습니다. 이어서 할 일이 ${n}건 있습니다` : "허브를 닫습니다. 이어서 할 일은 없습니다", says: /무엇이든 만들기 전에 먼저 여쭙니다.*인계 문서는 허브가 그 뒤에 씁니다/, stay: "돌아가기", only: "닫기만", on: "닫고 이어서 시작", close: "닫기", sent: /^답을 허브에 보냈습니다.*새 세션/, n: n => `${n} 건`, write: "인계 문서를 쓰고 있습니다", opening: "새 세션을 열고 있습니다", taken: "새 세션이 이어받았습니다", ends: "허브를 닫고 있습니다", closed: "허브를 닫았습니다",
     there: /정하신 내용은 새 세션에 있습니다/, later: /새 세션에 이 명령을 입력/, put: /나중으로 미루신/, rest: /세션도 닫으셔도 됩니다/, failed: "새 세션이 이어받지 못했습니다", again: "다시 시도", out: { again: "허브가 답을 받았습니다. 다시 시도합니다.", close: "허브가 답을 받았습니다. 닫기만 합니다." }, chat: /허브 채팅에서[^<]*다시 시도[^<]*닫기만/ } };
 const OK = "ok: report.md: 1 merged, 3 left to do", said = (...of) => of.map(([n, option, note = "", by = "self"]) => ({ n, option, by, note })), BOTH = said([1, FIX, WORDS], [2, LATER]);
 
@@ -139,8 +139,10 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(h.calls().split("page answer").length, 2, "one notice");
     assert.equal((await until("every open page to hear of it", () => h.live()?.answers?.find(a => a.kind === "handover"))).option, "again");
     h.write({ closing: NEW }); assert.deepEqual(listed(), [["handover", "again", "the hand-over failed anew after they answered"]]);
+    // The hub wrote another reason while the failure stands: a press on what the page shows now takes the place of the one before, and counts.
+    assert.deepEqual([await say("close", { shownHash: shown(id, NEW) }), listed(), h.saved().length], [[201, undefined], [["handover", "close", undefined]], 2]);
     // The hub acts on it and fails again with the very same words, so fast that the sync sees nothing in between; then it tries again for a word in the chat, which the sync sees.
-    h.write(); h.run("sync.cjs", "--answered", h.saved()[0].slice(0, 36));
+    h.write(); h.run("sync.cjs", "--answered", h.feedback()[0].id);
     for (const seen of [false, true]) {
       if (seen) { h.write({ closing: OPENING }); await until("the sync to see it", () => h.live()?.failed === undefined); h.write(); }
       const now = await failure(id);
@@ -166,22 +168,6 @@ for (const { name, root } of copies(NAME)) {
     const id = await until("the sync to see the failure", () => h.live()?.failed);
     assert.deepEqual(await h.post({ kind: "handover", ref: "handover", option: "again", shownHash: JSON.stringify([id, FAILED.line, FAILED.why]) }), [201, undefined]);
     assert.deepEqual((await ended()).map(a => [a.kind, a.option, a.stale]), [["handover", "again", undefined]]);
-  });
-
-  test(`${name}: where stages are left and none can start yet, the page offers no session that goes on and says what they wait for, and the sync takes none`, async t => {
-    const WAITS = "Stage 3 waits for the <deploy> of stage 2.", h = await hub(t, root), file = JSON.stringify({ ...h.read("report.json"), waits: WAITS });
-    assert.deepEqual(await h.post({ then: "go-on", answers: said([1, FIX], [2, FIX]) }).then(r => (fs.rmSync(h.at("answers"), { recursive: true }), r)), [201, undefined], "without the field");
-    const before = await open(h, { reply: () => [409, { why: "then" }] }); await before.press(1, "pick", 0); await before.press(2, "pick", 0); await before.press(0, "end"); await before.press(0, "send", "go-on");
-    assert.match(before.dec(), /The report changed before your answers arrived/, "a page from before it"); assert.equal(before.button(), null);
-    fs.writeFileSync(h.at("report.json"), file); assert.deepEqual([h.build(), h.read("report.json").waits], [OK, WAITS], "report.cjs keeps it");
-    assert.deepEqual([await h.post({ then: "go-on", answers: said([1, FIX], [2, FIX]) }), h.saved()], [[409, "then"], []]);
-    for (const [lang, W] of Object.entries(ENDS)) {
-      h.write({ lang }); const at = await open(h, { state: { lang } });
-      await at.press(1, "pick", 0); await at.press(2, "pick", 0); await at.press(0, "end");
-      assert.deepEqual([at.win().head, at.win().ways], [W.head(2), [["stay", W.stay], ["close", W.close]]]);
-      assert.match(at.dlg.innerHTML, new RegExp(`${W.none}.*Stage 3 waits for the &lt;deploy&gt; of stage 2\\.`));
-    }
-    h.edit(r => { r.waits = 3; }); assert.match(h.build(), /"waits" has to be a text/);
   });
 
   test(`${name}: a report that cannot be read sets no saved answer aside, and the answer is there as it was once the file is whole`, async t => {

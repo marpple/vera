@@ -86,18 +86,17 @@ for (const { name, root } of copies(NAME)) {
     for (const [file, ...lines] of [["pages/closing.html", "It writes them into a hand-over document and closes.", "issues too, waits there until a new session takes it.", "허브가 인계 문서에 적고 닫습니다.", "이슈 등록도 다른 일도 새 세션이 그 문서를 맡은 뒤에 시작합니다."], ["templates/dashboard.html", "It writes them into a hand-over document and closes.", "허브가 인계 문서에 적고 닫습니다."]]) for (const line of lines) assert.ok(text(file).includes(line), `${file}: ${line}`);
   });
 
-  test(`${name}: a stage asks at its close, hands over to a stage that can start, as every hub does after the last one, and only closes while none of those left can`, () => {
+  test(`${name}: a stage asks at its close, hands over to a stage that can start, and goes on as every hub does where none can or none is left`, () => {
     const stage = text("references/staging.md").split("\n## Closing a stage\n")[1].split("\n## ")[0], on = stage.split("\n").find(l => l.startsWith("**Going on with the next stage.**")) || "";
     has(stage, "as every hub does", "while `closing` still waits", "**Going on with the next stage.**");
     has(on, "`stagecheck.cjs <project file> --close <n>`", "before the question");
     const case_ = lead => stage.split("\n").find(l => l.startsWith(`- **${lead}`)) || "";
     has(case_("`next:` names stages."), "`go-on` hands over to the first of them", "the developer names", "`/vera-canary:hub <project-slug>-s<n>-<stage-slug>`", "as `line`", "is the developer's word to open it", "Right before each launch, a retry included, run `stagecheck.cjs <project file> --close <n>` again", "only while that stage is `not started` and can start", "the document's own line", "as the point on `close` says");
-    has(case_("No other stage is `not started`"), "whatever still runs", "the project is dropped", "as in every hub", "`go-on` included");
-    has(case_("Stages are `not started`"), "none can start yet", "offer only `close`", "what they wait for", "as `waits` into `report.json`", "before `pages.cjs`", "the page then offers no `go-on`", "Take `waits` out", "counts as `close`");
+    has(case_("No stage can start, or none is left."), "whatever still runs", "the project is dropped", "as in every hub", "`go-on` included", "the document's own line", "bring `next` up to date before the document is written", "the point on `close`", "in the question and at the close", "in one sentence what the stages that are left wait for", "does what was decided and nothing of a stage", "tell the developer so", "`settled:`");
     has(case_("With `close`"), "the document's own line", "after a `go-on` that failed", "Before `handover.cjs` writes the document", "`next` in `report.json`", '`""` when no stage is `not started`', "Do both again", "failed or fell back to this line", "while `<hub>/handover.taken` is not there", "Only while one is", "in one sentence", "a stage that starts later takes the document by itself", "without one");
     has(case_("The answer comes after the close"), "the page could not be built", "another stage started meanwhile", "asked these itself", "write no document", "say it there");
     assert.doesNotMatch(stage, /`""` as `next`|no `line`/);
-    assert.doesNotMatch(on, /only `close`/, "no rule for every close of a stage");
+    assert.doesNotMatch(stage, /only `close`|counts as `close`|`waits`/, "no state of the stages takes the choice away");
   });
 
   test(`${name}: the form of \`closing\` is written down where the page's author and the hub look`, () => {

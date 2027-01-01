@@ -131,6 +131,15 @@ for (const { name, root } of copies(FEATURE)) {
     assert.deepEqual(l.next(2, "--take"), { code: 0, said: `${NONE(l)}app-s2-mail\n` });
   });
 
+  test(`${name}: while no stage that is left can start, a session takes what was decided by the document's own line, and a stage that starts later is told that it was taken`, t => {
+    const l = project(t, "1 → 4 → 2 → 3"), one = l.handed(1, 0, false, "2 and 3 wait for stage 4");
+    fs.writeFileSync(l.file, fs.readFileSync(l.file, "utf8").replaceAll("| stage 1 |", "| stage 1, stage 4 |"));
+    fs.mkdirSync(l.at("app-s4-logs")), l.state(4, undefined, false); // it runs beside the first
+    assert.match(l.script("stagecheck.cjs", l.file, "--close", "1"), /^ok: .*3 not started.*next: none/);
+    assert.ok(plain(l.run("app-s1-base-next", "--take")).said.startsWith(got("took", one)));
+    assert.deepEqual(l.next(3, "--take"), { code: 0, said: `${NONE(l)}app-s3-pay\n${SETTLED("app-s1-base")}` });
+  });
+
   test(`${name}: a stage that was dropped before it had a hub is asked by its folder name which document it took, and nothing is written`, t => {
     const l = project(t), one = l.handed(1, 2);
     l.next(2, "--take"), l.drop(2);
