@@ -12,7 +12,7 @@ index 750ffdc..5d6ac53 100644
  ```js
  /* <hub>/walkthroughs/<item-id>-w<n>.js. The page runs this file as a script, so it must be plain data: exactly
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index a31d40f..c694600 100644
+index a31d40f..bc969df 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -226,6 +226,21 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
@@ -165,7 +165,7 @@ index a31d40f..c694600 100644
 +let stood = null;
 +function placeOf() {
 +  if (stood && stood.page === page && Math.abs(stood.y - scrollY) < 1) return stood;
-+  const end = Math.max(barHeight(), nav.getBoundingClientRect?.().bottom || 0), ours = e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend") && !e.querySelector?.("[id]") && (!paged() || e.closest("[data-p]")?.dataset.p === page);
++  const end = Math.max(paged() || document.querySelector(".mini.on") ? barHeight() : 0, nav.getBoundingClientRect?.().bottom || 0), ours = e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend") && !e.querySelector?.("[id]") && (!paged() || e.closest("[data-p]")?.dataset.p === page);
 +  for (let y = end + 24; y < innerHeight; y += 16) { const e = document.elementsFromPoint?.(innerWidth / 2, y).find(ours); if (e) return { ...trace(e), under: e.getBoundingClientRect().top - end }; }
 +}
 +function setForm(to, keep) {

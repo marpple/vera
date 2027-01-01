@@ -1185,7 +1185,7 @@ function keepFocus(box, then) { const had = document.activeElement, was = had &&
 let stood = null;
 function placeOf() {
   if (stood && stood.page === page && Math.abs(stood.y - scrollY) < 1) return stood;
-  const end = Math.max(barHeight(), nav.getBoundingClientRect?.().bottom || 0), ours = e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend") && !e.querySelector?.("[id]") && (!paged() || e.closest("[data-p]")?.dataset.p === page);
+  const end = Math.max(paged() || document.querySelector(".mini.on") ? barHeight() : 0, nav.getBoundingClientRect?.().bottom || 0), ours = e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend") && !e.querySelector?.("[id]") && (!paged() || e.closest("[data-p]")?.dataset.p === page);
   for (let y = end + 24; y < innerHeight; y += 16) { const e = document.elementsFromPoint?.(innerWidth / 2, y).find(ours); if (e) return { ...trace(e), under: e.getBoundingClientRect().top - end }; }
 }
 function setForm(to, keep) {

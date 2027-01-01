@@ -177,7 +177,8 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     for (const [what, from, bars, places, y, under] of [
       ["from the top of the first page after the ticket", "pages", { pages: 89, long: 57 }, { pages: 139, long: 420 }, 0, 14], ["from the top of a chapter, narrow", "pages", { pages: 94, long: 57 }, { pages: 144, long: 2400 }, 0, 14],
       ["from the middle of the last chapter", "pages", { pages: 89, long: 57 }, { pages: 900, long: 5000 }, 800, 11], ["from the long page", "long", { pages: 89, long: 57 }, { pages: 700, long: 3000 }, 2938, 5],
-      ["from the long page, narrow", "long", { pages: 94, long: 57 }, { pages: 700, long: 3000 }, 2924, 19], ["from the ticket", "pages", { pages: 89, long: 57 }, { pages: 139, long: 99 }, 0, 14], ["from the top of the long page", "long", { pages: 89, long: 57 }, { pages: 139, long: 99 }, 0, 14]]) {
+      ["from the long page, narrow", "long", { pages: 94, long: 57 }, { pages: 700, long: 3000 }, 2924, 19], ["from the ticket", "pages", { pages: 89, long: 57 }, { pages: 139, long: 99 }, 0, 14], ["from the top of the long page", "long", { pages: 89, long: 57 }, { pages: 139, long: 99 }, 0, 14],
+      ["from the long page scrolled a little, its bar not on yet", "long", { pages: 89, long: 57 }, { pages: 139, long: 99 }, 65, 14]]) {
       const p = await at({ hash: "#c2", form: from }), find = p.ctx.document.getElementById, now = () => p.form(), other = from === "long" ? "pages" : "long", starts = () => 36 + (now() === "pages" ? bars.pages : 49);
       p.ctx.scrollY = y;
       const end = () => Math.max(now() === "pages" ? bars.pages : p.ctx.scrollY > 300 ? bars.long : 0, starts() - p.ctx.scrollY), top = () => places[now()] - p.ctx.scrollY;
