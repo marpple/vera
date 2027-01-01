@@ -3148,11 +3148,23 @@ if (require.main !== module) {
     try { fs.writeFileSync(PID, String(process.pid), { flag: "wx" }); changed("asked", mtime(PID)); } catch {} // another loop runs: the next cycle leaves
     return [];
   };
+  // A page of Plannotator has a keeper that ends it with its hub (scripts/pagewatch.cjs). One that somebody killed left its .watch file, which says how to start it again,
+  // for as long as the version that wrote it is there. After that the next start of a page does it.
+  const watchAgain = () => {
+    for (const at of ["spec-review", "approvals", "code-review"]) {
+      let names = []; try { names = fs.readdirSync(path.join(HUB, at), { recursive: true }); } catch {}
+      for (const name of names.filter(n => n.endsWith(".watch"))) try {
+        const { pid, born, argv } = JSON.parse(fs.readFileSync(path.join(HUB, at, name), "utf8"));
+        if (fs.existsSync(argv[0]) && !(alive(pid) && (!born || (processes(["-p", String(pid)])[0]?.born ?? born) === born))) spawn(process.execPath, argv, { cwd: path.parse(HUB).root, detached: true, stdio: "ignore" }).unref();
+      } catch {}
+    }
+  };
   const endLost = (S, why) => {
     lostEnd = { at: new Date().toISOString(), why };
     console.error(lostEnd.at, "ended by itself:", why === "gone" ? "the hub's session is gone and no worker is at work" : "no sign of the hub's session for too long");
     try { writeAgain([]); } catch (e) { console.error(lostEnd.at, e); }
     dropPort();
+    watchAgain();
     // An open page of the Claude app reads it only from this server, as it does a close.
     setTimeout(() => process.exit(0), S && S.runtime === "claude-app" && serving ? CLOSED_CYCLES * CYCLE_MS : 0);
   };
@@ -3176,6 +3188,7 @@ if (require.main !== module) {
     if (S) copyDocs(S); // before a closed hub's sync leaves: its documents stay readable
     if (S && S.closed) { // the hub set closed: true after the final sweep
       unregister(S);
+      if (!closedFor) watchAgain();
       // An open page of the Claude app hears of the close only from this server, and a hidden one asks it once a minute.
       if (!serving || S.runtime !== "claude-app" || ++closedFor > CLOSED_CYCLES) stop();
     } else if (S) { register(S); wakeOverdue(S); tellDeveloper(S); }

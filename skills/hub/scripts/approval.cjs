@@ -21,10 +21,9 @@
 // that item's pages and one that lists several items; without either, every open page of the hub: one line for each. A
 // usage error prints "refused: ...", exit 2.
 // With --run, a decision in the page, or a page the developer closed, sends the Orca run a message, which wakes the hub.
-// A page the hub ended, and a decision it has read already, send none.
+// A page the hub ended, and a decision it has read already, send none. A page whose hub is closed or gone ends (pagewatch.cjs).
 //   VERA_APPROVAL_WAIT_MS: how long start waits for the address, 10000 by default; VERA_APPROVAL_GRACE_MS: how long read
 //   waits for a decision on its way from a page that is still open, 4000 by default (tests).
-const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const filereview = require("./filereview.cjs");
@@ -42,31 +41,11 @@ const itemOf = key => { const m = KEY.exec(key) || []; return m[1] || m[2] || m[
 
 const reviewOf = (hub, key) => filereview({
   hub, file: path.join(hub, "approvals", `${key}.md`), dir: path.join(hub, "approvals", key), what: "approval",
-  inChat: "ask for the approval in the chat", sameText: true, waitMs: ms("VERA_APPROVAL_WAIT_MS", 10000), graceMs: ms("VERA_APPROVAL_GRACE_MS", 4000),
+  inChat: "ask for the approval in the chat", sameText: true, script: __filename, key, waitMs: ms("VERA_APPROVAL_WAIT_MS", 10000), graceMs: ms("VERA_APPROVAL_GRACE_MS", 4000),
 });
 
-// Runs detached beside an open page until the developer decides, closes it, or it ends, then wakes the hub. It leaves
-// without a word once the round is no longer the open one: the hub read the decision, or ended the page.
-async function watch(hub, key, round, pid, run) {
-  const r = reviewOf(hub, key);
-  const ours = () => { const o = r.readOpen(); return !!o && o.round === round; };
-  while (ours() && !r.decisionOf(round) && pn.alive(pid)) await pn.sleep(500);
-  // A page that ends may still have its decision on the way, and one the hub ended is no longer the open round in a moment.
-  if (!r.theirs(r.decisionOf(round))) await pn.sleep(1000);
-  if (!ours()) return;
-  await pn.wake(run, `${itemOf(key)}: approval decided (${key})`, `The developer decided in the page, or closed it. Run approval.cjs read for ${key}, and write the decision into state.js before anything it sets off. The hub's own script sent this, not a worker: it needs no reply.`, ours);
-}
-
-async function start(hub, key, opt) {
-  const r = reviewOf(hub, key);
-  const { out, code, opened } = await r.start(opt.title);
-  if (opened && opt.run) {
-    const log = fs.openSync(r.logOf(opened.round), "a");
-    spawn(process.execPath, [__filename, "watch", hub, key, String(opened.round), String(opened.pid), opt.run], { cwd: hub, detached: true, stdio: ["ignore", log, log] }).unref();
-    fs.closeSync(log);
-  }
-  return { out, code };
-}
+// The keeper of a page, which starts it. With a Run, the developer's decision wakes the hub.
+const watch = ([hub, key, ...page]) => reviewOf(hub, key).watch(page, (run, wanted) => pn.wake(run, `${itemOf(key)}: approval decided (${key})`, `The developer decided in the page, or closed it. Run approval.cjs read for ${key}, and write the decision into state.js before anything it sets off. The hub's own script sent this, not a worker: it needs no reply.`, wanted));
 
 // Every open page, or those of one item: an approval that lists several items may list it too.
 async function stopSome(hub, item) {
@@ -89,12 +68,11 @@ async function main([cmd, hubArg, key, ...rest]) {
   if (cmd === "stop" && !KEY.test(key || "")) return stopSome(hub, key);
   if (cmd !== "start") return reviewOf(hub, key)[cmd === "void" ? "drop" : cmd]();
   if (!fs.existsSync(path.join(hub, "approvals", `${key}.md`))) refuse(`no approvals/${key}.md in ${hub}`);
-  return start(hub, key, opt);
+  return reviewOf(hub, key).start(opt.title, opt.run);
 }
 
 if (process.argv[2] === "watch") {
-  const [hub, key, round, pid, run] = process.argv.slice(3);
-  watch(hub, key, Number(round), Number(pid), run).catch(e => { console.error(e.message); process.exit(1); });
+  watch(process.argv.slice(3)).catch(e => { console.error(e.message); process.exit(1); });
 } else {
   process.stdout.on("error", () => process.exit(0));
   main(process.argv.slice(2)).then(

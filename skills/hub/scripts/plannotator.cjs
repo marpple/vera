@@ -1,15 +1,17 @@
 "use strict";
 // What filereview.cjs (the spec and every approval text), approval.cjs, and codereview.cjs share: finding Plannotator,
-// starting, recognising, and ending the detached process that shows one of its pages, and waking the hub with a decision.
+// recognising and ending the detached process that shows one of its pages, and waking the hub with a decision.
 // Required by the scripts, never run by the hub. Plannotator is optional, and this installs nothing.
-// A session is { pid, mark, url, shows }: the process start made; a path only this session's command line holds; the
-// page's address; and shows(), which asks the page whether it is this session's (null: it does not answer), for a machine
-// where ps is refused.
+// A session is { pid, born, mark, url, shows, own }: the page's process, and when it began (none in a record from before
+// that was kept); a path only this session's command line holds; the page's address; shows(), which asks the page
+// whether it is this session's (null: it does not answer), for a machine where ps is refused; and for the process that
+// started the page itself, own(): whether its child still runs, which no other process can be mistaken for.
 const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { bornOf } = require("./owner.cjs");
 
 // The plannotator executable on PATH, else in ~/.local/bin, where its installer puts it and which may not be on PATH.
 // Null when there is none.
@@ -86,6 +88,13 @@ async function ask(url, route, method, max = 65536) {
 // none: so ps runs with one, en_US.UTF-8 on macOS, where it is always there, and C.UTF-8 elsewhere.
 const PS_ENV = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
 
+// What ps says of a process: { said }, its command line, or { error }, why there is none. macOS reaches one folder by its name
+// in NFC or in NFD, so a command line is compared in NFC.
+function command(pid) {
+  const r = spawnSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env: PS_ENV });
+  return !r.error && r.status === 0 ? { said: r.stdout.trim().normalize("NFC") } : { error: r.error || {} };
+}
+
 // Is the session's process still the one start made? "ours" when ps shows its command line naming plannotator and the
 // session's mark; "other" when ps shows something else (after a reboot the pid can belong to another program); "gone".
 // Without ps to ask (a sandbox can refuse it), "page" when the page still answers as this session's: it counts as open,
@@ -93,15 +102,16 @@ const PS_ENV = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.
 // runs, and this command, in a sandbox for one, cannot see whose it is. A machine that has no ps at all is never unsure,
 // or a page that is gone would stay there for good.
 async function whose(s) {
+  if (s.own) return s.own() ? "ours" : "gone";
   if (!alive(s.pid)) return "gone";
-  const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env: PS_ENV });
-  if (!r.error && r.status === 0) {
-    // macOS reaches one folder by its name in NFC or in NFD, so both sides are compared in NFC.
-    const cmd = r.stdout.normalize("NFC");
-    return cmd.includes("plannotator") && cmd.includes(s.mark.normalize("NFC")) ? "ours" : "other";
+  const { said, error } = command(s.pid);
+  if (!error) {
+    if (!said.includes("plannotator") || !said.includes(s.mark.normalize("NFC"))) return "other";
+    const born = s.born && bornOf(s.pid); // the same words on a command line can be another start's
+    return !s.born || born === s.born ? "ours" : born ? "other" : "unsure";
   }
   const own = await s.shows();
-  return own ? "page" : own === null && !(r.error && r.error.code === "ENOENT") ? "unsure" : "other";
+  return own ? "page" : own === null && error.code !== "ENOENT" ? "unsure" : "other";
 }
 const isOpen = async s => ["ours", "page"].includes(await whose(s));
 
@@ -118,8 +128,8 @@ async function signalGroup(pid, stillThere) {
 async function end(s) {
   const w = await whose(s);
   if (w !== "ours" && w !== "page") return false;
-  await ask(s.url, "/api/exit", "POST");
-  for (let i = 0; i < 40 && await isOpen(s); i++) await sleep(100);
+  if (s.url) await ask(s.url, "/api/exit", "POST");
+  for (let i = 0; s.url && i < 40 && await isOpen(s); i++) await sleep(100);
   if (!await isOpen(s)) return true;
   if (await whose(s) !== "ours") return false;
   await signalGroup(s.pid, async () => await whose(s) === "ours");
@@ -149,25 +159,4 @@ function address(readyFile, logFile) {
   return null;
 }
 
-// Waits up to ms for a just spawned child's page address. Ends the child when there is none: it is still this command's
-// own child, not yet reaped, so its pid is no one else's and no ps is needed. { url } or { why }.
-async function opened(child, readyFile, logFile, ms) {
-  let exited = null;
-  child.on("exit", (code, signal) => { exited = signal || code; });
-  child.on("error", e => { exited = e.message; });
-  child.unref();
-  const until = Date.now() + ms;
-  let url = null;
-  while (Date.now() < until) {
-    url = address(readyFile, logFile);
-    if (url || exited !== null) break;
-    await sleep(100);
-  }
-  fs.rmSync(readyFile, { force: true });
-  if (url) return { url };
-  const why = exited === null ? `no address within ${ms} ms` : `it exited (${exited})`;
-  if (exited === null) await signalGroup(child.pid, async () => exited === null);
-  return { why: `plannotator gave no page address: ${why}. Its log ends: ${tail(logFile)}` };
-}
-
-module.exports = { find, alive, sleep, ask, whose, isOpen, end, tail, opened, wake };
+module.exports = { find, alive, sleep, ask, whose, isOpen, end, tail, address, wake };

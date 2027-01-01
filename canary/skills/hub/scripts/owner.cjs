@@ -34,7 +34,7 @@ function ownerGone(o) {
 const OWNER_GONE = "ended: the session that started this is gone"; // what a wait says then, and it exits with 4
 // End of the owner.
 
-const bornOf = pid => processes(["-p", String(pid)])[0]?.born; // undefined where ps does not say
+const bornOf = (pid, time) => processes(["-p", String(pid)], time)[0]?.born; // undefined where ps does not say
 
 // Whether something that stays on, such as a page or its server, has been without its session for longer than it may: the limits are those of sync.cjs, by the same names, the
 // shorter since the session ended, the longer where none was told. A new sign of life begins the time anew, and none is counted in which the computer slept.

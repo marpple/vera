@@ -37,10 +37,10 @@
 // With --run, a decision in the page sends the Orca run a message, which wakes the hub; a page this script ended does not.
 //   VERA_CODE_REVIEW_WAIT_MS: how long start waits for the page's address, 10000 by default; VERA_CODE_REVIEW_GRACE_MS:
 //   how long read waits for a decision on its way from a page that is still open, 2000 by default (tests).
-const { spawn, spawnSync } = require("node:child_process");
-const crypto = require("node:crypto");
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const pages = require("./pagewatch.cjs");
 const pn = require("./plannotator.cjs");
 
 const ms = (name, byDefault) => Math.min(Math.max(Number(process.env[name]) || byDefault, 100), 60000);
@@ -98,8 +98,8 @@ function mergeAlone(wt, bare, a, b) {
   try { return alone(); } catch { return null; }
 }
 
-// One item's reviews: <hub>/code-review/<item>/, with record.json, and for unit n u<n>.json (the page's decision) and
-// u<n>.log. `stopped` in record.json names a unit whose page this script ended. `lock` is there while a command runs.
+// One item's reviews: <hub>/code-review/<item>/, with record.json, and for unit n u<n>.json (the page's decision), u<n>.out (what Plannotator printed),
+// u<n>.log, u<n>.ended (this script ended the page), and the files of its keeper. `lock` is there while a command runs.
 function store(hub, item) {
   const dir = path.join(hub, "code-review", item);
   const file = path.join(dir, "record.json");
@@ -108,7 +108,7 @@ function store(hub, item) {
   data = { units: [], accepted: [], ...data };
   return {
     dir, data, item, last: data.units[data.units.length - 1] || null,
-    result: n => path.join(dir, `u${n}.json`), log: n => path.join(dir, `u${n}.log`), ready: n => path.join(dir, `u${n}.ready`), opened: n => path.join(dir, `u${n}.opened`), ended: n => path.join(dir, `u${n}.ended`),
+    result: n => path.join(dir, `u${n}.json`), log: n => path.join(dir, `u${n}.log`), out: n => path.join(dir, `u${n}.out`), ended: n => path.join(dir, `u${n}.ended`), watch: n => path.join(dir, `u${n}.watch`),
     save() { const tmp = `${file}.${process.pid}.tmp`; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(data, null, 1) + "\n"); fs.renameSync(tmp, file); },
   };
 }
@@ -121,7 +121,7 @@ function store(hub, item) {
 // nothing to move. It gives no more than that: a waiter paused between its look and its rename can still move a lock
 // that another waiter has just made. run's lines are returned after the lock is released: the caller prints them and
 // exits.
-const LOCK_MS = Math.max(WAIT_MS, GRACE_MS) + 30000; // start waits WAIT_MS for a page, read GRACE_MS for a decision
+const LOCK_MS = Math.max(pages.longest(WAIT_MS), GRACE_MS) + 30000; // start waits that long for a page, read GRACE_MS for a decision
 async function locked(hub, item, run) {
   const dir = path.join(hub, "code-review", item), lock = path.join(dir, "lock");
   fs.mkdirSync(dir, { recursive: true });
@@ -189,11 +189,14 @@ function filesOf(wt, u) {
   return ["files:", ...rows.slice(0, 40), ...(rows.length > 40 ? [`and ${rows.length - 40} more`] : [])];
 }
 
+// Plannotator prints its decision as it ends, into u<n>.out. Whoever looks first makes u<n>.json of it: the page's keeper, or a command of the hub.
 function decisionOf(s, n) {
-  try {
-    const d = JSON.parse(fs.readFileSync(s.result(n), "utf8"));
-    return d && ["approved", "annotated", "dismissed"].includes(d.decision) ? d : null;
-  } catch { return null; }
+  let out = "";
+  try { if (!fs.existsSync(s.result(n))) out = fs.readFileSync(s.out(n), "utf8"); } catch { /* no page, or its folder is gone */ }
+  const line = out.split("\n").reverse().find(l => { try { return !!JSON.parse(l).decision; } catch { return false; } });
+  if (line) pages.put(s.result(n), JSON.parse(line));
+  const d = pages.json(s.result(n));
+  return d && ["approved", "annotated", "dismissed"].includes(d.decision) ? d : null;
 }
 
 // Plannotator's review page names its own session at /api/diff, beside the whole patch.
@@ -202,13 +205,19 @@ async function sessionId(url) {
   const m = r && r.status === 200 && r.body.match(/"serverSession"\s*:\s*"([^"]+)"/);
   return m ? m[1] : null;
 }
-// The mark is a token of plain letters on the page process's command line: ps may escape the other characters of a path.
-const session = (s, u) => ({ pid: u.pid, mark: u.token || s.result(u.n), url: u.url, shows: async () => { const id = u.session ? await sessionId(u.url) : null; return id && id === u.session; } });
+// The mark is the worktree on the page's command line. A version before this had a process of its own in front of the page, with a token there.
+const session = (s, u) => ({ pid: u.pid, born: u.born, mark: u.mark || u.token || s.result(u.n), url: u.url, shows: async () => { const id = u.session ? await sessionId(u.url) : null; return id && id === u.session; } });
+// The record as a command of the hub takes it up. Where start was ended before it could write down the page that its keeper opened, the keeper's own file says it, in a moment.
+async function taken(hub, item) {
+  const s = store(hub, item), u = s.last, page = u && u.state === "shown" && !u.url && fs.existsSync(s.watch(u.n)) ? await pages.opened(s.watch(u.n), WAIT_MS) : {};
+  if (page.url) Object.assign(u, page, { session: await sessionId(page.url) });
+  return s;
+}
 const isOpen = async (s, u) => !!u.pid && pn.isOpen(session(s, u));
 const unsure = async (s, u) => !!u.pid && await pn.whose(session(s, u)) === "unsure"; // still there, and not to be seen from here
 const OUTSIDE = "page may still be open, but this command cannot reach it: run it again outside the sandbox";
 
-// Ends a unit's page. The .ended file tells the process behind the page that the hub did it and needs no message.
+// Ends a unit's page. The .ended file tells the page's keeper that the hub did it and needs no message.
 async function endPage(s, u) {
   if (!await isOpen(s, u)) return true;
   fs.writeFileSync(s.ended(u.n), "");
@@ -250,13 +259,18 @@ function settle(s, u) {
 }
 
 async function start(hub, item, wtArg, opt) {
-  const wt = worktreeOf(wtArg), s = store(hub, item);
+  await pages.again(hub);
+  const wt = worktreeOf(wtArg), s = await taken(hub, item);
   let now;
   try { now = snapshot(s, wt); } catch (e) { refuse(e.message); }
   const last = s.last;
   if (last && last.state === "shown") {
     settle(s, last);
-    if (last.state === "shown" && last.url && !opt.chat && same(last, now) && await isOpen(s, last)) return [`open: ${last.url} (unit ${last.n})`, ...filesOf(wt, last)];
+    if (last.state === "shown" && last.url && !opt.chat && same(last, now) && await isOpen(s, last)) {
+      if (fs.existsSync(s.watch(last.n))) pages.own(s.watch(last.n)); // the page is this session's from now on
+      s.save();
+      return [`open: ${last.url} (unit ${last.n})`, ...filesOf(wt, last)];
+    }
     if (last.state === "shown") {
       if (await unsure(s, last)) refuse(`unit ${last.n}'s ${OUTSIDE}`);
       if (!await endPage(s, last)) refuse(`unit ${last.n}'s page did not end when asked: ask the developer to close it, then run start again`);
@@ -269,51 +283,37 @@ async function start(hub, item, wtArg, opt) {
   if (last && same(last, now) && last.state === "approved") return said(last);
   if (now.tree === git(wt, ["rev-parse", "HEAD^{tree}"])) return [`nothing: ${wt} has no uncommitted change`];
 
-  const u = { n: last ? last.n + 1 : 1, state: "shown", worktree: wt, ...now, hash: treeHash(wt, now.head, now.tree), at: new Date().toISOString(), token: `vera${crypto.randomBytes(8).toString("hex")}` };
-  for (const f of [s.result(u.n), s.ended(u.n), s.opened(u.n), s.ready(u.n), s.log(u.n)]) fs.rmSync(f, { force: true });
+  const u = { n: last ? last.n + 1 : 1, state: "shown", worktree: wt, ...now, hash: treeHash(wt, now.head, now.tree), at: new Date().toISOString() };
+  for (const f of [s.result(u.n), s.ended(u.n), s.out(u.n), s.watch(u.n), s.log(u.n)]) fs.rmSync(f, { force: true });
   s.data.units.push(u);
   const bin = opt.chat ? null : pn.find();
   let why = opt.chat ? "the developer approves in the chat" : "Plannotator is not installed";
   if (bin) {
-    const log = fs.openSync(s.log(u.n), "a");
-    const child = spawn(process.execPath, [__filename, "page", bin, s.result(u.n), wt, opt.title || `${item}: review before the commit`, item, opt.run || "-", u.token], {
-      cwd: wt, detached: true, stdio: ["ignore", log, log],
-      env: { ...process.env, PLANNOTATOR_BROWSER: "none", PLANNOTATOR_READY_FILE: s.ready(u.n) }, // the hub opens the page itself
-    });
-    fs.closeSync(log);
-    const got = await pn.opened(child, s.ready(u.n), s.log(u.n), WAIT_MS);
-    if (got.url) {
-      fs.writeFileSync(s.opened(u.n), "");
-      Object.assign(u, { pid: child.pid, url: got.url, session: await sessionId(got.url) });
+    s.save(); // before the page: a start that is ended meanwhile leaves the next one what it needs to find it
+    const args = ["review", "--git", "--diff-type", "uncommitted", "--no-git-remote-check", "--gate", "--json", "--title", opt.title || `${item}: review before the commit`, wt];
+    const page = await pages.opened(s.watch(u.n), WAIT_MS, pages.begin(s.watch(u.n), [__filename, "watch", hub, item, String(u.n), opt.run || "-"], { bin, args, cwd: wt, mark: wt, out: s.out(u.n) }));
+    if (page.url) {
+      Object.assign(u, page, { session: await sessionId(page.url) });
       s.save();
       return [`open: ${u.url} (unit ${u.n})`, ...filesOf(wt, u)];
     }
-    why = `the page did not open: ${got.why}`;
+    why = `the page did not open: ${page.failed}`;
   }
   s.save();
   return [`chat: (unit ${u.n}) ${why}: show the change in the chat`, ...filesOf(wt, u)];
 }
 
-// Runs behind an open page, detached: waits for Plannotator, keeps its decision, and wakes the hub.
-function page(bin, result, wt, title, item, run) {
-  const child = spawn(bin, ["review", "--git", "--diff-type", "uncommitted", "--no-git-remote-check", "--gate", "--json", "--title", title, wt], { cwd: wt, stdio: ["ignore", "pipe", "inherit"] });
-  let out = "";
-  child.stdout.setEncoding("utf8");
-  child.stdout.on("data", d => { out += d; });
-  child.on("error", e => { console.error(e.message); process.exit(1); });
-  child.on("close", async code => {
-    const line = out.split("\n").reverse().find(l => { try { return !!JSON.parse(l).decision; } catch { return false; } });
-    if (line) { fs.writeFileSync(`${result}.tmp`, line + "\n"); fs.renameSync(`${result}.tmp`, result); }
-    else if (out.trim()) console.error(out.trim());
-    // No message when the hub ended the page itself, or when the page never opened (start then said chat:).
-    const mark = ext => fs.existsSync(result.replace(/\.json$/, ext));
-    // Once the hub read the decision, a late message would only make it read the same approval again. A record this
-    // cannot read counts as waiting: a message too many costs less than a hub that sleeps.
-    // A unit closed with no dismissal in its page is one that read could not see: its decision is news.
-    const waits = () => { try { const u = JSON.parse(fs.readFileSync(path.join(path.dirname(result), "record.json"), "utf8")).units.find(x => `u${x.n}.json` === path.basename(result)); return !u || u.state === "shown" || (u.state === "closed" && !!line && JSON.parse(line).decision !== "dismissed"); } catch { return true; } };
-    if (run === "-" || mark(".ended") || !mark(".opened")) process.exit(line ? 0 : 1);
-    await pn.wake(run, `${item}: code review decided`, `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}, and write the decision into state.js before the reply. The hub's own script sent this, not a worker: it needs no reply.`, () => !mark(".ended") && waits());
-    process.exit(0);
+// The keeper of a page, detached: it starts Plannotator, keeps its decision, wakes the hub, and ends the page once its hub is gone (pagewatch.cjs).
+function watch([hub, item, n, run, launch]) {
+  const s = store(hub, item), unit = () => { const r = pages.json(path.join(s.dir, "record.json")), u = r && r.units[r.units.length - 1]; return u && u.n === Number(n) ? u : null; }; // a newer unit took the place of an older one's page
+  // Once the hub read the decision, a late message would only make it read the same approval again. None either when the hub ended the page itself.
+  // A unit closed with no dismissal in its page is one that read could not see: its decision is news.
+  const waits = () => { const u = unit(), d = decisionOf(s, n); return !fs.existsSync(s.ended(n)) && !!u && (u.state === "shown" || u.state === "closed" && !!d && d.decision !== "dismissed"); };
+  return pages.keep({
+    hub, file: s.watch(n), argv: [__filename, "watch", hub, item, n, run], launch: launch && JSON.parse(launch), waitMs: WAIT_MS, mine: () => !!unit(), decided: () => false,
+    shows: async url => { const r = await pn.ask(url, "/api/diff", "GET", MAX), u = unit(); return r && !!u && !!u.session && r.body.includes(u.session); },
+    done: () => decisionOf(s, n),
+    wake: run !== "-" && (async wanted => { if (waits()) await pn.wake(run, `${item}: code review decided`, `The developer decided in the page, or it closed. Run codereview.cjs read for ${item}, and write the decision into state.js before the reply. The hub's own script sent this, not a worker: it needs no reply.`, () => waits() && wanted()); }),
   });
 }
 
@@ -324,7 +324,7 @@ function late(s, u) {
 }
 
 async function read(hub, item) {
-  const s = store(hub, item), u = s.last;
+  const s = await taken(hub, item), u = s.last;
   if (!u) return [`nothing: no change of ${item} was shown yet`];
   // A page this script took for closed (it could not see the process) may still have given a decision since.
   if (late(s, u)) settle(s, u);
@@ -332,6 +332,7 @@ async function read(hub, item) {
   if (u.state === "held" && !u.message) { const d = decisionOf(s, u.n); if (d && typeof d.message === "string" && d.message.trim()) { u.message = d.message.trim(); s.save(); } }
   // Held, and the worker changed it since: what the developer took back is gone, and nobody has seen the new change.
   if (u.state === "held") { try { if (!same(snapshot(s, u.worktree), u)) { u.state = "changed"; s.save(); } } catch { /* its worktree is gone */ } }
+  if (u.state === "shown" && !u.url) settle(s, u); // start was ended before it wrote the page down, and the page is over
   if (u.state !== "shown" || !u.url) return said(u);
   const until = Date.now() + GRACE_MS;
   let open = true;
@@ -348,7 +349,7 @@ async function read(hub, item) {
 }
 
 async function approve(hub, item) {
-  const s = store(hub, item), u = s.last;
+  const s = await taken(hub, item), u = s.last;
   if (!u) refuse(`no change of ${item} was shown yet`);
   if (u.state === "shown") {
     if (await unsure(s, u)) refuse(`unit ${u.n}'s ${OUTSIDE}`);
@@ -374,7 +375,7 @@ function committed(u) {
 // The developer's chat message beats Approve in the page (approvals.md): the last unit stops counting as approved, for read
 // and for check, until approve records their yes or start shows the change again. Notes they left in the page stay.
 async function setAside(hub, item) {
-  const s = store(hub, item), u = s.last;
+  const s = await taken(hub, item), u = s.last;
   if (!u) refuse(`no change of ${item} was shown yet`);
   if (u.state === "approved" && committed(u)) refuse(`unit ${u.n} is committed already, so there is nothing to take back: what they want changed is a change to the item`);
   const ended = u.state !== "shown" || (!await unsure(s, u) && await endPage(s, u));
@@ -391,7 +392,7 @@ async function stop(hub, item) {
   const out = [];
   for (const id of items) {
     const line = await locked(hub, id, async () => {
-      const s = store(hub, id), u = s.last;
+      const s = await taken(hub, id), u = s.last;
       if (!u || u.state !== "shown" || !u.url) return null;
       if (await unsure(s, u)) return `still open: ${id} unit ${u.n}'s ${OUTSIDE}`;
       if (!await isOpen(s, u)) return null;
@@ -502,7 +503,7 @@ async function main([cmd, hubArg, item, ...rest]) {
   return locked(hub, item, () => (cmd === "start" ? start(hub, item, rest[0], opt) : { read, approve, void: setAside, accept, leave }[cmd](hub, item, ...rest)));
 }
 
-if (process.argv[2] === "page") page(...process.argv.slice(3));
+if (process.argv[2] === "watch") watch(process.argv.slice(3)).catch(e => { console.error(e.message); process.exit(1); });
 else {
   process.stdout.on("error", () => process.exit(0));
   main(process.argv.slice(2)).then(

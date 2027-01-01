@@ -19,10 +19,10 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { EventEmitter } = require("node:events");
 const { execFile, spawn } = require("node:child_process");
 const { until, publishDecision, FAKE_PLANNOTATOR: FAKE } = require("./helpers.cjs");
 const { endOwn } = require("./own.cjs");
+const { bornOf } = require("../skills/hub/scripts/owner.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "specreview.cjs");
 
@@ -134,7 +134,7 @@ test("start runs plannotator annotate on spec.md, gated, as JSON, into r1.json, 
   assert.strictEqual(await logged(ctx, 1), o.url, "the fake's log names the address of its ready file, as Plannotator's does: start may see either first");
   assert.ok(!fs.existsSync(s.ready), "the ready file is gone once read");
   assert.strictEqual(s.cwd, ctx.hub);
-  assert.deepStrictEqual(openJson(ctx), { pid: s.pid, round: 1, url: o.url, spec: sha1(path.join(ctx.hub, "spec.md")) });
+  assert.deepStrictEqual(openJson(ctx), { pid: s.pid, born: bornOf(s.pid), round: 1, url: o.url, spec: sha1(path.join(ctx.hub, "spec.md")) });
   assert.ok(alive(s.pid), "the page outlives the command that started it");
   // start again while the page is open: the same page, no second session
   const again = await run(ctx, ["start", ctx.hub, "--title", "Tags: spec"]);
@@ -147,12 +147,11 @@ test("start runs plannotator annotate on spec.md, gated, as JSON, into r1.json, 
 });
 
 // Both are there before the look, so which one counts hangs on no moment.
-test("the address in the ready file counts before the one in the log", async () => {
+test("the address in the ready file counts before the one in the log", () => {
   const dir = tmp("specreview-ready-"), ready = path.join(dir, "r1.ready"), log = path.join(dir, "r1.log");
   fs.writeFileSync(ready, `${JSON.stringify({ url: "http://localhost:2" })}\n`);
   fs.writeFileSync(log, "\n  Plannotator session ready: http://localhost:1\n");
-  const child = Object.assign(new EventEmitter(), { unref() {} });
-  assert.deepStrictEqual(await require("../skills/hub/scripts/plannotator.cjs").opened(child, ready, log, 3000), { url: "http://localhost:2" });
+  assert.strictEqual(require("../skills/hub/scripts/plannotator.cjs").address(ready, log), "http://localhost:2");
 });
 
 test("read gives approved, annotated, and dismissed with the developer's words, and the next start is the next round", async () => {
@@ -343,12 +342,11 @@ async function checkSilentTimeout(ctx) {
     const cp = require("node:child_process"), spawn = cp.spawn;
     cp.spawn = (...args) => {
       const child = spawn(...args);
-      if (args[1][0] === "annotate") require("node:fs").writeFileSync(process.env.FAKE_PN_RECORD + ".pid", String(child.pid));
+      if (args[1].includes("annotate")) require("node:fs").writeFileSync(process.env.FAKE_PN_RECORD + ".pid", String(child.pid));
       return child;
     };
   `);
-  const r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000" },
-    ["--require", path.join(ctx.bin, "observe.cjs")]);
+  const r = await run(ctx, ["start", ctx.hub], { FAKE_PN_MODE: "silent", VERA_SPEC_REVIEW_WAIT_MS: "3000", NODE_OPTIONS: `--require ${path.join(ctx.bin, "observe.cjs")}` }); // the page's keeper starts it
   assert.strictEqual(r.code, 1);
   assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms\. Its log ends: \(empty log\)$/);
   const pid = Number(fs.readFileSync(ctx.record + ".pid", "utf8"));
