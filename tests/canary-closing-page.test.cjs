@@ -149,7 +149,7 @@ for (const { name, root } of copies(NAME)) {
     for (const [args, said] of [
       [[empty, "closing"], `${empty} holds no state.js: give the folder of one hub`],
       [[path.join(empty, "none"), "closing"], `${path.join(empty, "none")} holds no state.js: give the folder of one hub`],
-      [[c.hub, "../templates/doc"], "there is no page ../templates/doc: pages/ holds closing"],
+      [[c.hub, "../templates/doc"], `there is no page ../templates/doc: pages/ holds ${fs.readdirSync(path.join(ROOT, root, "skills/hub/pages")).filter(n => n.endsWith(".html")).map(n => n.slice(0, -5)).join(", ")}`],
       [[c.hub], "usage: pages.cjs <hub folder> <page>"], [[c.hub, "closing", "more"], "usage: pages.cjs <hub folder> <page>"], [["--help", "closing"], "usage: pages.cjs <hub folder> <page>"],
     ]) {
       const r = c.run(...args);

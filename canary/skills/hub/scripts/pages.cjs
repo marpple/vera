@@ -16,6 +16,7 @@
 //   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them. Its head says what it takes from the page
 //   <!--DATA <files>-->    one JSON object of what the page needs of the hub folder. The place names the files, or none, and the page gets of each:
 //                          state.js: lang and repo, the hub's language and its repo
+//                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), and dashboard, whether the folder holds one
 //                          report.json: asked and report, the hash of what the page asks (asked.cjs), and the whole of the file (report.cjs)
 // Exit 0: "ok: <page>.html".
 // Exit 2: "cannot build: <reason>"; no file changed. Each part that is missing, or there more often than it should be, is named, and so is a place,
@@ -38,7 +39,7 @@ const PARTS = {
 // A place, with the files it names.
 const PLACE = /<!--(\w+)((?: [\w.-]+)*)-->/g;
 // The files of the hub folder a page may need, and what is said where one is not there.
-const NEEDS = { "state.js": hub => `${hub} holds no state.js: give the folder of one hub`, "report.json": () => "report.json is not there: run report.cjs first" };
+const NEEDS = { "state.js": hub => `${hub} holds no state.js: give the folder of one hub`, "report.json": () => "report.json is not there: run report.cjs first", "start-page.json": () => "start-page.json is not there: write what is asked into it first" };
 // What report.cjs asks the hub for, and so what a finished report.json holds: the lead, the time of the run, these lists, and in each entry these fields.
 const said = v => typeof v === "string" && v.trim() !== "", words = (...of) => Object.fromEntries(of.map(k => [k, said])), one = (...of) => v => of.includes(v);
 const LISTS = {
@@ -55,8 +56,14 @@ const read = (...at) => fs.readFileSync(path.join(SKILL, ...at), "utf8");
 // The data as the page reads it, of the files it needs. No "<" is left in it, so that no text of the hub ends the script it stands in or begins a tag.
 function data(hub, needs) {
   const { lang, repo, project } = needs.includes("state.js") ? run(fs.readFileSync(path.join(hub, "state.js"), "utf8")).HUB_STATE || {} : {};
-  const all = { ...(needs.includes("state.js") && { lang: lang === "en" ? "en" : "ko", repo: repo || "" }), ...(needs.includes("report.json") && reported(hub, project)) };
+  const all = { ...(needs.includes("state.js") && { lang: lang === "en" ? "en" : "ko", repo: repo || "" }), ...(needs.includes("report.json") && reported(hub, project)), ...(needs.includes("start-page.json") && starting(hub)) };
   return JSON.stringify(all).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+// What a start asks and shows, as its own script reads it. That script is there only with the page that needs it.
+function starting(hub) {
+  const { data: start, wrong, asked } = require("./startserve.cjs").load(path.join(hub, "start-page.json"));
+  if (wrong.length) cannot(`start-page.json does not fit: ${wrong.join("; ")}`);
+  return { lang: start.lang, asked, start, dashboard: fs.existsSync(path.join(hub, "dashboard.html")) };
 }
 // A finished report. project: the hub is a stage of one, and its report says what comes next.
 function reported(hub, project) {

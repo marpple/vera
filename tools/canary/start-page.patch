@@ -1,17 +1,118 @@
+diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
+new file mode 100644
+index 0000000..48141bf
+--- /dev/null
++++ b/skills/hub/pages/start-page.html
+@@ -0,0 +1,95 @@
++<!doctype html>
++<html lang="en" data-phase="start">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Hub</title>
++<!--SETTINGS-->
++<!--SHEETS-->
++<style id="start-page">
++<!--TICKET_SHEET-->
++/* What the start page adds to the dashboard's sheets and to ticket.css. Its colour is the coral of the start, and beside it the rail is the paper of that coral. Blue waits for the developer. */
++:root { --ph: #ff8674; --ph-rail: #f2ddd1; }
++.gb time { white-space: nowrap; } .nm { display: block; color: var(--check); } .dz.ans .nm { color: inherit; } .rail-h b:empty, .brief:empty { display: none; } .rw + .todo.todo { margin-top: 8px; }
++/* what the hub starts from: a cell for each fact */
++.vfs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); } .vf { min-width: 0; padding: 9px var(--in) 10px; background: var(--card); } .vf > * { display: block; overflow-wrap: anywhere; } .vf small, .vf span { color: var(--text-3); font: 400 var(--f13, 13px)/1.45 var(--sans); } .vf small { font-weight: 600; }
++.vf b { margin: 1px 0; font: 800 var(--f17, 17px)/1.35 var(--sans); letter-spacing: -.02em; } .vf-m b { font-family: var(--mono); letter-spacing: 0; } .vf-w b { color: var(--watch); } .vf-ask { box-shadow: inset 4px 0 0 var(--check); } .vf-ask b { color: var(--check); }
++html[data-view="s"] .vf { padding-block: 5px 6px; } html[data-view="l"] .vf { padding-block: 14px 15px; } @media (max-width: 560px) { .vfs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vf:last-child { grid-column: 1 / -1; } .vf { padding-inline: 10px; } }
++</style>
++</head>
++<body>
++<!--NOTICE-->
++<!--ICONS-->
++<nav class="ph"><ol id="tabs"></ol><!--MARK--></nav>
++<script type="application/json" id="start"><!--DATA start-page.json--></script>
++<dialog id="end" aria-labelledby="end-t"></dialog>
++<main id="app"></main>
++<script>
++// The page of a hub's start: what it starts from, what it makes and what is to be decided, drawn from start-page.json, whose form is in the head of startserve.cjs. TAKES is the one switch between a page that takes the answers and one
++// that is to read, which it also is once the start was sent: then it shows what was answered, by start-page.js. It is off: nothing here answers or sends, and the page has no button of its own.
++const TAKES = false, { lang, asked, dashboard, start: P } = JSON.parse(document.getElementById("start").textContent);
++const T = {
++  ko: { secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: "모두 정하셨습니다.", soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
++    lines: { read: "이 화면은 읽기만 합니다. 답은 허브 채팅에서 번호로 해 주세요.", sent: "정하신 답을 허브가 받았습니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", old: "이 화면을 연 뒤에 질문이 바뀌었습니다. 허브가 드린 화면을 다시 열어 주세요." },
++    env: ["지금 이 상태에서 시작합니다", at => `${at}에 확인했습니다`], set: ["허브를 시작할 때마다 정하는 것", ""], made: "다 만들면 이렇게 됩니다", notMade: "이번에는 하지 않는 것", yours: ["직접 판단하실 것", "제품이 어떻게 동작할지 정합니다"], rest: ["추천대로 해도 되는 것", ""], touch: ["개발에 영향을 주는 사실", "저장소를 읽고 찾은 것입니다"],
++    names: ["자율 수준", "GitHub 계정", "작업자 에이전트", "시작 브랜치", "HEAD", "내 작업 폴더", "CI", "열려 있는 PR", "Vera"], unread: "확인하지 못했습니다", ask: "정해 주세요", where: n => `아래 ${n}번 질문입니다`, chosen: n => `${n}번에서 정하셨습니다`, noLevel: "이 페이지에 자율 수준을 묻는 질문이 없습니다.",
++    right: { admin: "관리자 권한이 있습니다", write: "쓰기 권한이 있습니다", read: "읽기 권한만 있습니다", none: "이 저장소에 권한이 없습니다" }, noAgent: "쓸 수 있는 에이전트가 없습니다", agent: ["설치되어 있지 않습니다", "로그인이 필요합니다", "설치되어 있습니다"],
++    into: "병합도 이 브랜치로 합니다", noBranch: "GitHub에 없는 브랜치입니다", noCommit: "커밋이 없습니다", ago: (n, unit) => `${n}${["분", "시간", "일"][unit]} 전`, bare: "작업 폴더가 없는 저장소입니다", dirty: n => `커밋하지 않은 파일 ${n}개`, clean: "모두 커밋했습니다", out: "이번 작업에는 들어가지 않습니다", unpushed: n => `푸시하지 않은 커밋 ${n}개`, on: b => `브랜치 ${b}`, loose: "브랜치 없이 커밋에 있습니다",
++    runs: "PR마다 실행됩니다", noCi: "PR에서 실행되는 CI가 없습니다", must: all => `통과해야 병합: ${all}`, free: "꼭 통과해야 하는 검사는 없습니다", last: (how, name) => `마지막 실행: ${how} (${name})`, how: { success: "성공", failure: "실패", cancelled: "취소됨", skipped: "건너뜀" }, noRun: "끝난 실행이 없습니다",
++    prs: n => n ? `${n}건` : "없습니다", overlap: "파일이 겹치는지는 계획을 세울 때 확인합니다", newest: "최신 버전입니다", newer: v => `새 버전 ${v}이 나와 있습니다` },
++  en: { secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" }, left: "To decide", next: "To decide before the start ↘", ready: "All decided.", soon: ["", "opens after the start", "opens once all is merged"],
++    lines: { read: "This page is to read only. Answer by number in the hub chat.", sent: "The hub has your answers. To change one, say so in the hub chat.", old: "The questions changed after this page was opened. Open the page the hub gave you again." },
++    env: ["The hub starts from this", at => `Read at ${at}`], set: ["What every start settles", ""], made: "Once it is done", notMade: "Not this time", yours: ["Yours to judge", "They decide how the product works"], rest: ["Fine as recommended", ""], touch: ["Facts that touch the development", "Found by reading the repo"],
++    names: ["Autonomy level", "GitHub account", "Worker agents", "Start branch", "HEAD", "Your own folder", "CI", "Open pull requests", "Vera"], unread: "Could not be read", ask: "To decide", where: n => `Question ${n} below`, chosen: n => `Decided in question ${n}`, noLevel: "No question on this page asks for the autonomy level.",
++    right: { admin: "Is an admin of the repo", write: "May write to the repo", read: "May only read the repo", none: "Has no right on this repo" }, noAgent: "No agent can be used", agent: ["not installed", "not signed in", "installed"],
++    into: "Merges go into it too", noBranch: "This branch is not on GitHub", noCommit: "No commit yet", ago: (n, unit) => `${n} ${["min", "h", n === 1 ? "day" : "days"][unit]} ago`, bare: "This repo has no working folder", dirty: n => `${n} file${n === 1 ? "" : "s"} not committed`, clean: "All is committed", out: "They are not part of this work", unpushed: n => `${n} commit${n === 1 ? "" : "s"} not pushed`, on: b => `on branch ${b}`, loose: "on a commit without a branch",
++    runs: "Runs on each pull request", noCi: "No CI runs on a pull request", must: all => `Must pass before a merge: ${all}`, free: "No check has to pass before a merge", last: (how, name) => `Last run: ${how} (${name})`, how: { success: "passed", failure: "failed", cancelled: "cancelled", skipped: "skipped" }, noRun: "No run has finished yet",
++    prs: n => n ? String(n) : "None", overlap: "The plan checks whether they change the same files", newest: "The newest version", newer: v => `Version ${v} is out` },
++}[lang];
++// What start-page.js says now, and the answer these questions have. What answers others is none to these.
++let live = null;
++const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
++const read = async () => { live = await load("start-page.js", "START_PAGE") || live; }, sent = () => live?.answer?.asked === asked ? live.answer : null;
++// The questions as ticket.js takes them, in the order of the file, which is the order of the page. The name of a setting stands over its question, that of a decision under its number.
++const ORDER = ["settings", "made", "yours", "rest"], over = q => q.group === "settings" || q.group === "made", all = P.questions.map((q, i) => ({ ...q, n: i + 1, title: q.ask, name: over(q) && q.name, kd: over(q) ? "" : q.name, ask: q.group !== "rest" }));
++const PAGE = {
++  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2" },
++  groups: ORDER.map(g => all.filter(q => q.group === g)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: () => "", draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => TAKES,
++  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by === "self" ? "self" : "recommended", note: a.text } : null; },
++  ready: () => true, sees: () => [sent()?.id, line()], draw: () => page(), line: ".how", acts: {},
++};
++<!--TICKET_SCRIPT-->
++
++// The nine facts. Each gives its value and what is to be said of it, of what was read alone: what was not stands in no sentence. A fact that is not whole says so first, then what was read all the same, then why.
++const day = (at, d = new Date(at), two = n => String(n).padStart(2, "0")) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
++const ago = (at, m = Math.max(0, Math.round((Date.parse(P.facts.at) - Date.parse(at)) / 60000))) => m < 60 ? T.ago(m, 0) : m < 1440 ? T.ago(Math.floor(m / 60), 1) : T.ago(Math.floor(m / 1440), 2); // as the facts were read
++const fact = (f, value, notes, watch, look = "") => f.ok ? [value, [notes.filter(Boolean).join(" · ")], watch ? "vf-w" : look] : [T.unread, [[value, ...notes].filter(Boolean).join(" · "), f.why], "vf-w"];
++const FACTS = [
++  (_, q = all.find(q => q.id === "level"), a = q && answer(q)) => !q ? fact({ why: T.noLevel }, "", []) : a ? fact({ ok: true }, a.option, [T.chosen(q.n)]) : fact({ ok: true }, T.ask, [T.where(q.n)], false, "vf-ask"),
++  ({ account: f }) => fact(f, f.login, [T.right[f.right]], f.right === "read" || f.right === "none"),
++  ({ agents: f }, known = [["Claude Code", f.claude], ["Codex", f.codex]].filter(a => a[1]), on = known.filter(a => a[1].signedIn)) => fact(f, on.map(a => a[0]).join(", ") || f.ok && T.noAgent, known.filter(a => !on.includes(a)).map(([name, a]) => `${name}: ${T.agent[!a.installed ? 0 : a.signedIn === false ? 1 : 2]}`), !on.length),
++  ({ startBranch: f }) => fact(f, f.name, [f.exists ? T.into : f.exists === false && T.noBranch], f.exists === false, "vf-m"),
++  ({ head: f }) => fact(f, f.sha === null ? T.noCommit : f.short, [f.subject, f.at && ago(f.at)], f.sha === null, "vf-m"),
++  ({ folder: f }, n = f.tracked + f.untracked) => f.bare ? fact(f, T.bare, []) : fact(f, n ? T.dirty(n) : n === 0 && T.clean, [n && T.out, f.unpushed && T.unpushed(f.unpushed), f.branch ? T.on(f.branch) : f.branch === null && T.loose], n || f.unpushed),
++  ({ ci: { required: must, workflows: files, lastRun: run, ...f } }, runs = must?.length || files?.length, none = must && files && !runs) => fact(f, runs ? T.runs : none && T.noCi, [must?.length ? T.must(must.join(", ")) : must && !none && T.free, run ? T.last(T.how[run.conclusion] || run.conclusion, run.name) : run === null && T.noRun], none || run && !["success", "skipped", "neutral"].includes(run.conclusion)),
++  ({ pullRequests: f }) => fact(f, f.count !== undefined && T.prs(f.count), [f.count && T.overlap]),
++  ({ vera: f }) => fact(f, [f.channel && f.channel[0].toUpperCase() + f.channel.slice(1), f.version].filter(Boolean).join(" "), [f.newer ? T.newer(f.newer) : f.newer === null && T.newest], f.newer),
++];
++const facts = () => `<div class="vfs">${FACTS.map((of, i) => { const [value, notes, look] = of(P.facts); return `<div class="vf${look && ` ${look}`}"><small>${T.names[i]}</small><b>${esc(value)}</b>${notes.filter(Boolean).map(n => `<span>${esc(n)}</span>`).join("")}</div>`; }).join("")}</div>`;
++
++const line = () => T.lines[live?.asked && live.asked !== asked ? "old" : sent() ? "sent" : "read"], entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
++const waits = (...gs) => gs.flatMap(g => PAGE.groups[g]).filter(e => !answer(e)).length, count = (...gs) => { const n = waits(...gs); return [gs.some(g => PAGE.groups[g].length) ? n : "", n ? "" : ' class="all-in"']; };
++// The page. A section, and a band in it, stands only where it holds something, and the line that says how to answer stands over the first question.
++function page() {
++  const n = left().length, c = `<b data-c="left">${n}</b>`, [set, made, yours, rest] = PAGE.groups, first = PAGE.groups.find(g => g.length), how = g => g === first ? `<p class="none how" tabindex="-1">${line()}</p>` : "", at = (id, gs, body, [k, look] = count(...gs)) => body && sec(id, k, body, look);
++  return `<header class="top"><div class="ticket"><div class="figs"><b class="word">${WORDS.tabs[PAGE.stage]}</b><div><span>${T.left} ${c}</span></div></div>
++<div class="about"><div class="identity"><b>${esc(P.repo)}</b>${esc(P.title)}</div><p class="lead-s">${rich(P.lead)}</p>${n ? `<a class="next" href="#${{ settings: "set", made: "made" }[left()[0].group] || "dec"}"><span>${T.next}</span>${c}</a>` : `<span class="next"><span>${T.ready}</span></span>`}</div></div><div class="prog" aria-hidden="true"></div></header>
++<div class="duo"><div class="L">${at("env", [], band(T.env[0], T.env[1](`<time>${day(P.facts.at)}</time>`)) + facts())}${at("set", [0], how(set) + list(0, T.set))}
++${at("made", [1], (P.made.length ? band(T.made) + entries(P.made) : "") + (P.notMade.length ? band(T.notMade) + entries(P.notMade) : "") + (made.length ? `${how(made)}<ol class="todo todo">${made.map(ticket).join("")}</ol>` : ""))}</div>
++<div class="R">${at("dec", [2, 3], how(yours) + list(2, T.yours) + how(rest) + list(3, T.rest))}${at("touch", [], P.touches.length ? band(...T.touch) + entries(P.touches, "w") : "")}</div></div>`;
++}
++document.title = `${P.title} · ${WORDS.tabs[PAGE.stage]}`;
++read().then(() => { begin(); setInterval(() => read().then(look), 5000); });
++</script>
++</body>
++</html>
 diff --git a/skills/hub/scripts/prune.cjs b/skills/hub/scripts/prune.cjs
-index 71b2c69..091b84f 100644
+index 71b2c69..55f50b0 100644
 --- a/skills/hub/scripts/prune.cjs
 +++ b/skills/hub/scripts/prune.cjs
 @@ -39,2 +39,3 @@ const ALSO = ["answers", "decisions", "talks", "walk-feedback", "reading.js", "w
  const MB = 1024 * 1024;
-+ALSO.push("start-page.json", "start-page.js", "start-page.pid"); // startserve.cjs: what the start page asked, what it reads, and its server, which takes the last one away
++ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid"); // pages.cjs: the start page; startserve.cjs: what the start page asked, what it reads, and its server, which takes the last one away
  const WORK = /\.(patch|bundle)$/i;
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 0000000..101661e
+index 0000000..19a5104
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,291 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -26,13 +127,20 @@ index 0000000..101661e
 +//
 +// What is asked, <hub>/start-page.json. The hub writes it, and nobody else changes it.
 +//   lang, runtime   "ko" or "en"; "orca" or "claude-app", as in state.js
-+//   questions       [{ id, ask, options: [{ name }], recommend, why, words, bulk }], in the order they are asked
++//   questions       [{ id, group, name, ask, text, cells, options: [{ name, text }], recommend, why, words, bulk }], in the order they are asked, which is the order of their groups
 +//     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two
-+//     ask, options  the question, and the answers to choose from, each with a name of its own
++//     group         "settings" what every start settles, "made" whether what is made is right, "yours" a decision the developer judges themselves, "rest" one where the recommendation will do
++//     name          what the question is about, in one or two short words: it stands beside the number
++//     ask, text     the question, and what it is about in a sentence or two
++//     cells         [{ name, text, mark }], the small texts they judge by, or none. mark, where there is one: "seen" reproduced, "calc" calculated, "none" not confirmed, "fact" a fact
++//     options       the answers to choose from, each with a name of its own and, in text, what it leads to
 +//     recommend     the name of the option the hub recommends, and in `why` the reason
 +//     words         true when words of the developer's own may stand with the answer
 +//     bulk          true when one press on several questions may answer it, by the recommendation. Never true for "level" and "merge"
-+//   Whatever else the page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
++//   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
++//   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
++//   facts                      what startfacts.cjs printed, as it is, also where a fact was not read
++//   Whatever else a later page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
 +//   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
 +//   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
 +//
@@ -65,12 +173,36 @@ index 0000000..101661e
 +try { hub = fs.statSync(dir).isDirectory() ? fs.realpathSync.native(dir) : ""; } catch {} // none: the usage. native: the name as the disk holds it, since macOS reaches one folder in any letter case
 +const ASKED = path.join(hub, "start-page.json"), LIVE = path.join(hub, "start-page.js"), PID = path.join(hub, "start-page.pid"), ANSWERS = path.join(hub, "answers"), STATE = path.join(hub, "state.js");
 +
++// What the page shows of a fact, and the kind of each: startfacts.cjs says what they are. A fact that was read has all of them, and one that was not has some or none.
++const list = of => v => Array.isArray(v) && v.every(of), one = (...of) => v => of.includes(v), flag = one(true, false), none = of => v => v === null || of(v), count = v => Number.isInteger(v) && v >= 0, time = v => said(v) && !Number.isNaN(Date.parse(v)), agent = v => isObj(v) && flag(v.installed) && (v.signedIn === undefined || flag(v.signedIn));
++const FACTS = {
++  account: { login: said, right: one("admin", "write", "read", "none") }, agents: { claude: agent, codex: agent }, startBranch: { name: said, exists: flag }, head: { sha: none(said), short: none(said), subject: none(said), at: none(time) }, folder: { branch: none(said), tracked: count, untracked: count, unpushed: count },
++  ci: { required: list(said), workflows: list(said), lastRun: none(v => isObj(v) && said(v.name) && said(v.conclusion)) }, pullRequests: { count }, vera: { version: said, channel: said, newer: none(said) },
++};
++const GROUPS = ["settings", "made", "yours", "rest"], MARKS = [undefined, "seen", "calc", "none", "fact"], entry = (...keys) => e => isObj(e) && keys.every(k => said(e[k]));
++// What does not fit of what the page shows beside the questions.
++function shows(data) {
++  const wrong = ["repo", "title", "lead"].filter(k => !said(data[k])).map(k => `${k} says nothing`), facts = data.facts;
++  for (const key of ["made", "notMade", "touches"]) {
++    if (!Array.isArray(data[key])) wrong.push(`${key} is no list`);
++    else data[key].forEach((e, i) => { if (!entry("title", "text")(e)) wrong.push(`${key} ${i + 1} lacks its title or its text`); });
++  }
++  if (!isObj(facts) || facts.form !== 1 || !time(facts.at)) return [...wrong, "facts is not what startfacts.cjs prints"];
++  for (const [key, kinds] of Object.entries(FACTS)) {
++    const f = facts[key];
++    if (!isObj(f) || !flag(f.ok)) wrong.push(`facts.${key} is no fact`);
++    else if (!f.ok && !said(f.why)) wrong.push(`facts.${key} does not say why it was not read`);
++    else if (key !== "folder" || f.bare !== true) for (const [k, kind] of Object.entries(kinds)) if (k in f ? !kind(f[k]) : f.ok) wrong.push(`facts.${key}.${k} is missing or of another kind`);
++  }
++  return wrong;
++}
 +// What does not fit the form, a sentence for each. The id of a question is named only where it is one, so that no text begins a line of its own.
 +function check(data) {
 +  if (!isObj(data)) return ["start-page.json holds no object"];
 +  const wrong = [], ids = new Set();
 +  if (!["ko", "en"].includes(data.lang)) wrong.push('lang is neither "ko" nor "en"');
 +  if (!["orca", "claude-app"].includes(data.runtime)) wrong.push('runtime is neither "orca" nor "claude-app"');
++  wrong.push(...shows(data));
 +  if (!Array.isArray(data.questions) || !data.questions.length) return [...wrong, "questions holds no question"];
 +  data.questions.forEach((q, i) => {
 +    const named = isObj(q) && typeof q.id === "string" && /^[a-z0-9-]{1,40}$/.test(q.id), no = why => wrong.push(`question ${i + 1}${named ? ` (${q.id})` : ""}: ${why}`);
@@ -78,10 +210,14 @@ index 0000000..101661e
 +    if (!named) no("id is not made of small letters, digits and hyphens");
 +    else if (ids.has(q.id)) no("another question has its id");
 +    ids.add(q.id);
-+    if (!said(q.ask)) no("ask says nothing");
++    if (!GROUPS.includes(q.group)) no(`group is none of ${GROUPS.join(", ")}`);
++    else if (GROUPS.indexOf(q.group) < GROUPS.indexOf(data.questions[i - 1]?.group)) no("its group stands over the one before it on the page");
++    for (const key of ["name", "ask", "text"]) if (!said(q[key])) no(`${key} says nothing`);
++    if (!list(c => entry("name", "text")(c) && MARKS.includes(c.mark))(q.cells)) no("cells is no list of names with a text");
 +    const names = Array.isArray(q.options) ? q.options.map(o => isObj(o) && o.name) : [];
 +    if (!names.length || !names.every(said)) no("options holds no option, or one without a name");
 +    else if (new Set(names).size < names.length) no("two of its options have one name");
++    if (names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
 +    if (!said(q.recommend) || !names.includes(q.recommend)) no("recommend names none of its options");
 +    if (!said(q.why)) no("why says nothing");
 +    for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
@@ -90,9 +226,9 @@ index 0000000..101661e
 +  return wrong;
 +}
 +// What is asked now: { data, wrong, asked }, where asked is the hash of the questions, and none while the form does not fit.
-+function load() {
++function load(file = ASKED) {
 +  let data;
-+  try { data = JSON.parse(fs.readFileSync(ASKED, "utf8")); } catch (e) { return { wrong: [e.code === "ENOENT" ? "start-page.json is not there" : `start-page.json cannot be read: ${flat(e)}`] }; }
++  try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { return { wrong: [e.code === "ENOENT" ? "start-page.json is not there" : `start-page.json cannot be read: ${flat(e)}`] }; }
 +  const wrong = check(data);
 +  return { data, wrong, ...(wrong.length ? {} : { asked: crypto.createHash("sha256").update(JSON.stringify(data.questions)).digest("hex").slice(0, 32) }) };
 +}
@@ -265,5 +401,6 @@ index 0000000..101661e
 +}
 +
 +const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-+if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
++if (require.main !== module) module.exports = { load }; // for pages.cjs, which draws only what fits
++else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 +else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();

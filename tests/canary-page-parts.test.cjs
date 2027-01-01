@@ -56,6 +56,8 @@ function temp(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
+// The pages of this copy and the small one, as the script names them.
+const named = (root, ...more) => [...fs.readdirSync(path.join(ROOT, root, PAGES)).filter(n => n.endsWith(".html")).map(n => n.slice(0, -5)), ...more].sort().join(", ");
 // A copy of what the script reads, which a case may spoil, and a folder to build into, which holds the named files alone.
 function skill(t, root, { page, files = {} } = {}) {
   const dir = temp(t), hub = path.join(dir, "hub"), at = name => path.join(dir, PAGES, name);
@@ -123,8 +125,8 @@ for (const { name, root } of copies(NAME)) {
 
   test(`${name}: a file of pages/ that is no page is refused as one, and is not among the pages`, t => {
     const s = skill(t, root, { page: small(), files: HUB });
-    for (const file of Object.values(PARTS)) for (const asked of [file, file.split(".")[0]]) assert.deepEqual(s.run(asked), [2, `cannot build: ${asked} is a part that pages take, and no page: pages/ holds closing, small\n`, ""]);
-    assert.deepEqual(s.run("none"), [2, "cannot build: there is no page none: pages/ holds closing, small\n", ""]);
+    for (const file of Object.values(PARTS)) for (const asked of [file, file.split(".")[0]]) assert.deepEqual(s.run(asked), [2, `cannot build: ${asked} is a part that pages take, and no page: pages/ holds ${named(root, "small")}\n`, ""]);
+    assert.deepEqual(s.run("none"), [2, `cannot build: there is no page none: pages/ holds ${named(root, "small")}\n`, ""]);
     assert.deepEqual(fs.readdirSync(s.hub).sort(), Object.keys(HUB).sort());
   });
 
@@ -142,7 +144,7 @@ for (const { name, root } of copies(NAME)) {
       }
     }
     put(" state.js other.json", { ...HUB, "other.json": "{}" });
-    assert.deepEqual(s.run("small"), [2, "cannot build: pages/small.html needs other.json, and this script reads only state.js, report.json\n", ""]);
+    assert.deepEqual(s.run("small"), [2, "cannot build: pages/small.html needs other.json, and this script reads only state.js, report.json, start-page.json\n", ""]);
   });
 
   test(`${name}: on a page that is not the closing page a question is answered, taken as recommended and taken back, and only its own button goes on`, async t => {
@@ -207,6 +209,12 @@ for (const { name, root } of copies(NAME)) {
       assert.doesNotMatch(text(at.p.html() + at.tabs()), /undefined|null|NaN|\[object/);
       assert.equal(at.p.ctx.document.documentElement.lang, lang);
     }
+  });
+
+  test(`${name}: a question shows a short name of its own, and a tab that leads nowhere when its stage opens, each only where the page gives one`, async t => {
+    const at = await open(t, root, { questions: [question(1, { name: "Level <1>" }), question(2)], more: 'leads: ["", "dashboard.html"], soon: ["", "never", "after the merges"]' }), none = await open(t, root), nm = [1, 2].map(n => text((at.li(n).match(/<b class="nm">(.*?)<\/b>/) || ["", ""])[1]));
+    assert.deepEqual([nm, /class="ask-q"[^>]*><b class="nm">/.test(at.li(1)), none.p.html().includes('class="nm"')], [["Level <1>", ""], true, false]);
+    assert.deepEqual([at, none].map(x => x.tabs().split("</li>").slice(0, -1).map(text)), [["Start", "Development a walkthrough for each PR", "Close after the merges"], ["Start", "Development a walkthrough for each PR", "Close"]]);
   });
 
   test(`${name}: the shared script names nothing that only the closing page has`, async t => {

@@ -7,10 +7,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), http = require("node:http"), os = require("node:os"), path = require("node:path"), vm = require("node:vm");
 const { spawn, spawnSync } = require("node:child_process");
-const { sleep, until, atEnd } = require("./helpers.cjs"), { copies, stableHas, whileExperiment } = require("./channel.cjs");
+const { sleep, until, atEnd } = require("./helpers.cjs"), { copies, stableHas, whileExperiment } = require("./channel.cjs"), { form, question } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), script = root => path.join(ROOT, root, "skills/hub/scripts/startserve.cjs");
-const ask = (id, names, recommend, more) => ({ id, ask: `${id}?`, options: names.map(name => ({ name })), recommend, why: "It fits.", words: true, bulk: true, ...more });
+const ask = (id, names, recommend, more) => question(id, "settings", { ask: `${id}?`, options: names.map(name => ({ name, text: "So it goes." })), recommend, why: "It fits.", ...more });
 // The questions of a start, by language: the level, with no words; what a merge sets off; and three that one press may answer together.
 const ASKS = {
   en: [ask("level", ["Very low", "Low", "Medium", "High"], "Low", { words: false, bulk: false }), ask("merge", ["That is right", "It is not", "I do not know"], "That is right", { bulk: false }), ask("workers", ["Automatic", "At most 2"], "Automatic"), ask("built", ["That is it", "Something is missing"], "That is it"), ask("mail", ["Later", "With it"], "Later")],
@@ -20,7 +20,7 @@ const WORDS = { en: 'Only <b>"after"</b> May\n  and \'not\' ~~before~~ & then </
 // An answer to each, as the page sends them: one they chose, one by the recommendation for that question, one by a press on several, one with their words, and one that is left open.
 const give = (lang, ...how) => ASKS[lang].map((q, i) => ({ id: q.id, text: "", ...(how[i] === null ? { open: true } : { option: q.options[how[i][0]].name, by: how[i][1] }) }));
 const GIVEN = Object.fromEntries(["en", "ko"].map(lang => { const all = give(lang, [2, "self"], [0, "recommended"], [0, "bulk"], [1, "self"], null); all[3].text = WORDS[lang]; return [lang, all]; }));
-const start = (lang = "en", more) => ({ lang, runtime: "orca", title: "Night mode", questions: ASKS[lang], ...more });
+const start = (lang = "en", more) => form({ lang, questions: ASKS[lang], ...more });
 
 // A hub folder at its start, in a folder whose name holds a space and a letter outside ASCII. It holds `data` as what is asked.
 function hub(t, root, data = start()) {
@@ -64,8 +64,8 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: each thing of start-page.json that does not fit is named, all at once, and no server starts`, t => {
     const h = hub(t, root), [level, merge, workers] = ASKS.en, BROKEN = [ // a question, and what is said of it
       [null, "it is no object"], [{ ...workers, id: "Two words\nproblem: x" }, "id is not made of small letters, digits and hyphens"], [workers], [workers, "another question has its id"],
-      [{ ...workers, id: "a", ask: " " }, "ask says nothing"], [{ ...workers, id: "b", options: [] }, "options holds no option, or one without a name", "recommend names none of its options"], [{ ...workers, id: "c", options: [{ name: "Automatic" }, { text: "x" }] }, "options holds no option, or one without a name"],
-      [{ ...workers, id: "d", options: [{ name: "Automatic" }, { name: "Automatic" }] }, "two of its options have one name"], [{ ...workers, id: "e", recommend: "automatic" }, "recommend names none of its options"], [{ ...workers, id: "f", why: undefined }, "why says nothing"],
+      [{ ...workers, id: "a", ask: " " }, "ask says nothing"], [{ ...workers, id: "b", options: [] }, "options holds no option, or one without a name", "recommend names none of its options"], [{ ...workers, id: "c", options: [{ name: "Automatic", text: "x" }, { text: "x" }] }, "options holds no option, or one without a name"],
+      [{ ...workers, id: "d", options: [{ name: "Automatic", text: "x" }, { name: "Automatic", text: "x" }] }, "two of its options have one name"], [{ ...workers, id: "e", recommend: "automatic" }, "recommend names none of its options"], [{ ...workers, id: "f", why: undefined }, "why says nothing"],
       [{ ...workers, id: "g", words: undefined, bulk: "no" }, "words is neither true nor false", "bulk is neither true nor false"], ...[level, merge].map(q => [{ ...q, bulk: true }, "bulk has to be false: a press on several never answers it"])];
     for (const [what, data, lines] of [
       ["no JSON", "{\nno", [/^start-page\.json cannot be read: .+/]], ["a list", [], ["start-page.json holds no object"]], ["no questions", start("en", { questions: [] }), ["questions holds no question"]],
@@ -323,7 +323,7 @@ for (const { name, root } of copies(NAME)) {
     h.run("--answered", id), h.run("--stop");
     assert.deepEqual([h.files(), h.saved(), h.live().answer.id, h.live().answer.handled], [["answers", "spec.md", "start-page.js", "start-page.json"], [`${id}.done.json`], id, true], "a page that is opened later still shows what was decided");
     fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {\n  closed: true\n};\n");
-    for (const name of ["start-page.json", "start-page.js", "start-page.pid", `answers/${id}.done.json`, "notes.txt"]) fs.writeFileSync(h.at(name), Buffer.alloc(2 << 20, 32)); // the pid is there after a crash
+    for (const name of ["start-page.html", "start-page.json", "start-page.js", "start-page.pid", `answers/${id}.done.json`, "notes.txt"]) fs.writeFileSync(h.at(name), Buffer.alloc(2 << 20, 32)); // the pid is there after a crash
     assert.equal(prune().replace(/ of the folder's .*/, ""), "candidate: notes.txt: 2 MB in 1 file\ntotal: 1 candidate, 2 MB\n");
     assert.match(prune("--delete", "start-page.js"), /^refused: nothing was deleted: start-page\.js is not the name/);
   });
@@ -341,9 +341,11 @@ test("Stable has none of it before a promotion", () => {
   assert.deepEqual(has, has.map(() => stableHas(NAME)));
 });
 
-whileExperiment(NAME, "the patch applies to Stable alone, adds the script and names its files to the cleanup, and the preview's guide says that nobody sees it yet", () => {
+whileExperiment(NAME, "the patch applies to Stable alone, adds the script and the page and names their files to the cleanup, and the preview's guide says that no hub opens it yet", () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, "tools/package-canary.cjs"), "--promotion", NAME], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["scripts/prune.cjs", "scripts/startserve.cjs"]);
-  assert.match(fs.readFileSync(path.join(ROOT, "canary/README.md"), "utf8"), /^`start-page` .*Nothing of it is seen yet/m);
+  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["pages/start-page.html", "scripts/prune.cjs", "scripts/startserve.cjs"]);
+  assert.match(fs.readFileSync(path.join(ROOT, "canary/README.md"), "utf8"), /^`start-page` .*No hub opens it yet.*The script that builds the page and the question ticket belong to `closing-page`/m);
+  const { features } = require("../tools/canary/profile.json");
+  if (features.includes("closing-page")) assert.ok(features.indexOf("closing-page") < features.indexOf(NAME), "the script and the ticket that the page takes are a part of closing-page");
 });
