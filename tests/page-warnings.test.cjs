@@ -17,12 +17,18 @@ const SAYS = {
   ko: { head: (n, a) => `HUB 미처리 메시지 ${n}건 · 가장 오래된 것 ${a}`, card: (n, a) => `아직 처리하지 않은 작업자 메시지 ${n}건 (N1) · 가장 오래된 것 ${a}`, read: "아직 처리하지 않은 작업자 메시지 4건 (N1)", min: m => `${m}분 전`, unread: /메시지 4건/g,
     sync: ["lost: 멈춤", "실시간 동기화가 35분 전에 멈췄습니다", "허브 대화에서 동기화를 다시 시작해 달라고 해 주세요. 그 전까지 작업자 활동과 CI는 멈춘 때의 값이고, 이 페이지에서는 답할 수 없습니다."],
     gone: ["lost: 멈춤", "실시간 동기화가 끝나 이 화면이 더 이상 갱신되지 않습니다", "허브 대화에서 동기화를 다시 시작해 달라고 하면, 허브가 이 페이지를 새 주소로 다시 엽니다. 여기 보이는 것은 마지막으로 읽은 값이고, 이 페이지에서는 답할 수 없습니다."],
+    ended: { gone: ["HUB 세션이 닫혀 실시간 동기화가 끝났습니다", "이 화면은 더 이상 갱신되지 않고, 여기서 답할 수도 없습니다. 새 세션을 열어 허브를 다시 시작하면 허브가 동기화를 다시 시작하고 이어서 진행합니다."],
+      silent: ["허브의 신호가 끊겨 실시간 동기화가 끝났습니다", "이 화면은 더 이상 갱신되지 않고, 여기서 답할 수도 없습니다. 허브 세션이 열려 있으면 그 대화에서 동기화를 다시 시작해 달라고 하고, 닫혔으면 새 세션을 열어 허브를 다시 시작해 주세요."] },
+    open: ids => ` 아직 열려 있는 작업자: ${ids}. 저장하지 않은 작업이 있을 수 있으니 허브가 확인할 때까지 닫지 마세요.`, now: "방금",
     file: ["fail: 오류", "state.js를 읽지 못해 마지막으로 읽은 화면을 보여 줍니다", "허브가 파일을 고치는 중이면 곧 저절로 사라집니다. 계속 남아 있으면 허브 대화에서 state.js를 확인해 달라고 해 주세요. 그 전에는 이 페이지에서 답할 수 없습니다."],
     next: (id, kind, n) => [`${id} · ${kind} ↘`, String(n)], bar: n => `할 일 ${n}`, done: "동기화 종료(완료)", closed: "이 허브는 닫혔습니다. 화면은 더 이상 갱신되지 않으며, 아래는 마지막으로 읽은 값입니다.",
     goes: /허브가 (?:스스로|이어서) 진행/, calm: "지금은 편히 계셔도 됩니다", plain: ["지금 답하실 것은 없습니다", "결정이나 승인이 필요해지면 여기에 나타납니다."], limit: /한도가 풀리면 스스로 이어 갑니다/ },
   en: { head: (n, a) => `HUB: ${n} unhandled messages · oldest ${a}`, card: (n, a) => `${n} worker messages not handled yet (N1) · oldest ${a}`, read: "4 worker messages not handled yet (N1)", min: m => `${m} min ago`, unread: /4 (?:worker|unhandled) messages/g,
     sync: ["lost: Off", "Live sync stopped 35 min ago", "Ask the hub in its chat to start it again. Until then the worker activity and CI are as they were when it stopped, and this page takes no answer."],
     gone: ["lost: Off", "Live sync has ended, so this page no longer updates", "Ask the hub in its chat to start it again: the hub then opens this page at a new address. What you see is from the last reading, and this page takes no answer."],
+    ended: { gone: ["The hub's session is closed, so live sync has ended", "This page no longer updates and takes no answer. Open a new session and start the hub again: it starts the sync again and goes on from here."],
+      silent: ["There was no more sign of the hub, so live sync has ended", "This page no longer updates and takes no answer. If the hub's session is open, ask it there to start the sync again. If it is closed, open a new session and start the hub again."] },
+    open: ids => ` Workers still open: ${ids}. They may hold work that is not saved, so do not close them before the hub has looked.`, now: "just now",
     file: ["fail: Error", "state.js cannot be read, so this is the last good screen", "If the hub is editing the file, this goes by itself. If it stays, ask the hub in its chat to check state.js. Until then this page takes no answer."],
     next: (id, kind, n) => [`${id} · ${kind} ↘`, String(n)], bar: n => `To do ${n}`, done: "Sync ended (done)", closed: "This hub is closed. The page no longer updates, and what it shows is from the last reading.",
     goes: /hub (?:carries on|is working on its own)/, calm: "Take it easy for now", plain: ["Nothing to answer right now", "A decision or an approval the hub needs from you shows here."], limit: /goes on by itself once it is lifted/ } };
@@ -121,6 +127,24 @@ each("a sync that ended under a Claude app page is the first to-do at once, and 
     assert.deepEqual([rows(await p.read(APP, NONE)), next(p.html())], [[], []], `${why}: over`);
   }
   assert.deepEqual(ids(await (await page(APP, NONE)).read(null, null)), ["FILE"], "it answers, so only the file is missing");
+});
+
+// The sync of a hub that is gone for good ends by itself and leaves `ended` in live.js (#980): there is no chat to ask in, so the page says what helps instead.
+each("a sync that ended with its hub is the first to-do at once: why, how to go on, and which workers are still open", async (T, { page }) => {
+  const workers = [{ item: "N1", tone: "active" }, { item: "N2", tone: "support" }, { item: "N0", tone: "done" }], lanes = [{ name: "L", countsAsPr: true, items: ["N0", "N1", "N2"].map(id => ({ id, title: id, status: "active", phases: 1 })) }];
+  for (const why of ["gone", "silent"]) for (const [min, when] of [[0, T.now], [35, T.min(35)]]) {
+    const [text, how] = T.ended[why], ended = { at: ago(min), why }, says = more => ticket("SYNC", [T.sync[0], `${text} · ${when}`, how + more]), at = `${why}, ${min} min`;
+    const p = await page({ decisions: [Q1], workers, lanes }, { ...NONE, at: ago(min), ended, discovered: { N9: { path: "/w/n9" }, N1: {} } }), html = p.html();
+    noBox(html, at);
+    assert.equal(rows(html)[0], says(T.open('<a href="#i-N1">N1</a>, <a href="#i-N2">N2</a>, N9')), at);
+    assert.deepEqual([ids(html), html.includes("data-ans=")], [["SYNC", "Q1"], false], `${at}: no answer is taken, also right after the end`);
+    const back = await p.read({ decisions: [Q1], workers, lanes }, NONE);
+    assert.deepEqual([ids(back), back.includes("data-ans=")], [["Q1"], true], `${at}: over once the sync runs again`);
+    assert.equal(rows((await page({ workers: [] }, { ...NONE, at: ago(min), ended })).html())[0], says(""), `${at}: with no worker open`);
+    const app = await page(APP, { ...NONE, at: ago(min), ended }, GONE);
+    assert.equal(rows(await app.read(null, null))[0], says(""), `${at}: on the Claude app, after its server went too`);
+    assert.deepEqual(ids((await page({ closed: true }, { ...NONE, at: ago(min), ended })).html()), [], `${at}: a closed run`);
+  }
 });
 
 each("a state.js that cannot be read is the first to-do, takes no answer, and goes once the file is whole again", async (T, { page }) => {

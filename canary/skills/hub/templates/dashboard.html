@@ -1397,6 +1397,9 @@ const L10N = {
     hubLag: '카드의 "허브 반영 전" 표시가 작업자가 보고한 실제 단계입니다. 허브가 대화로 질문 중이거나 다른 일을 처리하는 중일 수 있습니다.',
     warn: { sync: "멈춤", state: "오류", stopped: a => `실시간 동기화가 ${a}에 멈췄습니다`, stoppedHow: "허브 대화에서 동기화를 다시 시작해 달라고 해 주세요. 그 전까지 작업자 활동과 CI는 멈춘 때의 값이고, 이 페이지에서는 답할 수 없습니다.",
       gone: "실시간 동기화가 끝나 이 화면이 더 이상 갱신되지 않습니다", goneHow: "허브 대화에서 동기화를 다시 시작해 달라고 하면, 허브가 이 페이지를 새 주소로 다시 엽니다. 여기 보이는 것은 마지막으로 읽은 값이고, 이 페이지에서는 답할 수 없습니다.",
+      ended: { gone: ["HUB 세션이 닫혀 실시간 동기화가 끝났습니다", "이 화면은 더 이상 갱신되지 않고, 여기서 답할 수도 없습니다. 새 세션을 열어 허브를 다시 시작하면 허브가 동기화를 다시 시작하고 이어서 진행합니다."],
+        silent: ["허브의 신호가 끊겨 실시간 동기화가 끝났습니다", "이 화면은 더 이상 갱신되지 않고, 여기서 답할 수도 없습니다. 허브 세션이 열려 있으면 그 대화에서 동기화를 다시 시작해 달라고 하고, 닫혔으면 새 세션을 열어 허브를 다시 시작해 주세요."] },
+      open: ids => ` 아직 열려 있는 작업자: ${ids}. 저장하지 않은 작업이 있을 수 있으니 허브가 확인할 때까지 닫지 마세요.`,
       broken: "state.js를 읽지 못해 마지막으로 읽은 화면을 보여 줍니다", brokenHow: "허브가 파일을 고치는 중이면 곧 저절로 사라집니다. 계속 남아 있으면 허브 대화에서 state.js를 확인해 달라고 해 주세요. 그 전에는 이 페이지에서 답할 수 없습니다." },
     hubClosed: "이 허브는 닫혔습니다. 화면은 더 이상 갱신되지 않으며, 아래는 마지막으로 읽은 값입니다.",
     projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, stagePlace: (n, at, of, name) => `${name} · ${n}단계 (${of}개 중 ${at}번째)`, updated: at => `허브 갱신 ${at}`,
@@ -1491,6 +1494,9 @@ const L10N = {
     hubLag: 'The "hub not updated" tags on the cards show the step the worker reported. The hub may be asking you something in its chat or busy with other work.',
     warn: { sync: "Off", state: "Error", stopped: a => `Live sync stopped ${a}`, stoppedHow: "Ask the hub in its chat to start it again. Until then the worker activity and CI are as they were when it stopped, and this page takes no answer.",
       gone: "Live sync has ended, so this page no longer updates", goneHow: "Ask the hub in its chat to start it again: the hub then opens this page at a new address. What you see is from the last reading, and this page takes no answer.",
+      ended: { gone: ["The hub's session is closed, so live sync has ended", "This page no longer updates and takes no answer. Open a new session and start the hub again: it starts the sync again and goes on from here."],
+        silent: ["There was no more sign of the hub, so live sync has ended", "This page no longer updates and takes no answer. If the hub's session is open, ask it there to start the sync again. If it is closed, open a new session and start the hub again."] },
+      open: ids => ` Workers still open: ${ids}. They may hold work that is not saved, so do not close them before the hub has looked.`,
       broken: "state.js cannot be read, so this is the last good screen", brokenHow: "If the hub is editing the file, this goes by itself. If it stays, ask the hub in its chat to check state.js. Until then this page takes no answer." },
     hubClosed: "This hub is closed. The page no longer updates, and what it shows is from the last reading.",
     stagePlace: (n, at, of, name) => `stage ${n} (${at}${{ one: "st", two: "nd", few: "rd" }[new Intl.PluralRules("en", { type: "ordinal" }).select(at)] || "th"} of ${of}) · ${name}`,
@@ -2412,7 +2418,9 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   const syncM = L ? mins(L.at) : null;
   // gone: the sync that served this page on the Claude app does not answer (tick), whatever the age of its last live.js.
   const gone = syncGone && !S.closed;
-  const stale = gone || !S.closed && !liveMissing && syncM !== null && syncM >= SYNC_STALE_MIN;
+  // ended: why the sync of a hub that is gone ended by itself. Its last live.js is never fresh.
+  const ended = !S.closed && L && L.ended && T.warn.ended[L.ended.why === "gone" ? "gone" : "silent"];
+  const stale = gone || !!ended || !S.closed && !liveMissing && syncM !== null && syncM >= SYNC_STALE_MIN;
   const own = S.lanes.filter(l => l.countsAsPr);
   const prs = own.flatMap(l => l.items);
   const merged = prs.filter(i => i.status === "merged").length, allMerged = merged === prs.length && prs.length;
@@ -2832,8 +2840,10 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   // So is one that stands at a prompt, in the colour of a worker's: its question can stand below as a decision too, and is then answered in the session alone.
   // Under it, what the page itself cannot read, which goes with the first reading that is whole and offers no answer: the page takes none meanwhile (canAnswer). The one another waits for
   // stands first: the hub's session mends state.js, and a sync ends by itself without a state.js. A closed run has none: its sync ended on purpose.
+  const stillOpen = [...new Set([...S.workers.filter(w => w.tone !== "done").map(w => String(w.item)), ...Object.keys(NEW)])];
   const warns = [stateBroken && !gone && !S.closed && { id: "FILE", tone: "bad", kind: T.warn.state, text: T.warn.broken, how: T.warn.brokenHow },
-    stale && { id: "SYNC", tone: "bad", kind: T.warn.sync, text: gone ? T.warn.gone : T.warn.stopped(ago(L.at)), how: gone ? T.warn.goneHow : T.warn.stoppedHow }].filter(Boolean);
+    stale && { id: "SYNC", tone: "bad", kind: T.warn.sync, ...(ended ? { text: `${ended[0]} · ${ago(L.ended.at)}`, how: ended[1] + (stillOpen.length ? T.warn.open(stillOpen.map(jump).join(", ")) : "") }
+      : { text: gone ? T.warn.gone : T.warn.stopped(ago(L.at)), how: gone ? T.warn.goneHow : T.warn.stoppedHow }) }].filter(Boolean);
   if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
   const endBy = (kind, takes) => !stale && list(L?.answers).some(a => a && a.kind === kind) ? "sent" : stale || !answerAt() || !takes ? "chat" : "page", [endHead, endHow] = hand ? T.close.hand[hand] : [T.close.next];
   if (waitsEnd || hand) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: endHead, text: hand ? endHead : T.close.text(endN), opts: `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: fell ? `${esc(S.closing.why)} ${T.close.word[endBy("handover", L?.failed)]}` : endHow || T.close.how[endBy("close", L?.asked)] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none

@@ -50,17 +50,20 @@ function isOpenHubOf(hub, top) {
   } catch { return false; }
 }
 
+// The sync ends by itself once the hub's session was gone for long, and a hub that goes on here does no full resume.
+const startSync = hub => `start the sync (node "${path.join(hub, "sync.cjs")}" --start, which changes nothing while one runs)`;
+
 // The block for one hub: after a session that was opened again when `resumed`, else after a compaction.
 function blockOf(hub, resumed) {
   if (resumed) return [
     `Vera hub: this session was opened again, and this folder has an open hub: ${hub}`,
-    `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${HANDOVER}: bind the Run to this terminal, then the inbox reconcile.`,
+    `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${HANDOVER}: bind the Run to this terminal, ${startSync(hub)}, then the inbox reconcile.`,
     "If this session is not the hub (another session in the same folder), or you were just asked to resume the hub with the skill, which does the same, ignore this."
   ].join("\n") + "\n";
   return [
     `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`,
     `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
-    `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs, archive.cjs and statecheck.cjs yourself (this hook runs none of them), read ${path.join(hub, "state.js")} and ${path.join(hub, "spec.md")}, then the inbox reconcile and protocolhash.cjs.`,
+    `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs, archive.cjs and statecheck.cjs yourself (this hook runs none of them), read ${path.join(hub, "state.js")} and ${path.join(hub, "spec.md")}, then ${startSync(hub)}, then the inbox reconcile and protocolhash.cjs.`,
     "If this session is not the hub (another session in the same folder), ignore this."
   ].join("\n") + "\n";
 }
