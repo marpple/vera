@@ -9,15 +9,18 @@
 //     Checks that the commit exists, is pushed (a remote branch holds it) and holds the plugin, that <slug> has no hub
 //     folder of either channel and no seed's record yet, as `seed` does, and that the sandbox's
 //     .claude/settings.local.json can be read. Then it makes the frozen copy,
-//     `git worktree add --detach <dir> <sha>` (by default under the temp folder; one that already stands at the commit is
-//     used again), turns both installed plugins off in that settings file, keeping every other key, and prints the lines
-//     to type. The hub folder is <root>/_hub/<slug>, or <root>/_hub-canary/<slug> with --canary; <root> is the folder
+//     `git worktree add --detach <dir> <sha>`, turns both installed plugins off in that settings file, keeping every other
+//     key, and prints the lines to type. Each run has a copy of its own, since the cleanup of the run removes it: by
+//     default a folder under the temp folder, named after the commit, the channel, the slug and the hub folder, which the
+//     same run prepared again uses again. --dir names one that is not there yet: a copy that stands is refused.
+//     The hub folder is <root>/_hub/<slug>, or <root>/_hub-canary/<slug> with --canary; <root> is the folder
 //     Orca keeps the sandbox's worktrees under, by default the parent of <dir>: give --root for a checkout elsewhere.
 //     Where <dir> is a linked worktree of the sandbox (an Orca workspace), the cleanup it prints names the sandbox's main
 //     clone and the workspace's branch, so that it still works once the workspace is removed.
-//     A name that only `seed` refuses, for its form or for a command or a branch the sandbox had at the last fetch, it
-//     takes, and says so above the lines: a run from the first message can use it.
-//     The lines it prints name this file by its full path, so they run from any folder. Only where this file is the
+//     A name that only `seed` refuses, for its form, for a command or a branch the sandbox had at the last fetch, or for a
+//     place before the first command, it takes, and says so above the lines: a run from the first message can use it.
+//     The lines it prints name this file by its full path, and the clone by its main worktree (--repo), so they run from
+//     any folder, and with the tool of any other checkout, one of a separate clone included. Only where this file is the
 //     frozen copy's own does the cleanup not: it has to run at the root of another checkout, and the output says so.
 //   node tools/sandbox-run.cjs name --sandbox <dir> [--like <command>] [--root <dir>]
 //     Prints the first name of the list below that the sandbox has no command, no branch, no hub folder and no seed's
@@ -76,8 +79,9 @@
 //     be a session that coordinates another Run: the Run binds to it until the hub's `run-use` takes it), the worker's
 //     workspace, and the worker, a real session that is told the work is done and reports it, so that the hub's `send`
 //     reaches a worker that holds the spec. It needs `orca` and `gh`, and the network: the other subcommands need neither.
-//     It writes <root>/_hub-seeds/<command>.json before it makes anything, with all it is about to make, and prints the
-//     cleanup with that <root>, by the full path of this file.
+//     It refuses a name before it makes anything, also one that would stand first in the sandbox's list of commands, where
+//     a point with a change finds no line above it. Then it writes <root>/_hub-seeds/<command>.json, with all it is about
+//     to make, and prints the cleanup with that <root>, by the full path of this file, and what to do once that is gone.
 //   node tools/sandbox-run.cjs clean --sandbox <dir> --seed <command> [--root <dir>] [--yes] [--even-live]
 //     Removes what that record names, and only that: it closes the pull request when it is open and its branch is the
 //     seed's, deletes the branch on GitHub and here, removes the worker's workspace, the hub folder and the record.
@@ -90,6 +94,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { run } = require("../skills/hub/scripts/statefile.cjs");
 
@@ -136,6 +141,8 @@ const quote = (p) => `'${String(p).replaceAll("'", `'\\''`)}'`;
 
 // This tool as a printed line names it, so that the line runs in whatever folder it is typed.
 const SELF = `node ${quote(__filename)}`;
+// And what stands under a cleanup that names it so.
+const ANYWHERE = `The cleanup runs from any folder, with the tool of ${path.join(__dirname, "..")}. If that checkout is gone, run it with the tool of another one, of this clone or of a separate one`;
 // What already stands under a name: a hub folder of either channel, or the record of a seed. Every step that takes a name looks here.
 const takenBy = (root, name) => [path.join(root, "_hub", name), path.join(root, "_hub-canary", name), path.join(root, "_hub-seeds", `${name}.json`)].find(exists);
 // Why `seed` refuses a name beside that, or "": its form, or a command or a branch of the sandbox as last fetched. `prepare`
@@ -146,6 +153,14 @@ function heldIn(sandbox, name) {
   if (gitOk(sandbox, "cat-file", "-e", `origin/main:src/commands/${name}.js`)) return `the sandbox has a command ${name} already`;
   const branch = `feat/notes-${name}`;
   return git(sandbox, "branch", "-a", "--list", branch, `origin/${branch}`) ? `the sandbox has a branch ${branch} already` : "";
+}
+// Or its place, at a point that puts a command into the list: a seed adds its line under another one. `seed` reads the list
+// itself (placeOf), with the line its fixture captured; here the commands' files stand for it, which needs no fixture.
+const wouldBeFirst = (name, first) => `${name} would be the first command of the list: take a name after ${first}`;
+function beforeAll(sandbox, name) {
+  let names = [];
+  try { names = git(sandbox, "ls-tree", "--name-only", "origin/main:src/commands").split("\n").filter((f) => f.endsWith(".js")).map((f) => f.slice(0, -3)).sort(); } catch {}
+  return names.length && name < names[0] ? wouldBeFirst(name, names[0]) : "";
 }
 
 function git(cwd, ...args) {
@@ -222,9 +237,13 @@ function prepare(o, repo) {
     try { settings = JSON.parse(fs.readFileSync(settingsFile, "utf8")); } catch { settings = null; }
     if (!settings || typeof settings !== "object" || Array.isArray(settings)) refuse(`${settingsFile} is no JSON object: fix it by hand, nothing was changed`);
   }
-  const frozen = path.resolve(o.dir || path.join(os.tmpdir(), `vera-sandbox-run-${sha.slice(0, 12)}`));
+  // A folder of its own for each run: the cleanup of one would take a shared copy from the hub that still reads it. The hash
+  // is that of the hub folder, which no two runs share; the channel and the name before it are for who reads the path.
+  const own = createHash("sha256").update(path.join(real(root), c.hubs, o.name)).digest("hex").slice(0, 8);
+  const frozen = path.resolve(o.dir || path.join(os.tmpdir(), `vera-sandbox-run-${sha.slice(0, 12)}-${c.plugin || "stable"}-${o.name}-${own}`));
   const standing = worktrees(repo).find((w) => real(w.path) === real(frozen));
   if (standing && (standing.head !== sha || !standing.detached)) refuse(`${frozen} is a worktree that does not stand detached at ${sha}`);
+  if (standing && o.dir) refuse(`${frozen} is a frozen copy already, and the cleanup of the run it was made for removes it: name a folder that is not there yet, or leave --dir out`);
   if (!standing && exists(frozen)) refuse(`${frozen} exists already and is no worktree of ${repo}`);
   if (!standing) git(repo, "worktree", "add", "--detach", frozen, sha);
   const plugins = settings.enabledPlugins && typeof settings.enabledPlugins === "object" && !Array.isArray(settings.enabledPlugins) ? settings.enabledPlugins : {};
@@ -237,9 +256,10 @@ function prepare(o, repo) {
   let branch = "";
   if (main) try { branch = git(sandbox, "symbolic-ref", "-q", "--short", "HEAD"); } catch {}
   if (["main", "master"].includes(branch)) branch = "";
-  // `clean` refuses to remove the copy it runs from: run from the frozen copy, this tool cannot name itself for it.
-  const inside = real(frozen) === real(path.join(__dirname, "..")), clone = o.repo === undefined ? "" : ` --repo ${quote(repo)}`;
-  const unseedable = formOf(o.name) || (gitOk(sandbox, "rev-parse", "--git-dir") ? heldIn(sandbox, o.name) : "");
+  // `clean` refuses to remove the copy it runs from: run from the frozen copy, this tool cannot name itself for it. The
+  // clone is named by its main worktree: the tool of a separate clone finds the copy by it, also once this checkout is gone.
+  const inside = real(frozen) === real(path.join(__dirname, "..")), clone = ` --repo ${quote(worktrees(repo)[0].path)}`;
+  const unseedable = formOf(o.name) || (gitOk(sandbox, "rev-parse", "--git-dir") ? heldIn(sandbox, o.name) : ""), early = unseedable ? "" : beforeAll(sandbox, o.name);
   const cleanup = `  ${inside ? "node tools/sandbox-run.cjs" : SELF} clean --sandbox ${quote(main || sandbox)} --hub ${quote(hub)} --frozen ${quote(frozen)}${clone}`;
   console.log([
     `commit: ${sha}`,
@@ -247,6 +267,7 @@ function prepare(o, repo) {
     `settings: ${settingsFile} turns vera@mco and vera-canary@mco off`,
     `hub folder: ${hub}`,
     ...(unseedable ? [`note: a run from the first message can use this name, \`seed\` refuses it: ${unseedable}`] : []),
+    ...(early ? [`note: a run from the first message and \`seed decided\` can use this name, the other points of \`seed\` refuse it: ${early}`] : []),
     "",
     "In a terminal of the sandbox, type:",
     `  cd ${quote(sandbox)}`,
@@ -264,7 +285,7 @@ function prepare(o, repo) {
       `${sandbox} is a linked worktree of ${main}, so the cleanup names that clone: it works before and after the workspace is removed.`,
       ...(branch ? [`The second line also deletes the workspace's branch ${branch}: it is refused, and removes nothing, while a worktree still holds that branch.`] : []),
     ] : []),
-    `${inside ? "Run the cleanup at the root of another checkout of this repository" : `The cleanup runs from any folder, with the tool of ${path.join(__dirname, "..")}. If that checkout is gone, run it with the tool of another one`}, never with the frozen copy's own tool, which refuses to remove the copy it runs from.`,
+    `${inside ? "Run the cleanup at the root of another checkout of this repository, of this clone or of a separate one" : ANYWHERE}, never with the frozen copy's own tool, which refuses to remove the copy it runs from.`,
   ].join("\n"));
   return 0;
 }
@@ -560,7 +581,7 @@ function placeOf(lines, capturedLine, capturedName, name) {
   if (!same.length) refuse("the sandbox no longer registers its commands on lines as the fixture's: capture a new fixture");
   if (same.some((x) => x.m[1] === name)) refuse(`the sandbox already registers a command ${name}`);
   const above = same.filter((x) => x.m[1] < name).pop();
-  if (!above) refuse(`${name} would be the first command of the list: take a name after ${same[0].m[1]}`);
+  if (!above) refuse(wouldBeFirst(name, same[0].m[1]));
   return { at: above.i + 1, before: above.m[1] };
 }
 // A walkthrough whose file:line still names what it named: `was(file)` gives the lines of a file at the captured head,
@@ -639,6 +660,17 @@ async function seed(o, repo) {
   try { git(sandbox, "fetch", "origin"); } catch (e) { refuse(`git fetch origin failed in ${sandbox}: ${said(e)}`); }
   const held = heldIn(sandbox, o.name);
   if (held) refuse(held);
+  // A file of the captured commit under the new name, and the line that registers the command: its place in the list is
+  // looked up here, where nothing is made yet, and once more below in the workspace's own file.
+  const names = [[cap.name, o.name]], forms = pairsOf({ title: cap.title, upper: cap.upper, singular: cap.singular }, formsOf(o.name));
+  const shown = (file) => retarget(renamed(git(main, "show", `${cap.head}:${file}`), cap.name, o.name), forms);
+  const reg = fixture.change && fixture.change.registered;
+  let line;
+  if (reg) {
+    if (!gitOk(main, "cat-file", "-e", `${cap.head}^{commit}`)) git(main, "fetch", "origin", cap.fetch);
+    line = shown(reg.file).split("\n")[reg.line - 1];
+    placeOf(git(main, "show", `origin/main:${reg.file}`).split("\n"), line, o.name, o.name);
+  }
   let slug, repoId, row;
   try {
     slug = tool("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], sandbox);
@@ -657,7 +689,6 @@ async function seed(o, repo) {
 
   // A point with a change has a commit and a worker; one whose captured item had a pull request pushes and opens it too.
   if (fixture.change) {
-    if (!gitOk(main, "cat-file", "-e", `${cap.head}^{commit}`)) git(main, "fetch", "origin", cap.fetch);
     const created = tool("orca", ["worktree", "create", "--name", branch.replace("/", "-"), "--repo", `id:${repoId}`, "--base-branch", "origin/main", "--branch", branch, "--parent-worktree", `path:${sandbox}`, "--json"]);
     const tree = worktrees(main).find((w) => real(w.path) === real((/"path"\s*:\s*"([^"]+)"/.exec(created) || [])[1] || ""));
     if (!tree) refuse(`Orca named no workspace it made: ${oneLine(created, 200)}`);
@@ -666,11 +697,8 @@ async function seed(o, repo) {
     if (tree.branch !== branch) { keep({ madeBranch: tree.branch }); git(tree.path, "branch", "-m", branch); }
     say(`workspace ${tree.path}`);
     // The change: the files the captured commit added, under the new name, and its line in the list of commands.
-    const names = [[cap.name, o.name]], forms = pairsOf({ title: cap.title, upper: cap.upper, singular: cap.singular }, now);
-    const shown = (file) => retarget(renamed(git(main, "show", `${cap.head}:${file}`), cap.name, o.name), forms);
     for (const file of fixture.change.added) { const to = path.join(tree.path, retarget(file, names)); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, `${shown(file)}\n`); }
-    const reg = fixture.change.registered, list = path.join(tree.path, reg.file), lines = fs.readFileSync(list, "utf8").split("\n");
-    const line = shown(reg.file).split("\n")[reg.line - 1], place = placeOf(lines, line, o.name, o.name);
+    const list = path.join(tree.path, reg.file), lines = fs.readFileSync(list, "utf8").split("\n"), place = placeOf(lines, line, o.name, o.name);
     lines.splice(place.at, 0, line);
     fs.writeFileSync(list, lines.join("\n"));
     now.before = place.before;
@@ -769,7 +797,7 @@ async function seed(o, repo) {
   say(`statecheck ${checked.split("\n")[0]}`);
   keep({ done: new Date().toISOString() });
   console.log([`seeded: ${point} at ${hub}`, "", `Close the terminal ${o.from} first: it holds the Run, and a hub that resumes beside it tells the developer that an earlier session is still open.`, "", "Then, in a terminal of the sandbox, type:", `  cd ${quote(sandbox)}`, `  claude --plugin-dir ${quote(repo)}`, `  /vera:hub ${o.name}`, "",
-    "Afterwards:", `  ${SELF} clean --sandbox ${quote(main)} --seed ${o.name} --root ${quote(root)} --yes`].join("\n"));
+    "Afterwards:", `  ${SELF} clean --sandbox ${quote(main)} --seed ${o.name} --root ${quote(root)} --yes`, `${ANYWHERE}.`].join("\n"));
   return 0;
 }
 
