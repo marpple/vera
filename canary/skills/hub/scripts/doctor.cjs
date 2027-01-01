@@ -36,11 +36,11 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { run } = require("./statefile.cjs");
-const { parse, newer, ownVersion, commands, latest, URL_DEFAULT } = require("./latest.cjs");
+const { parse, newer, ownVersion, commands, latest, URL_DEFAULT, ROOT: PLUGIN_ROOT } = require("./latest.cjs"); // ROOT: the install this copy came from
 
 const USAGE = "usage: node doctor.cjs [--days <n>] [--mb <n>] [--claude-home <dir>]... [--codex-home <dir>]... [<hub root>...]";
 const ID = "vera-canary@mco", [PLUGIN, MARKET] = ID.split("@");
-const SKILL = path.join(__dirname, ".."), PLUGIN_ROOT = path.join(SKILL, "..", "..");
+const SKILL = path.join(__dirname, "..");
 const DAY_MS = 24 * 60 * 60 * 1000, MB = 1024 * 1024;
 // How long after its close a Claude app hub's sync may still run: the cycle that sees the close and CLOSED_CYCLES more, of
 // CYCLE_MS each (templates/sync.cjs), and 30 s for cycles that take longer. tests/doctor.test.cjs holds it to those numbers.

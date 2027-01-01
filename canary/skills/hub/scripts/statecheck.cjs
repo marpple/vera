@@ -40,7 +40,7 @@
 //   - at high, a HIGH-TOLD record with no `told` or one under the newest number of HIGH_NEWS: the developer heard an older text of
 //     what High allows, and the line gives what is new in words to send. No record at all is no warning: a hub that starts
 //     at high has none until its message with the plan (SKILL.md, "The record of it");
-//   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
+//   - a closed, hubWorktree or skill that the compaction hook or owncopy.cjs reads from the text (topFields) differently from
 //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
 //     that does not start with window.HUB_STATE = {;
 //   - against state.good.js of the same run: a reviewedDiff, walkDiff, walkApproved, walkthrough, pr, or branch of an
@@ -59,6 +59,7 @@
 //     `walkApproved` that is not "<the item's id>-w<n>";
 //   - an item's `risk` that is neither empty nor a list of texts, a single text too: the dashboard of an older version, which an
 //     open hub may still hold, draws no card at all for a text;
+//   - a `skill` that is no full path, as owncopy.cjs prints one;
 //   - a worker row's `tone` outside the three, a decision's `status` outside the three, a `closed` that is not true or
 //     false, and a `runtime` that is not "orca" or "claude-app";
 //   - a `closing` that is not { left: <a whole number from 0> } with what handOver() below takes beside it, and in an open hub an item of a lane with countsAsPr beside it that is not merged;
@@ -299,9 +300,9 @@ function behind(S, dir) {
 
 // The warnings a state has by itself, each one line: run over state.js, and over the saved copy for what it already had.
 function standing(S, src, A, dir) {
-  const out = [], objs = v => list(v).filter(isObj), T = topFields(src, ["closed", "hubWorktree"]);
-  for (const k of ["closed", "hubWorktree"]) {
-    if (T[k] !== S[k]) out.push(`warn: ${k}: the compaction hook reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
+  const out = [], objs = v => list(v).filter(isObj), T = topFields(src, ["closed", "hubWorktree", "skill"]);
+  for (const k of ["closed", "hubWorktree", "skill"]) {
+    if (T[k] !== S[k]) out.push(`warn: ${k}: ${k === "skill" ? "owncopy.cjs" : "the compaction hook"} reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
   }
   // The hub's own commands do not read state.js: a hub that resumes is told again which account they ask as.
   if (S.ghUser !== undefined && S.ghUser !== null && S.ghUser !== "") {
@@ -432,6 +433,7 @@ function main() {
   const [S, buffer] = load(path.join(dir, "state.js"));
   if (S.v !== 2) finish("state.js runs, and nothing else was checked: it has no v: 2, so upgrade it first (references/upgrade.md)");
   for (const k of ["lanes", "workers", "decisions", "log"]) if (!Array.isArray(S[k])) problem(k, "it", S[k], "a list");
+  if ("skill" in S && S.skill !== "" && !(typeof S.skill === "string" && path.isAbsolute(S.skill))) problem("skill", "it", S.skill, "the full path owncopy.cjs printed after copy:");
   if ("closed" in S && typeof S.closed !== "boolean") problem("closed", "it", S.closed, "true or false");
   if ("runtime" in S) oneOf("runtime", "it", S.runtime, RUNTIME);
   if ("closing" in S && !(isObj(S.closing) && Number.isInteger(S.closing.left) && S.closing.left >= 0)) problem("closing", "it", S.closing, "{ left: <how many decisions wait for the developer> }");

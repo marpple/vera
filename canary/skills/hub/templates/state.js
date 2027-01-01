@@ -31,6 +31,7 @@ window.HUB_STATE = {
   lastMsgAt: "",             // ISO time of the newest worker message handled: sync.cjs marks later ones as not handled yet
   v: 2,                      // layout version: review before walkthrough. A state.js without it is upgraded first (references/upgrade.md)
   protocolFrom: "",          // what scripts/protocolhash.cjs printed when protocol.md was written (references/start.md step 5): a resume writes it again when this changes
+  // skill: "/Users/alex/.vera/skills/<plugin>/0.1.0/hub": the copy of this skill that this hub runs from, only when owncopy.cjs printed one (references/own-copy.md). A copy that no open hub names is deleted.
   hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (references/upgrade.md, "From hashes in the old form")
   autonomy: "low",          // "very-low" | "low" | "medium" | "high": what the hub leaves to the developer (SKILL.md); absent or unknown = "low"
   approvals: "",             // "plannotator" | "chat": where the developer approves the spec, the plan, walkthroughs, and merges (references/approvals.md); "" or absent = not asked yet

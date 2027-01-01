@@ -103,3 +103,5 @@ When the last item merged, or when the developer closes the hub early (park or d
    - Then add each entry a `deleted:` line names, with its size, to `deleted` in `<hub>/report.json`, and run `report.cjs` again and then build the page again (step 4): a line of the record that names a file in one finds there why it is gone. Never delete the hub folder, or anything in it another way.
 
 A hub that was closed by an older version has a `report.md` and no `report.json`. Leave its report as it was written, and add a link or a deleted entry to it by hand.
+
+**The copy of this skill, last of all.** When `state.js` has a `skill`, run `node <skill folder>/scripts/owncopy.cjs --closed <hub>` after the last step above, once nothing of the close waits for an answer. It deletes the copies that no open hub uses. When it prints `refused:`, run it once more, in Codex outside the sandbox. Refused again, the copy stays for now: tell the developer in one sentence, and the hub is closed all the same. When it prints `folder:`, that is this skill's folder from then on ([own-copy.md](own-copy.md)).

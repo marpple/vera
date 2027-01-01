@@ -14,7 +14,10 @@ const path = require("node:path");
 
 const URL_DEFAULT = "https://raw.githubusercontent.com/marpple/vera/main/canary/.claude-plugin/plugin.json";
 const VERSION = path.join(__dirname, "..", "VERSION");
-const PLUGIN_ROOT = path.join(__dirname, "..", "..", "..");
+// A copy that a hub made for itself (owncopy.cjs) has origin.json beside it: it names the plugin's folder in its client, which may be gone by now, and
+// the commands that update it there.
+const ORIGIN = (() => { try { const o = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "origin.json"), "utf8")); return o.root && o.update ? o : null; } catch { return null; } })();
+const PLUGIN_ROOT = ORIGIN ? ORIGIN.root : path.join(__dirname, "..", "..", "..");
 const MAX_BYTES = 64 * 1024;
 
 // [major, minor, patch] of an x.y.z string, or null.
@@ -44,6 +47,7 @@ function fromCodex(has) {
 // The commands that update the install this copy runs from. Both clients keep .claude-plugin; `npx skills` copies only
 // the skill folder.
 function commands() {
+  if (ORIGIN) return ORIGIN.update;
   const has = f => { try { return fs.existsSync(path.join(PLUGIN_ROOT, f)); } catch { return false; } };
   if (has(".claude-plugin/plugin.json")) {
     return fromCodex(has) ? "codex plugin marketplace upgrade mco && codex plugin add vera-canary@mco"
@@ -94,4 +98,4 @@ if (require.main === module) {
     else process.exit(0);
   });
 }
-module.exports = { parse, newer, ownVersion, commands, latest, URL_DEFAULT };
+module.exports = { parse, newer, ownVersion, commands, latest, URL_DEFAULT, ROOT: PLUGIN_ROOT, ORIGIN };
