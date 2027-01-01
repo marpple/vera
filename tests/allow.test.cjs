@@ -1156,6 +1156,30 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: expl
   await each(cases, ([answer, line]) => l.is(answer, line));
 });
 
+// The shell reads the value of a number variable as arithmetic, where PATH=5 assigns and a name stands for the text it holds (#948).
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain cannot tell of an assignment that can set another variable, and still reads a plain one`, async () => {
+  const l = explainLab({ script }), cases = [];
+  for (const [answer, ...forms] of [
+    [UNKNOWN, ...["SECONDS", "HISTSIZE", "OPTIND", "COLUMNS", "RANDOM", "REPORTTIME", "x", "_x"].map((n) => `${n}='PATH=5'`)], // typeset -i makes any name a number
+    [UNKNOWN, "OPTIND='PATH = 5'", "OPTIND=PATH+''=5", "OPTIND='PATH+=5'", "OPTIND=PATH++", "OPTIND=++PATH", "OPTIND=PATH--", "OPTIND=--PATH", "OPTIND='PATH+''+'", "OPTIND=PATH-\"-\"", 'x="PATH=$y"'],
+    // A value nobody knows: whole, in part, or through the name of a variable that the line sets.
+    [UNKNOWN, "OPTIND=$y", 'OPTIND="$y"', 'OPTIND="1 $y"', "OPTIND=$(echo PATH=5)", "_x=$y", "y=$(echo PATH=5); OPTIND=y", "y=$z; OPTIND='1, y'", "y=z; z=$(echo PATH=5); OPTIND='y b'", "x=$(y=$z; OPTIND=y)", "echo PATH=5; OPTIND=_"], // _ is the last word of the command before
+    [UNKNOWN, ...["path", "fpath", "module_path"].flatMap((n) => [`${n}=.`, `${n.toUpperCase()}=.`, `${n}=$y`])], // what decides the code a later name loads
+    [WHOLE, "x=1", "x=", "x=$(echo hi)", "x=$y", 'x="a $y"', "x=a-b+c", 'NAME="a b"', "NAME=", "NAME=a-b", "NAME=-1", "COLUMNS=80", "y=1; NAME='any b'", "x=1; y=x", "y=$(echo hi); NAME=\"a b\"", "my_path=b", "IFS=m", "cdpath=b", "ENV=b", "BASH_ENV=b"],
+  ]) for (const form of forms) cases.push([answer, `rm -r a; ${form}; ls . y`]);
+  await each(cases, ([answer, line]) => l.is(answer, line));
+});
+
+// zsh appends the output of `echo hi >>&1` to a file named 1 (#948).
+for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: explain cannot tell of output that goes to a file, and still reads output that goes nowhere`, async () => {
+  const l = explainLab({ script }), cases = [];
+  for (const [answer, ...forms] of [
+    [UNKNOWN, ">>&1", "2>>&1", "12>>&1", ">>&1 b", ">>& 1", ">& 1", "&>1", "&>>1", ">&1a", ">&12", ">1", ">>1", ">|1", ">>|1", ">!1", ">|/dev/null", ">>>/dev/null", ">/dev/null1"],
+    [WHOLE, ">&1", "2>&1", ">&2", "12>&1", ">/dev/null", "> /dev/null", "2>/dev/null", ">>/dev/null", ">> /dev/null", "2>>/dev/null", ">/dev/null 2>&1", "2>&1 b"],
+  ]) for (const form of forms) cases.push([answer, `rm -r a; echo hi ${form}; ls . y`]);
+  await each(cases, ([answer, line]) => l.is(answer, line));
+});
+
 test("explain never explains away a rule of the developer's own, wherever it stands", async () => {
   const l = explainLab({ linked: true }), line = FOLDERS + TAIL;
   const own = path.join(l.wt, ".claude", "settings.local.json"), mine = fs.readFileSync(own, "utf8");

@@ -461,16 +461,26 @@ const loose = (body, text) => new RegExp(`(?<![\\w-])${pattern(body)}(?![\\w-])`
 const plain = (text) => text.replace(/\\\n|['"\\]/g, "").replace(/[ \t]+/g, " "); // what quotes hide is found too
 // The parts explain reads, and no other: a gap, a cut between two commands, output that goes nowhere, a word that means itself, a value ($NAME,
 // "text $NAME"), a = and a substitution. Whatever else a line holds (a redirection to a file, a lone &, a backslash, a comment, a glob, a
-// here-document) could move the end of a command, so it is the last part, and one of it makes the whole line unreadable.
-const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>{1,2}(?:&\d|[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^'\\$`]*'|"[^"$`\\]*")+)|(\$\(|\))|(\$[A-Za-z_]\w*|"(?:[^"$`\\]|\$[A-Za-z_]\w*)*")|(=)|([^])/gu;
+// here-document) could move the end of a command, so it is the last part, and one of it makes the whole line unreadable. A digit after >& is an
+// open output, but after >>& zsh takes it as the name of a file (#948).
+const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>(?:&\d|>?[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^'\\$`]*'|"[^"$`\\]*")+)|(\$\(|\))|(\$[A-Za-z_]\w*|"(?:[^"$`\\]|\$[A-Za-z_]\w*)*")|(=)|([^])/gu;
 // The commands that run nothing else, delete nothing and move nowhere. Any other could hide an rm, so a line that holds one is unreadable too.
 const KNOWN = ["rm", "echo", "printf", "ls", "cat", "head", "tail", "wc", "pwd", "true", "false", "basename", "dirname", "mkdir", "touch"];
-// A command is read when it is one assignment (not of PATH, which decides what a name runs) or starts with a known name that stands as such.
-// form holds one letter for each of its parts.
-function readable({ words, raw, form }) {
+// A command is read when it is one assignment that sets its own name alone, or starts with a known name that stands as such.
+// form holds one letter for each of its parts, and set the names that the line assigns.
+function readable({ words, raw, form }, set) {
   if (/^ *$/.test(form)) return true;
-  if (/^ *we[wvs]? *$/.test(form)) return /^[A-Za-z_]\w*=/.test(raw) && !/^path=/i.test(raw);
+  if (/^ *we[wvs]? *$/.test(form)) return setsOne(raw, form, set);
   return /^ *w(?![wvse])/.test(form) && KNOWN.includes(words[0]) && (words[0] !== "printf" || onlyPrints({ words, raw, form }));
+}
+// PATH, and in zsh fpath and module_path, decide what code a name runs. And the shell reads the value of a number variable as arithmetic, where
+// PATH=5 and PATH++ assign, a name stands for the text it holds, and bash runs a substitution in that text (#948). typeset -i makes any name such
+// a variable, so no value holds such a sign. The shells' own all have capital names: one is read only with a value that is plain text and names
+// nothing the line sets.
+function setsOne(raw, form, set) {
+  const [, name, text] = raw.match(/^([A-Za-z_]\w*)=([^]*)$/) || [], value = text?.replace(/['"]/g, "");
+  if (!name || /^(f|module_)?path$/i.test(name) || /=|\+\+|--/.test(value)) return false;
+  return /^[a-z]/.test(name) || (!/[vs]/.test(form) && !value.split(/\W+/).some((n) => set.includes(n)));
 }
 // printf assigns too: with -v, with %n, and in zsh with each number it formats, a * included, since zsh reads one as arithmetic, where PATH=5
 // assigns (#872). So its first argument is a format in plain text that asks for text alone, or for numbers too when digits are all it is given.
@@ -494,7 +504,8 @@ function commands(line) {
   }
   if (open.length) unread ??= "$(";
   for (const c of all) c.raw = c.raw.trim();
-  return { all, unread: unread ?? all.find((c) => !readable(c))?.raw };
+  const set = ["_", ...all.filter((c) => /^ *we/.test(c.form)).map((c) => c.words[0])]; // _ is the last word of the command before
+  return { all, unread: unread ?? all.find((c) => !readable(c, set))?.raw };
 }
 // The deny and ask rules that write did not add, with the file of each. Claude Code reads a worktree's local file from the main checkout.
 const found = (f, read) => { try { return read(); } catch (e) { return ["ENOENT", "ENOTDIR"].includes(e.code) ? null : unsure(`${f} cannot be read: ${e.code}`); } };
