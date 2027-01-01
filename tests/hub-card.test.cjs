@@ -696,7 +696,7 @@ test("a lane is one band with its name and how many of its PRs are merged, over 
   assert.deepEqual([the(".flow", "grid-template-columns"), the(".flow", "gap"), the(".flow", "margin-top")], [[["", "minmax(0, 1fr)"]], [["", "var(--gap)"]], []], "one column, right under the band");
   assert.deepEqual([the(".lane-t", "position"), the(".lane-t", "top"), the(".lane-t", "background"), the(".lane-t", "color")], [[["", "sticky"]], [["", "var(--bar)"]], [["", "var(--gh-bg)"]], [["", "var(--gh-ink)"]]]);
   assert.deepEqual([the(".lane:last-child", "margin-bottom"), the(".lane", "overflow")], [[["", "0"]], []], "the last lane ends with the rail, and nothing keeps a band from sticking");
-  assert.deepEqual(the(".node, .node :is(a, button)", "scroll-margin-top"), [["", "4rem"], ["@media (max-width: 37.5em)", "5.375rem"]], "a jump to a card, or to a button in it, lands under the band: of two lines, and of three on a narrow page");
+  assert.deepEqual(the(".node, .node :is(a, button)", "scroll-margin-top"), [["", "calc(var(--head, 3.125rem) + 14px)"]], "a jump to a card, or to a button in it, lands under the band, whose height the page measures");
 });
 
 test("the page is one long ticket: one seam between any two pieces, and the same room on each side of the line where a section tears off", () => {

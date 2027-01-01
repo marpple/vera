@@ -489,7 +489,7 @@ li.logrow time { display: grid; place-items: center; padding: 14px 5px; border-r
 .lane { margin-bottom: var(--gap); } .lane:last-child { margin-bottom: 0; } .flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .lane-t { position: sticky; top: var(--bar); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 16px; padding: 10px 16px; background: var(--gh-bg); color: var(--gh-ink); box-shadow: var(--gh-edge), 0 calc(-1 * var(--gap)) 0 var(--bg); }
 .lane-t b { font-size: 1.0625rem; font-weight: 800; line-height: 1.3; letter-spacing: .01em; } .lane-t > span { color: var(--text-3); font-size: .875rem; font-weight: 700; } .lane-t .load i { box-shadow: inset 0 0 0 1.5px var(--text-3); } .lane-t .load i.on { background: var(--gh-ink); box-shadow: none; }
-.node, .node :is(a, button) { scroll-margin-top: 4rem; } @media (max-width: 37.5em) { .node, .node :is(a, button) { scroll-margin-top: 5.375rem; } } /* a jump lands below the band: one of two lines, or of three on a narrow page */
+.node, .node :is(a, button) { scroll-margin-top: calc(var(--head, 3.125rem) + 14px); } /* a jump lands below the band, which is as high as fitIds measured it (--head) */
 /* a card has a line in the colour of its state across its top, and the badge that names the state hangs from the right end of that line. Each kind has
    its own icon beside the colour. */
 .k-you, .k-soon { --s: var(--bad); } .k-work { --s: var(--clay); } .k-check { --s: var(--check); } .k-done, .k-ready { --s: var(--good); } .k-stop { --s: var(--stop); } .k-wait { --s: var(--still); }
@@ -719,7 +719,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .nw-n { display: inline-flex; align-items: center; gap: 7px; font-size: .8125rem; color: var(--text-2); } .nw-n > * { display: inline-flex; align-items: center; gap: 1px; } .nw-n svg { width: 10px; height: 10px; fill: currentColor; opacity: .75; } .nw .nw-c { position: relative; z-index: 1; } .nw .nw-c:hover { color: var(--text); }
 .nw-f { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 9px 7px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 40%, var(--card)); font-size: .8125rem; } .nw-f span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nw-f button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; font-size: .8125rem; } .nw-f svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .nw.shut .nw-f svg { transform: rotate(180deg); }
-@media (max-width: 28.75em) { .rn-n { grid-template-columns: auto minmax(0, 1fr); } .rn-n span { grid-column: 2; } .nw-h { padding-left: 14px; } .nw-h button { padding: 0 5px; } .nw-h button[aria-pressed="true"]::after { left: 4px; right: 4px; } .nw-l li { padding-left: 14px; } .nw-f { padding-left: 14px; } }
+@media (max-width: 28.75em) { .rn-n { grid-template-columns: auto minmax(min-content, 1fr); } .rn-n em { white-space: normal; overflow-wrap: break-word; } .rn-n span { grid-column: 2; } .nw-h { padding-left: 14px; } .nw-h button { padding: 0 5px; } .nw-h button[aria-pressed="true"]::after { left: 4px; right: 4px; } .nw-l li { padding-left: 14px; } .nw-f { padding-left: 14px; } }
 /* what moves: in the folded line a title leaves upward and the next one comes up from below, a little past its place. Not for who asked for less motion. */
 .nw-p.out { animation: nw-out .2s ease-in forwards; } .nw-p.in { animation: nw-in .45s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes nw-out { to { opacity: 0; transform: translateY(-110%); } } @keyframes nw-in { from { opacity: 0; transform: translateY(110%); } }
@@ -1019,7 +1019,7 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
   :root:root .tablewrap :is(th, td) { display: grid; place-items: center; height: auto; min-height: 2rem; padding-inline: 0; } :root:root .tablewrap td > a { width: 100%; margin: 0; } :root:root .tablewrap thead th { position: static; place-items: end center; }
 }
 /* Larger letters than usual (data-large, from fitIds): a line that is shortened at the usual size takes the lines it needs. */
-:root:root[data-large] :is(.sync, .sync > *, .next span, .hnow .w, .facts span, .facts b, .nw-p, .nw-f span, .sr-t span, .sr-l > span, .bk-l label span, .bk-l li > div span, .wn-text > *) { white-space: normal; overflow-wrap: break-word; }
+:root:root[data-large] :is(.sync, .sync > *, .next span, .hnow .w, .facts span, .facts b, .nw-p, .nw-f span, .sr-t span, .sr-l > span, .bk-l label span, .bk-l li > div span, .wn-text > *, .qa-now span) { white-space: normal; overflow-wrap: break-word; }
 :root:root[data-large] :is(.about .pulse, .about .sync, .facts .lives) { flex-wrap: wrap; } :root:root[data-large] .hnow .w { flex: 0 1 auto; } :root:root[data-large] :is(.hb-say, .sr-t span, .nw-t span, ol.todo li:has(.sent:not(.fail)) .q) { -webkit-line-clamp: none; }
 @media (28.75em < width <= 56.25em) { :root:root[data-large] ol.todo.todo > li:has(button.send) > .request-body { min-height: calc(4.3rem + 18px); } } /* as high as the upright word of Send and its sign */
 </style>
@@ -2252,6 +2252,7 @@ async function tick() {
   syncGone = served && !(await fetch("live.js", { method: "HEAD", cache: "no-store" }).then(() => true, () => false));
   if (a) A = a; else if (a === undefined && !served) A = null;
   if (l) { L = l; liveMissing = false; } else if (l === undefined && (syncGone || !served)) { liveMissing = true; if (!served) L = null; }
+  if (fitAt && rootSize() !== fitAt) dispatchEvent(new Event("resize")); // other letters need other room, as another window does
   const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, syncGone, Math.floor(Date.now() / 30000)]);
   if ((!selecting() || !lastKey) && key !== lastKey && !typing()) { const quiet = !!lastKey; lastKey = key; S = withArchive(raw, A); render(quiet); }
   drawUpdate();
@@ -3146,7 +3147,7 @@ document.addEventListener("click", e => {
     if (words && words.toString() && words.intersectsNode(line)) return; // the end of a drag that selected some of its words
     const on = b.getAttribute("aria-expanded") === "true", sec = b.closest(".sec");
     keyHeld = !e.detail;
-    if (on && sec.getBoundingClientRect().top < 72) sec.scrollIntoView({ block: "start", behavior: "instant" }); // folding a long section would leave the window far below it
+    if (on && sec.getBoundingClientRect().top < barEnd()) sec.scrollIntoView({ block: "start", behavior: "instant" }); // folding a long section would leave the window far below it
     foldSec([b.dataset.fold], on);
     b.focus({ preventScroll: true });
     return;
@@ -3184,12 +3185,12 @@ function giveFocus(e, caret, since = lastInput) {
 // A list longer than the window follows, but only once another to-do is lit (litNow) and never under a pointer that is on it; else it stays where it was scrolled to (navTop), also over a
 // redraw. A chip that the keyboard is on is in sight before that.
 let litAt = "", litNow = "", navTop = 0;
-const todoRow = chip => app.querySelectorAll("ol.todo > li:not(.lost)")[chip.dataset.to];
+const barEnd = () => (app.querySelector(".mini")?.offsetHeight ?? 64) - (app.querySelector(".mini > .unfold")?.offsetHeight ?? 0) + 8, todoRow = chip => app.querySelectorAll("ol.todo > li:not(.lost)")[chip.dataset.to];
 function litTodo() {
   const chips = [...app.querySelectorAll(".td-nav button")];
   if (!chips.length || folded("ask")) return; // folded, nothing of it has a place
   const nav = chips[0].parentElement, boxes = chips.map(b => todoRow(b).getBoundingClientRect()), had = chips.findIndex(b => b.hasAttribute("aria-current"));
-  let at = boxes.findIndex(r => r.bottom > 72 + Math.min(58, r.height / 2));
+  let at = boxes.findIndex(r => r.bottom > barEnd() + Math.min(58, r.height / 2));
   if (at < 0) at = chips.length - 1;
   const asked = scrollY + innerHeight >= document.documentElement.scrollHeight - 2 ? chips.findIndex(b => spotOf(b) === litAt) : -1;
   if (asked > at && boxes[asked].top < innerHeight) at = asked;
@@ -3410,11 +3411,16 @@ function fitParts(all) {
 }
 // The room of an id: its stub without 4px, or without its padding where larger letters may have put it over its text.
 const roomOf = b => { const c = getComputedStyle(b.parentNode); return b.parentNode.clientWidth - ("large" in document.documentElement.dataset ? Math.max(4, parseFloat(c.paddingLeft) + parseFloat(c.paddingRight)) : 4); };
+// The browser's text size, and the one the page was last fitted to.
+const rootSize = () => typeof getComputedStyle === "function" && parseFloat(getComputedStyle(document.documentElement).fontSize) || fitAt;
+let fitAt = 0;
 function fitIds() {
   if (!MAP.wait) mapFit();
   // Larger letters than usual: the lines that are shortened at the usual size may then be as many as they need.
-  const root = document.documentElement, d = root.dataset;
-  if (d && typeof getComputedStyle === "function") if (parseFloat(getComputedStyle(root).fontSize) > 16) d.large = ""; else delete d.large;
+  const d = document.documentElement.dataset;
+  fitAt = rootSize();
+  if (d) if (fitAt > 16) d.large = ""; else delete d.large;
+  for (const [e, high] of [...app.querySelectorAll(".lane-t")].map(e => [e, e.offsetHeight])) if (high) e.parentNode.style.setProperty("--head", high + "px"); // none in a folded section
   const long = [], least = 12 / 16, marks = [...app.querySelectorAll("ul.decs .did, .chip")];
   // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
   for (const b of app.querySelectorAll(".figs .pct, .tk-stub > b")) {
@@ -4701,6 +4707,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
 .qa-sugg button:is(:hover, :focus-visible) { border-color: var(--text); color: var(--text); outline: none; }
 .qa-field { position: relative; display: flex; }
 .qa-field textarea { flex: 1; min-width: 0; display: block; height: 2.25rem; max-height: 10rem; resize: none; overflow-y: auto; padding: 7px calc(1.75rem + 14px) 7px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); color: var(--text); font: 400 .875rem/1.55 var(--sans); }
+@media (max-width: 37.5em) { @supports (field-sizing: content) { .qa-field textarea:placeholder-shown { field-sizing: content; height: auto !important; min-height: 2.25rem; padding-bottom: 5px; } } } /* its hint may need two lines */
 .qa-field textarea::placeholder { color: #8b8d84; } .qa-field textarea:focus { outline: none; border-color: var(--check); box-shadow: 0 0 0 1px var(--check); } .qa-field textarea:disabled { background: none; border-style: dashed; }
 .qa-go { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: var(--r-ctl); background: var(--check); color: var(--on-solid); cursor: pointer; }
 .qa-go::after { content: ""; position: absolute; inset: -8px; } .qa-go:disabled { background: var(--idle-bg); color: var(--text-3); cursor: default; } .qa-go:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
@@ -4756,7 +4763,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
     if (pop.hidden) return;
     if (lang !== T.lang) { const on = document.activeElement, { k, v, up } = pop.contains(on) ? on.dataset : {}, notice = !!UP && UP.contains(on); draw(); mark(); say(); if (notice) focusUpdate(up); if (k) pop.querySelector(`[data-k="${k}"][data-v="${v}"]`).focus({ preventScroll: true }); }
     const r = b.getBoundingClientRect();
-    pop.style.maxHeight = `${Math.max(160, innerHeight - r.bottom - scrollY - 16)}px`; // inside the window while the page is at its top: a longer one scrolls
+    pop.style.maxHeight = `max(10rem, ${innerHeight - r.bottom - scrollY - 16}px)`; // inside the window while the page is at its top: a longer one scrolls
     const wide = pop.offsetWidth;
     pop.style.top = `${r.bottom + scrollY + 8}px`;
     pop.style.left = `${Math.max(8, Math.min(r.right + scrollX - wide, root.clientWidth + scrollX - wide - 8))}px`;
@@ -4774,7 +4781,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
   // Runs a step that another tab asked for, and leaves what the developer looks at where it stands in the window: what has the focus while it is in sight and is drawn again, else the to-do or the
   // section under the bar. One that would be out of sight by then, folded to a line, comes under the bar.
   const inPlace = step => {
-    const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], held = e => (e.closest(".lane-t, .rail-t") || { parentElement: e }).parentElement, box = e => e.getBoundingClientRect(), bar = 72, had = document.activeElement, all = rows();
+    const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], held = e => (e.closest(".lane-t, .rail-t") || { parentElement: e }).parentElement, box = e => e.getBoundingClientRect(), bar = (app.querySelector(".mini")?.offsetHeight ?? 64) - (app.querySelector(".mini > .unfold")?.offsetHeight ?? 0) + 8, had = document.activeElement, all = rows();
     const own = !!had && had !== app && app.contains(had) && box(had).bottom > bar && box(had).top < innerHeight, k = all.findLastIndex(e => box(e).top <= bar && box(e).bottom > bar);
     const spot = own && box(held(had)).top, row = k >= 0 && box(all[k]).top;
     step();

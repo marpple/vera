@@ -271,7 +271,7 @@ index 862ceca..8089dcf 100644
 -    const r = b.getBoundingClientRect(), wide = pop.offsetWidth;
 +    if (lang !== T.lang) { const on = document.activeElement, { k, v, up } = pop.contains(on) ? on.dataset : {}, notice = !!UP && UP.contains(on); draw(); mark(); say(); if (notice) focusUpdate(up); if (k) pop.querySelector(`[data-k="${k}"][data-v="${v}"]`).focus({ preventScroll: true }); }
 +    const r = b.getBoundingClientRect();
-+    pop.style.maxHeight = `${Math.max(160, innerHeight - r.bottom - scrollY - 16)}px`; // inside the window while the page is at its top: a longer one scrolls
++    pop.style.maxHeight = `max(10rem, ${innerHeight - r.bottom - scrollY - 16}px)`; // inside the window while the page is at its top: a longer one scrolls
 +    const wide = pop.offsetWidth;
      pop.style.top = `${r.bottom + scrollY + 8}px`;
      pop.style.left = `${Math.max(8, Math.min(r.right + scrollX - wide, root.clientWidth + scrollX - wide - 8))}px`;

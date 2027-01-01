@@ -518,7 +518,7 @@ index b9ecc4b..7570f60 100644
 +  // Runs a step that another tab asked for, and leaves what the developer looks at where it stands in the window: what has the focus while it is in sight and is drawn again, else the to-do or the
 +  // section under the bar. One that would be out of sight by then, folded to a line, comes under the bar.
 +  const inPlace = step => {
-+    const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], held = e => (e.closest(".lane-t, .rail-t") || { parentElement: e }).parentElement, box = e => e.getBoundingClientRect(), bar = 72, had = document.activeElement, all = rows();
++    const rows = () => [...app.querySelectorAll(".sec, ol.todo > li")], held = e => (e.closest(".lane-t, .rail-t") || { parentElement: e }).parentElement, box = e => e.getBoundingClientRect(), bar = (app.querySelector(".mini")?.offsetHeight ?? 64) - (app.querySelector(".mini > .unfold")?.offsetHeight ?? 0) + 8, had = document.activeElement, all = rows();
 +    const own = !!had && had !== app && app.contains(had) && box(had).bottom > bar && box(had).top < innerHeight, k = all.findLastIndex(e => box(e).top <= bar && box(e).bottom > bar);
 +    const spot = own && box(held(had)).top, row = k >= 0 && box(all[k]).top;
 +    step();

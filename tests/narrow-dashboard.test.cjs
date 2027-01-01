@@ -97,6 +97,26 @@ each("the hint of an empty field is as high as its lines in a narrow window", ({
   assert.match(hint[0].body, /field-sizing: content; height: auto !important;/, "over the height of one line, which is !important too");
 });
 
+each("the hint of an empty talk is as high as its lines in a narrow window, also while the field has the focus, and one line keeps the height of a field that is written in", ({ rules }) => {
+  const hint = rules.filter(r => /^\.qa-field textarea:.*placeholder-shown/.test(r.selector));
+  assert.deepEqual(hint.map(r => [r.selector, r.at]), [[".qa-field textarea:placeholder-shown", ["@media (max-width: 37.5em)", "@supports (field-sizing: content)"]]]);
+  assert.match(hint[0].body, /^field-sizing: content; height: auto !important; min-height: 2\.25rem; padding-bottom: 5px;$/, "over the height a text gave it");
+});
+
+each("in the list of what is under way the word for where an item stands is whole beside a long id", async ({ file, rules }, lang) => {
+  const p = await draw(file, { state: { lang, lanes: [{ name: "Lane", countsAsPr: true, items: [item("NIGHTLY-DEFAULT-3", "active", 2)] }] } });
+  assert.match(p.html(), new RegExp(`<ul class="rn-n"><li><b>.*?NIGHTLY-DEFAULT-3.*?</b><em>${{ ko: "구현 단계", en: "Implementation" }[lang]}</em>`));
+  assert.deepEqual(says(rules, ".rn-n", "grid-template-columns").filter(v => v.startsWith("@media (max-width: 28.75em)")), ["@media (max-width: 28.75em) auto minmax(min-content, 1fr)"], "the id gives way before the longest word does");
+  assert.deepEqual([says(rules, ".rn-n em", "white-space"), says(rules, ".rn-n em", "overflow-wrap")], [["nowrap", "@media (max-width: 28.75em) normal"], ["@media (max-width: 28.75em) break-word"]], "several words take a second line, and none breaks inside while it fits");
+});
+
+each("a jump to a card leaves the room of its lane's band, as high as it is", async ({ file }, lang) => {
+  const p = await draw(file, { state: { lang } }), set = [], heads = [50, 299, 0].map((offsetHeight, k) => ({ offsetHeight, parentNode: { style: { setProperty: (...a) => set.push([k, ...a]) } } }));
+  p.app.querySelectorAll = q => q === ".lane-t" ? heads : [];
+  p.run("fitIds()");
+  assert.deepEqual(set, [[0, "--head", "50px"], [1, "--head", "299px"]], "one in a folded section has no height yet: unfolding it measures again");
+});
+
 each("an id wider than its place breaks at its hyphens, in smaller letters where a part is wider still, never under 11px of the usual text size, and inside a part only there", async ({ file, rules }, lang) => {
   // An id of the letters `text`, each half as wide as it is high, in a place `room` px wide, with the root at `root` px. The stand-in breaks as the page lets it: after a hyphen, and before one once the script made a place for it.
   const fit = async (text, room, { root = 16, full = 20, pad = 4 } = {}) => {
@@ -135,16 +155,28 @@ each("where the browser's text is larger than usual, a line that is shortened at
   assert.deepEqual([16, 20, 32, 16, 12].map(large), [false, true, true, false, false], "the page says so with each draw, and takes it back");
   const own = rules.filter(r => r.selector.startsWith(":root:root[data-large]")), whole = own.find(r => /white-space: normal;/.test(r.body));
   // Every text of the page that is cut after a line or two, but for the name in the bar at the top, which the header says whole, and the last words of a talk that is folded.
-  const cut = rules.filter(r => /text-overflow: ellipsis|-webkit-line-clamp: \d/.test(r.body) && !/\.mini|\.qa-|summary|data-view|\.fd-s/.test(r.selector)).map(r => r.selector);
+  const cut = rules.filter(r => /text-overflow: ellipsis|-webkit-line-clamp: \d/.test(r.body) && !/\.mini|\.qa-peek span$|summary\.qa-q span$|data-view|\.fd-s/.test(r.selector)).map(r => r.selector);
   if (/^canary/.test(file)) assert.deepEqual(says(rules, ":root[data-large] .fd-s", "white-space"), ["normal"], "the line of a folded section, which fold-sections adds");
-  assert.deepEqual([...cut].sort(), [".hb-say", "ol.todo li:has(.sent:not(.fail)) .q", ".nw-t span", ".about .pulse:not(:has(.pill)) .sync", ".about .next span", ".hnow .w", ".facts .lives > * > :is(span, b)", ".nw-p", ".nw-f span", ".sr-t span", ".sr-l > span", ".bk-l label span", ".bk-l li > div span"].sort(), "a new one belongs in a rule below");
-  for (const s of [".sync", ".next span", ".hnow .w", ".facts span", ".facts b", ".nw-p", ".nw-f span", ".sr-t span", ".sr-l > span", ".bk-l label span", ".bk-l li > div span", ".wn-text > *"]) assert.ok(whole?.selector.match(/is\((.*)\)/)[1].split(", ").includes(s), s);
+  assert.deepEqual([...cut].sort(), [".hb-say", "ol.todo li:has(.sent:not(.fail)) .q", ".nw-t span", ".about .pulse:not(:has(.pill)) .sync", ".about .next span", ".hnow .w", ".facts .lives > * > :is(span, b)", ".nw-p", ".nw-f span", ".sr-t span", ".sr-l > span", ".bk-l label span", ".bk-l li > div span", ".qa-now span"].sort(), "a new one belongs in a rule below");
+  for (const s of [".sync", ".next span", ".hnow .w", ".facts span", ".facts b", ".nw-p", ".nw-f span", ".sr-t span", ".sr-l > span", ".bk-l label span", ".bk-l li > div span", ".wn-text > *", ".qa-now span"]) assert.ok(whole?.selector.match(/is\((.*)\)/)[1].split(", ").includes(s), s);
   const more = own.find(r => r.body.includes("-webkit-line-clamp: none;")).selector.match(/is\((.*)\)$/)[1];
   for (const s of [".hb-say", ".sr-t span", ".nw-t span", "ol.todo li:has(.sent:not(.fail)) .q"]) assert.ok(more.split(", ").includes(s), `${s}: nor after two lines`);
   if (/^canary/.test(file)) assert.match(rules.find(r => r.selector.includes("[data-large]") && r.selector.endsWith(".wn-text")).body, /flex: 1 1 10em;/, "At a glance: how long a worker has been at it goes under a text that it leaves too little room");
   // Send's word stands upright between the two folds of its column, three letters high in Korean with its sign under it: a low ticket is as high as both.
   const [low, ...rest] = own.filter(r => r.at.length);
   assert.deepEqual([low?.at, low?.selector, low?.body.trim(), rest], [["@media (28.75em < width <= 56.25em)"], ":root:root[data-large] ol.todo.todo > li:has(button.send) > .request-body", "min-height: calc(4.3rem + 18px);", []]);
+});
+
+each("a text size that changes while the page is open holds from the page's next reading, also on a closed hub, and a reading that finds the same one does nothing", async ({ file }, lang) => {
+  const now = "2026-12-24T10:00:00Z"; // five readings from here find the same files and the same half minute, so that none of them draws the page
+  for (const closed of [false, true]) {
+    const p = await draw(file, { now, live: { at: now, stateAt: now }, state: { lang, closed } }), root = p.ctx.document.documentElement; let size = 16, fits = 0;
+    Object.assign(p.ctx, { getComputedStyle: () => ({ fontSize: size + "px" }), Event: class { constructor(type) { this.type = type; } }, dispatchEvent: e => p.tell(e.type) });
+    const all = p.app.querySelectorAll; p.app.querySelectorAll = q => { if (q === ".lane-t") fits++; return all(q); };
+    p.run("fitIds()");
+    const look = async px => { size = px; fits = 0; await p.tick(); return ["large" in root.dataset, fits]; };
+    assert.deepEqual([await look(16), await look(32), await look(32), await look(16), await look(16)], [[false, 0], [true, 1], [true, 0], [false, 1], [false, 0]], closed ? "closed" : "open");
+  }
 });
 
 each("on a phone the header's words take a second line in place of an ellipsis", ({ rules }) => {
