@@ -97,7 +97,7 @@ h3 { font-size: 14px; font-weight: 600; color: var(--text-2); margin: 14px 0 5px
 .tree .wn-id::before { content: ""; position: absolute; left: -6px; top: 25.25px; width: 6px; height: 6px; background: var(--end); }
 /* whether something moves: green and fast while the worker runs, yellow and slow while it waits for a result, a hollow ring that stands still for the rest. The checkpoints of a card ping the same way, in the card's colour. */
 .wn-dot { line-height: 0; color: var(--text-2); --si: 20px; } .wn-dot.run { color: var(--good); } .wn-dot.wait { color: var(--clay); }
-.rail i:is(.run, .wait)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--d); pointer-events: none; animation: wn-ping 1.6s var(--ease) infinite; }
+.rail i:is(.run, .wait)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--d); pointer-events: none; animation: wn-ping 1.6s var(--ease) var(--ever); }
 .rail i.wait::after { animation-duration: 3.2s; }
 @keyframes wn-ping { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
 .wn-age:empty { display: none; }
@@ -133,21 +133,23 @@ ol.todo button.stub { display: flex; flex-direction: column; align-items: center
 .mk { width: calc(var(--col) * .6); height: calc(var(--col) * .6); overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .hb .mk { width: calc(var(--col) * .7); height: calc(var(--col) * .7); } .mk .sp { opacity: .32; } .mk .nd { fill: var(--tone); transform-box: fill-box; transform-origin: center; } .mk .nd.on { fill: currentColor; } .mk .cr { fill: currentColor; stroke: none; }
 .mk :is(.cr, .wv, .turn) { transform-origin: 30px 30px; } .mk :is(.wv, .ans) { opacity: 0; } .mk .wv { stroke-width: 2.4; vector-effect: non-scaling-stroke; } .mk .ans { fill: currentColor; stroke: none; } .s-stalled .mk .sp { stroke-dasharray: 2 4; } .s-stalled .mk .cr { fill: var(--tone); stroke: currentColor; stroke-width: 2; }
 /* A state as a sign (stIcon): the same sign wherever the page says that state, with its words as the sign's name, for a screen reader and under the pointer. What moves in a
-   sign is the part that says whose turn it is: quick for the developer's, even for what goes on by itself, slow for what waits, broken for what is wrong, none for what is done. */
+   sign is the part that says whose turn it is: quick for the developer's, even for what goes on by itself, slow for what waits, broken for what is wrong, none for what is done, planned, on hold or idle. */
+/* The one switch of every movement without end, the mascot's apart (.bot.rest): off on the page of a closed hub and on one at rest (settle). A mark then stands as it does for who asked for less motion. */
+:root { --ever: infinite; } :root[data-rest] { --ever: 0; }
 .si { flex: none; display: inline-block; width: var(--si, 1.25em); height: var(--si, 1.25em); vertical-align: -.26em; overflow: visible; fill: currentColor; } .si use { transform-origin: 128px 128px; } .si-alt use:first-of-type { display: none; }
-.si-blink .m { animation: si-blink 1.1s steps(1) infinite; } .si-dim .m { animation: si-dim 1.6s ease-in-out infinite; } .si-lift .m { animation: si-lift 1.6s ease-in-out infinite; }
-.si-alt :is(.m, .m2) { animation: si-alt 1.6s ease-in-out infinite; } .si-alt .m2 { animation-delay: -.8s; } .si-nudge .m { animation: si-nudge 1.6s ease-in-out infinite; }
-.si-shake .m { animation: si-shake 1.6s linear infinite; } .si-shake2 .m { animation: si-shake 2.6s linear infinite; } .si-slash .m { animation: si-slash 1.4s ease-in-out infinite; }
-.si-orbit .m { animation: si-orbit 2.4s linear infinite; } .si-rot .m { animation: si-rot 1.2s linear infinite; } .si-slow .m { animation: si-rot 18s linear infinite; }
-.si-wave .b { animation: si-wave 1.8s ease-out infinite; } .si-wave .m { animation: si-wave 1.8s ease-out -.5s infinite; } .si-fly .m { animation: si-fly 1.9s ease-in-out infinite; }
-.si-flip .m { animation: si-flip 4s cubic-bezier(.6, 0, .3, 1) infinite; } .si-doze .m { animation: si-doze 3.8s ease-in-out infinite; } .si-bob .m { animation: si-bob 3.6s ease-in-out infinite; }
-.si-stuck .m { animation: si-stuck 1.2s steps(1) infinite; } .si-cut .m { animation: si-cut 2.4s steps(1) infinite; } .si.still * { animation: none; }
+.si-blink .m { animation: si-blink 1.1s steps(1) var(--ever); } .si-dim .m { animation: si-dim 1.6s ease-in-out var(--ever); } .si-lift .m { animation: si-lift 1.6s ease-in-out var(--ever); }
+.si-alt :is(.m, .m2) { animation: si-alt 1.6s ease-in-out var(--ever); } .si-alt .m2 { animation-delay: -.8s; } .si-nudge .m { animation: si-nudge 1.6s ease-in-out var(--ever); }
+.si-shake .m { animation: si-shake 1.6s linear var(--ever); } .si-shake2 .m { animation: si-shake 2.6s linear var(--ever); } .si-slash .m { animation: si-slash 1.4s ease-in-out var(--ever); }
+.si-orbit .m { animation: si-orbit 2.4s linear var(--ever); } .si-rot .m { animation: si-rot 1.2s linear var(--ever); }
+.si-wave .b { animation: si-wave 1.8s ease-out var(--ever); } .si-wave .m { animation: si-wave 1.8s ease-out -.5s var(--ever); } .si-fly .m { animation: si-fly 1.9s ease-in-out var(--ever); }
+.si-flip .m { animation: si-flip 4s cubic-bezier(.6, 0, .3, 1) var(--ever); } .si-bob .m { animation: si-bob 3.6s ease-in-out var(--ever); }
+.si-stuck .m { animation: si-stuck 1.2s steps(1) var(--ever); } .si-cut .m { animation: si-cut 2.4s steps(1) var(--ever); } .si.still * { animation: none; }
 @keyframes si-blink { 55% { opacity: 0; } } @keyframes si-dim { 50% { opacity: .25; } } @keyframes si-lift { 0%, 45%, 100% { transform: none; } 12%, 34% { transform: translateY(-22px); } 23% { transform: translateY(-8px); } }
 @keyframes si-alt { 0%, 40% { opacity: 1; } 50%, 90% { opacity: .25; } 100% { opacity: 1; } } @keyframes si-nudge { 0%, 55%, 100% { transform: none; } 20% { transform: translate(-16px, 10px); } 38% { transform: translate(-6px, 4px); } }
 @keyframes si-shake { 0%, 70%, 100% { transform: none; } 76%, 88% { transform: translateX(-16px); } 82%, 94% { transform: translateX(16px); } } @keyframes si-slash { 0%, 100% { transform: none; opacity: 1; } 50% { transform: scale(.55); opacity: .3; } }
 @keyframes si-orbit { 0%, 100% { transform: translate(0, -18px); } 25% { transform: translate(18px, 0); } 50% { transform: translate(0, 18px); } 75% { transform: translate(-18px, 0); } } @keyframes si-rot { to { transform: rotate(360deg); } }
 @keyframes si-wave { 0%, 100% { opacity: .2; } 35% { opacity: 1; } } @keyframes si-fly { 50% { transform: translate(18px, -18px); } } @keyframes si-flip { 0%, 38% { transform: none; } 50%, 88% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
-@keyframes si-doze { 0%, 100% { opacity: .2; } 50% { opacity: 1; } } @keyframes si-bob { 0%, 60%, 100% { transform: none; } 72% { transform: translateY(-20px); } 84% { transform: translateY(8px); } }
+@keyframes si-bob { 0%, 60%, 100% { transform: none; } 72% { transform: translateY(-20px); } 84% { transform: translateY(8px); } }
 @keyframes si-stuck { 0% { transform: none; } 50% { transform: rotate(10deg); } 62% { transform: rotate(3deg); } 74% { transform: none; } } @keyframes si-cut { 0% { opacity: 1; } 30% { opacity: .2; } 38% { opacity: 1; } 46% { opacity: .2; } 85% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .si.si * { animation: none; } }
 /* where a sign stands: on a to-do's stub under its id, on a card's badge, before a worker's row in place of its dot, before a stage's name, in a pill and before the HUB's state */
@@ -318,6 +320,8 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .m-bulb .bx::before { left: 0; top: 0; width: 2px; height: 2px; transform-origin: 6px 10px; box-shadow: 4px 0 var(--text), 6px 0 var(--text), 2px 2px var(--text), 4px 2px var(--text), 6px 2px var(--text), 8px 2px var(--text), 2px 4px var(--text), 4px 4px var(--text), 6px 4px var(--text), 8px 4px var(--text), 4px 6px var(--text), 6px 6px var(--text), 4px 8px #2b2d28, 6px 8px #2b2d28; animation: bot-pop .3s ease-out var(--at, 0s) 1 both; }
 .m-conf .bx::before { left: 0; top: 0; width: 2px; height: 2px; transform-origin: 6px 6px; box-shadow: 4px 0 #12857a, 0 2px #e0457b, 10px 2px #2a7de1, 6px 4px var(--text), 2px 6px #2a7de1, 10px 6px #e0457b, 4px 8px #e0457b, 8px 8px #12857a; animation: bot-burst var(--d, 1.4s) ease-out var(--at, 0s) 1 both; }
 /* against every rule of an act, also one with more classes than these: the sparks of the cheer, which a closed run is drawn with, would be lit once at each redraw */
+/* .rest: on a page at rest, once its act is over (botTick) */
+.bot.rest, .bot.rest b, .bot.rest b::before, .bot.rest b::after,
 .bot.still, .bot.still b, .bot.still b::before, .bot.still b::after { animation: none !important; } .bot.off, .bot.off b, .bot.off b::before, .bot.off b::after { animation-play-state: paused; }
 @keyframes bot-go { 0% { transform: translate(var(--x0), var(--y0)); } 100% { transform: translate(var(--x), var(--y)); } } @keyframes bot-go2 { 0% { transform: translate(var(--x0), var(--y0)); } 100% { transform: translate(var(--x), var(--y)); } }
 @keyframes bot-breathe { 0%, 100% { transform: none; } 50% { transform: scaleY(.9375); } } @keyframes bot-pant { 0%, 100% { transform: none; } 50% { transform: scaleY(.875); } }
@@ -595,17 +599,7 @@ ol.todo { margin: 0; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { #toTop, #toTop * { transform: none !important; transition: none !important; } }
 /* A card's band: the lane's name leads, and the state stands at the right with its icon. */
 /* With the lanes as bands, the cards of a lane share one band (.lane-t), and the state hangs on each card as a badge (.node > .st). */
-/* The section icons move, slowly and in a loop, each as what it stands for: a mark is drawn, bars rise and fall, a second
-   agent comes and goes, a branch grows, the cells of the table are visited in turn, a clock's hand turns. */
-.rail-h svg { overflow: visible; } .rail-h .i-cell { fill: currentColor; stroke: none; opacity: .32; animation: i-cell 7.2s steps(1) infinite; }
-.i-draw { stroke-dasharray: 1; animation: i-draw 4.5s ease-in-out infinite; } .i-draw + .i-draw { animation-delay: .35s; } .i-draw + .i-draw + .i-draw { animation-delay: .7s; }
-.i-peer { animation: i-peer 3.6s ease-in-out infinite; } .i-nudge { animation: i-nudge 4.5s ease-in-out infinite; }
-.i-hand { transform-origin: 12px 12px; animation: i-turn 12s steps(12) infinite; } .i-hand.slow { animation: i-turn 144s linear infinite; }
-@keyframes i-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 28%, 86% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes i-peer { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
-@keyframes i-nudge { 0%, 28%, 100% { transform: none; } 40% { transform: translateY(-2px); } 52% { transform: none; } }
-@keyframes i-cell { 0% { transform: none; } 16.6% { transform: translate(6px, 0); } 33.3% { transform: translate(12px, 0); } 50% { transform: translate(12px, 7px); } 66.6% { transform: translate(6px, 7px); } 83.3% { transform: translate(0, 7px); } }
-@keyframes i-turn { to { transform: rotate(360deg); } }
+.rail-h svg { overflow: visible; } .rail-h .i-cell { fill: currentColor; stroke: none; opacity: .32; }
 /* The question of a to-do: its controls take the colours of the card they stand on, and the options are the lettered rows of one list. */
 ol.todo li { --ink: var(--text); --mute: var(--text-3); --edge: var(--perf); --field: var(--bg); --hover: #ffffff14; font-weight: 400; }
 ol.todo li:first-child { --ink: var(--bg); --mute: #55574f; --edge: #a3a49b; --field: #fffffa; --hover: #1011100f; }
@@ -753,7 +747,7 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .tablewrap td > a { display: inline-flex; width: 24px; height: 24px; margin-inline: -3px; align-items: center; justify-content: center; vertical-align: middle; } .tablewrap td > a:focus-visible { outline-offset: -1px; } /* keep the 18px mark centered in narrow columns, and the ring off the marks beside it */
 /* a checkpoint in progress: white, as the part of the progress bar that is reached and not merged, with a ring that spreads */
 .box.now { position: relative; background: var(--text); outline-color: var(--text); }
-.box.now::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--text); animation: now-ping 2.2s ease-out infinite; }
+.box.now::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--text); animation: now-ping 2.2s ease-out var(--ever); }
 @keyframes now-ping { from { transform: scale(.75); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
 /* Decided so far: a small card for each question and what was decided; its id, when it has one, on the stub. */
 .grp + .grp { margin-top: var(--gap); }
@@ -776,7 +770,7 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
 .up-b { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--clay); border-radius: var(--r-ctl); background: none; color: var(--clay); font: inherit; letter-spacing: inherit; text-transform: uppercase; white-space: nowrap; padding: 6px 9px; cursor: pointer; }
 .up-b:hover, .up-b:focus-visible, .up-b[aria-expanded="true"] { background: var(--clay); color: var(--on-solid); }
 #vera-update .up-b i { position: relative; flex: none; width: 7px; height: 7px; background: currentColor; } /* by the place's id: the header has a rule of its own for its mark */
-.up-b i::after { content: ""; position: absolute; inset: 0; background: currentColor; pointer-events: none; animation: wn-ping 2.4s var(--ease) infinite; }
+.up-b i::after { content: ""; position: absolute; inset: 0; background: currentColor; pointer-events: none; animation: wn-ping 2.4s var(--ease) var(--ever); }
 .up-b.asked { border-color: var(--line); color: var(--text-2); } .up-b.asked i::after, .up-b.go i::after, .up-b.warn i::after, .up-b.fail i::after { content: none; }
 /* A state that waits for the developer has a colour and a sign of its own, also when the mark is closed and when its word is hidden. */
 .up-b.warn { border-color: var(--watch); color: var(--watch); } .up-b.fail { border-color: var(--bad); color: var(--bad); }
@@ -837,11 +831,11 @@ button.send.open:disabled { background: var(--clay); color: var(--on-solid); } b
   .nw-o { transition: grid-template-rows var(--t3) var(--ease), visibility 0s; } .nw.shut .nw-o { transition: grid-template-rows var(--t3) var(--ease), visibility 0s var(--t3); }
   .nw-g { transition: opacity var(--t3) var(--ease), visibility 0s; } .nw.shut .nw-g { transition: opacity var(--t1) var(--ease), visibility 0s var(--t1); } .nw-f svg { transition: transform var(--t3) var(--ease); }
   /* the HUB's mark: a signal runs to the occupied slots without a pause between rounds, breathes while the hub waits, and blinks once it is late */
-  .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .turn { animation: mk-turn 22s linear infinite; } .s-waiting .mk .turn { animation: mk-turn 56s linear infinite; } .s-working .mk .wv { animation: mk-wave 2.8s cubic-bezier(.3, .1, .5, 1) infinite; } .s-working .mk .nd.on { animation: mk-hit 2.8s linear infinite; } .s-working .mk .ans { animation: mk-answer 2.8s linear infinite; } .s-working .mk:has(.ans) .cr { animation: mk-take 2.8s linear infinite; } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out infinite; } .s-waiting .mk .nd.on { animation: mk-busy 2.2s ease-in-out calc(var(--j) * -.55s) infinite; } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) infinite; } .s-late .mk .ans { animation: mk-knock 2.6s ease-in-out calc(var(--j) * .32s - 2.6s) infinite; }
+  .opens { transition: filter var(--t1) var(--ease); } .opens::after { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); } .s-working .mk .turn { animation: mk-turn 22s linear var(--ever); } .s-waiting .mk .turn { animation: mk-turn 56s linear var(--ever); } .s-working .mk .wv { animation: mk-wave 2.8s cubic-bezier(.3, .1, .5, 1) var(--ever); } .s-working .mk .nd.on { animation: mk-hit 2.8s linear var(--ever); } .s-working .mk .ans { animation: mk-answer 2.8s linear var(--ever); } .s-working .mk:has(.ans) .cr { animation: mk-take 2.8s linear var(--ever); } .s-waiting .mk .cr { animation: mk-breathe 5s ease-in-out var(--ever); } .s-waiting .mk .nd.on { animation: mk-busy 2.2s ease-in-out calc(var(--j) * -.55s) var(--ever); } .s-late .mk .cr { animation: mk-blink 1.6s steps(2, jump-none) var(--ever); } .s-late .mk .ans { animation: mk-knock 2.6s ease-in-out calc(var(--j) * .32s - 2.6s) var(--ever); }
   @keyframes mk-turn { to { transform: rotate(360deg); } } @keyframes mk-wave { 0% { transform: scale(.28); opacity: 1; } 32% { transform: scale(1); opacity: .75; } 44%, 100% { transform: scale(1.18); opacity: 0; } } @keyframes mk-hit { 0%, 29% { transform: none; } 35% { transform: scale(1.55); } 50%, 100% { transform: none; } } @keyframes mk-answer { 0%, 48% { transform: none; opacity: 0; } 49% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .5, 1); } 78% { transform: translateY(22px); opacity: 1; } 79%, 100% { transform: translateY(22px); opacity: 0; } } @keyframes mk-take { 0% { transform: scale(.86); } 8%, 76% { transform: none; } 82% { transform: scale(1.35); } 94% { transform: none; } 100% { transform: scale(.86); } } @keyframes mk-busy { 50% { transform: scale(.62); } } @keyframes mk-knock { 0% { transform: none; opacity: 1; } 28%, 44% { transform: translateY(12px); } 36%, 52% { transform: translateY(8.5px); } 60%, 88% { transform: translateY(12px); opacity: 1; } 100% { transform: translateY(12px); opacity: 0; } } @keyframes mk-breathe { 50% { transform: scale(.62); } } @keyframes mk-blink { 50% { opacity: .15; } }
   /* the track: a station at work pings, and its signal runs down to the next one */
-  .at-work .stn::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--tone); animation: wn-ping 1.6s var(--ease) infinite; }
-  .beam::before { animation: t-run 2.2s cubic-bezier(.3, 0, .2, 1) infinite; } .beam:has(+ .zero)::after { animation: t-lit 2.2s linear infinite; }
+  .at-work .stn::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--tone); animation: wn-ping 1.6s var(--ease) var(--ever); }
+  .beam::before { animation: t-run 2.2s cubic-bezier(.3, 0, .2, 1) var(--ever); } .beam:has(+ .zero)::after { animation: t-lit 2.2s linear var(--ever); }
   @keyframes t-run { 65%, 85% { transform: none; opacity: 1; } to { transform: none; opacity: 0; } } @keyframes t-lit { 60% { opacity: 0; } 68%, 85% { opacity: 1; } }
   /* a quantity grows from what it was */
   .prog > span, .mprog > span { transition: width var(--t4) var(--ease); }
@@ -850,12 +844,12 @@ button.send.open:disabled { background: var(--clay); color: var(--on-solid); } b
   .node.chg { animation: m-line var(--t4) var(--ease); } .node.chg > .st { animation: m-fill var(--t4) var(--ease); }
   @keyframes m-line { from { border-color: var(--from); } } @keyframes m-fill { from { background: var(--from); } }
   .node.chg > .st::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .5), transparent); transform: translateX(-100%); animation: m-sweep 700ms var(--ease); }
-  .rail:has(> :is(.run, .wait):not(:last-child))::before { animation: t-run 2.2s cubic-bezier(.3, 0, .2, 1) infinite; } .rail i:is(.run, .wait) + i { animation: c-lit 2.2s linear infinite; } .rail:has(> .wait)::before, .rail i.wait + i { animation-duration: 4.4s; }
+  .rail:has(> :is(.run, .wait):not(:last-child))::before { animation: t-run 2.2s cubic-bezier(.3, 0, .2, 1) var(--ever); } .rail i:is(.run, .wait) + i { animation: c-lit 2.2s linear var(--ever); } .rail:has(> .wait)::before, .rail i.wait + i { animation-duration: 4.4s; }
   @keyframes c-lit { 60% { background: var(--perf); } 68%, 85% { background: color-mix(in srgb, var(--s) 45%, var(--perf)); } }
   .rail i > span { transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); }
   .node.chg .sk { animation: m-rise var(--t3) var(--ease); }
   /* the header's line: the mark of the item in progress beats, as that of an agent at work does */
-  .hnow .dot:not(.rest)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--good); animation: wn-ping 1.6s var(--ease) infinite; }
+  .hnow .dot:not(.rest)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--good); animation: wn-ping 1.6s var(--ease) var(--ever); }
   .rail i.new { animation: m-pop var(--t3) var(--ease) backwards; animation-delay: calc(var(--k, 0) * 90ms); }
   @keyframes m-band { from { background: color-mix(in srgb, var(--from) 16%, var(--card)); box-shadow: inset 0 2px 0 var(--from); } }
   @keyframes m-sweep { to { transform: translateX(100%); } } @keyframes m-rise { from { opacity: 0; transform: translateY(6px); } }
@@ -872,7 +866,7 @@ button.send.open:disabled { background: var(--clay); color: var(--on-solid); } b
   /* an answer just sent: the stub turns over, its notch is punched and its mark is drawn */
   ol.todo li:has(.sent.in) .stub { animation: m-flip 380ms var(--ease); } ol.todo li:has(.sent.in) .stub::before { animation: m-punch var(--t3) var(--ease) 220ms backwards; } ol.todo li:has(.sent.in) .stub::after { animation: m-mark 520ms var(--ease) 200ms backwards; }
   @keyframes m-flip { 50% { transform: rotateY(90deg); } } @keyframes m-punch { from { transform: scale(0); } } @keyframes m-mark { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-  ol.todo li.busy::after { background: linear-gradient(90deg, transparent, currentColor, transparent) 0 0 / 40% 100% no-repeat; animation: m-busy 900ms linear infinite; }
+  ol.todo li.busy::after { background: linear-gradient(90deg, transparent, currentColor, transparent) 0 0 / 40% 100% no-repeat; animation: m-busy 900ms linear var(--ever); }
   ol.todo .sent.in { animation: m-rise var(--t3) var(--ease); }
   /* the mark of a newer version comes down once, and its note rises */
   .up-b, .up-go { transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease), border-color var(--t1) var(--ease), transform var(--t1) var(--ease); } .up-go:active { transform: translateY(1px); }
@@ -891,7 +885,7 @@ button.send.open:disabled { background: var(--clay); color: var(--on-solid); } b
 .lv-b { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; padding: 2px 7px; margin: -2px -6px; border-radius: var(--r-ctl); outline: 1px solid transparent; cursor: pointer; }
 .lv-b:hover, .lv-b:focus-visible, .lv-b[aria-expanded="true"] { outline-color: var(--line); background: var(--soft); } .lv-b[aria-expanded="true"], .lv-b:focus-visible { outline-color: var(--clay); }
 .lv-b i { font-style: normal; } .lv-car { color: var(--text-2); font-size: 13px; margin-left: -1px; } .lv-arr { color: var(--text-3); } .lv-b .lv-to { color: var(--clay); }
-.lv-dot, .lv-note > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--clay); animation: lv-wait 1.2s ease-in-out infinite; }
+.lv-dot, .lv-note > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--clay); animation: lv-wait 1.2s ease-in-out var(--ever); }
 @keyframes lv-wait { 50% { opacity: .25; } }
 .lv-pop { position: absolute; z-index: 6; top: calc(100% + 8px); left: -7px; display: block; width: min(420px, calc(100vw - 24px)); background: var(--soft); border: 1px solid var(--clay); border-radius: var(--r-ctl); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 14px/1.45 var(--sans); white-space: normal; text-align: left; }
 .lv-pop b { color: inherit; } .lv-pop svg { width: 13px; height: 13px; fill: none; stroke: var(--on-solid); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } .lv-pop svg .f { fill: var(--on-solid); stroke: none; }
@@ -930,7 +924,7 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
   form.go button.send { animation: s-tear 340ms cubic-bezier(.5, 0, .9, .5) 390ms forwards; } @keyframes s-tear { 25% { transform: translateX(-2px); opacity: 1; } to { transform: translateX(100%) rotate(2deg); opacity: 0; } }
 }
 @media (max-width: 460px) and (prefers-reduced-motion: no-preference) { form.go button.send { animation-name: s-drop; } @keyframes s-drop { 25% { transform: translateY(-2px); opacity: 1; } to { transform: translateY(100%); opacity: 0; } } }
-@media (prefers-reduced-motion: reduce) { .rail i::after, .box.now::after, .radar path, .rail-h svg *, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rail i::after, .box.now::after, .radar path, .up-b i::after { animation: none !important; } .mini, .mini.on, .unfold, .unfold.open, .sb, ol.todo button.opt, ol.todo form.say textarea { transition: none !important; } }
 </style>
 <style>
 /* The summary of the work flow, in a sheet of its own. A lane summarized: its button in the band is pressed, a row stands for each card, and the button beside the head line does the same for every lane. A row is two
@@ -1200,7 +1194,7 @@ const boardPut = moved => { const ps = [...app.querySelectorAll(".rn-p")]; if (!
   for (const p of ps) { const on = p.dataset.list === boardAt; if (on && moved && !p.classList.contains("on")) p.classList.add("in"); p.classList.toggle("on", on); p.classList.remove("out"); }
   for (const b of app.querySelectorAll("button[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === boardAt)); };
 function boardTurn() {
-  if (selected()) return;
+  if (resting || selected()) return;
   const w = S && document.visibilityState === "visible" ? app.querySelector(".rn-w") : null, ps = w ? [...w.querySelectorAll(".rn-p")] : [];
   if (ps.length < 2 || w.parentNode.matches(":hover, :focus-within") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
   const k = Math.max(0, ps.findIndex(p => p.classList.contains("on")));
@@ -1213,7 +1207,7 @@ function boardTurn() {
 setInterval(() => {
   if (["mid", "off"].includes(chosen("motion"))) return; // nothing that only passes the time turns by itself
   boardTurn();
-  if (selected()) return;
+  if (resting || selected()) return;
   const p = S && readShown && readHidden() && document.visibilityState === "visible" ? app.querySelector(".nw-p") : null;
   if (!p || p.matches(":hover, :focus") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
   readPeek++;
@@ -1559,7 +1553,7 @@ const KIND = { work: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle c
   done: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>', ready: doneMark, stop: '<path d="M4 4l16 16M20 4L4 20"/>', wait: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/>' };
 // A state as a sign: one for each meaning, drawn from the set at the top of the page (#si-set). `key` names the sign, and `label` is what it says, for a screen reader and under
 // the pointer: the words the page had in that place. The part that moves is cut out of the sign with a clip (ST_CUT) and drawn a second time over the rest.
-const ST_MOVE = {"input": ["blink", [124, 140, 190, 176]], "permit": ["lift", [60, 0, 196, 86]], "decide": ["alt", [0, 0, 128, 256]], "approve": ["dim", [136, 80, 220, 176]], "merge": ["nudge", [120, 0, 256, 110]], "reread": ["bob", null], "again": ["flip", null], "mine": ["dim", [0, 0, 112, 256]], "blocked": ["shake", null], "run": ["slash", [96, 0, 160, 256]], "review": ["orbit", null], "ci": ["rot", null], "hub": ["wave", "circle"], "sent": ["fly", null], "todo": ["slow", null], "wait": ["flip", null], "idle": ["doze", [140, 0, 256, 124]], "hold": ["doze", [88, 72, 168, 184]], "mail": ["bob", null], "late": ["stuck", null], "lost": ["cut", null], "fail": ["shake2", null], "ready": ["", null], "merged": ["", null]};
+const ST_MOVE = {"input": ["blink", [124, 140, 190, 176]], "permit": ["lift", [60, 0, 196, 86]], "decide": ["alt", [0, 0, 128, 256]], "approve": ["dim", [136, 80, 220, 176]], "merge": ["nudge", [120, 0, 256, 110]], "reread": ["bob", null], "again": ["flip", null], "mine": ["dim", [0, 0, 112, 256]], "blocked": ["shake", null], "run": ["slash", [96, 0, 160, 256]], "review": ["orbit", null], "ci": ["rot", null], "hub": ["wave", "circle"], "sent": ["fly", null], "todo": ["", null], "wait": ["flip", null], "idle": ["", null], "hold": ["", null], "mail": ["bob", null], "late": ["stuck", null], "lost": ["cut", null], "fail": ["shake2", null], "ready": ["", null], "merged": ["", null]};
 const ST_CUT = r => r === "circle" ? ["circle(62px at 128px 128px) view-box", ""] : [`polygon(${r[0]}px ${r[1]}px, ${r[2]}px ${r[1]}px, ${r[2]}px ${r[3]}px, ${r[0]}px ${r[3]}px) view-box`, `polygon(evenodd, 0 0, 256px 0, 256px 256px, 0 256px, 0 0, ${r[0]}px ${r[1]}px, ${r[2]}px ${r[1]}px, ${r[2]}px ${r[3]}px, ${r[0]}px ${r[3]}px, ${r[0]}px ${r[1]}px) view-box`];
 function stIcon(key, label = "", still = false) {
   if (!ST_MOVE[key]) return esc(label);
@@ -2010,6 +2004,7 @@ async function tick() {
   const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, syncGone, Math.floor(Date.now() / 30000)]);
   if ((!selecting() || !lastKey) && key !== lastKey && !typing()) { const quiet = !!lastKey; lastKey = key; S = withArchive(raw, A); render(quiet); }
   drawUpdate();
+  settle();
   readNews(); // never waited for
 }
 
@@ -2606,7 +2601,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
   const on = !S.closed && !liveMissing && !stale, word = S.closed ? T.syncDone : stale && syncM !== null ? T.syncLost(syncM) : liveMissing ? T.syncOff : "";
-  const beat = on && L && L.at !== lastBeat; if (on && L) lastBeat = L.at;
+  const beat = on && L && L.at !== lastBeat && !resting; if (on && L) lastBeat = L.at;
   const radar = `<svg class="radar ${on ? beat ? "beat" : "" : stale ? "lost" : "idle"}" viewBox="0 0 24 20" role="img" aria-label="${esc(word || T.syncOn)}"><title>${esc(word || T.syncOn)}</title><circle cx="12" cy="10" r="2.6"/><path class="w1" d="M7.5 5.5a6.4 6.4 0 0 0 0 9M16.5 5.5a6.4 6.4 0 0 1 0 9"/><path class="w2" d="M4 2a11.3 11.3 0 0 0 0 16M20 2a11.3 11.3 0 0 1 0 16"/><path class="cut" d="M4 18L20 2"/></svg>`;
   const sync = `<span class="sync"${S.closed ? ` title="${T.hubClosed}"` : ""}>${radar}${word ? `<b class="${stale ? "lost" : ""}">${word}</b>` : ""}<span>${hubNow}</span>${syncErr}</span>`;
   // Overall progress: a merged PR counts all 8 checkpoints; floor, so 100 only when every PR is merged.
@@ -2614,13 +2609,12 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   const share = prs.length ? reached * 100 / (8 * prs.length) : 0, pct = Math.floor(share), mergedW = merged * 100 / (prs.length || 1);
   // The all-merged headline already states the count, so the bar then shows the percentage alone (the count stays in its title).
   const prog = `<div class="prog" role="progressbar" aria-valuenow="${esc(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(T.progLabel)}" aria-valuetext="${esc(`${pct}% · ${T.progMerged(merged, prs.length)}`)}" title="${esc(T.progMerged(merged, prs.length))}"><span class="prog-done" style="width:${esc(mergedW.toFixed(2))}%"></span><span class="prog-move" style="width:${esc(Math.max(share - mergedW, 0).toFixed(2))}%"></span></div>`;
-  // Each icon in the parts that move on their own (the i- classes in the style sheet).
-  const part = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
+  const part = d => `<path d="${d}"/>`;
   const icons = {
-    ask: part("M3 3h18v18H3z") + part("M7 12l4 4 6-8", "i-draw"), status: part("M5 3h14v18H5z") + part("M9 8h6", "i-draw") + part("M9 12h6", "i-draw") + part("M9 16h3", "i-draw"),
-    agents: part("M2 21v-3a6 6 0 0 1 12 0v3") + part("M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0") + part("M16 4q7 4 0 7m1 3q5 1 5 7", "i-peer"),
-    flow: part("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M6.7 6H11q3 0 3 3t3 3", "i-draw") + part("M6.7 18H11q3 0 3-3", "i-draw") + part("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0", "i-peer"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
-    decision: part("M3 4h18v13H9l-5 4v-4H3z") + part("M7 10l3 3 6-6", "i-draw"), log: part("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0") + part("M12 12V6", "i-hand") + part("M12 12l4 2", "i-hand slow"),
+    ask: part("M3 3h18v18H3z") + part("M7 12l4 4 6-8"), status: part("M5 3h14v18H5z") + part("M9 8h6") + part("M9 12h6") + part("M9 16h3"),
+    agents: part("M2 21v-3a6 6 0 0 1 12 0v3") + part("M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0") + part("M16 4q7 4 0 7m1 3q5 1 5 7"),
+    flow: part("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M6.7 6H11q3 0 3 3t3 3") + part("M6.7 18H11q3 0 3-3") + part("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
+    decision: part("M3 4h18v13H9l-5 4v-4H3z") + part("M7 10l3 3 6-6"), log: part("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0") + part("M12 12V6") + part("M12 12l4 2"),
   };
   // `list`: what stands on the stub under its name and goes with it down the section.
   const sec = (icon, title, body, id, full = title, list = "") => `<section class="sec${folded(icon) ? " folded" : ""}"${id ? ` id="${id}"` : ""} aria-label="${full}"><div class="rail-h"><i></i><i></i><button type="button" class="fd-b" data-fold="${icon}" aria-expanded="${!folded(icon)}" aria-label="${full}"></button>${list && '<div class="rail-t">'}<h2><i class="fd-m" data-tip="${folded(icon) ? T.folds.open : T.folds.shut}" aria-hidden="true"></i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icons[icon]}</svg>${title}</h2>${list && list + "</div>"}</div><div class="sec-b">${body}</div>${folded(icon) ? foldLine(icon) : ""}</section>`;
@@ -2769,7 +2763,7 @@ ${sec("check", T.checkH, `<div class="tablewrap"><table>
 ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
 ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
   // All that a drawing shows. The signal's beat is none of it: it moves anew where it stands.
-  const shows = html.replaceAll("radar beat", "radar ") + levelHtml() + JSON.stringify([L && L.talk, L && L.talkWeb, answerAt()]);
+  const shows = html.replaceAll("radar beat", "radar ") + levelHtml() + JSON.stringify([L && L.talk, L && L.talkWeb, answerAt()]), news = steadyHtml(shows) !== steadyHtml(drawn);
   if (quiet && shows === drawn) {
     if (beat) for (const e of app.querySelectorAll(".radar")) { e.classList.remove("beat"); e.getBoundingClientRect(); e.classList.add("beat"); }
     return;
@@ -2778,6 +2772,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   // The redraw replaces what has the keyboard's focus: the same button, link, field or box of kept words gets it back, a field with its caret.
   const was = still ? null : seen();
   const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason], .kept-t", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
+  holdStill();
   app.innerHTML = html;
   app.querySelectorAll("ol.todo > li").forEach((e, k) => { e.dataset.row = rowNames[k]; });
   bulkTop();
@@ -2798,6 +2793,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
   litTodo();
   selectBack(picked);
+  if (news) stir();
 }
 // At a glance, a wide page is two columns: the to-dos and the work flow at the left (data-col), the others at the right in their order. Its rows are 1px high, and each section is
 // told here at which row it starts and how many it takes, again whenever one changes its height. What stands before the sections takes a row of its own height each (--over).
@@ -2988,7 +2984,7 @@ const botMark = (hub, act) => { const m = BOT_MARK[act] ?? BOT_SIGN[hub]; return
 // Where it is or goes (x, y), from where and since when (t0), how it goes (go) and under which of the way's two names (leg), the corners still before it (path), what it does on arrival (then) and after that (next), the act it chose last (did),
 // since when that act runs (t1) and for a movement its seconds (secs), what the hub did when it last lived (was), what it does at the last redraw (is) and since when (since), the steps and merges of the last redraw (n) and those it has
 // seen (seen), its room as last measured (room), where the pointer was when it last answered it (px, py), and how often it blinks (bk).
-const BOT = { hub: "", act: "", go: "walk", leg: false, dir: "", wall: "", far: false, x: 4, y: 0, x0: 4, y0: 0, t0: 0, t1: 0, dur: 0, secs: 0, turns: 1, path: [], then: null, next: "", did: "", was: "", is: "", since: 0, timer: 0, fit: 0, hi: -1e4, px: -1, py: -1, n: null, seen: null, room: null, away: false,
+const BOT = { hub: "", act: "", go: "walk", leg: false, dir: "", wall: "", far: false, x: 4, y: 0, x0: 4, y0: 0, t0: 0, t1: 0, dur: 0, secs: 0, turns: 1, path: [], then: null, next: "", did: "", was: "", is: "", since: 0, timer: 0, fit: 0, hi: -1e4, px: -1, py: -1, n: null, seen: null, room: null, away: false, still: false,
   bk: 6 + Math.floor(Math.random() * 7) / 2 };
 // Its room is what the percentage leaves free of the stub, above the lines of figures: the strip over the digits and the one under them, where it
 // stays, and beside the digits the ways between the two, each only where the creature fits turned a quarter, as it climbs them (20 px, and 2 to the edge). From the page as it is laid out, since the digits'
@@ -3028,6 +3024,8 @@ function botTick() {
   clearTimeout(BOT.timer);
   const el = app.querySelector(".bot");
   if (!el || document.hidden || BOT.away || el.classList.contains("still") || botCalm()) { BOT.hub = ""; return; } // botShow starts it again
+  // On a page at rest it ends its act or its way first, and then stands where it is.
+  if (resting && !BOT.path.length) { BOT.still = true; return botShow(); }
   const now = performance.now(), k = BOT.dur ? Math.min(1, (now - BOT.t0) / BOT.dur) : 1, was = Math.round(BOT.x0 + (BOT.x - BOT.x0) * k), at = Math.round(BOT.y0 + (BOT.y - BOT.y0) * k);
   // A place that is on no strip and no way, as its first one and any after the stub changed its layout, becomes the nearest place on the strip next to it. One px past a strip's end is that end:
   // a way of one px is none, and it would act there without its mark.
@@ -3057,7 +3055,7 @@ function botTick() {
   Object.assign(BOT, { x, y, x0, y0, leg: d ? !BOT.leg : BOT.leg, t0: now, t1: d && !secs && act === BOT.act ? BOT.t1 : now, dur, secs, turns: Math.max(1, Math.round(d / 44)) * (x < x0 ? -1 : 1), act, dir: !d ? "" : Math.abs(x - x0) >= Math.abs(y - y0) ? x > x0 ? "r" : "l" : y > y0 ? "d" : "u", wall: turned ? x ? "r" : "l" : "", far: Math.max(x, x0) > maxX });
   botPut(el);
   const ms = d ? dur : (pick && pick[2] * 1000) || (acts.length > 1 ? 1000 : 0);
-  if (ms) BOT.timer = setTimeout(botTick, ms + (d ? 120 : 200));
+  BOT.timer = ms ? setTimeout(botTick, ms + (d ? 120 : 200)) : 0;
 }
 // What it does at once, in place of what it did: at a turn of the hub, for a step or a merge, and for the pointer.
 function botDo(act) { Object.assign(BOT, { then: [act, 0, BOT_ONCE[act]], path: [], next: "" }); botTick(); }
@@ -3079,6 +3077,12 @@ function botShow() {
   if (is !== BOT.is) Object.assign(BOT, { is, since: performance.now() });
   const had = BOT.room, r = BOT.room = botRoom(el), moved = !had || had.maxX !== r.maxX || String(had.rows) !== String(r.rows) || String(had.ways) !== String(r.ways);
   // Without its life, on a closed run or for who asked for less motion, it stands over the digits at the left, as the page drew it.
+  // On a page at rest it stands where its last act ended, also after a redraw.
+  if (BOT.still && is !== "closed") {
+    clearTimeout(BOT.timer); BOT.hub = "";
+    el.className = `bot b-${hub} a-${first}${botMark(hub, first)} rest`;
+    return void (el.style.transform = `translate(${BOT.x}px, ${BOT.y}px)`);
+  }
   if (el.classList.contains("still") || botCalm()) {
     // A run that closes while it lives: the act that was to come is dropped with its timer, or it would go on as before.
     clearTimeout(BOT.timer); BOT.hub = "";
@@ -3113,7 +3117,7 @@ document.addEventListener("pointerover", e => {
   Object.assign(BOT, { hi: now, px: e.clientX, py: e.clientY }); botDo(naps ? "stir" : "greet");
   if (naps && BOT.hub !== "sleep") BOT.next = "wake";
 });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S) botShow(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; stir(); if (S) botShow(); });
 addEventListener("resize", () => { clearTimeout(BOT.fit); BOT.fit = setTimeout(() => { if (S) botShow(); }, 200); }); // once the page has its new width
 // An id on several lines breaks after its hyphens. The longest part between two of them decides the size, down to 9px, and only one that is wider still is broken.
 // `all`: each id with the room it has. All are measured at once: one layout of the page, and not one for each.
@@ -3283,6 +3287,7 @@ function drawUpdate() {
   // the same kind, or to the mark when that one is gone.
   const on = document.activeElement, inside = !!(on && UP.contains && UP.contains(on)), was = inside && on.dataset ? on.dataset.up : "";
   upHtml = html;
+  stir();
   UP.innerHTML = first ? html.replace('class="up-b', 'class="up-b in') : html;
   const to = inside && UP.querySelector ? (was && was !== "open" && UP.querySelector(`[data-up=${was}]`)) || UP.querySelector("[data-up=open]") : null;
   if (to && to.focus) to.focus({ preventScroll: true });
@@ -3473,13 +3478,48 @@ document.addEventListener("click", e => {
   if (key) delete DRAFT[key], delete OLD[key], render();
 });
 // A redraw makes every element anew, and a new element starts its animation from the first frame: an icon that loops
-// would jump back with each reading. Each animation starts at the page's own zero instead, so it goes on where it was.
+// would jump back with each reading. Each animation starts at the page's own zero instead, its opening or its last waking, so it goes on where it was.
 // Only those that loop: one that plays once (a card whose state changed) starts when it is drawn. And not the mascot's: it keeps the clocks of its own movements over a redraw (botPut), which
 // a start at zero would move on by the age of the page, and a movement that is started here runs on while the header is out of the window, where the mascot's stand.
-function inPhase() {
-  if (app.getAnimations) for (const a of app.getAnimations({ subtree: true })) if (a.animationName && a.effect && a.effect.getComputedTiming().iterations === Infinity && !(a.effect.target && a.effect.target.closest(".bot"))) a.startTime = 0;
+const loops = of => of.getAnimations ? of.getAnimations({ subtree: true }).filter(a => a.animationName && a.effect && a.effect.getComputedTiming().iterations === Infinity && !(a.effect.target && a.effect.target.closest(".bot"))) : [];
+function inPhase() { for (const a of loops(app)) a.startTime = loopsFrom; }
+// The page at rest: a minute after the last input, or the last change of what it shows, nothing moves on it any more, and the next of either wakes it. Drawing the movements costs a
+// large part of a core, for as long as the page is on the screen. The readings of the files go on. A closed hub's page is never awake: only what an input asks for moves there, once.
+const REST_MS = 60000;
+let stirred = Date.now(), resting = false, loopsFrom = 0, drawn = "", pointer = ""; // loopsFrom: the zero of the movements without end; drawn: what the last drawing said; pointer: where it was last
+// What a page says, without what goes on by itself: the ages (the HUB card's comes with the first minute), the signal's beat, the list that shows on the card of no to-do, the title in the folded line, and the bar that a scroll brought.
+L10N.ko.ages = { unit: "분|시간|일", end: "전|째", now: "방금" }; L10N.en.ages = { unit: "min|h|d", end: "ago", now: "just now" };
+const steadyHtml = html => html.replace(new RegExp(` ?(?:for )?(?:(?:<b>)?\\d+(?:</b>)? ?(?:${T.ages.unit})(?![a-z]) ?)+(?:${T.ages.end})?| ?(?:${T.ages.now})|<span class="hb-time">[^]*?</span>|<a class="nw-p"[^]*?</a>| on(?=" data-list=)|(data-board="\\w+" aria-pressed=|class="mini)(?:"\\w+"| on)`, "g"), "$1");
+const holdStill = () => { const d = document.documentElement.dataset; if (d) if (resting || S && S.closed) d.rest = ""; else delete d.rest; };
+// Going to rest and waking: each mark goes from the picture it shows to the one it turns into, in place of a jump. A ping and the signal of a track fade where they are.
+function ease() {
+  if (!resting) holdStill();
+  const all = loops(document);
+  if (!resting) for (const a of all) a.cancel(); // for the picture without it
+  const was = all.map(({ animationName, effect: e }) => {
+    const css = getComputedStyle(e.target, e.pseudoElement), from = { offset: 0 };
+    for (const k of new Set(e.getKeyframes().flatMap(Object.keys))) if (!["offset", "computedOffset", "easing", "composite"].includes(k)) from[k] = css[k];
+    return [e, resting && /^(?:wn-ping|t-run)$/.test(animationName) ? [from, { ...from, offset: 1, opacity: 0 }] : [from]];
+  });
+  if (resting) holdStill(); else for (const a of all) a.startTime = loopsFrom = document.timeline.currentTime;
+  for (const [{ target, pseudoElement }, frames] of was) target.animate(frames, { duration: 400, easing: EASE, pseudoElement });
 }
-let drawn = ""; // what the last drawing said (render)
+function settle() {
+  if (resting || Date.now() - stirred < REST_MS) return;
+  resting = true;
+  ease();
+  if (!BOT.timer) botTick(); // an act without an end
+}
+function stir(e) {
+  // The browser also tells of a pointer that stands still, when the page moves under it.
+  if (e && e.type === "pointermove") { const at = `${e.screenX} ${e.screenY}`; if (at === pointer) return; pointer = at; }
+  stirred = Date.now();
+  if (!resting) return;
+  resting = BOT.still = false;
+  ease();
+  if (S) botShow();
+}
+for (const type of ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll", "focus"]) addEventListener(type, stir, { passive: true });
 // What changed between two drawings moves once, for who did not ask for less motion: seen() reads the page before the redraw and
 // moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
 // With "Some" of the display settings only the developer's own turn moves: seen() then reads the to-dos alone, and moved() moves nothing it did not read.
@@ -3764,6 +3804,7 @@ function qaPaint(id) {
   if (!x || !a || !el.isConnected) return;
   const m = el.firstChild, stick = m.scrollHeight - m.scrollTop - m.clientHeight < 60;
   a.innerHTML = qaAnswer(x);
+  stir();
   if (stick) m.scrollTop = m.scrollHeight;
 }
 // The button on the stub: made once for a decision, then only written to. Its words stay the same whatever the talk does; a
@@ -3904,6 +3945,7 @@ async function qaAsk(id, text) {
   // A question that got no answer at all is not part of the talk: it goes back into the field, and the line under it says why.
   if (!kept && !x.a) { t.turns.pop(); t.n = t.turns.length; const box = QA_BOX.get(id); if (box) { qaBack(box.querySelector("textarea"), text); box._why = x.why || T.qaFailed; } }
   t.unread = !QA_OPEN.has(id) && !!x.a;
+  stir();
   const box = QA_BOX.get(id); if (box) delete box.dataset.key;
   qaBox(id); qaCard(id); qaAllSync();
   if (box && box._why) { const f = box.querySelector(".qa-form"); let w = f.querySelector(".qa-end"); if (!w) { w = document.createElement("div"); w.className = "qa-end bad"; w.setAttribute("role", "alert"); f.appendChild(w); } w.textContent = box._why; box._why = ""; }
@@ -4297,7 +4339,7 @@ ol.todo .stub .links > button.qa-chip.qa-chip[aria-expanded="true"]:hover { back
 ol.todo .stub .links > button.qa-chip:focus-visible { outline: 2px solid var(--on-solid); outline-offset: 2px; }
 /* A mark at the corner: it breathes while an answer is on its way, and stands in the page's yellow once one has come. */
 ol.todo .stub .links > button.qa-chip:is(.wait, .new)::before { content: ""; position: absolute; z-index: 1; top: -4px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--on-solid); box-shadow: 0 0 0 2px var(--check); }
-ol.todo .stub .links > button.qa-chip.wait::before { animation: qa-breathe 900ms ease-in-out infinite alternate; }
+ol.todo .stub .links > button.qa-chip.wait::before { animation: qa-breathe 900ms ease-in-out var(--ever) alternate; }
 ol.todo .stub .links > button.qa-chip.wait[aria-expanded="true"]::before { background: var(--check); box-shadow: 0 0 0 2px var(--on-solid); }
 ol.todo .stub .links > button.qa-chip.new::before { background: var(--clay); box-shadow: 0 0 0 2px var(--on-solid); }
 @keyframes qa-breathe { from { opacity: .2; transform: scale(.75); } to { opacity: 1; transform: none; } } @keyframes qa-blink { 50% { opacity: .3; } }
@@ -4327,7 +4369,7 @@ details[data-o="1"] > summary.qa-q::before { transform: rotate(45deg); margin-to
 details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); font-weight: 400; }
 .qa-a { min-width: 0; padding: 0 0 12px 22px; } .qa-txt { white-space: pre-wrap; overflow-wrap: anywhere; } .qa-txt code { font: 400 .92em/1.4 var(--mono); padding: 0 3px; background: #ffffff14; border-radius: 3px; }
 .qa-now { display: flex; gap: 8px; align-items: center; font: 400 13px/1.5 var(--sans); color: var(--text-3); } .qa-now span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.qa-now i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--check); animation: qa-blink 1.1s steps(2, end) infinite; }
+.qa-now i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--check); animation: qa-blink 1.1s steps(2, end) var(--ever); }
 .qa-note { display: grid; gap: 2px; font: 400 13px/1.5 var(--sans); color: var(--text-3); }
 .qa-end { font: 400 13px/1.5 var(--sans); color: var(--text-3); margin-top: 2px; } .qa-end.bad { color: var(--bad); }
 /* A sentence the talk worded for the ticket's own field: one press puts it there, and the developer sends it as their word. */

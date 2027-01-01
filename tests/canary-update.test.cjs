@@ -408,7 +408,7 @@ test("the mark outlives one reading of live.js without the version, and leaves w
 test("the notice's labels are in both locales, and its motion stops for who asked for less", () => {
   const html = preview("templates", "dashboard.html");
   for (const k of ["upNew", "upAsked", "upHead", "upBody", "upGo", "upAskedNote", "upChat", "upGone"]) assert.strictEqual(html.split(` ${k}:`).length - 1, 2, `${k} in ko and en`);
-  assert.match(html, /\.up-b i::after \{[^}]*animation: wn-ping 2\.4s var\(--ease\) infinite; \}/, "the mark of a version that waits moves");
+  assert.match(html, /\.up-b i::after \{[^}]*animation: wn-ping 2\.4s var\(--ease\) var\(--ever\); \}/, "the mark of a version that waits moves");
   assert.match(html, /\.up-b\.asked i::after, \.up-b\.go i::after, \.up-b\.warn i::after, \.up-b\.fail i::after \{ content: none; \}/, "and rests once the update is asked for, in every state after that");
   const [, less] = html.match(/@media \(prefers-reduced-motion: reduce\) \{ ([^{]*) \{ animation: none !important; \}/);
   assert.ok(less.split(", ").includes(".up-b i::after"), less);

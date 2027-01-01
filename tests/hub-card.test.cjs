@@ -816,8 +816,8 @@ test("what state.js and live.js say is text on the card, the list and the summar
   assert.deepEqual([page.includes("<img"), count(list, safe), count(sum, safe)], [false, 6, 2], "the rows' id, title, state, sentence and ext, and never the tool; the summary's line and time");
   const css = fs.readFileSync(PAGE, "utf8").match(/<style>([\s\S]*?)<\/style>/)[1], moves = css.match(/\n@media \(prefers-reduced-motion: no-preference\) \{\n[\s\S]*?\n\}\n/)[0];
   // The HUB sends a wave, each filled place answers as it arrives, and the HUB takes the answers in; waiting, it breathes; late, it blinks and the answers knock.
-  for (const [state, name] of [["working .mk .wv", "mk-wave 2.8s"], ["working .mk .nd.on", "mk-hit 2.8s linear infinite"], ["working .mk .ans", "mk-answer 2.8s linear infinite"], ["working .mk:has(.ans) .cr", "mk-take 2.8s linear infinite"], ["working .mk .turn", "mk-turn 22s linear infinite"],
-    ["waiting .mk .cr", "mk-breathe 5s ease-in-out infinite"], ["late .mk .cr", "mk-blink 1.6s"], ["late .mk .ans", "mk-knock 2.6s"]]) assert.ok(moves.includes(`.s-${state} { `) && moves.includes(`animation: ${name}`), name);
+  for (const [state, name] of [["working .mk .wv", "mk-wave 2.8s"], ["working .mk .nd.on", "mk-hit 2.8s linear var(--ever)"], ["working .mk .ans", "mk-answer 2.8s linear var(--ever)"], ["working .mk:has(.ans) .cr", "mk-take 2.8s linear var(--ever)"], ["working .mk .turn", "mk-turn 22s linear var(--ever)"],
+    ["waiting .mk .cr", "mk-breathe 5s ease-in-out var(--ever)"], ["late .mk .cr", "mk-blink 1.6s"], ["late .mk .ans", "mk-knock 2.6s"]]) assert.ok(moves.includes(`.s-${state} { `) && moves.includes(`animation: ${name}`), name);
   assert.doesNotMatch(css.replace(moves, ""), /mk-(wave|hit|answer|take|turn|busy|knock|breathe|blink)|\.(opens|tk|hb|mk|tree|wn-(?!dot)[a-z]+)[^{}\n]*\{[^}]*(transition|animation)/, "only in the block for who did not");
 });
 

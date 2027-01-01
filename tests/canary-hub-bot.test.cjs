@@ -286,6 +286,27 @@ test("it does nothing behind another tab, for who asked for less motion, or once
   assert.deepStrictEqual([calm.bot.className, calm.bot.style.transform], ["bot b-waiting a-look", "translate(4px, -6px)"]);
 });
 
+test("on a page that rests it ends what it does, then stands where it is in the pose the page draws, and lives on with the next input", async () => {
+  for (const hub of [CANARY, "skills/hub"]) {
+    const d = await draw(state(ITEMS), hubIs("waiting"), { room: ROOM, hub });
+    assert.strictEqual(d.run("typeof settle"), "function", "the page can come to rest");
+    const rest = on => { d.run(`stirred = ${on ? 0 : "Date.now()"}; ${on ? "settle()" : "stir()"}`); };
+    d.park(40, -6); d.dice(() => 0.5); d.run("botDo('hop')"); d.run("BOT.path = [[60, -6]]");
+    assert.match(d.bot.className, /\ba-hop\b/); rest(true);
+    assert.match(d.bot.className, /\ba-hop\b/, "not cut off in the air");
+    d.timers.pop().f(); assert.match(d.bot.className, /\bgo2?\b/, "nor on its way");
+    d.run("BOT.t0 -= 60000"); d.timers.pop().f();
+    assert.deepStrictEqual([d.bot.className, d.bot.style.transform, d.timers.length], ["bot b-waiting a-look rest", "translate(60px, -6px)", 0], "it stands, and no timer goes on");
+    d.bot.className = "bot b-waiting a-look"; d.run("botShow()");
+    assert.deepStrictEqual([d.bot.className, d.bot.style.transform, d.timers.length], ["bot b-waiting a-look rest", "translate(60px, -6px)", 0], "a redraw for an age finds it there");
+    rest(false); assert.ok(d.timers.length === 1 && !/\brest\b/.test(d.bot.className), "the next input");
+    // An act that lasts until the hub does something else has no end to wait for.
+    const s = await draw(state(ITEMS), hubIs("stalled"), { room: ROOM, hub }); while (s.timers.length) { s.run("BOT.t0 -= 60000"); s.timers.pop().f(); }
+    s.run("stirred = 0; settle()"); assert.strictEqual(s.bot.className, "bot b-stalled a-flip m-dizzy rest");
+    assert.match(page(hub), /\n\.bot\.rest, \.bot\.rest b, \.bot\.rest b::before, \.bot\.rest b::after,\n\.bot\.still, [^{]*\{ animation: none !important; \}/);
+  }
+});
+
 test("its movements only move, turn or fade a part, and none runs for who asked for less motion", () => {
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1], frames = [...css.matchAll(/@keyframes (bot-[\w-]+) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)];
   assert.ok(frames.length >= 12, "the mascot's keyframes");

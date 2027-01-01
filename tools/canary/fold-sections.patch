@@ -1,5 +1,5 @@
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index a2f9990..66010e2 100644
+index 7570f60..d649806 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -17,6 +17,28 @@ const VIEW = { key: "vera-view", first: { motion: "high", view: "m" }, all: { mo
@@ -31,7 +31,7 @@ index a2f9990..66010e2 100644
  </script>
  <style>
  :root {
-@@ -1022,6 +1044,22 @@ const SUM = {}; // the lanes of the work flow the developer summarized, by name:
+@@ -1016,6 +1038,22 @@ const SUM = {}; // the lanes of the work flow the developer summarized, by name:
  let FLOW = []; // the lanes the work flow drew last, which a summary button names by its place
  // The display settings as they stand on <html> (VIEW, in the head of the page): how much moves, and the view. At a glance (view "s") a lane starts summarized.
  const chosen = k => document.documentElement?.dataset?.[k], summed = l => SUM[l.name] ?? chosen("view") === "s";
@@ -54,7 +54,7 @@ index a2f9990..66010e2 100644
  let lastBeat = "";
  // Something to read while there is no to-do, under the card that says so while the hub works on: on a Korean page the newest stories of
  // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
-@@ -1208,7 +1246,9 @@ const L10N = {
+@@ -1202,7 +1240,9 @@ const L10N = {
      toTop: "맨 위로",
      view: { name: "화면 설정", first: "기본값으로", still: "시스템에서 움직임을 줄이도록 설정했습니다. 그동안에는 아무것도 움직이지 않습니다.", next: p => `다음: ${p}`, all: "모두 끝났습니다", unsure: "잘 모르겠음",
        motion: ["움직임", { high: ["많이", "상태 아이콘과 진행 표시가 모두 움직입니다."], mid: ["조금", "내 차례인 항목과 마스코트만 움직입니다."], off: ["없음", "아무것도 움직이지 않습니다. 가장 가볍습니다."] }],
@@ -65,7 +65,7 @@ index a2f9990..66010e2 100644
      phases: ["테스트 실패 확인", "구현 통과", "전체 검증", "독립 리뷰 통과", "워크스루 승인", "PR 열림", "CI 통과", "병합"],
      st: { todo: "대기", active: "작업 중", walk: "워크스루 대기", pr: "PR 열림·CI", review: "리뷰 중", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
      badge: { todo: "대기", hold: "보류", active: "작업중", hub: "허브진행", review: "리뷰중", pr: "PR열림", walk: "워크스루", sent: "승인보냄", merge: "병합대기", reread: "재확인", rereview: "재리뷰", input: "입력대기", ready: "병합준비", merged: "병합됨", blocked: "막힘" }, // on a card: at most four letters
-@@ -1297,7 +1337,9 @@ const L10N = {
+@@ -1291,7 +1331,9 @@ const L10N = {
      toTop: "Back to top",
      view: { name: "Display settings", first: "Reset", still: "Your system asks for less motion. While it does, nothing moves.", next: p => `Next: ${p}`, all: "All done", unsure: "Not sure",
        motion: ["Motion", { high: ["Full", "The signs of the states and the progress all move."], mid: ["Some", "Only what waits for you and the mascot move."], off: ["None", "Nothing moves. The lightest for your computer."] }],
@@ -76,9 +76,9 @@ index a2f9990..66010e2 100644
      phases: ["Test fails", "Code passes", "Full check", "Review passed", "Walkthrough OK", "PR open", "CI passed", "Merged"],
      st: { todo: "Waiting", active: "Working", walk: "Walkthrough waiting", pr: "PR open · CI", review: "In review", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
      badge: { todo: "Waiting", hold: "On hold", active: "Working", hub: "Hub goes on", review: "In review", pr: "PR open · CI", walk: "Walkthrough", sent: "Sent", merge: "Merge OK?", reread: "Read again", rereview: "Review again", input: "Needs input", ready: "Ready", merged: "Merged", blocked: "Blocked" },
-@@ -2534,7 +2576,8 @@ function render(still = false) { // still: nothing slides to its new place
-     flow: part("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M6.7 6H11q3 0 3 3t3 3", "i-draw") + part("M6.7 18H11q3 0 3-3", "i-draw") + part("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0", "i-peer"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
-     decision: part("M3 4h18v13H9l-5 4v-4H3z") + part("M7 10l3 3 6-6", "i-draw"), log: part("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0") + part("M12 12V6", "i-hand") + part("M12 12l4 2", "i-hand slow"),
+@@ -2529,7 +2571,8 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
+     flow: part("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + part("M6.7 6H11q3 0 3 3t3 3") + part("M6.7 18H11q3 0 3-3") + part("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), check: '<rect class="i-cell" x="3" y="5" width="6" height="7"/>' + part("M3 5h18v14H3z M9 5v14m6-14v14M3 12h18"),
+     decision: part("M3 4h18v13H9l-5 4v-4H3z") + part("M7 10l3 3 6-6"), log: part("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0") + part("M12 12V6") + part("M12 12l4 2"),
    };
 -  const sec = (icon, title, body, id, full = title) => `<section class="sec"${id ? ` id="${id}"` : ""} aria-label="${full}"><div class="rail-h"><i></i><i></i><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${icons[icon]}</svg>${title}</h2></div><div class="sec-b">${body}</div></section>`;
 +  // `list`: what stands on the stub under its name and goes with it down the section.
@@ -86,7 +86,7 @@ index a2f9990..66010e2 100644
    // The project (or the repo) stands above the feature, so a feature named "<project> · <feature>" does not say it twice.
    // A hyphen or a slash cuts only with a space on both sides: "Vera-canary" and "auth/login" are names of their own.
    const CUT = /^(?:\s*[·:|–—]\s*|\s+[-\/]\s+)(?=\S)/;
-@@ -2627,8 +2670,39 @@ function render(still = false) { // still: nothing slides to its new place
+@@ -2622,8 +2665,39 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
    // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
    if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
    readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
@@ -127,7 +127,7 @@ index a2f9990..66010e2 100644
      // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
      : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
  
-@@ -2663,9 +2737,12 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+@@ -2667,9 +2741,12 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    drawLevel();
    clock();
    inPhase();
@@ -138,9 +138,9 @@ index a2f9990..66010e2 100644
    if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
 +  litTodo();
    selectBack(picked);
+   if (news) stir();
  }
- // At a glance, a wide page is two columns: the to-dos and the work flow at the left (data-col), the others at the right in their order. Its rows are 1px high, and each section is
-@@ -2690,6 +2767,90 @@ function columns() {
+@@ -2695,6 +2772,90 @@ function columns() {
    if (grown) grown.disconnect();
    for (const e of stack()) if (grown) grown.observe(e);
  }
@@ -231,7 +231,7 @@ index a2f9990..66010e2 100644
  // The page itself gives the focus, to a field too: that holds no redraw as a text being typed does, before a letter comes. The focus sets the time of the last letter (lastInput), which goes back to `since`.
  function giveFocus(e, caret, since = lastInput) {
    if (!e) return;
-@@ -2697,11 +2858,44 @@ function giveFocus(e, caret, since = lastInput) {
+@@ -2702,11 +2863,44 @@ function giveFocus(e, caret, since = lastInput) {
    lastInput = since;
    if (caret) e.setSelectionRange(...caret);
  }
@@ -276,7 +276,7 @@ index a2f9990..66010e2 100644
    if (e.matches(".kept-t")) return JSON.stringify(["kept", e.closest("li").dataset.row]);
    if (e.dataset.drop) return JSON.stringify(["drop", e.dataset.drop]); // also once the reason over it is gone
    const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
-@@ -2883,7 +3077,7 @@ function fitIds() {
+@@ -2896,7 +3090,7 @@ function fitIds() {
      b.style.fontSize = "";
      if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
    }
@@ -285,7 +285,7 @@ index a2f9990..66010e2 100644
      Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
      const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
      if (size < full) b.style.fontSize = Math.max(12, size) + "px";
-@@ -2898,7 +3092,7 @@ function placeMini() {
+@@ -2911,7 +3105,7 @@ function placeMini() {
    if (top && mini) mini.classList.toggle("on", BAR = top.getBoundingClientRect().bottom <= 0);
  }
  addEventListener("scroll", placeMini, { passive: true });
@@ -294,7 +294,7 @@ index a2f9990..66010e2 100644
  // The documents and the folded lists: what is open is the page's own, so it is not in state.js and ends with the tab.
  document.addEventListener("click", e => {
    const b = e.target && e.target.closest ? e.target.closest("button[data-open]") : null, key = b && b.dataset.open;
-@@ -3162,7 +3356,8 @@ async function sendAnswer(n, body, label, el, quick) {
+@@ -3176,7 +3370,8 @@ async function sendAnswer(n, body, label, el, quick) {
    if (SENT[a.key] && !why && !FAIL[a.key] && !lessMotion() && !quick) await new Promise(r => setTimeout(r, Math.max(0, SEND_MS - (performance.now() - from))));
    const { li } = sending;
    sending = null;
@@ -304,7 +304,7 @@ index a2f9990..66010e2 100644
    // The row shows an earlier change, perhaps because a text being typed held the redraw: read the files again, and draw in any case.
    if (why === "changed") {
      lastKey = ""; movedAt = Infinity;
-@@ -3991,6 +4186,47 @@ html[data-view="s"] {
+@@ -4043,6 +4238,47 @@ html[data-view="s"] {
  }
  </style>
  <style>
@@ -352,7 +352,7 @@ index a2f9990..66010e2 100644
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
-@@ -4066,18 +4302,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -4118,18 +4354,20 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    // What a view does to the page, drawn small: two columns of lines, a list beside its field, the question over them, large cards.
    const art = { s: [[1, 1, 21, 4], [1, 7, 21, 4], [1, 13, 21, 4], [1, 19, 21, 4], [25, 1, 14, 4], [25, 7, 14, 4], [25, 13, 14, 4], [25, 19, 14, 4]], m: [[4, 1, 19, 6], [25, 1, 11, 6], [4, 9, 19, 6], [25, 9, 11, 6], [4, 17, 19, 6], [25, 17, 11, 6]],
      r: [[4, 1, 32, 3], [4, 6, 19, 2.5], [4, 10, 19, 2.5], [25, 6, 11, 6.5], [4, 15, 32, 3], [4, 20, 19, 2.5], [25, 20, 11, 5]], l: [[4, 1, 32, 5], [4, 9, 15, 7], [21, 9, 15, 7], [4, 19, 32, 5]] };
@@ -378,7 +378,7 @@ index a2f9990..66010e2 100644
    };
    const place = () => {
      const b = button();
-@@ -4115,8 +4353,12 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -4167,8 +4405,12 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    // What another tab chose holds here too, from its event on. A page that got none, as one the browser had put to sleep, looks again once it is shown or has the focus. It keeps nothing in answer,
    // and only another view is drawn anew: what they write is in DRAFT, and the drawing gives the field its focus back.
    const follow = () => {
@@ -393,7 +393,7 @@ index a2f9990..66010e2 100644
    };
    for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, follow);
    document.addEventListener("visibilitychange", follow);
-@@ -4124,8 +4366,10 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+@@ -4176,8 +4418,10 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
      const b = e.target.closest("button"), { k, v } = b?.dataset || {};
      if (!b) return;
      follow(); // a choice is made beside what is kept by now
