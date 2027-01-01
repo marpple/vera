@@ -1149,8 +1149,9 @@ function drawNav() {
   nav.hidden = false;
   fill(nav, `<div class="pgb">${paged() ? `<a class="home" href="dashboard.html" title="${T.home}" aria-label="${T.home}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v7H4zM14 4h6v4h-6zM14 12h6v8h-6zM4 15h6v5H4z"/></svg><span>${T.home}</span></a><button data-go="-1" aria-label="${T.pgPrev}">←<span>${T.pgPrev}</span></button><div id="pgw"></div><button class="main" data-go="1" aria-label="${T.pgNext}"><span>${T.pgNext}</span>→</button>` : ""}${formButton()}</div>`);
   if (paged()) {
-    const k = L.findIndex(x => x.key === page);
-    fill(document.getElementById("pgw"), `<h2 id="pgName" tabindex="-1">${L[k].name} <small>${T.pgOf(k + 1, L.length)}</small></h2><div class="pgm" role="group" aria-label="${T.pgs}">${L.map((x, n) => { const done = READ.has(readKey(x.key)), says = esc(x.name + (x.title ? ": " + String(x.title).replaceAll("`", "") : "") + (done ? " · " + T.pgRead : "")); return `<button data-to="${x.key}"${done ? ' class="rd"' : ""}${n === k ? ' aria-current="page"' : ""} title="${says}" aria-label="${says}"></button>`; }).join("")}</div>`);
+    const k = L.findIndex(x => x.key === page), box = document.getElementById("pgw"), had = document.activeElement, held = box.contains?.(had) && (had.dataset.to ? `[data-to="${had.dataset.to}"]` : "#pgName");
+    fill(box, `<h2 id="pgName" tabindex="-1">${L[k].name} <small>${T.pgOf(k + 1, L.length)}</small></h2><div class="pgm" role="group" aria-label="${T.pgs}">${L.map((x, n) => { const done = READ.has(readKey(x.key)), says = esc(x.name + (x.title ? ": " + String(x.title).replaceAll("`", "") : "") + (done ? " · " + T.pgRead : "")); return `<button data-to="${x.key}"${done ? ' class="rd"' : ""}${n === k ? ' aria-current="page"' : ""} title="${says}" aria-label="${says}"></button>`; }).join("")}</div>`);
+    if (held && !box.contains(document.activeElement)) box.querySelector(held)?.focus({ preventScroll: true }); // the count changed, as with a first answer
     nav.querySelector('[data-go="-1"]').disabled = !k; nav.querySelector('[data-go="1"]').disabled = k === L.length - 1;
   }
   sizeNav();
@@ -1610,7 +1611,10 @@ function showCode(path, from, to, pickLine) {
   pick = pickLine ? { key: path, line: pickLine } : null;
 }
 function toCode(path) {
-  if (paged()) app.querySelectorAll("[data-off] :is(.r.pick, .r.lit)").forEach(r => r.classList.remove("pick", "lit")); // two chapters may hold one line: the page that is open shows it
+  if (paged()) { // two chapters may hold one line, and every chapter is open: only what the open page shows is meant, and for a line it does not show, the file
+    app.querySelectorAll("[data-off] :is(.r.pick, .r.lit)").forEach(r => r.classList.remove("pick", "lit"));
+    if (page === "files" && !app.querySelector("#b4 .r.pick, #b4 .r.lit")) return [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path)?.scrollIntoView({ block: "start" });
+  }
   const row = app.querySelector("#b4 .r.pick, #b4 .r.lit"), box = row || app.querySelector(`#b4 .ch.open`) || [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path);
   box?.scrollIntoView({ block: row ? "center" : "start" });
   row?.querySelector("button")?.focus({ preventScroll: true });
@@ -1632,7 +1636,7 @@ function navigateToStep(moved) { // moved: in a page that was open already
   render();
   if (paged() && moved) toHead();
   if (own && !paged()) return (own === "files" ? app.querySelector("#b4 .bar") : document.getElementById("ch" + cur))?.scrollIntoView({ block: "start" });
-  if (!app.querySelector || !sec || paged() && !path && !guards) return;
+  if (!app.querySelector || !sec || paged() && !path && !guards && L.find(x => x.key === page).secs[0] === sec) return; // the first section of a page is its top
   if (path && line) return toCode(path);
   (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : guards && document.getElementById("risks") || document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
 }

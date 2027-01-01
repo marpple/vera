@@ -31,7 +31,7 @@ function setup() {
   const nth = (n, off) => { let k = 0; app.innerHTML = app.innerHTML.replace(/( data-p="[^"]*")( data-off)?/g, (all, p) => k++ === n ? p + (off ? " data-off" : "") : all); };
   app.getBoundingClientRect = () => ({ top: 60 });
   app.querySelectorAll = q => q === "[data-p]" ? [...app.innerHTML.matchAll(/ data-p="([^"]*)"/g)].map((m, n) => ({ dataset: { p: m[1] }, toggleAttribute: (k, on) => nth(n, on) })) : q === ".fi" ? [...app.innerHTML.matchAll(/ data-file="([^"]*)"/g)].map(m => thing("file " + m[1], { dataset: { file: m[1] } })) : [];
-  app.querySelector = q => q.includes(".r.pick") && / (?:pick|lit)[" ]/.test(app.innerHTML) ? thing("the line") : null;
+  app.querySelector = q => q.includes(".r.pick") && / (?:pick|lit)[" ]/.test(app.innerHTML) ? thing("the line") : q.includes(".ch.open") && /<li class="ch open/.test(app.innerHTML) ? thing("the first open chapter") : null;
   const body = k => ({ querySelectorAll: () => [], set innerHTML(v) { const html = app.innerHTML, from = html.indexOf(` id="${k}">`) + k.length + 6; app.innerHTML = html.slice(0, from) + v + html.slice(html.indexOf("</div></section>", from)); } }); // a section drawn again
   document.getElementById = k => own(k) || (/^b\d$/.test(k) && app.innerHTML.includes(` id="${k}"`) ? body(k) : null) || (app.innerHTML.includes(` id="${k}"`) || k === "pgName" ? thing("#" + k, { classList: { toggle() {}, contains: () => false }, querySelectorAll: () => [] }) : null);
   const say = how => (state, title, url) => { log.urls.push(how + " " + url); location.hash = url; };
@@ -108,12 +108,18 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
 
   t("each address of today opens the page that holds its target and brings the target into view", async () => {
     for (const [hash, page, target] of [["", "1"], ["#1", "1"], ["#2", "s3"], ["#3", "s3"], ["#4", "c1"], ["#5", "s2"], ["#6", "s5"], ["#7", "s6"], ["#s1", "s1"], ["#s2", "s2"], ["#s3", "s3"], ["#s4", "c1"], ["#s5", "s5"], ["#s6", "s6"],
-      ["#risks", "s5", "#risks"], ["#3:0:2", "c1", "the line"], ["#3:1:5", "c2", "the line"], ["#4:1:4", "c2", "the line"], ["#4:2:3", "files", "the line"], ["#4:1:0", "files", "file b.js"], ["#c2", "c2"], ["#files", "files"]]) {
+      ["#risks", "s5", "#risks"], ["#3:0:2", "c1", "the line"], ["#3:1:5", "c2", "the line"], ["#4:1:4", "c2", "the line"], ["#4:2:3", "files", "the line"], ["#4:1:0", "files", "file b.js"], ["#4:2:99", "files", "file c.js"], ["#c2", "c2"], ["#files", "files"]]) {
       const p = await at({ hash });
       assert.deepEqual([p.now(), [...p.log.shown].slice(0, 1)], [page, target ? [target] : []], hash);
       const q = await at({ hash: "#s5" });
       q.ctx.location.hash = hash; q.tell("hashchange");
       assert.deepEqual([q.now(), [...q.log.shown].slice(0, 1)], [page, target ? [target] : []], `${hash} in an open page`);
+    }
+    const bare = { ...FULL, flow: [], edges: [], map: {}, review: [], risks: [], followups: [], qa: [] };
+    for (const [hash, page, target] of [["#s2", "s2"], ["#s3", "s2", "#s3"], ["#3", "s2", "#s3"], ["#s4", "c1"], ["#s5", "files", "#s5"], ["#6", "files", "#s5"], ["#s6", "files", "#s6"], ["#7", "files", "#s6"]]) {
+      const p = await at({ hash, round: bare }), q = await at({ round: bare });
+      q.ctx.location.hash = hash; q.tell("hashchange");
+      for (const x of [p, q]) assert.deepEqual([x.now(), [...x.log.shown]], [page, target ? [target] : []], `${hash}, a section at the foot of another page`);
     }
     assert.equal((await at({ hash: "#s4", chapters: [0] })).now(), "c2", "the guide opens at the first chapter that is not read");
     const p = await at({ hash: "#s3" });
@@ -187,6 +193,19 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
       p.ctx.document.activeElement = had; p.ctx.box.contains = e => e === had;
       p.run('document.getElementById = () => next; typeof keepFocus === "function" && keepFocus(box, () => { document.activeElement = null; })');
       assert.deepEqual([had.focused, next.focused], [0, says], after);
+    }
+  });
+
+  t("a first answer that adds a page leaves the focus on the page's name, or on the mark that had it", async () => {
+    for (const [dataset, back] of [[{}, "#pgName"], [{ to: "s5" }, '[data-to="s5"]'], [null, undefined]]) {
+      const p = await at({ hash: "#files", round: { ...FULL, qa: [] } }), had = dataset && { dataset }, asked = [];
+      p.key("ArrowRight"); assert.equal(p.now(), "s5");
+      const was = p.head(); // an element is in the bar until it is written anew
+      Object.assign(p.parts.pgw, { contains: e => !!e && e === had && p.head() === was, querySelector: q => ({ focus: () => asked.push(q) }) });
+      p.ctx.document.activeElement = had;
+      p.run('D.qa = [{ q: "Now?", a: "Yes.", refs: [] }]; render()');
+      assert.match(p.head(), lang === "ko" ? /전체 9쪽 중 8쪽/ : /Page 8 of 9/);
+      assert.equal(asked.at(-1), back);
     }
   });
 

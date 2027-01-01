@@ -12,7 +12,7 @@ index 750ffdc..5d6ac53 100644
  ```js
  /* <hub>/walkthroughs/<item-id>-w<n>.js. The page runs this file as a script, so it must be plain data: exactly
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index a31d40f..54d1041 100644
+index a31d40f..d4221d6 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -226,6 +226,21 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
@@ -90,7 +90,7 @@ index a31d40f..54d1041 100644
    if (merged) return line(`${prLink(i)} ${T.mergedDot}`); // merged on GitHub while its round waited
    if (hubApproves()) return line(open ? `${T.hubReviewPr} ${prLink(i)}` : gone + T.hubReview);
    if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${open ? (inbox?.ready ? T.readAskPr : T.prOpen)(prLink(i)) : gone + (inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet)}`, true);
-@@ -1042,11 +1064,97 @@ const guideCode = (f, n) => DIFF && sameHead(DIFF) ? arr(DIFF.code).find(c => c.
+@@ -1042,11 +1064,98 @@ const guideCode = (f, n) => DIFF && sameHead(DIFF) ? arr(DIFF.code).find(c => c.
  const chapters = () => arr(D.guide).length ? arr(D.guide).map(c => ({ title: c.title, text: c.text, parts: arr(c.parts).filter(p => p && p.file && Number(p.from) > 0).map(p => ({ file: p.file, code: guideCode(p.file, Number(p.from)), from: Number(p.from), to: Math.min(Math.max(Number(p.from), Number(p.to) || 0), Number(p.from) + 199), points: arr(p.notes).filter(n => n && Number(n.line) > 0 && n.text).map(n => [Number(n.line), n.text]) })) })) : arr(D.flow).filter(f => f.file && f.code).map(f => ({ title: f.title, text: f.note || "", parts: [{ file: f.file, from: Number(f.line), to: Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length - 1, code: f.code, points: [] }] }));
  const READ_KEY = "vera-read-" + location.pathname + "#" + id; // two hubs on one machine may have an item of the same name
  let READ = new Set(); try { READ = new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]")); } catch {}
@@ -129,8 +129,9 @@ index a31d40f..54d1041 100644
 +  nav.hidden = false;
 +  fill(nav, `<div class="pgb">${paged() ? `<a class="home" href="dashboard.html" title="${T.home}" aria-label="${T.home}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v7H4zM14 4h6v4h-6zM14 12h6v8h-6zM4 15h6v5H4z"/></svg><span>${T.home}</span></a><button data-go="-1" aria-label="${T.pgPrev}">←<span>${T.pgPrev}</span></button><div id="pgw"></div><button class="main" data-go="1" aria-label="${T.pgNext}"><span>${T.pgNext}</span>→</button>` : ""}${formButton()}</div>`);
 +  if (paged()) {
-+    const k = L.findIndex(x => x.key === page);
-+    fill(document.getElementById("pgw"), `<h2 id="pgName" tabindex="-1">${L[k].name} <small>${T.pgOf(k + 1, L.length)}</small></h2><div class="pgm" role="group" aria-label="${T.pgs}">${L.map((x, n) => { const done = READ.has(readKey(x.key)), says = esc(x.name + (x.title ? ": " + String(x.title).replaceAll("`", "") : "") + (done ? " · " + T.pgRead : "")); return `<button data-to="${x.key}"${done ? ' class="rd"' : ""}${n === k ? ' aria-current="page"' : ""} title="${says}" aria-label="${says}"></button>`; }).join("")}</div>`);
++    const k = L.findIndex(x => x.key === page), box = document.getElementById("pgw"), had = document.activeElement, held = box.contains?.(had) && (had.dataset.to ? `[data-to="${had.dataset.to}"]` : "#pgName");
++    fill(box, `<h2 id="pgName" tabindex="-1">${L[k].name} <small>${T.pgOf(k + 1, L.length)}</small></h2><div class="pgm" role="group" aria-label="${T.pgs}">${L.map((x, n) => { const done = READ.has(readKey(x.key)), says = esc(x.name + (x.title ? ": " + String(x.title).replaceAll("`", "") : "") + (done ? " · " + T.pgRead : "")); return `<button data-to="${x.key}"${done ? ' class="rd"' : ""}${n === k ? ' aria-current="page"' : ""} title="${says}" aria-label="${says}"></button>`; }).join("")}</div>`);
++    if (held && !box.contains(document.activeElement)) box.querySelector(held)?.focus({ preventScroll: true }); // the count changed, as with a first answer
 +    nav.querySelector('[data-go="-1"]').disabled = !k; nav.querySelector('[data-go="1"]').disabled = k === L.length - 1;
 +  }
 +  sizeNav();
@@ -189,7 +190,7 @@ index a31d40f..54d1041 100644
  }
  function fileItem(f, told) {
    const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
-@@ -1071,10 +1179,10 @@ function fileRows(files, told) {
+@@ -1071,10 +1180,10 @@ function fileRows(files, told) {
  }
  function secGuide() {
    const files = arr(D.files), data = arr(D.data), design = arr(D.design), cs = chapters(), o = openCh(cs), told = f => cs.some(c => c.parts.some(p => p.file === f.path)), read = cs.filter((_, k) => READ.has(k)).length;
@@ -204,7 +205,7 @@ index a31d40f..54d1041 100644
  }
  function secReview() {
    const rs = verdicts().reverse(), of = (r, state) => r.findings.filter(f => f.state === state).length, later = r => r.findings.filter(f => f.state === "kept" && !onPage(f)).length, count = r => T.left(r.findings.length, of(r, "fixed")) + (of(r, "again") ? ` · ${T.againN(of(r, "again"))}` : "") + (later(r) ? ` · ${T.keptN(later(r))}` : "") + (of(r, "kept") - later(r) ? ` · ${T.docNoteN(of(r, "kept") - later(r))}` : "") + (of(r, "old") ? ` · ${T.oldN(of(r, "old"))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
-@@ -1108,7 +1216,7 @@ function secQa() {
+@@ -1108,7 +1217,7 @@ function secQa() {
  function includesLine(f, line) {
    return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 && line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
  }
@@ -213,7 +214,7 @@ index a31d40f..54d1041 100644
  const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
  const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
    mark("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M6.7 6H11q3 0 3 3t3 3", "i-draw") + mark("M6.7 18H11q3 0 3-3", "i-draw") + mark("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
-@@ -1118,7 +1226,7 @@ function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.er
+@@ -1118,7 +1227,7 @@ function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.er
  // What was open stays open when a part is drawn again: each fold is known by its section, its chapter or file, its label and its place among equals.
  // A fold that holds what the page is showing (data-hold) is open whatever it was.
  function folds(box) { const n = {}; return [...box.querySelectorAll("details")].map(d => { const own = d.closest(".ch, .fi"), t = [d.closest(".sec")?.id, own?.id || own?.dataset.file, d.querySelector("summary")?.textContent].join("|"); return [t + "#" + (n[t] = (n[t] || 0) + 1), d]; }); }
@@ -222,7 +223,7 @@ index a31d40f..54d1041 100644
  const SECS = [secFirst, secPromise, secFlow, secGuide, secReview, secQa];
  function repaint(n) { // one section again, so that a click neither moves the page nor restarts the rest
    const el = document.getElementById("b" + n); if (!el) return;
-@@ -1132,6 +1240,7 @@ const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefer
+@@ -1132,6 +1241,7 @@ const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefer
  let booted = false, shutT;
  // The first drawing of a round: the ticket comes down and the sections rise in turn.
  function boot() {
@@ -230,7 +231,7 @@ index a31d40f..54d1041 100644
    if (booted || lessMotion() || !app.classList) return;
    booted = true;
    app.querySelectorAll(".sec").forEach((e, k) => e.style.setProperty("--k", k));
-@@ -1216,8 +1325,8 @@ const acts = () => me()?.pr ? { ...T.actions, ...T.actionsPr } : T.actions;
+@@ -1216,8 +1326,8 @@ const acts = () => me()?.pr ? { ...T.actions, ...T.actionsPr } : T.actions;
  function updateDock() {
    if (!dock) return;
    dock.hidden = !inbox;
@@ -241,7 +242,7 @@ index a31d40f..54d1041 100644
    const btn = a => '<button data-review="'+a+'">'+t[a]+'</button>';
    const enabled = ["very-low","low","medium"].includes(inbox.level);
    // The merge approval of this item, when this page shows its latest round and the sync takes answers (as the dashboard's Merge button).
-@@ -1237,9 +1346,11 @@ function updateDock() {
+@@ -1237,9 +1347,11 @@ function updateDock() {
    const says = late ? t.late : merging ? t.mergeSent : stop ? stop : i && i.hold ? t.held + i.hold : inbox.approved ? t.approved : between ? t.between : canMerge && i.walkApproved && i.walkApproved !== id ? t.mergeChanged : "";
    const buttons = (enabled ? btn("ask")+btn("change") : "")+(inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "");
    dock.hidden = !(buttons || says || inbox.mail.length || last); // a bar with nothing to press and nothing to say is not drawn: the count of the reading alone is no reason for it
@@ -255,7 +256,7 @@ index a31d40f..54d1041 100644
    if (open && dock.querySelector(".mail")) dock.querySelector(".mail").open = true;
    foot();
  }
-@@ -1393,6 +1504,7 @@ function render() {
+@@ -1393,6 +1505,7 @@ function render() {
    T = S && Object.hasOwn(L10N, String(S.lang)) ? L10N[S.lang] : L10N.ko;
    document.documentElement.lang = T.lang;
    document.title = T.pageTitle;
@@ -263,7 +264,7 @@ index a31d40f..54d1041 100644
    if (!ID_RE.test(id)) { app.innerHTML = `<div class="warn">${T.badAddress}</div>`; return; }
    if (!D) { app.innerHTML = `<div class="warn">${T.noWalk(esc(id))}</div>`; return; }
    document.title = T.docTitle(D.item, D.round);
-@@ -1401,20 +1513,23 @@ function render() {
+@@ -1401,20 +1514,23 @@ function render() {
    const rounds = `<span class="rounds">${T.roundL}<b>${latest > 1 ? Array.from({ length: latest }, (_, k) => k + 1 === Number(D.round) ? `<u>${k + 1}</u>` : `<a href="walkthrough.html?w=${esc(D.item)}-w${k + 1}">${k + 1}</a>`).join("") : esc(D.round)}</b></span>`;
    const name = String(D.item), size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length)) / 16}rem` : "", kind = Object.hasOwn(T.kinds, String(D.kind)) ? T.kinds[D.kind] : "";
    if (dock && app.contains(dock)) app.after(dock);
@@ -292,15 +293,18 @@ index a31d40f..54d1041 100644
    try { const tops = SECS.map((_, k) => document.getElementById("s" + (k + 1)).getBoundingClientRect().top); return scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? SECS.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1); }
    catch { return -1; }
  }
-@@ -1445,6 +1560,7 @@ function showCode(path, from, to, pickLine) {
+@@ -1445,6 +1561,10 @@ function showCode(path, from, to, pickLine) {
    pick = pickLine ? { key: path, line: pickLine } : null;
  }
  function toCode(path) {
-+  if (paged()) app.querySelectorAll("[data-off] :is(.r.pick, .r.lit)").forEach(r => r.classList.remove("pick", "lit")); // two chapters may hold one line: the page that is open shows it
++  if (paged()) { // two chapters may hold one line, and every chapter is open: only what the open page shows is meant, and for a line it does not show, the file
++    app.querySelectorAll("[data-off] :is(.r.pick, .r.lit)").forEach(r => r.classList.remove("pick", "lit"));
++    if (page === "files" && !app.querySelector("#b4 .r.pick, #b4 .r.lit")) return [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path)?.scrollIntoView({ block: "start" });
++  }
    const row = app.querySelector("#b4 .r.pick, #b4 .r.lit"), box = row || app.querySelector(`#b4 .ch.open`) || [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path);
    box?.scrollIntoView({ block: row ? "center" : "start" });
    row?.querySelector("button")?.focus({ preventScroll: true });
-@@ -1454,14 +1570,19 @@ function toCode(path) {
+@@ -1454,14 +1574,19 @@ function toCode(path) {
  // that holds the step now. Step 1, the purpose, is the ticket at the top: #1, the link that opens the page, leaves it at its top and
  // scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
  const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
@@ -318,11 +322,11 @@ index a31d40f..54d1041 100644
 -  if (!app.querySelector || !sec) return;
 +  if (paged() && moved) toHead();
 +  if (own && !paged()) return (own === "files" ? app.querySelector("#b4 .bar") : document.getElementById("ch" + cur))?.scrollIntoView({ block: "start" });
-+  if (!app.querySelector || !sec || paged() && !path && !guards) return;
++  if (!app.querySelector || !sec || paged() && !path && !guards && L.find(x => x.key === page).secs[0] === sec) return; // the first section of a page is its top
    if (path && line) return toCode(path);
    (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : guards && document.getElementById("risks") || document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
  }
-@@ -1469,10 +1590,14 @@ function navigateToStep() {
+@@ -1469,10 +1594,14 @@ function navigateToStep() {
  const used = e => { if (byeT && !composer.contains(e.target)) shut(); };
  function clicked(e) {
    used(e);
@@ -338,7 +342,7 @@ index a31d40f..54d1041 100644
    if (d.read != null) { // read: this chapter closes and the next unread one opens
      const k = Number(d.read), n = chapters().length;
      if (READ.has(k)) { READ.delete(k); cur = k; } else { READ.add(k); const next = [...Array(n).keys()].find(j => j > k && !READ.has(j)) ?? [...Array(n).keys()].find(j => !READ.has(j)); cur = next ?? -1; }
-@@ -1486,7 +1611,7 @@ function clicked(e) {
+@@ -1486,7 +1615,7 @@ function clicked(e) {
      const f = d.k != null ? D.flow[Number(d.k)] : edgeAt(D.edges[Number(d.e)]); if (!f?.file) return;
      at = d.k != null ? { k: Number(d.k) } : { e: Number(d.e) };
      const from = Number(f.line) || 1, n = f.code ? String(f.code).replace(/\n$/, "").split("\n").length : 1;
@@ -347,7 +351,7 @@ index a31d40f..54d1041 100644
    }
    else if (d.f != null) { openFiles.has(d.f) ? openFiles.delete(d.f) : openFiles.add(d.f); repaint(4); focus(`[data-f="${CSS.escape(d.f)}"]`); }
    else if (d.split) { split = !split; try { localStorage.setItem("vera-diff", split ? "two" : "one"); } catch {} if (split && !openFiles.size && D.files?.[0]) { openFiles.add(D.files[0].path); reveal = D.files[0].path; } repaint(4); focus("[data-split]"); }
-@@ -1532,7 +1657,7 @@ async function tick() {
+@@ -1532,7 +1661,7 @@ async function tick() {
    if (navigate && D) { lastKey = key; navigateToStep(); }
    else if (key !== lastKey) { lastKey = key; render(); }
  }
