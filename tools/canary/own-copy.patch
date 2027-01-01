@@ -104,10 +104,10 @@ index 62b6f64..b5ab9d1 100644
 +module.exports = { parse, newer, ownVersion, commands, latest, URL_DEFAULT, ROOT: PLUGIN_ROOT, ORIGIN };
 diff --git a/skills/hub/scripts/owncopy.cjs b/skills/hub/scripts/owncopy.cjs
 new file mode 100644
-index 0000000..10566a9
+index 0000000..598edbb
 --- /dev/null
 +++ b/skills/hub/scripts/owncopy.cjs
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,212 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Gives a hub a copy of this skill of its own, which no client's update takes away (references/own-copy.md), and removes the copies no hub uses.
@@ -145,7 +145,8 @@ index 0000000..10566a9
 +const PLUGIN = "vera@mco", SKILL = path.join(__dirname, ".."), START_MS = 3 * 24 * 60 * 60 * 1000;
 +const PLACE = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), PLUGIN.split("@")[0]);
 +const NAME = /^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/, MARK = /^\.used-(.+)-[0-9a-f]{12}$/, CUT = /^\.(new|old)-(\d+)-[0-9a-f]{12}(?:-(\d+\.\d+\.\d+(?:-[0-9a-f]{8})?))?$/;
-+const sha = data => createHash("sha256").update(data).digest("hex"), real = p => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
++const sha = data => createHash("sha256").update(data).digest("hex"), real = (p, of = fs.realpathSync) => { try { return of(p); } catch { return path.resolve(p); } };
++const onDisk = hub => real(hub, fs.realpathSync.native); // in the letter case of the disk; a root stays as its client names it, for the turn line
 +const list = dir => { try { return fs.readdirSync(dir).sort(); } catch (e) { if (/^(ENOENT|ENOTDIR)$/.test(e.code)) return []; throw e; } }; // it throws in doubt
 +const json = file => { try { return Object(JSON.parse(fs.readFileSync(file, "utf8"))); } catch { return {}; } };
 +const own = (...name) => path.join(PLACE, [...name.slice(0, 2), randomBytes(6).toString("hex"), ...name.slice(2)].join("-"));
@@ -300,7 +301,7 @@ index 0000000..10566a9
 +  const s = open(hub, false);
 +  if (!s) return say(2, `refused: ${hub} holds no open hub`);
 +  for (const name of new Set(s.names)) if (isFolder(path.join(PLACE, name))) {
-+    use(name, { hub: real(hub) });
++    use(name, { hub: onDisk(hub) });
 +    for (const f of marks(name)) { const m = json(f); if (TERM && !m.hub && m.term === TERM) fs.rmSync(f, { force: true }); }
 +  }
 +  if (s.skill && !there(s.skill)) return say(2, `refused: its state.js names ${s.skill}, which is not there`);
@@ -309,7 +310,7 @@ index 0000000..10566a9
 +function close(hub) {
 +  const s = open(hub, true);
 +  if (!s) return say(2, `refused: ${hub} holds no closed hub`);
-+  for (const f of marks()) if (json(f).hub === real(hub)) fs.rmSync(f, { force: true });
++  for (const f of marks()) if (json(f).hub === onDisk(hub)) fs.rmSync(f, { force: true });
 +  const lines = sweep().map(dir => `gone: ${dir}`);
 +  if (s.skill && there(s.skill)) lines.push(`stays: ${s.skill}: another hub uses it, or a session that starts one`);
 +  if (!there(SKILL)) lines.push(client() ? `folder: ${client()}` : "folder: none, no client holds this skill any more");

@@ -169,9 +169,12 @@ for (const { name, root } of copies(FEATURE)) {
     assert.match((await l.start(NEW, { VERA_SKILLS_DIR: l.at("none") }, text)).out, /^client: .*\nread: .*0\.1\.1\/skills\/hub\/SKILL\.md /, "without a copy too");
   });
 
-  for (const client of ["claude", "codex"]) test(`${name}: each script that looks at its own folder says the same from the copy as from the folder of ${client}`, async t => {
-    const l = lab(t, root, { client, small: false }), both = [l.skill(OLD), l.copy(OLD)], said = {};
-    await l.start();
+  for (const [client, home, how] of [["claude", "home", ""], ["codex", "home", ""], ["claude", "HOME", ", named in another letter case"]]) test(`${name}: each script that looks at its own folder says the same from the copy as from the folder of ${client}${how}`, async t => {
+    const l = lab(t, root, { client, small: false }), both = [l.skill(OLD).replace(l.at("home"), l.at(home)), l.copy(OLD)], said = {};
+    if (!fs.existsSync(both[0])) return t.skip("this disk tells letter cases apart");
+    const list = l.at("home/plugins/installed_plugins.json"); // the client writes its folder as it was given
+    if (how) { fs.writeFileSync(list, fs.readFileSync(list, "utf8").replaceAll(l.at("home"), l.at(home))); const run = l.node; l.node = (args, more, cwd) => run(args, { CLAUDE_CONFIG_DIR: l.at(home), ...more }, cwd); }
+    await l.node([path.join(both[0], "scripts/owncopy.cjs"), both[0]]);
     const all = [["latest.cjs"], ["updatefirst.cjs", l.at("ws/app/_hub")], ["doctor.cjs"], ["protocolhash.cjs"], ["preflight.cjs"]].filter(([f]) => fs.existsSync(path.join(l.skill(OLD), "scripts", f)));
     for (const [f, ...args] of all) {
       const [theirs, ours] = [await l.node([path.join(both[0], "scripts", f), ...args]), await l.node([path.join(both[1], "scripts", f), ...args])];
@@ -263,7 +266,10 @@ for (const { name, root } of copies(FEATURE)) {
   test(`${name}: a hub folder that cannot be read, or whose place is gone with it, holds its copy; one that is surely deleted does not`, async t => {
     const l = lab(t, root), hub = l.hub("far", OLD, {}, l.at("disk/work/far"));
     await l.start(), l.install(NEW), await l.node([path.join(l.copy(OLD), "scripts/owncopy.cjs"), "--named", path.join(path.dirname(hub), fs.existsSync(path.join(path.dirname(hub), "FAR")) ? "FAR" : "far")]);
-    await l.start(NEW), assert.deepEqual(l.there(), [OLD, NEW], "noted in another letter case");
+    const mark = path.join(l.place, fs.readdirSync(l.place).find(n => n.startsWith(".used-"))), text = fs.readFileSync(mark, "utf8");
+    assert.equal(JSON.parse(text).hub, hub, "noted as the disk writes it");
+    if (fs.existsSync(path.join(path.dirname(hub), "FAR"))) fs.writeFileSync(mark, text.replace('/far"', '/FAR"')); // and read in any letter case
+    await l.start(NEW), assert.deepEqual(l.there(), [OLD, NEW], "in another letter case");
     for (const [what, off, on] of [["no right", () => fs.chmodSync(hub, 0), () => fs.chmodSync(hub, 0o755)], ["no disk", () => fs.renameSync(l.at("disk"), l.at("off")), () => fs.renameSync(l.at("off"), l.at("disk"))]]) {
       off(), await l.start(NEW);
       assert.deepEqual(l.there(), [OLD, NEW], what), on();
