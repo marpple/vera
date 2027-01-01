@@ -1,9 +1,9 @@
 diff --git a/skills/hub/pages/closing.html b/skills/hub/pages/closing.html
 new file mode 100644
-index 0000000..5e6807d
+index 0000000..a7b1cf8
 --- /dev/null
 +++ b/skills/hub/pages/closing.html
-@@ -0,0 +1,400 @@
+@@ -0,0 +1,402 @@
 +<!doctype html>
 +<html lang="en" data-phase="close">
 +<head>
@@ -117,7 +117,7 @@ index 0000000..5e6807d
 +    other: "병합하지 않은 것", held: n => `리뷰 지적 ${n}건은 reviews/에 있습니다.`, alone: ["묻지 않고 정한 것", "이유와 함께 적었습니다"], aside: item => `${item} 리뷰의 지적을 받아들이지 않았습니다:`, stall: ["진행 중에 멈춘 일", "막대는 전체 시간에서 차지한 비율입니다"], whole: "전체", share: n => `전체 시간의 ${n}%`,
 +    settled: "더 할 일이 없는 지적", count: (all, done, gone) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, ${done === all ? "모두" : `그중 ${done}건은`} 더 할 일이 없습니다.${gone ? ` 진행 중에 끝난 ${gone}건은 아래에 없습니다.` : ""}`, lists: { specChanges: "진행 중에 바꾸신 약속", offBaseline: "다른 모델이나 노력 수준으로 시작한 작업자", kept: "남겨 둔 것", next: "다음 단계", deleted: "이 폴더에서 지운 것" }, report: "글로 된 보고서:",
 +    end: { stay: "돌아가기", only: "닫기만", on: "닫고 이어서 시작", close: "닫기", head: n => n ? `허브를 닫습니다. 이어서 할 일이 ${n}건 있습니다` : "허브를 닫습니다. 이어서 할 일은 없습니다", list: "지금 답대로 넘어갈 내용",
-+      on_p: "이어서 시작하시면 허브가 새 세션을 열고, 그 세션이 아래 내용을 이어받습니다. 새 세션은 무엇이든 만들기 전에 먼저 여쭙니다. 닫기만 하시면 나중에 새 세션에서 이어 가실 수 있습니다. 여기서 고르신 것을 보내며, 인계 문서는 허브가 그 뒤에 씁니다.", no_p: "정하신 내용은 아래와 같고, 닫기를 누르시면 보냅니다. 보고서와 인계 문서는 허브가 그 뒤에 씁니다." },
++      on_p: "이어서 시작하시면 허브가 새 세션을 열고, 그 세션이 아래 내용을 이어받습니다. 새 세션은 무엇이든 만들기 전에 먼저 여쭙니다. 닫기만 하시면 나중에 새 세션에서 이어 가실 수 있습니다. 여기서 고르신 것을 보내며, 인계 문서는 허브가 그 뒤에 씁니다.", wait_p: why => `남은 단계가 아직 시작할 수 없어 지금은 닫기만 하실 수 있습니다. ${why} 정하신 내용은 인계 문서에 적고, 나중에 시작하는 단계가 이어받습니다. 닫기를 누르시면 아래 내용을 보냅니다.`, no_p: "정하신 내용은 아래와 같고, 닫기를 누르시면 보냅니다. 보고서와 인계 문서는 허브가 그 뒤에 씁니다." },
 +    hand: { n: ["이어서 할 일", "건"], steps: ["인계 문서", "새 세션", "이어받음"], line: "새 세션에 입력할 명령",
 +      write: ["인계 문서를 쓰고 있습니다", "다 쓰면 새 세션을 엽니다. 새 세션이 문서를 이어받으면 이 허브는 닫힙니다."], opening: ["새 세션을 열고 있습니다", "인계 문서를 저장했습니다. 새 세션이 문서를 이어받으면 이 허브는 닫힙니다. 새 세션은 무엇이든 만들기 전에 먼저 여쭙니다."],
 +      taken: ["새 세션이 이어받았습니다", "정하신 내용은 새 세션에 있습니다. 이 허브는 곧 닫힙니다."], gone: ["새 세션이 이어받았습니다", "정하신 내용은 새 세션에 있습니다. 이 허브는 닫혔으니, 바꾸실 것은 새 세션에서 말씀해 주세요."],
@@ -136,7 +136,7 @@ index 0000000..5e6807d
 +    other: "Not merged", held: n => `Its reviews left ${n} note${n === 1 ? "" : "s"}, in reviews/.`, alone: ["Decided without asking", "Each with its reason"], aside: item => `The hub set aside what the review of ${item} said:`, stall: ["What stood still during the run", "A bar is the share of the whole time"], whole: "All", share: n => `${n}% of the whole time`,
 +    settled: "Findings that need nothing more", count: (all, done, gone) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block, and ${done === all ? "none needs" : `${done} of them need${done === 1 ? "s" : ""}`} ${done === all ? "anything" : "nothing"} more.${gone ? ` ${gone} settled during the run ${gone === 1 ? "is" : "are"} not listed.` : ""}`, lists: { specChanges: "What you changed on the way", offBaseline: "Workers started on another model or effort", kept: "What was kept", next: "The next stages", deleted: "What was deleted from this folder" }, report: "The report as a text:",
 +    end: { stay: "Go back", only: "Close only", on: "Close and go on", close: "Close", head: n => n ? `The hub closes, and ${n} thing${n === 1 ? " is" : "s are"} left to go on with` : "The hub closes, and nothing is left to go on with", list: "What is handed over as the answers stand",
-+      on_p: "To go on, the hub opens a new session, which takes over what stands below. It asks you before it builds anything. With close only, you can go on in a new session later. What you choose here is what is sent. The hub writes the hand-over document after that.", no_p: "What you decided stands below, and Close sends it. The hub writes the report and the hand-over document after that." },
++      on_p: "To go on, the hub opens a new session, which takes over what stands below. It asks you before it builds anything. With close only, you can go on in a new session later. What you choose here is what is sent. The hub writes the hand-over document after that.", wait_p: why => `No stage that is left can start yet, so the hub can only close now. ${why} The hub writes what you decided into the hand-over document, and a stage that starts later takes it over. Close sends what stands below.`, no_p: "What you decided stands below, and Close sends it. The hub writes the report and the hand-over document after that." },
 +    hand: { n: ["To go on with", ""], steps: ["Document", "New session", "Taken over"], line: "The line to type in a new session",
 +      write: ["The hub is writing the hand-over document", "It opens a new session then, and closes once that session took the document over."], opening: ["A new session is being opened", "The hand-over document is saved. This hub closes once the new session took it over. That session asks you before it builds anything."],
 +      taken: ["The new session took over", "The new session has what you decided. This hub closes in a moment."], gone: ["The new session took over", "The new session has what you decided. This hub is closed, so say there what you want to change."],
@@ -211,9 +211,9 @@ index 0000000..5e6807d
 +const handed = (c = S?.closing || {}, k = stage(c), n = work(), H = T.hand, w = word(), can = canSay() && !w) => `<div class="nv-w" role="status">${!k ? "" : `<section class="nv" data-k="${k}">${n ? `<div class="nv-v"><small>${H.n[0]}</small><b>${n}${H.n[1] && ` <em>${H.n[1]}</em>`}</b></div>` : ""}<div class="nv-t" tabindex="-1"><b class="nv-h">${H[k][0]}</b><p class="nv-p">${k === "failed" ? esc(c.why) : H[k][1]}</p>${k === "failed" ? `<p>${w ? H.out[w] : can ? H.page : H.chat}</p>` : ""}${c.line && ["failed", "later", "put"].includes(k) ? `<p class="nv-c"><small>${H.line}</small><code class="nv-l">${esc(c.line)}</code></p>` : ""}${told(slip)}</div>
 +${k in DID ? `<ol class="nv-s">${H.steps.map((name, i) => `<li${i < DID[k] ? ' class="did"' : i === DID[k] ? ' class="at" aria-current="step"' : ""}>${name}</li>`).join("")}</ol>` : can ? `<div class="pair">${[["again", H.again], ["close", T.end.only]].map(([does, name]) => `<button type="button" data-do="${does}"${busy ? " disabled" : ""}>${name}</button>`).join("")}</div>` : ""}</section>`}</div>`;
 +// What the window shows before the hub closes: what the answers on this page hand over, by option in the order in which they are offered, what was put off last.
-+const ending = (n = work(), W = T.end) => { const of = new Map(asks.flatMap(e => e.options).map(o => [o.name, []])); for (const e of asks) of.get(answer(e).option).push(e);
-+  return `<b id="end-t" tabindex="-1">${W.head(n)}</b><div><p>${n ? W.on_p : W.no_p}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2>${[...of].filter(([, all]) => all.length).sort(([, a], [, b]) => (does(a[0]) === "later") - (does(b[0]) === "later")).map(([name, all]) => `<h3>${rich(name)} <small>${all.length}</small></h3><ol>${all.map(e => `<li value="${e.n}">${rich(e.title)}${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol>`).join("")}</section>
-+<div class="pair"><button type="button" data-do="stay">${W.stay}</button><button type="button"${n ? "" : ' class="big"'} data-do="send" data-k="close">${n ? W.only : W.close}</button>${n ? `<button type="button" class="big" data-do="send" data-k="go-on">${W.on}</button>` : ""}</div></div>`; };
++const ending = (n = work(), W = T.end, on = n && !R.waits) => { const of = new Map(asks.flatMap(e => e.options).map(o => [o.name, []])); for (const e of asks) of.get(answer(e).option).push(e);
++  return `<b id="end-t" tabindex="-1">${W.head(n)}</b><div><p>${on ? W.on_p : n ? W.wait_p(rich(R.waits)) : W.no_p}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2>${[...of].filter(([, all]) => all.length).sort(([, a], [, b]) => (does(a[0]) === "later") - (does(b[0]) === "later")).map(([name, all]) => `<h3>${rich(name)} <small>${all.length}</small></h3><ol>${all.map(e => `<li value="${e.n}">${rich(e.title)}${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol>`).join("")}</section>
++<div class="pair"><button type="button" data-do="stay">${W.stay}</button><button type="button"${on ? "" : ' class="big"'} data-do="send" data-k="close">${on ? W.only : W.close}</button>${on ? `<button type="button" class="big" data-do="send" data-k="go-on">${W.on}</button>` : ""}</div></div>`; };
 +// The place of the button for all is always there too, so that the page's own never comes to stand on it.
 +const dock = (n, some = free(asks).length, does = some ? "all" : !n && lately().length ? "back" : "") => `<footer class="dock"><div><p tabindex="-1">${T.have(`<b data-c="have">${asks.length - n}</b>`, `<b>${asks.length}</b>`)}${n > some ? `<small>${T.yours(n - some)}</small>` : ""}</p>${told([fail, away()].filter(Boolean).join(" "))}<span class="rec-w">${does ? `<button type="button" class="rec-b" data-do="${does}"${busy ? " disabled" : ""}>${does === "all" ? T.every(some) : T.back}</button>` : ""}</span><button type="button" class="big" data-do="end"${n || busy ? " disabled" : ""}>${busy ? T.going : n ? T.wait(n) : T.go}</button></div></footer>`;
 +const page = () => { const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`; return `<header class="top"><div class="ticket">${R.items.length && !R.other.length ? `<div class="mark">${merged ? `<small>${esc(merged.slice(0, 10))}</small>` : ""}${T.all}</div>` : ""}<div class="figs"><b class="word">${T.tabs[2]}</b><div><span>${T.merged} <b>${R.items.length}<i>/${total}</i></b></span><span>${T.left} ${c}</span></div></div>
@@ -359,8 +359,9 @@ index 0000000..5e6807d
 +  meet(); const over = seen !== sees(); win.close(); // what the window showed is what is sent, or nothing
 +  if (over || mode() !== "take" || busy || left().length) return look();
 +  const answers = asks.map(e => { const { option, by, note = "" } = answer(e); return { n: e.n, option, by, note: note.trim() }; });
-+  const why = await post("close", { then, shownHash: asked, answers }, () => mode() === "take", () => ["sent", "done"].includes(mode()));
++  let why = await post("close", { then, shownHash: asked, answers }, () => mode() === "take", () => ["sent", "done"].includes(mode()));
 +  if (!why && !out()) sent = { answers, then };
++  if (why === "then") why = "changed"; // the report says since that no stage can go on
 +  old = ["changed", "old"].includes(why);
 +  turn(() => { fail = why && (T.fails[why] || T.fails.net); }, () => mode() === "take" ? { focus: ".big" } : { to: ".top", focus: "#dec .how" }); // the band comes under the title
 +}
@@ -369,7 +370,8 @@ index 0000000..5e6807d
 +  if (seen !== sees()) return look();
 +  const { line, why: reason } = S.closing, of = L.failed, why = await post("handover", { option, shownHash: JSON.stringify([of, line, reason]) }, canSay, () => word() || !fell());
 +  if (!why) spoke = { of, option };
-+  turn(() => { slip = why && (T.hand.fails[{ gone: "changed", closed: "changed", old: "changed" }[why] || why] || T.fails[why] || T.hand.fails.net); }, () => ({ focus: why ? `[data-do="${option}"]` : ".nv-t" }));
++  const key = { gone: "changed", closed: "changed", old: "changed" }[why] || why, again = canSay() && !word(); // without its buttons the band alone says what stands now
++  turn(() => { slip = key && (again || key !== "changed") ? T.hand.fails[key] || T.fails[key] || T.hand.fails.net : ""; }, () => ({ focus: key && again ? `[data-do="${option}"]` : ".nv-t" }));
 +}
 +document.addEventListener("click", ev => {
 +  const b = ev.target.closest("[data-do]"), t = ev.target.closest(".dz"), n = t && Number(t.dataset.n);
@@ -413,7 +415,7 @@ index 1834f1c..1c0fb37 100644
 +- **A hub that waits at its close.** While `closing` holds the hub open, link the closing page and the walkthroughs through the server, as in any open hub. The answer is given there as on the dashboard: opened as `file://`, it takes none. A `go-on` that came from the page starts no turn of the developer's, so the app refuses `start_session`: go by "It did not take it" in [cleanup.md](cleanup.md). **Try again** on the page starts no such turn either, so let `why` ask them to answer in the chat, which does. The `file://` links of the next point are for the message that says the hub is closed.
  - **A closed hub.** The server ends about a minute after `closed: true`. So in "Closing the hub" ([cleanup.md](cleanup.md)), the final report, in the chat and in `<hub>/report.md`, links each walkthrough as `file://<hub>/walkthrough.html?w=<round>`, and so does every link you give after it: the static snapshot is right for a hub that no longer changes. A page left open says by itself that the hub closed.
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
-index eaae1cb..021afed 100644
+index eaae1cb..695b4e1 100644
 --- a/skills/hub/references/cleanup.md
 +++ b/skills/hub/references/cleanup.md
 @@ -37,6 +37,21 @@ When the last item merged, or when the developer closes the hub early (park or d
@@ -426,8 +428,8 @@ index eaae1cb..021afed 100644
 +     - With `then: "close"`: write that line as `line` into `closing`, go on with step 3, and tell the developer in one sentence where `<hub>/handover.md` is and the line to type in a new session, today or later.
 +     - With `then: "go-on"`: write `session: "opening"` and that line as `line` into `closing`, in one edit before the launch. Then open the session once, with that line as its invocation, as [handover.md](handover.md), "Launching the session", says. It has no `ready.md`: that it holds the document is said by `<hub>/handover.taken`, which it writes. Run `for i in $(seq 20); do [ -e <hub>/handover.taken ] && break; sleep 5; done; ls <hub>`, up to three times. Once it is there, write `session: "taken"`, go on with step 3, and tell the developer in one sentence that the work goes on in the new session, and where that is.
 +   - **It did not take it.** The launch failed, or `handover.taken` is not there after the third time: the hub stays open. Look at what the new session shows, as "Launching the session" says. Write `session: "failed"` and, as `why`, one sentence in the developer's language, with the local time, into `closing`: it is what the closing page shows, beside the line and the buttons for both answers. Tell them in one sentence what went wrong and the line to type, and ask in a plain message, at every level, `high` too, whether to try again or to close only, on the page or in the chat. The question gets no entry in `decisions` and no row in `needs`: take out one that an older version of this skill wrote. An answer of the page is a `handover` in `--feedback`, and does what the same words in the chat do.
-+     - **Try again:** look for `<hub>/handover.taken` first. When it is not there, write `session: "opening"` without `why`, and only then mark a page's answer: while `"failed"` stands, the page asks again. When the session you opened is still there, at a prompt for example, wait for it again and open no second one. When it is gone or never opened, launch again. It writes no second document.
-+     - **Close only:** write `then: "close"`, take `session` and `why` out, mark a page's answer, and go on with step 3.
++     - **Try again:** look for `<hub>/handover.taken` first. When it is not there, write `session: "opening"` without `why`. Then, after a word in the chat too, run `--feedback` and mark every `handover` it lists: a word on this failure is none on the next, and while `"failed"` stands the page asks again. When the session you opened is still there, at a prompt for example, wait for it again and open no second one. When it is gone or never opened, launch again. It writes no second document.
++     - **Close only:** write `then: "close"`, take `session` and `why` out, mark the answers the same way, and go on with step 3.
 +     - A session that takes it later still counts, whether they answered or not, and the sync wakes you for it: with `then: "go-on"` write `session: "taken"` without `why`, with `"close"` change nothing in `closing`, and go on with step 3.
 +   - **What does not wait.** Nothing to decide: go on with step 3 at once, with `closing: { left: 0 }` in the edit that sets `closed: true`, and write no document. When `pages.cjs` printed `cannot build:`, write no `closing`: the hub closes by the steps as they stand, and asks after the close, without how it goes on. Put that answer into the report, run `handover.cjs`, and give the line to type.
 +   - **After a compaction or a resume** with `closing` in an open hub's `state.js`, the report and the page are there: build nothing again. Above 0, first handle what the developer answered meanwhile: an answer of the page that `--feedback` lists, and an `answer` in `report.json`, which came before you could set `left: 0`. When neither the chat nor `log` shows that the question was asked, the run was cut before it: ask it now, with the report. Else ask nothing again and go on waiting, and tell one who has just resumed the hub, in one line, what it waits for. At 0 the answer is in `log` and in the report, and you go on where the hand-over stands. Write nothing twice, and launch nothing that may be open already: first look for `<hub>/handover.taken`, and when it is there, go on with step 3, with `session: "taken"` without `why` where `then` is `"go-on"`.
@@ -453,11 +455,12 @@ index eaae1cb..021afed 100644
 +   - `care` starts with what the walkthroughs say nobody verified, each with a `title` that says it in one sentence. Add what else the developer would miss, and in the last stage each criterion no stage met ([staging.md](staging.md), "Closing a stage").
     - `specChanges` names each line of the spec the developer changed during the run, with what it said before ([spec-change.md](spec-change.md)).
     - `alone` holds each decision you took alone ([SKILL.md](../SKILL.md), "Decisions you take alone"), with its reason: at `high` these include each merge with `--admin`, each merged PR that changed what guards the run or the repo, each merge before a required step or with a line `unknown`, and each finding overruled after it blocked twice. The script lists them from `state.js` and `archive.js`, and you add each `why`. The findings you overruled stand there too, with the reason the item's `overruled` holds: they are no work that is left. One that is missing there was never recorded: record it in `state.js` first.
-    - `offBaseline` names each worker you started off the baseline model or effort, with its reason ([worker-model.md](worker-model.md)). `kept` names each kept branch, and each patch and bundle in `<hub>/handoff/` by its file name, with what it is: a leftover, or work that a later pull request took in. `next` is only for a stage hub. These lists, `noCi` and `specChanges` hold plain sentences.
+-   - `offBaseline` names each worker you started off the baseline model or effort, with its reason ([worker-model.md](worker-model.md)). `kept` names each kept branch, and each patch and bundle in `<hub>/handoff/` by its file name, with what it is: a leftover, or work that a later pull request took in. `next` is only for a stage hub. These lists, `noCi` and `specChanges` hold plain sentences.
 -   - The hub folder and the dashboard tab stay as the record. The report is saved before `closed: true` (step 2), so that a session that ends in between leaves an open hub, which a new session finishes, and never a closed one with no report. Once step 3 is done, give the same report in the chat.
 -   - The last sentence of the report says that the hub is closed and that this session may be closed. In the chat, when a question of step 5 or 6 follows the report, say it after the answer to the last one.
 -5. **Where the follow-ups go.** The script numbers the follow-ups through the whole report. When it lists one, end the report in the chat with one question ([SKILL.md](../SKILL.md), "How a question reads"): which of them to file as issues in the repo. Their numbers, all of them, and none are each an answer.
 -   - Recommend the ones in step 4's first two groups, by their numbers: they may be defects, and the report is the only place that still names them. With none there, recommend none.
++   - `offBaseline` names each worker you started off the baseline model or effort, with its reason ([worker-model.md](worker-model.md)). `kept` names each kept branch, and each patch and bundle in `<hub>/handoff/` by its file name, with what it is: a leftover, or work that a later pull request took in. `next` is only for a stage hub, and so is `waits` ([staging.md](staging.md), "Closing a stage"). These lists, `noCi` and `specChanges` hold plain sentences.
 +   - `checks` names each check of the whole that ran at the end, such as the suite on the base branch: `title`, what came out as `text`, and `ok`, false for one that failed. Do not run a check only to fill the list.
 +   - `stalls` names what stood still, by the times of the log: the `item`, or "" for the whole run, `title` for what stopped, `text` for why and how it went on, and `minutes`, which the words do not repeat. Leave out one whose length no record says.
 +   - `span` holds when the run `began`, which the script writes and asks for only where the hub folder does not record it, and when the last pull request `merged` (`gh pr view <n> --json mergedAt`), both in local time, or "" where no record says it.
@@ -522,7 +525,7 @@ index 79b385c..a50767b 100644
  ## 4. Ask about each hub that is the developer's call
  
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index e4dd384..2a4a25b 100644
+index e4dd384..1f1cd51 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
 @@ -264,2 +264,12 @@ That `base` is no raise: the one keep of your own is still yours after it.
@@ -531,10 +534,10 @@ index e4dd384..2a4a25b 100644
 +
 +**Going on with the next stage.** Write the verdicts below and run `stagecheck.cjs <project file> --close <n>` before the question of the close. Its `ok:` line names the state of each stage, and then what can start:
 +
-+- **`next:` names stages.** `go-on` hands over to the first of them, or to the one the developer names. Its session starts with `/vera:hub <project-slug>-s<n>-<stage-slug>`: write that as `line` in place of the document's, since that stage finds the document by it. That answer is the developer's word to open it. Right before each launch, a retry included, run `stagecheck.cjs <project file> --close <n>` again: the stage's line holds only while that stage is `not started` and can start. Else write the document's own line as `line` and open a session with that.
++- **`next:` names stages.** `go-on` hands over to the first of them, or to the one the developer names. Its session starts with `/vera:hub <project-slug>-s<n>-<stage-slug>`: write that as `line` in place of the document's, since that stage finds the document by it. That answer is the developer's word to open it. Right before each launch, a retry included, run `stagecheck.cjs <project file> --close <n>` again: the stage's line holds only while that stage is `not started` and can start. Else write the document's own line as `line`, bring the document up to date as the point on `close` says, and open a session with that line.
 +- **No other stage is `not started`**, whatever still runs, or the project is dropped: ask and hand over as in every hub, `go-on` included.
-+- **Stages are `not started`** and none can start yet: offer only `close`, and say what they wait for. A page's `go-on` then counts as `close`.
-+- **With `close`** `line` is the document's own line, as in every hub, also after a `go-on` that failed. Before `handover.cjs` writes the document, run `stagecheck.cjs` again and bring `next` in `report.json` up to date: `""` when no stage is `not started`. Only while one is, say in one sentence that a stage that starts later takes the document by itself, and that this line takes it without one.
++- **Stages are `not started`** and none can start yet: offer only `close`, and say what they wait for. Write the same in one sentence as `waits` into `report.json` before `pages.cjs` builds the page: the page then offers no `go-on`, and says it. Take `waits` out once one can start. A `go-on` in the chat counts as `close`.
++- **With `close`** `line` is the document's own line, as in every hub, also after a `go-on` that failed. Before `handover.cjs` writes the document, run `stagecheck.cjs` again and bring `next` in `report.json` up to date: `""` when no stage is `not started`. Do both again after a `go-on` that failed or fell back to this line, while `<hub>/handover.taken` is not there. Only while one is, say in one sentence that a stage that starts later takes the document by itself, and that this line takes it without one.
 +- **The answer comes after the close** when the page could not be built. When another stage started meanwhile, it asked these itself: write no document, and tell the developer to say it there.
 +
  Before you set `closed: true` ([cleanup.md](cleanup.md), "Closing the hub", step 3), update the project file's "Carried forward", checking it against the amendments in `spec.md` and the answered decisions in `state.js`, `archive.js`, and `log.md`. It names every item of this stage that did not merge (parked, dropped), every criterion of its row that is not met, and the follow-ups the final report will list. When every other stage is closed or dropped, set `Status: closed` right before `closed: true`. Otherwise the final report names, before its last sentence, the stages that can start now (when none can, say what each remaining stage waits for) and: "open a new session and run this skill, or ask me to open it". Never start the next stage yourself, at any autonomy level: a new session starts with an empty context, and the developer must confirm the deploys the stage waits for before the items that need them start.
@@ -806,10 +809,10 @@ index 71b2c69..4b31d3e 100644
  const WORK = /\.(patch|bundle)$/i;
  // A name as a file system that ignores case and Unicode form holds it.
 diff --git a/skills/hub/scripts/report.cjs b/skills/hub/scripts/report.cjs
-index 96937d2..9fea9a9 100644
+index 96937d2..3189f6a 100644
 --- a/skills/hub/scripts/report.cjs
 +++ b/skills/hub/scripts/report.cjs
-@@ -2,26 +2,43 @@
+@@ -2,26 +2,44 @@
  "use strict";
  // Builds a hub's final report from its own records (cleanup.md, "Closing the hub", step 4). The facts come from the records, the words for
  // the developer from the hub, and no report is written while a record stands nowhere or an entry has no words.
@@ -851,6 +854,7 @@ index 96937d2..9fea9a9 100644
 +//                script takes began from live.js, where the dashboard has it from; the hub writes it only where it is not there. merged is
 +//                null while no pull request merged
  //   next         text: in a stage hub, the stages that can start now, and what the others wait for
++//   waits        text, in a stage hub alone: what the stages that are left wait for, while none of them can start. The closing page then offers no session that goes on
  //   deleted      [text]   what the developer had deleted of the folder after the close
  // A list that is null was not answered yet; [] says there is nothing.
 -// The script writes, and takes anew each time: feature, items, records and each entry's n, text of a decision and answer. A record is one of
@@ -859,7 +863,7 @@ index 96937d2..9fea9a9 100644
  //   "<item> r<round>.<i>"     a finding that did not block, and that nobody fixed or set aside (reviews/<item>.findings.json, or the saved verdicts)
  //   "<item> later.<i>"        later work the last walkthrough names
  //   "<item> unverified.<i>"   what the last walkthrough says nobody verified
-@@ -36,38 +53,68 @@ const path = require("node:path");
+@@ -36,38 +54,68 @@ const path = require("node:path");
  const { pathToFileURL } = require("node:url");
  const { run } = require("./statefile.cjs");
  const { savedRounds } = require("./findings.cjs");
@@ -933,7 +937,7 @@ index 96937d2..9fea9a9 100644
  
  function load(file, global, mayBeMissing) {
    let text;
-@@ -141,16 +188,21 @@ function facts(hub) {
+@@ -141,16 +189,21 @@ function facts(hub) {
    // A run of archive.cjs that was cut short leaves a decision in both files.
    const alone = new Map([...list(archive.decisions), ...list(state.decisions)].filter(d => isObj(d) && d.by === "hub" && d.status === "answered" && d.id !== "HIGH-TOLD")
      .map(d => ({ id: String(d.id || ""), text: String(d.text || ""), answer: String(d.answer || "") })).map(d => [JSON.stringify(d), d]));
@@ -949,15 +953,16 @@ index 96937d2..9fea9a9 100644
  // What in report.json has another form than the head of this file says, or null. The hub wrote it, so it is said and never dropped.
  function misshaped(r) {
 -  const known = ["lead", "next", "deleted", ...LISTS, ...Object.keys(ENTRIES), ...FACTS], text = v => v === undefined || v === null || typeof v === "string";
-+  const known = ["lead", "next", "deleted", "span", ...LISTS, ...Object.keys(ENTRIES), ...FACTS], text = v => v === undefined || v === null || typeof v === "string";
++  const known = ["lead", "next", "waits", "deleted", "span", ...LISTS, ...Object.keys(ENTRIES), ...FACTS], text = v => v === undefined || v === null || typeof v === "string";
    for (const key of Object.keys(r)) if (!known.includes(key)) return `it knows no "${key}"`;
-   for (const key of ["lead", "next"]) if (!text(r[key])) return `"${key}" has to be a text`;
+-  for (const key of ["lead", "next"]) if (!text(r[key])) return `"${key}" has to be a text`;
++  for (const key of ["lead", "next", "waits"]) if (!text(r[key])) return `"${key}" has to be a text`;
    for (const key of [...LISTS, "deleted"]) if (r[key] !== undefined && r[key] !== null && !(Array.isArray(r[key]) && r[key].every(x => typeof x === "string"))) return `"${key}" has to be a list of texts`;
 +  if (r.span !== undefined && r.span !== null && !(isObj(r.span) && Object.keys(SPAN).every(k => text(r.span[k]) && TIME.test(r.span[k] || "")))) return '"span" has to be { began, merged }, each a time as "YYYY-MM-DD HH:MM" or ""';
    for (const [key, fields] of Object.entries(ENTRIES)) {
      if (r[key] === undefined || r[key] === null) continue;
      if (!Array.isArray(r[key]) || !r[key].every(isObj)) return `"${key}" has to be a list of { } entries`;
-@@ -158,7 +210,12 @@ function misshaped(r) {
+@@ -158,7 +211,12 @@ function misshaped(r) {
        for (const f of fields) if (!text(e[f])) return `${key} ${i + 1}: "${f}" has to be a text`;
        if (key !== "alone" && e.of !== undefined && !(Array.isArray(e.of) && e.of.every(id => typeof id === "string"))) return `${key} ${i + 1}: "of" has to be a list of records, such as ["N1 r1.1"]`;
        if (key === "followUps" && e.group && !GROUPS.includes(e.group)) return `${key} ${i + 1}: "group" is one of ${GROUPS.join(", ")}`;
@@ -971,7 +976,7 @@ index 96937d2..9fea9a9 100644
      }
    }
    return null;
-@@ -167,9 +224,10 @@ function misshaped(r) {
+@@ -167,9 +225,10 @@ function misshaped(r) {
  // The hub's words on this run's facts, and what is still missing.
  function merge(old, now) {
    const missing = [], miss = (where, what) => missing.push(`missing: ${where}: ${what}`), taken = new Map();
@@ -983,7 +988,7 @@ index 96937d2..9fea9a9 100644
    // A number can come to name another record, when a file is repaired or a list gets shorter. The words were about the old one.
    const was = isObj(old.records) ? old.records : {}, same = id => now.records[id] && (!was[id] || was[id].what === now.records[id].what);
    for (const x of Object.values(mine).flat().filter(x => !x.blank)) x.of = x.of.map(id => {
-@@ -184,28 +242,33 @@ function merge(old, now) {
+@@ -184,28 +243,33 @@ function merge(old, now) {
      for (const id of x.of) taken.set(id, x.where);
    }
    const [settled, care, followUps] = [mine.settled, mine.care, mine.followUps].map(xs => xs.filter(x => !x.gone).map(x => ({ ...x.e, of: x.of })));
@@ -1026,7 +1031,7 @@ index 96937d2..9fea9a9 100644
    const sorted = shown.map((e, i) => [e, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([e], i) => ({ n: i + 1, ...e }));
  
    // A decision is known by its id and its words: the id alone can be missing, or stand twice.
-@@ -221,6 +284,16 @@ function merge(old, now) {
+@@ -221,12 +285,23 @@ function merge(old, now) {
      out[key] = old[key] ? old[key].filter(said) : null;
      if (!out[key]) miss(key, "write the list, or [] when there is nothing");
    }
@@ -1043,7 +1048,14 @@ index 96937d2..9fea9a9 100644
    const strange = list(out.noCi).filter(id => !now.items.some(i => i.id === id));
    if (strange.length) miss("noCi", `no merged item is called ${strange.join(", ")}`);
    // The whole name: one can end like another.
-@@ -235,10 +308,11 @@ function merge(old, now) {
+   const unnamed = now.left.filter(n => !list(out.kept).some(k => k.split(n).some((part, i, all) => i < all.length - 1 && !/[\w.-]$/.test(part) && !/^[\w-]/.test(all[i + 1]))));
+   if (out.kept && unnamed.length) miss("kept", `handoff/ holds ${unnamed.join(", ")}; say of each what it is`);
+   out.next = typeof old.next === "string" ? old.next : null;
++  if (old.waits) out.waits = old.waits;
+   if (now.state.project && out.next === null) miss("next", `name the stages that can start now and what the others wait for, or "" after the last stage`);
+   out.deleted = list(old.deleted).filter(said);
+   out.records = now.records;
+@@ -235,10 +310,11 @@ function merge(old, now) {
  
  const cell = s => String(s).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim();
  const flat = s => String(s).replace(/\s*\n\s*/g, " ").trim();
@@ -1056,7 +1068,7 @@ index 96937d2..9fea9a9 100644
    const section = (title, lines) => { if (lines.length) md.push(`## ${title}`, lines.join("\n")); };
    const link = i => i.pr ? i.prUrl ? `[#${i.pr}](${i.prUrl})` : `#${i.pr}` : "";
    if (r.items.length) {
-@@ -248,23 +322,29 @@ function markdown(r, lang, files) {
+@@ -248,23 +324,29 @@ function markdown(r, lang, files) {
    }
    section(w.checked, r.items.filter(i => i.checked).map(i => `- ${i.id}: ${flat(i.checked)}`));
    section(w.after, r.items.flatMap(i => i.after.map(a => `- ${i.id}: ${flat(a)}`)));
@@ -1089,7 +1101,7 @@ index 96937d2..9fea9a9 100644
    section(w.offBaseline, r.offBaseline.map(l => `- ${flat(l)}`));
    section(w.kept, r.kept.map(l => `- ${flat(l)}`));
    if (said(r.next)) md.push(`## ${w.next}`, r.next.trim());
-@@ -279,10 +359,37 @@ function write(file, text) {
+@@ -279,10 +361,37 @@ function write(file, text) {
    catch (e) { fs.rmSync(tmp, { force: true }); cannot(`${path.basename(file)} cannot be written (${e.code || e.message})`); }
  }
  
@@ -1130,7 +1142,7 @@ index 96937d2..9fea9a9 100644
    let old = {};
    if (fs.existsSync(file)) {
      try { old = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { cannot(`report.json is not JSON (${e.message}); correct it, your words are in it`); }
-@@ -290,6 +397,7 @@ function main() {
+@@ -290,6 +399,7 @@ function main() {
      const wrong = misshaped(old);
      if (wrong) cannot(`report.json: ${wrong}; correct it, your words are in it`);
    }
@@ -1240,7 +1252,7 @@ index c9aef37..9a25fc6 100644
 +  // closing: { left: 3 }: only at the close, once closing.html is there: how many decisions wait on it for the developer. The hub stays open while it is above 0 (references/cleanup.md, "A hub that waits"). After the answer, beside it: then, session, line, why (references/dashboard.md, "The close in state.js").
    closed: false,             // true after the final sweep: sync.cjs exits, the page shows the run as finished
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 7cf8a71..b0de989 100644
+index 7cf8a71..fc39f59 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -654,2 +654,7 @@ const ROOM = { // 이 after a digit or letter that is read with a final consonan
@@ -1270,13 +1282,13 @@ index 7cf8a71..b0de989 100644
 -const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 +const shownHash = (s, kind, x) => { if (kind === "close") return closeAsked(x); if (kind === "handover") return JSON.stringify([x.id, x.line, x.why]); const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
  // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
-@@ -1584,2 +1593,22 @@ KINDS.push("level");
+@@ -1584,2 +1593,26 @@ KINDS.push("level");
  KINDS.push("seen");
 +// The decisions at the close (references/cleanup.md, "A hub that waits"): a page sends them all as one answer, `close`, by the names of the options in report.json,
 +// while the hub waits for them. closeAsked is the hash of what was asked, by the rule of scripts/asked.cjs.
 +KINDS.push("close");
 +// closeAsks throws while report.json cannot be read, as readState does with state.js: that never means that nothing is left to ask.
-+const closeAsks = () => rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).filter(e => !e.issue);
++const closeReport = () => JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")), closeAsks = () => rows(closeReport().followUps).filter(e => !e.issue);
 +const closeAsked = asks => crypto.createHash("sha256").update(JSON.stringify(asks.map(({ answer, ...e }) => e))).digest("hex").slice(0, 32);
 +// What a page said of each question: every one once, with an option it has, and words of a sane length. { why } where it does not fit.
 +function closeSaid(asks, said) {
@@ -1290,25 +1302,29 @@ index 7cf8a71..b0de989 100644
 +// showed alone. The hub may write the same words twice, so a failure is told by what the scripts see: when the sync first saw it, and how many such answers were handled before it.
 +KINDS.push("handover");
 +const fellOver = s => !s.closed && s.closing?.session === "failed";
-+const noteFall = s => { if (fellOver(s) !== !!wakes.fell) keep("fell", fellOver(s) ? Date.now() : undefined); };
-+const failureOf = s => ({ ...s.closing, id: `${wakes.fell}.${[".done.json", ".gone.json"].flatMap(end => answerMail(end)).filter(a => a.kind === "handover").length}` });
++// answers/handover.fell stands while it is failed, and its time says since when. It is read from the disk each time, since a wait of the hub that
++// began before the failure judges the answer as well; and the hub's own --feedback, which it runs between two launches, takes it away.
++const FELL = path.join(ANSWERS, "handover.fell");
++const noteFall = s => { try { if (!fellOver(s)) return fs.rmSync(FELL, { force: true }); fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 }); fs.writeFileSync(FELL, "", { flag: "wx" }); } catch {} };
++const fellAt = () => { try { return fs.statSync(FELL).mtimeMs; } catch { return 0; } };
++const failureOf = s => ({ ...s.closing, id: `${fellAt()}.${[".done.json", ".gone.json"].flatMap(end => answerMail(end)).filter(a => a.kind === "handover").length}` });
  // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
-@@ -1591,2 +1620,4 @@ function todoFor(s, kind, ref) {
+@@ -1591,2 +1624,4 @@ function todoFor(s, kind, ref) {
    if (kind === "seen") { const d = /^CUT-\d+$/.test(ref) && rows(s.decisions).find(x => x.id === ref); return d && d.by === "hub" && d.status === "answered" && d.verdict !== "base" && !d.seen ? { d } : null; }
 +  if (kind === "close") { const d = ref === "close" && !s.closed && s.closing?.left > 0 ? closeAsks() : []; return d.length ? { d } : null; }
 +  if (kind === "handover") return ref === "handover" && fellOver(s) ? { d: failureOf(s) } : null;
    if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
-@@ -1619,3 +1650,3 @@ function staleWhy(s, a, t) {
+@@ -1619,3 +1654,3 @@ function staleWhy(s, a, t) {
    // One stored before the pages sent the hash has none, and is read as it was.
 -  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
 +  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "close" ? "the report changed after they answered" : a.kind === "handover" ? "the hand-over failed anew after they answered" : a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
    return "";
-@@ -1647,3 +1678,3 @@ function openAnswers(s) {
+@@ -1647,3 +1682,3 @@ function openAnswers(s) {
      }
 -    const t = todoFor(s, a.kind, a.ref);
 +    let t; try { t = todoFor(s, a.kind, a.ref); } catch (e) { if (a.kind !== "close") throw e; return [a]; } // its report cannot be read just now: the answer waits as it is
      if (!t) { setAside(a.id); return []; }
-@@ -1819,7 +1850,8 @@ function answerRequest(req, res) {
+@@ -1819,7 +1854,8 @@ function answerRequest(req, res) {
    req.setEncoding("utf8");
 -  req.on("data", chunk => { if (input.length <= 16384) input += chunk; });
 +  req.on("data", chunk => { if (input.length <= 262144) input += chunk; });
@@ -1319,27 +1335,27 @@ index 7cf8a71..b0de989 100644
        const b = JSON.parse(input);
 +      if (input.length > 16384 && b.kind !== "close") return end(413); // a close brings the words of many decisions at once
        const given = Buffer.from(String(b.token || "")), mine = Buffer.from(TOKEN);
-@@ -1829,2 +1861,3 @@ function answerRequest(req, res) {
+@@ -1829,2 +1865,3 @@ function answerRequest(req, res) {
        if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
 +      if (s.closed && ["close", "handover"].includes(b.kind)) return end(409, { why: "closed" });
        if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > (b.kind === "note" ? 2010 : 2000)) return end(400);
-@@ -1852,3 +1885,3 @@ function answerRequest(req, res) {
+@@ -1852,3 +1889,3 @@ function answerRequest(req, res) {
        const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
 -      if (["decision", "merge", "blocked"].includes(b.kind)) {
 +      if (["decision", "merge", "blocked", "close", "handover"].includes(b.kind)) {
          if (b.shownHash == null) return end(400, { why: "old" }); // a tab from before the update cannot say what it showed: it sends them to the chat
-@@ -1876,2 +1909,10 @@ function answerRequest(req, res) {
+@@ -1876,2 +1913,10 @@ function answerRequest(req, res) {
          if (about === "merge") { if (b.shownHash !== shownHash(s, about, t.i)) return end(409, { why: "changed" }); a.shownHash = b.shownHash; }
 +      } else if (b.kind === "close") {
 +        const { why, answers } = closeSaid(t.d, b.answers), then = b.then === undefined ? "close" : b.then; // how the close goes on: a new session takes what leads to work, or the hub only closes
 +        if (why) return end(409, { why });
-+        if (then !== "close" && !(then === "go-on" && answers.some(a => rows(t.d.find(e => e.n === a.n).options).some(o => o.name === a.option && o.does === "work")))) return end(409, { why: "then" });
++        if (then !== "close" && !(then === "go-on" && !closeReport().waits && answers.some(a => rows(t.d.find(e => e.n === a.n).options).some(o => o.name === a.option && o.does === "work")))) return end(409, { why: "then" });
 +        Object.assign(a, { answers, then });
 +      } else if (b.kind === "handover") {
 +        if (!["again", "close"].includes(b.option)) return end(400);
 +        a.option = b.option;
        } else if (b.kind === "blocked") {
-@@ -2664,4 +2705,10 @@ function writeLive(live) {
+@@ -2664,4 +2709,10 @@ function writeLive(live) {
      live.walk = { port: Number(myPort), token: TOKEN };
 +    try { const s = readState(); noteFall(s); if (fellOver(s)) live.failed = failureOf(s).id; else delete live.failed; } catch { if (lastLive?.failed) live.failed = lastLive.failed; } // which failed hand-over the closing page may send a word on
      // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
@@ -1351,10 +1367,14 @@ index 7cf8a71..b0de989 100644
 +    // Once the hub has them: what became of each question, with the link of its issue once a session filed one, for a page that was built before.
 +    try { if (readState().closing?.left === 0) live.became = rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).map(({ n, title, issue, answer }) => ({ n, title, issue, answer })); else delete live.became; } catch { if (lastLive?.became) live.became = lastLive.became; }
      lastLive = live;
-@@ -2726,3 +2773,5 @@ async function syncOnce(withGh) {
+@@ -2726,3 +2777,5 @@ async function syncOnce(withGh) {
    if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
 -  if (ps && S.runId && (runShow || hubHandle)) [hubSession, toWake] = hubState(ps, hubHandle, undone(S, hub, discovered), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
 +  // A hub that waits for the decisions at its close left nothing undone. Once its session is gone, as hubState() noted in an earlier cycle and this one's ps still says, nobody takes the answer: from then on the wait itself is overdue.
 +  const alone = waitsAtEnd(S) && wakes.gone && !rows(result(ps).worktrees).some(w => rows(w.agents).some(x => x.address === hubHandle || wakes.pane && x.paneKey === wakes.pane && !x.parentPaneKey)) ? [{ key: "left " + wakes.gone, at: wakes.gone, due: wakes.gone + LATE_MS, from: wakes.gone, what: "", say: UNCLOSED[S.lang] || UNCLOSED.ko }] : [];
 +  if (ps && S.runId && (runShow || hubHandle)) [hubSession, toWake] = hubState(ps, hubHandle, [...undone(S, hub, discovered), ...alone].sort((a, b) => a.from - b.from), !!runShow && !!(hubHandle || result(runShow).run && wakes.holder), !!inbox, S.lang);
    // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
+@@ -2874,2 +2927,3 @@ if (require.main !== module) {
+ } else if (process.argv.includes("--feedback")) {
++  try { noteFall(readState()); } catch {}
+   feedback(process.argv.includes("--follow"));

@@ -1624,7 +1624,7 @@ KINDS.push("seen");
 // while the hub waits for them. closeAsked is the hash of what was asked, by the rule of scripts/asked.cjs.
 KINDS.push("close");
 // closeAsks throws while report.json cannot be read, as readState does with state.js: that never means that nothing is left to ask.
-const closeAsks = () => rows(JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")).followUps).filter(e => !e.issue);
+const closeReport = () => JSON.parse(fs.readFileSync(path.join(HUB, "report.json"), "utf8")), closeAsks = () => rows(closeReport().followUps).filter(e => !e.issue);
 const closeAsked = asks => crypto.createHash("sha256").update(JSON.stringify(asks.map(({ answer, ...e }) => e))).digest("hex").slice(0, 32);
 // What a page said of each question: every one once, with an option it has, and words of a sane length. { why } where it does not fit.
 function closeSaid(asks, said) {
@@ -1638,8 +1638,12 @@ function closeSaid(asks, said) {
 // showed alone. The hub may write the same words twice, so a failure is told by what the scripts see: when the sync first saw it, and how many such answers were handled before it.
 KINDS.push("handover");
 const fellOver = s => !s.closed && s.closing?.session === "failed";
-const noteFall = s => { if (fellOver(s) !== !!wakes.fell) keep("fell", fellOver(s) ? Date.now() : undefined); };
-const failureOf = s => ({ ...s.closing, id: `${wakes.fell}.${[".done.json", ".gone.json"].flatMap(end => answerMail(end)).filter(a => a.kind === "handover").length}` });
+// answers/handover.fell stands while it is failed, and its time says since when. It is read from the disk each time, since a wait of the hub that
+// began before the failure judges the answer as well; and the hub's own --feedback, which it runs between two launches, takes it away.
+const FELL = path.join(ANSWERS, "handover.fell");
+const noteFall = s => { try { if (!fellOver(s)) return fs.rmSync(FELL, { force: true }); fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 }); fs.writeFileSync(FELL, "", { flag: "wx" }); } catch {} };
+const fellAt = () => { try { return fs.statSync(FELL).mtimeMs; } catch { return 0; } };
+const failureOf = s => ({ ...s.closing, id: `${fellAt()}.${[".done.json", ".gone.json"].flatMap(end => answerMail(end)).filter(a => a.kind === "handover").length}` });
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
   if (kind === "note") { const [, about, to] = noted(ref); return about ? todoFor(s, about, to) : null; } // open as long as the to-do it is about
@@ -1939,7 +1943,7 @@ function answerRequest(req, res) {
       } else if (b.kind === "close") {
         const { why, answers } = closeSaid(t.d, b.answers), then = b.then === undefined ? "close" : b.then; // how the close goes on: a new session takes what leads to work, or the hub only closes
         if (why) return end(409, { why });
-        if (then !== "close" && !(then === "go-on" && answers.some(a => rows(t.d.find(e => e.n === a.n).options).some(o => o.name === a.option && o.does === "work")))) return end(409, { why: "then" });
+        if (then !== "close" && !(then === "go-on" && !closeReport().waits && answers.some(a => rows(t.d.find(e => e.n === a.n).options).some(o => o.name === a.option && o.does === "work")))) return end(409, { why: "then" });
         Object.assign(a, { answers, then });
       } else if (b.kind === "handover") {
         if (!["again", "close"].includes(b.option)) return end(400);
@@ -2952,6 +2956,7 @@ if (require.main !== module) {
 } else if (process.argv.includes("--answered")) {
   markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
 } else if (process.argv.includes("--feedback")) {
+  try { noteFall(readState()); } catch {}
   feedback(process.argv.includes("--follow"));
 } else if (process.argv.includes("--wait")) {
   waitForWorkers(process.argv.includes("--now"));

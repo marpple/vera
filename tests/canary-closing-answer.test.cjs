@@ -14,9 +14,9 @@ const REPORT = { lead: "It merged.", noCi: [], care: [], followUps: [left("First
 const FAILED = { left: 0, then: "go-on", session: "failed", line: "/vera-canary:hub f-next", why: "14:31: it stands at a <sign-in>." };
 // What the page says of the close, by language: the window, the band of the hand-over, and what it says where it can send nothing.
 const ENDS = {
-  en: { head: n => n ? `The hub closes, and ${n} things are left to go on with` : "The hub closes, and nothing is left to go on with", says: /asks you before it builds anything.*The hub writes the hand-over document after that/, stay: "Go back", only: "Close only", on: "Close and go on", close: "Close", sent: /^Your answers are with the hub.*a new session/, n: n => `${n}`, write: "The hub is writing the hand-over document", opening: "A new session is being opened", taken: "The new session took over", ends: "The hub is closing", closed: "The hub is closed",
+  en: { head: n => n ? `The hub closes, and ${n} things are left to go on with` : "The hub closes, and nothing is left to go on with", says: /asks you before it builds anything.*The hub writes the hand-over document after that/, stay: "Go back", only: "Close only", on: "Close and go on", close: "Close", sent: /^Your answers are with the hub.*a new session/, n: n => `${n}`, write: "The hub is writing the hand-over document", opening: "A new session is being opened", taken: "The new session took over", ends: "The hub is closing", closed: "The hub is closed", none: "No stage that is left can start yet",
     there: /The new session has what you decided/, later: /type this line in a new session/, put: /put off/, rest: /session may be closed too/, failed: "The new session did not take over", again: "Try again", out: { again: "The hub has your word and tries again.", close: "The hub has your word and only closes." }, chat: /in the hub chat[^<]*try again[^<]*close only/ },
-  ko: { head: n => n ? `허브를 닫습니다. 이어서 할 일이 ${n}건 있습니다` : "허브를 닫습니다. 이어서 할 일은 없습니다", says: /무엇이든 만들기 전에 먼저 여쭙니다.*인계 문서는 허브가 그 뒤에 씁니다/, stay: "돌아가기", only: "닫기만", on: "닫고 이어서 시작", close: "닫기", sent: /^답을 허브에 보냈습니다.*새 세션/, n: n => `${n} 건`, write: "인계 문서를 쓰고 있습니다", opening: "새 세션을 열고 있습니다", taken: "새 세션이 이어받았습니다", ends: "허브를 닫고 있습니다", closed: "허브를 닫았습니다",
+  ko: { head: n => n ? `허브를 닫습니다. 이어서 할 일이 ${n}건 있습니다` : "허브를 닫습니다. 이어서 할 일은 없습니다", says: /무엇이든 만들기 전에 먼저 여쭙니다.*인계 문서는 허브가 그 뒤에 씁니다/, stay: "돌아가기", only: "닫기만", on: "닫고 이어서 시작", close: "닫기", sent: /^답을 허브에 보냈습니다.*새 세션/, n: n => `${n} 건`, write: "인계 문서를 쓰고 있습니다", opening: "새 세션을 열고 있습니다", taken: "새 세션이 이어받았습니다", ends: "허브를 닫고 있습니다", closed: "허브를 닫았습니다", none: "남은 단계가 아직 시작할 수 없어",
     there: /정하신 내용은 새 세션에 있습니다/, later: /새 세션에 이 명령을 입력/, put: /나중으로 미루신/, rest: /세션도 닫으셔도 됩니다/, failed: "새 세션이 이어받지 못했습니다", again: "다시 시도", out: { again: "허브가 답을 받았습니다. 다시 시도합니다.", close: "허브가 답을 받았습니다. 닫기만 합니다." }, chat: /허브 채팅에서[^<]*다시 시도[^<]*닫기만/ } };
 const OK = "ok: report.md: 1 merged, 3 left to do", said = (...of) => of.map(([n, option, note = "", by = "self"]) => ({ n, option, by, note })), BOTH = said([1, FIX, WORDS], [2, LATER]);
 
@@ -38,10 +38,13 @@ async function hub(t, root, { sync = true, ...top } = {}) {
     const kid = spawn(process.execPath, [at("sync.cjs")], { env, stdio: "ignore" });
     atEnd(t, async () => { kid.kill("SIGKILL"); await until("the sync to exit", () => kid.exitCode !== null || kid.signalCode !== null); });
     await until("the sync to take answers", () => live()?.walk && live().answers);
+    top.kid = kid;
   }
   const post = async (more = {}) => { const { port, token } = live().walk, r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", body: JSON.stringify({ token, kind: "close", ref: "close", ...("shownHash" in more ? {} : { shownHash: asked() }), answers: BOTH, ...more }) }); return [r.status, (await r.json()).why]; };
   const next = async () => { const { at } = live(); await until("the sync's next cycle", () => live()?.at > at); return live(); };
-  return { at, run, chat: input => start(input, "report.cjs", at(), "--answers", "-"), read, write, build, asked, live, next, post, edit: change => { const r = read("report.json"); change(r); fs.writeFileSync(at("report.json"), JSON.stringify(r)); }, feedback: () => JSON.parse(run("sync.cjs", "--feedback")), saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")).filter(f => f.endsWith(".json")) : [], calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "" };
+  // A wait of the hub for an answer, once it runs; out(): what it listed when it ended.
+  const follow = async () => { const up = path.join(dir, "up.cjs"); fs.writeFileSync(up, 'setImmediate(() => process.stderr.write("up"));'); const f = spawn(process.execPath, ["-r", up, at("sync.cjs"), "--feedback", "--follow"], { env }), said = { out: "", err: "" }; f.stdout.on("data", d => { said.out += d; }); f.stderr.on("data", d => { said.err += d; }); atEnd(t, () => f.kill("SIGKILL")); await until("the wait to run", () => said.err.includes("up")); return async () => { await until("the wait to end", () => f.exitCode !== null); return JSON.parse(said.out); }; };
+  return { at, run, follow, kid: top.kid, chat: input => start(input, "report.cjs", at(), "--answers", "-"), read, write, build, asked, live, next, post, edit: change => { const r = read("report.json"); change(r); fs.writeFileSync(at("report.json"), JSON.stringify(r)); }, feedback: () => JSON.parse(run("sync.cjs", "--feedback")), saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")).filter(f => f.endsWith(".json")) : [], calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "" };
 }
 
 // The built page as a browser has it over the hub's files, with nothing moving. `live` null: no sync. A press is refused by the helper where the page draws no such control.
@@ -145,6 +148,40 @@ for (const { name, root } of copies(NAME)) {
       id = now;
     }
     assert.deepEqual([await say("close"), listed()], [[201, undefined], [["handover", "close", undefined]]]);
+    // A word in the chat, and a second launch that failed within one cycle of the sync: the hub's own --feedback between the two tells them apart. An answer that was open then and that the hub had not read is listed, and every one is set aside.
+    for (const open of ["one it had read", "one it had not read", "none"]) {
+      const unread = open === "one it had not read"; if (unread) assert.deepEqual(await say("again"), [201, undefined]);
+      h.kid.kill("SIGSTOP");
+      h.write({ closing: OPENING }); const between = h.feedback(); if (unread) h.run("sync.cjs", "--answered", between[0]?.id);
+      h.write(); h.kid.kill("SIGCONT");
+      const now = await failure(id);
+      assert.deepEqual([between.map(a => [a.kind, !!a.closed]), await say("again"), listed()], [unread ? [["handover", true]] : [], [409, "changed"], []], `an open answer: ${open}`);
+      id = now;
+    }
+  });
+
+  test(`${name}: a wait of the hub that began before the hand-over failed hears the word on it as it is, and not as an old one`, async t => {
+    const h = await hub(t, root, { closing: { ...FAILED, session: "opening", why: undefined } }), ended = await h.follow();
+    h.write({ closing: FAILED });
+    const id = await until("the sync to see the failure", () => h.live()?.failed);
+    assert.deepEqual(await h.post({ kind: "handover", ref: "handover", option: "again", shownHash: JSON.stringify([id, FAILED.line, FAILED.why]) }), [201, undefined]);
+    assert.deepEqual((await ended()).map(a => [a.kind, a.option, a.stale]), [["handover", "again", undefined]]);
+  });
+
+  test(`${name}: where stages are left and none can start yet, the page offers no session that goes on and says what they wait for, and the sync takes none`, async t => {
+    const WAITS = "Stage 3 waits for the <deploy> of stage 2.", h = await hub(t, root), file = JSON.stringify({ ...h.read("report.json"), waits: WAITS });
+    assert.deepEqual(await h.post({ then: "go-on", answers: said([1, FIX], [2, FIX]) }).then(r => (fs.rmSync(h.at("answers"), { recursive: true }), r)), [201, undefined], "without the field");
+    const before = await open(h, { reply: () => [409, { why: "then" }] }); await before.press(1, "pick", 0); await before.press(2, "pick", 0); await before.press(0, "end"); await before.press(0, "send", "go-on");
+    assert.match(before.dec(), /The report changed before your answers arrived/, "a page from before it"); assert.equal(before.button(), null);
+    fs.writeFileSync(h.at("report.json"), file); assert.deepEqual([h.build(), h.read("report.json").waits], [OK, WAITS], "report.cjs keeps it");
+    assert.deepEqual([await h.post({ then: "go-on", answers: said([1, FIX], [2, FIX]) }), h.saved()], [[409, "then"], []]);
+    for (const [lang, W] of Object.entries(ENDS)) {
+      h.write({ lang }); const at = await open(h, { state: { lang } });
+      await at.press(1, "pick", 0); await at.press(2, "pick", 0); await at.press(0, "end");
+      assert.deepEqual([at.win().head, at.win().ways], [W.head(2), [["stay", W.stay], ["close", W.close]]]);
+      assert.match(at.dlg.innerHTML, new RegExp(`${W.none}.*Stage 3 waits for the &lt;deploy&gt; of stage 2\\.`));
+    }
+    h.edit(r => { r.waits = 3; }); assert.match(h.build(), /"waits" has to be a text/);
   });
 
   test(`${name}: a report that cannot be read sets no saved answer aside, and the answer is there as it was once the file is whole`, async t => {
@@ -386,6 +423,8 @@ for (const { name, root } of copies(NAME)) {
     }
     const seen = new Set(), old = new Date(0).toISOString();
     for (const [status, why] of [[409, "sent"], [409, "changed"], [409, "gone"], [500, undefined]]) { const at = await open(h, { state, live, reply: () => [status, { why }] }); await at.press(0, "again"); seen.add(at.band().alert); assert.deepEqual([at.band().alert.length > 15, at.band().ways], [true, WAYS], `${status} ${why}`); }
+    // What changed meanwhile took the buttons away: nothing is left to choose again, and the page says only what stands.
+    for (const [what, later] of [["it is opened again", { state: { closing: { ...FAILED, session: "opening", why: undefined } } }], ["no sync", { live: { ...live, failed: undefined } }]]) { const at = await open(h, { state, live, reply: () => { at.p.set(later); return [409, { why: "changed" }]; } }); await at.press(0, "again"); assert.deepEqual([at.band().ways, at.band().alert], [[], ""], what); }
     assert.equal(seen.size, 3, "a state that is over is one thing to say");
     for (const [what, o] of [["no sync", { live: null }], ["a sync that stopped", { live: { ...live, at: old } }], ["an older sync", { live: { asked: undefined } }], ["a file of the Claude app", { state: { ...state, runtime: "claude-app" }, live, file: true }]]) {
       const at = await open(h, { state, ...o }); if (o.file) { at.p.ctx.location.protocol = "file:"; at.p.tell("focus"); }

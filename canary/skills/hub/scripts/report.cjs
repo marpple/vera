@@ -35,6 +35,7 @@
 //                script takes began from live.js, where the dashboard has it from; the hub writes it only where it is not there. merged is
 //                null while no pull request merged
 //   next         text: in a stage hub, the stages that can start now, and what the others wait for
+//   waits        text, in a stage hub alone: what the stages that are left wait for, while none of them can start. The closing page then offers no session that goes on
 //   deleted      [text]   what the developer had deleted of the folder after the close
 // A list that is null was not answered yet; [] says there is nothing.
 // The script writes, and takes anew each time: feature, items, records, each entry's n, text of a decision and answer, and
@@ -198,9 +199,9 @@ function facts(hub) {
 
 // What in report.json has another form than the head of this file says, or null. The hub wrote it, so it is said and never dropped.
 function misshaped(r) {
-  const known = ["lead", "next", "deleted", "span", ...LISTS, ...Object.keys(ENTRIES), ...FACTS], text = v => v === undefined || v === null || typeof v === "string";
+  const known = ["lead", "next", "waits", "deleted", "span", ...LISTS, ...Object.keys(ENTRIES), ...FACTS], text = v => v === undefined || v === null || typeof v === "string";
   for (const key of Object.keys(r)) if (!known.includes(key)) return `it knows no "${key}"`;
-  for (const key of ["lead", "next"]) if (!text(r[key])) return `"${key}" has to be a text`;
+  for (const key of ["lead", "next", "waits"]) if (!text(r[key])) return `"${key}" has to be a text`;
   for (const key of [...LISTS, "deleted"]) if (r[key] !== undefined && r[key] !== null && !(Array.isArray(r[key]) && r[key].every(x => typeof x === "string"))) return `"${key}" has to be a list of texts`;
   if (r.span !== undefined && r.span !== null && !(isObj(r.span) && Object.keys(SPAN).every(k => text(r.span[k]) && TIME.test(r.span[k] || "")))) return '"span" has to be { began, merged }, each a time as "YYYY-MM-DD HH:MM" or ""';
   for (const [key, fields] of Object.entries(ENTRIES)) {
@@ -300,6 +301,7 @@ function merge(old, now) {
   const unnamed = now.left.filter(n => !list(out.kept).some(k => k.split(n).some((part, i, all) => i < all.length - 1 && !/[\w.-]$/.test(part) && !/^[\w-]/.test(all[i + 1]))));
   if (out.kept && unnamed.length) miss("kept", `handoff/ holds ${unnamed.join(", ")}; say of each what it is`);
   out.next = typeof old.next === "string" ? old.next : null;
+  if (old.waits) out.waits = old.waits;
   if (now.state.project && out.next === null) miss("next", `name the stages that can start now and what the others wait for, or "" after the last stage`);
   out.deleted = list(old.deleted).filter(said);
   out.records = now.records;
