@@ -118,6 +118,7 @@ test("the tests it always runs exist, and it lists without running", () => {
 // two) and another clone (other), each with a copy of the tool and one changed test, which writes to the log when it begins and
 // ends. Between the two it waits for the file that go(<run>) writes, or runs the tool itself (INNER).
 const SLOW = `require("./git-env.cjs");
+setTimeout(() => process.exit(1), 300000).unref(); // a run cut short leaves none behind for long
 require("node:test")("slow", async () => {
   const fs = require("node:fs"), { OUT, RUN, INNER, NODE_TEST_CONTEXT, ...env } = process.env, log = (what) => fs.appendFileSync(OUT + "/log", RUN + " " + what + "\\n");
   fs.writeFileSync(OUT + "/pid-" + RUN, String(process.pid)), log("began");

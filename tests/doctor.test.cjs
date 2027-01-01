@@ -99,7 +99,7 @@ const lane = (...items) => [{ name: "Base", items }];
 // of its own that only waits, and the folder's sync.cjs stays the template's copy.
 function runSync(t, dir, { cwd } = {}) {
   const keep = path.join(dir, "keep.cjs");
-  fs.writeFileSync(keep, "setInterval(() => {}, 1000);\n");
+  fs.writeFileSync(keep, "setTimeout(() => {}, 300000);\n");
   const child = spawn(process.execPath, cwd ? ["./keep.cjs", "sync.cjs"] : [keep, path.join(dir, "sync.cjs")], { stdio: "ignore", cwd: cwd || os.tmpdir() });
   atEnd(t, () => child.kill("SIGKILL"));
   fs.writeFileSync(path.join(dir, "sync.pid"), String(child.pid));
