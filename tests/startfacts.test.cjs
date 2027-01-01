@@ -54,6 +54,9 @@ const write = (name, body) => fs.writeFileSync(path.join(repo, name), body);
 before(async () => {
   dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "startfacts-")));
   repo = path.join(dir, "my app");
+  // Every stand-in is a link to this one script, which reads what to do from the file beside the link. macOS checks a new executable file when it first
+  // starts, one file at a time and a third of a second each on some machines: with a new file for each stand-in the calls waited longer than their limit.
+  fs.writeFileSync(path.join(dir, "stand-in"), '#!/bin/sh\n. "$0.body"\n', { mode: 0o755 });
   fs.mkdirSync(repo);
   git("init", "-q", "-b", "mine");
   write("kept.txt", "1"); git("add", "."); git("commit", "-qm", "one"); git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -74,7 +77,7 @@ for (const [channel, folder] of [["stable", "skills/hub"], ["canary", "canary/sk
   function facts({ gh = {}, args = [repo], env = {}, script = SCRIPT, ...tools } = {}) {
     const bin = path.join(dir, `bin${++made}`), calls = Object.entries(GH).map(([name, [match, body]]) => `${match}) ${gh && gh[name] || body}\n;;`);
     fs.mkdirSync(bin);
-    for (const [name, body] of Object.entries({ ...TOOLS, gh: gh && `echo "$*" >> "$0.asked"\ncase "$*" in\n${gh.first || NO_LOGIN}\n${calls.join("\n")}\n*) exit 9 ;; esac`, ...tools })) if (body !== null) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    for (const [name, body] of Object.entries({ ...TOOLS, gh: gh && `echo "$*" >> "$0.asked"\ncase "$*" in\n${gh.first || NO_LOGIN}\n${calls.join("\n")}\n*) exit 9 ;; esac`, ...tools })) if (body !== null) { fs.writeFileSync(path.join(bin, `${name}.body`), `${body}\n`); fs.symlinkSync(path.join(dir, "stand-in"), path.join(bin, name)); }
     const latest = `${url}${OWN}`;
     return new Promise(done => execFile(process.execPath, [script, ...args], { env: { PATH: bin, HOME: dir, VERA_LATEST_URL: latest, VERA_CANARY_LATEST_URL: latest, ...env }, timeout: 40000 }, (e, stdout, stderr) => {
       let json = {}, log = "";
