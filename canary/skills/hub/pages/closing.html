@@ -7,64 +7,13 @@
 <!--SETTINGS-->
 <!--SHEETS-->
 <style id="closing">
-/* What this page adds to the dashboard's sheets. Its colour is the green of the close, beside it the rail is the paper of that green, and yellow marks only what the hub recommends. */
-:root { --ph: #85dfa1; --ph-rail: #d3e8d8; --in: 18px; } html[data-view="s"] { --in: 12px; } html[data-view="r"] { --in: 22px; } html[data-view="l"] { --in: 26px; } @media (max-width: 560px) { html:root:root { --in: 12px; } }
-html { overflow-anchor: none; } body { padding-bottom: 24px; }
-main a, #app .filed a { color: var(--ph); text-underline-offset: 3px; } main .node .links a:is(:hover, :focus-visible) { color: var(--ph); }
-/* the header */
-.top .ticket { overflow: visible; } .top .ticket .figs { background: var(--ph); } html .top.top .ticket .about { padding-right: var(--in); } .sec > .rail-h { --rail-bg: var(--ph-rail); } @media (min-width: 461px) { html[lang="en"] .sec > .rail-h h2 { font-size: 11px; } } .top.top .identity b, .top .next { color: var(--ph); } .top .next b { background: var(--ph); } .top span.next > span { white-space: normal; }
-.word { display: block; margin: 0 0 auto; font: 900 41px/1.05 var(--sans); letter-spacing: -.07em; white-space: nowrap; } html[data-view="s"] .word { margin: 0; font-size: 30px; } @media (max-width: 460px) { html:not([data-view="l"], [data-view="s"]) .word { font-size: 33px; } }
-.top .lead-s { margin: -6px 0 16px; max-width: 62ch; color: var(--text-2); font-size: var(--f15, 15px); line-height: 1.55; } html[data-view="s"] .top .lead-s { order: 5; grid-column: 1 / -1; margin: 0; }
-.mark { position: absolute; z-index: 2; right: var(--in); top: 24px; display: grid; place-items: center; min-width: 118px; padding: 9px 14px 8px; border: 3px solid var(--ph); border-radius: 4px; color: var(--ph); font: 900 25px/1.15 var(--sans); letter-spacing: -.04em; transform: rotate(-7deg); opacity: .92; } .mark small { font: 700 12px/1.3 var(--sans); letter-spacing: 0; }
-html[data-view="s"] .mark { display: none; } @media (max-width: 760px) { .mark { display: none; } } @media (min-width: 761px) { html:not([data-view="s"]) .mark ~ .about > :is(.identity, .lead-s) { padding-right: 170px; } }
-@media (min-width: 701px) { html[data-view="s"] .top.top .about > .next { grid-column-end: -1; justify-self: end; } html[data-view="s"] .top.top .about > .pulse { justify-self: end; } } @media (min-width: 1000px) { html[data-view="s"] .top.top .about > .lead-s { grid-row: 2; grid-column: 1 / -1; } html[data-view="s"] .top.top .about > .next { grid-row: 2; align-self: start; } }
-@media (max-width: 460px) { .about.about .pulse.pulse .sync.sync { white-space: normal; } } .foot-r { margin: 14px 0 0; color: var(--text-3); font-size: 14px; }
-/* a band over a group, and the rows under it, on the first column of the tickets */
-.lane-t.gb.gb { position: static; margin-bottom: 6px; padding-inline: var(--in); } .gb:not(:first-child) { margin-top: 14px; } .gb b small { margin-left: 8px; font: 400 var(--f14, 14px)/1.4 var(--sans); color: var(--text-3); letter-spacing: 0; } .gb + .cards { margin-top: calc(var(--gap) - 6px); }
-.rw { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); background: var(--card); } .rw + .rw, .none + .none { margin-top: var(--gap); }
-.rw > .s { display: grid; place-items: center; padding: 12px 2px; background: var(--idle-bg); border-right: 1px dashed var(--perf); color: var(--text-2); text-align: center; font: bold calc(var(--id) * .8)/1 var(--display); } .rw > .s small { font: 700 13px/1.3 var(--sans); } .rw.w > .s { color: var(--watch); } .rw:is(.g, .b) > .s { color: var(--good); font: 700 13px/1.3 var(--sans); } .rw.b > .s { color: var(--bad); }
-.rw > div { min-width: 0; padding: 12px var(--in); } .rw b.t { display: block; font: 800 var(--f15, 16px)/1.4 var(--sans); } .rw p { margin: 3px 0 0; color: var(--text-2); font-size: var(--f14, 14px); line-height: 1.5; } .rw .long { margin-left: 8px; color: var(--watch); }
-.none { margin: 0; padding: 12px var(--in); background: var(--card); color: var(--text-2); font-size: var(--f14, 14px); line-height: 1.5; } .none + .gb.gb { margin-top: 6px; }
-.stall { height: 5px; margin-top: 9px; background: var(--idle-bg); } .stall i { display: block; height: 100%; background: var(--watch); }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: var(--gap); } .cards .node .t { padding-right: 6.6em; font-size: var(--f15, 16px); } @media (min-width: 601px) { html:is([data-view="s"], [data-view="l"]) .cards .node .t { padding-right: 5.4em; } } .cards .k-noci { --s: var(--watch); } .cards .node .links { padding-inline: 4px; } .cards .node .links > * { white-space: nowrap; }
-@media (max-width: 600px) { .cards .node .t { padding-right: 0; padding-top: 18px; } .cards .node .links { padding-inline: 1px; } .cards .node .links > * { letter-spacing: -.07em; } }
-/* a decision: blue is the developer's to judge, grey is one the hub's choice would settle. One is open in full, the others are a line */
-ol.todo.todo.todo > li.dz.t2 > .stub { background: var(--text-3); --edge: #55574f; } ol.todo.todo.todo > li.dz .stub small.kd { display: block; margin-top: 7px; font: 600 12px/1.35 var(--sans); letter-spacing: -.03em; } html[lang="en"] ol.todo.todo.todo > li.dz .stub small.kd { margin-inline: 2px; font-size: 11px; letter-spacing: -.05em; } @media (max-width: 600px) { ol.todo.todo.todo:lang(en) { --col: 64px; } } html[data-view="s"] ol.todo.todo.todo:lang(en) { --col: 64px; > li.dz .stub small.kd { margin-inline: 1px; } }
-ol.todo.todo.todo.todo > li.dz > .request-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-inline: var(--in); container-type: inline-size; } ol.todo.todo.todo.todo > li.dz > .request-body > * { order: 0; grid-column: 1; grid-row: auto; min-width: 0; margin-block: 0; }
-.dz button.ask-q { all: unset; display: block; width: 100%; box-sizing: border-box; cursor: pointer; } .dz button.ask-q:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; } .dz .what { display: block; margin: 0; color: var(--text-2); font-size: var(--f15, 15px); line-height: 1.55; max-width: 76ch; }
-.dz:not(.open) { cursor: pointer; } .dz:not(.open) > .request-body { padding-block: 13px; } .dz:not(.open):hover > .request-body { background: #ffffff0a; } .dz:not(.open) > .stub { padding-block: 11px; } .dz:not(.open) > .request-body > .q.q { font-size: var(--f15, 15px); } .dz:not(.open) > .request-body > :not(.q, .sug, .filed, .got, .rec-b) { display: none !important; }
-.dz .sug { color: var(--text-3); font-size: var(--f14, 14px); line-height: 1.45; } .dz.open > .request-body > .sug { display: none; } .sug b { color: var(--text-2); } .filed { margin: 0; font-size: var(--f14, 14px); }
-.brief { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 24px; border-top: 1px dashed var(--perf); } @container (min-width: 520px) { .brief { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @container (min-width: 960px) { .brief.brief { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.brief > div { min-width: 0; padding: 9px 0 10px; border-bottom: 1px dashed var(--perf); } .brief dt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font: 700 13px/1.5 var(--sans); color: var(--text-3); } .brief dd { margin: 2px 0 0; font-size: var(--f14, 14px); line-height: 1.5; color: var(--text-2); } .brief dd small { display: block; font-size: 13px; color: var(--text-3); }
-.cf::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: currentColor; } .cf.g { color: var(--good); } .cf.w { color: var(--watch); } .cf.b { color: var(--bad); }
-.why { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 9px 14px; background: #ffffff0a; font-size: var(--f14, 14px); line-height: 1.5; } .why b { color: var(--clay); }
-.ways { display: grid; gap: 7px; padding-left: 14px; border-left: 2px solid var(--line); line-height: 1.45; } .way b { margin-right: 5px; font-size: var(--f14, 14px); font-weight: 600; } .way .way-r { display: inline-block; padding: 1px 7px; border: 1px solid; border-radius: var(--r-ctl); color: var(--clay); font: 800 12px/1.45 var(--sans); white-space: nowrap; } @container (min-width: 700px) { html:not([data-view="m"]) .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } } .way span { display: block; margin-top: 1px; color: var(--text-3); font-size: var(--f13, 13px); }
-/* what the rows measure in each view, and at a glance two columns on a wide window: what is left at the left, what is read at the right */
-html[data-view="s"] { .rw > div { padding-block: 7px; } .rw > .s { padding-block: 6px; } .gb.gb { margin-bottom: 3px; } .gb:not(:first-child) { margin-top: 8px; } .brief > div { padding: 5px 0 6px; } .why { padding: 6px 10px; } .dz .what { line-height: 1.45; } }
-html[data-view="r"] .rw > div { padding-block: 15px; } html[data-view="l"] { .rw > div { padding-block: 18px; } .brief > div { padding: 12px 0 13px; } .why { padding: 13px 18px; } .cards { grid-template-columns: minmax(0, 1fr); } .cards .bd::after { display: none; } .cards .node .bd { display: block; } }
-.duo > div { min-width: 0; } .duo > div > .sec:first-child { margin-top: var(--cut); } .duo > .R > .sec:first-child { margin-top: 0; > * { border-top: 1px dashed var(--perf); } > .sec-b { padding-top: var(--cut); } > .rail-h > i { position: absolute; z-index: 2; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); } > .rail-h > i:first-child { right: auto; left: -6px; } } .duo > .L > .sec > .sec-b { padding-bottom: var(--cut); }
-@media (min-width: 1320px) { html[data-view="s"] { #app { grid-template-rows: auto; grid-auto-rows: auto; align-items: start; } #app > .duo { display: contents; } .duo > .L { grid-area: 2 / 1; } .duo > .R { grid-area: 2 / 2; } .duo > .R > .sec:first-child { margin-top: var(--cut); > * { border-top: 0; } > .sec-b { padding-top: 0; } > .rail-h > i { display: none; } } } }
-/* a decision that is taken here: its options are buttons that stand after what is needed to choose, with the hub's mark right after the name, and the developer's own words under them */
-.opts.opts > button.opt > span { flex: 1; } .on-l { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; } ol.todo.todo.todo > li.dz > .request-body .on-l > .tag { flex: none; margin: 0; padding: 1px 7px; font-size: 12px; line-height: 1.45; } .eff { display: block; margin-top: 1px; color: var(--text-3); font: 400 var(--f13, 13px)/1.45 var(--sans); } .opt.go .eff { color: inherit; }
-html:not([data-view="m"]) ol.todo.todo.todo > li.dz.open .opts { display: grid; grid-template-columns: minmax(0, 1fr); } @container (min-width: 700px) { html:not([data-view="m"]) ol.todo.todo.todo > li.dz.open .opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-textarea.own { width: 100%; box-sizing: border-box; field-sizing: content; resize: vertical; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); color: var(--text); font: 400 var(--f14, 14px)/1.45 var(--sans); } textarea.own:focus-visible { outline: 2px solid var(--ph); outline-offset: 0; } textarea.own::placeholder { color: var(--text-3); }
-.got { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; font: 800 var(--f15, 16px)/1.4 var(--sans); } .got > span { min-width: 0; overflow-wrap: anywhere; } .got small { margin-left: 8px; color: var(--text-3); font: 400 var(--f14, 14px)/1.4 var(--sans); } .got q { display: block; quotes: none; white-space: pre-wrap; color: var(--text-2); font: 400 var(--f14, 14px)/1.5 var(--sans); }
-.redo, .how button { padding: 6px 14px; border: 1.5px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text); font: 600 var(--f14, 14px)/1.4 var(--sans); cursor: pointer; } .how button { margin-left: 8px; } :is(.redo, .how button):is(:hover, :focus-visible) { border-color: var(--ph); color: var(--ph); } .how:focus { outline: none; }
-/* what takes the hub's recommendation, for one question on its folded line, for a group on its band, and for all that is left beside the page's own button; the same place takes the last such press back */
-.rec-b { flex: none; padding: 6px 14px; border: 1.5px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text); font: 700 var(--f14, 14px)/1.4 var(--sans); white-space: nowrap; cursor: pointer; } .rec-b:is(:hover, :focus-visible) { border-color: var(--ph); color: var(--ph); } .rec-b:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; } .rec-b:disabled { opacity: .4; border-color: var(--text-3); color: var(--text); cursor: not-allowed; }
-ol.todo.todo.todo.todo > li.dz > .request-body:has(> .rec-b) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; > .rec-b { grid-area: 1 / 2 / span 2; align-self: center; } } .gb .rec-b { margin: -3px 0; }
-@media (max-width: 600px) { ol.todo.todo.todo.todo > li.dz > .request-body:has(> .rec-b) { grid-template-columns: minmax(0, 1fr); > .rec-b { grid-area: auto; justify-self: start; } } } /* there it would leave the recommendation less than a word's width */
-.dock .rec-w { margin-left: auto; } .rec-w .rec-b { padding: 9px 18px; border-color: var(--ph); color: var(--ph); font: 800 15px/1.4 var(--sans); } .rec-w .rec-b:hover { background: var(--ph); color: var(--on-solid); } .rec-w .rec-b[data-do="back"] { border-color: var(--line); color: var(--text-2); } .rec-w .rec-b[data-do="back"]:is(:hover, :focus-visible) { border-color: var(--ph); background: none; color: var(--ph); } .dock p small { display: block; font: 400 13px/1.4 var(--sans); color: var(--text-3); }
-html[data-view="s"] { .gb .rec-b { padding: 4px 11px; font-size: 13px; } .rec-w .rec-b { padding: 6px 14px; font-size: 14px; } } @media (max-width: 600px) { .dz .rec-b, .gb .rec-b { padding: 5px 11px; } .rec-w .rec-b { padding: 6px 12px; font-size: 14px; } }
-/* decided: its stub holds a check, and so does the rail once nothing waits */
-ol.todo.todo.todo > li.dz.ans > .stub { background: var(--good-bg); --edge: var(--good-bg); color: var(--good); } ol.todo.todo.todo > li.dz.ans > .stub small.kd.kd { display: none; } .dz.ans:not(.open) > .request-body > .q.q { color: var(--text-3); font-size: var(--f14, 14px); font-weight: 400; } .dz.ans:not(.open) > .request-body.request-body { gap: 2px; }
-.dz.ans > .stub::after { content: ""; display: block; width: 28px; height: 28px; margin: 5px auto 0; border-radius: 50%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23101110' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.7 4.7L19 7.5'/%3E%3C/svg%3E") center / 20px no-repeat var(--good); }
-.rail-h b.all-in { display: grid; place-items: center; width: 24px; height: 24px; margin-inline: auto; border-radius: 50%; background: var(--on-solid); font-size: 0; } .rail-h b.all-in::after { content: ""; width: 9px; height: 4px; margin-top: -5px; border: solid var(--ph-rail); border-width: 0 0 3px 3px; box-sizing: content-box; transform: rotate(-45deg); }
-/* the page's own button, at its foot. --foot: the room it takes, which the end of the page keeps free, and so does a button the keyboard goes to */
-html:has(.dock) { --foot: 92px; scroll-padding-bottom: var(--foot); body { padding-bottom: var(--foot); } } html[data-view="l"]:has(.dock) { --foot: 112px; } @media (max-width: 600px) { html:root:has(.dock) { --foot: 152px; } } html:root:root:has(.dock p[role]:not([hidden])) { --foot: 196px; }
-.dock { position: fixed; z-index: 6; inset: auto 0 0; background: var(--card); border-top: 2px solid var(--ph); } .dock > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; max-width: 1200px; margin: 0 auto; padding: 10px 20px; } .dock p { margin: 0; color: var(--text-2); font: 600 14px/1.4 var(--sans); } .dock p b { color: var(--text); font: bold 21px/1 var(--display); } .dock p[role] { flex: 1 1 260px; } .dock p[role], .none[role] { color: var(--bad); }
-.big { padding: 11px 22px; border: 0; border-radius: var(--r-ctl); background: var(--ph); color: var(--on-solid); font: 800 15px/1.3 var(--sans); cursor: pointer; transition: background-color var(--t1), color var(--t1), filter var(--t1); } .big:hover { filter: brightness(1.08); } .big:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; } .big:disabled { filter: none; cursor: not-allowed; color: var(--text-3); background: repeating-linear-gradient(-45deg, #ffffff10 0 4px, transparent 4px 8px) var(--idle-bg); }
-html[data-view="s"] { .dock > div { max-width: 1760px; padding-block: 6px; } .big { padding: 7px 16px; font-size: 14px; } } html[data-view="l"] { .dock > div { max-width: 1280px; } .big { padding: 14px 28px; font-size: 17px; } } @media (max-width: 600px) { .dock > div { padding: 9px 12px; } .big { flex: 1 1 100%; } }
+<!--TICKET_SHEET-->
+/* What the closing page adds to the dashboard's sheets and to ticket.css. Its colour is the green of the close, and beside it the rail is the paper of that green. */
+:root { --ph: #85dfa1; --ph-rail: #d3e8d8; }
+main .node .links a:is(:hover, :focus-visible) { color: var(--ph); } .foot-r { margin: 14px 0 0; color: var(--text-3); font-size: 14px; }
+.rw .long { margin-left: 8px; color: var(--watch); } .stall { height: 5px; margin-top: 9px; background: var(--idle-bg); } .stall i { display: block; height: 100%; background: var(--watch); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: var(--gap); } .cards .node .t { padding-right: 6.6em; font-size: var(--f15, 16px); } @media (min-width: 601px) { html:is([data-view="s"], [data-view="l"]) .cards .node .t { padding-right: 5.4em; } } .cards .k-noci { --s: var(--watch); } .cards .node .links { padding-inline: 4px; } .cards .node .links > * { white-space: nowrap; } .gb + .cards { margin-top: calc(var(--gap) - 6px); }
+@media (max-width: 600px) { .cards .node .t { padding-right: 0; padding-top: 18px; } .cards .node .links { padding-inline: 1px; } .cards .node .links > * { letter-spacing: -.07em; } } html[data-view="l"] { .cards { grid-template-columns: minmax(0, 1fr); } .cards .bd::after { display: none; } .cards .node .bd { display: block; } }
 /* the hand-over, under the title: how much goes on, where it stands, and its steps or what to do after it failed. A step that is done is filled, the one that runs is a ring */
 .nv-w { display: flow-root; } .nv { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 30px; margin: var(--cut) 0 0; padding: 15px var(--in) 16px; border-left: 4px solid var(--ph); background: var(--card); } .nv[data-k="failed"] { border-color: var(--bad); }
 .nv-v small, .nv-c small { display: block; color: var(--text-3); font: 700 13px/1.4 var(--sans); } .nv-v b { font: 700 32px/1.1 var(--display); } .nv-v em { font: 700 15px/1 var(--sans); } .nv-t { flex: 1 1 320px; min-width: 0; } .nv-t:focus { outline: none; } .nv-h { font: 800 var(--f17, 17px)/1.4 var(--sans); } .nv-t p { margin: 2px 0 0; color: var(--text-2); font-size: var(--f14, 14px); line-height: 1.5; } .nv-t p[role] { color: var(--bad); }
@@ -72,41 +21,28 @@ html[data-view="s"] { .dock > div { max-width: 1760px; padding-block: 6px; } .bi
 .nv-s { display: grid; flex: 0 1 330px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; } .nv-s li { position: relative; padding-top: 24px; color: var(--text-3); text-align: center; font: 600 13px/1.4 var(--sans); } .nv-s .did, .nv-s .at { color: var(--text); }
 .nv-s li::before { content: ""; position: absolute; z-index: 1; top: 2px; left: calc(50% - 7px); width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #6f7169; border-radius: 50%; background: var(--card); transition: background-color var(--t1), border-color var(--t1); } .nv-s .at::before { border-color: var(--ph); } .nv-s .did::before { border-color: var(--ph); background: var(--ph); }
 .nv-s li:not(:last-child)::after { content: ""; position: absolute; top: 7.5px; left: 50%; width: 100%; height: 3px; background: linear-gradient(var(--ph), var(--ph)) 0 / 0% 100% no-repeat #5b5d55; transition: background-size var(--t3) var(--ease); } .nv-s .did:has(+ .did)::after { background-size: 100% 100%; } .nv-s .did:has(+ .at)::after { background-size: 50% 100%; }
-.pair { display: flex; flex-wrap: wrap; gap: 8px; } .pair button:not(.big) { padding: 9px 18px; border: 1.5px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text); font: 700 var(--f14, 14px)/1.4 var(--sans); cursor: pointer; } .pair button:not(.big):is(:hover, :focus-visible) { border-color: var(--ph); color: var(--ph); } .pair button:not(.big):focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; } .pair button:disabled { opacity: .4; cursor: not-allowed; } .pair [data-do="again"][data-do] { border-color: var(--ph); color: var(--ph); }
-/* the window before the hub closes: what is handed over, in a field that scrolls by itself, over the buttons, which always stand in sight */
-#end { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-sizing: border-box; padding: 0; border: 2px solid var(--ph); background: var(--card); color: var(--text); overflow: hidden; } #end[open] { display: flex; flex-direction: column; animation: m-rise var(--t2) var(--ease); } #end::backdrop { background: #000a; animation: shade var(--t2) var(--ease); } @keyframes shade { from { opacity: 0; } }
-#end-t { flex: none; padding: 13px 20px; background: var(--ph); color: var(--on-solid); font: 800 var(--f17, 17px)/1.4 var(--sans); } #end-t:focus { outline: none; } #end > div { display: flex; flex-direction: column; min-height: 0; padding: 16px 20px 20px; } #end p { flex: none; margin: 0 0 12px; color: var(--text-2); font-size: var(--f14, 14px); line-height: 1.55; }
-#end section { min-height: 0; padding: 12px 16px 14px; background: var(--bg); overflow: auto; overscroll-behavior: contain; } #end section:focus-visible { outline: 2px solid var(--ph); } #end h2 { margin: 0; color: var(--text-3); font: 700 13px/1.5 var(--sans); } #end h3 { margin: 10px 0 2px; font: 800 var(--f14, 14px)/1.5 var(--sans); } #end h3 small { color: var(--text-3); font-size: 13px; } #end ol { margin: 0; padding-left: 2em; } #end li { color: var(--text-2); font-size: var(--f14, 14px); line-height: 1.55; } #end q { display: block; quotes: none; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-3); }
-#end .pair { flex: none; justify-content: flex-end; margin-top: 14px; } #end [data-do="stay"] { margin-right: auto; border-color: transparent; color: var(--text-2); } @media (max-width: 600px) { #end .pair { gap: 6px; } #end .pair button { flex: 1 1 auto; } }
-/* a ticket that opens or closes: the script moves its height, and a copy of what it held lies over it while that goes */
-.ghost.ghost.ghost { position: absolute; z-index: 1; inset: 0 0 auto; display: block; margin: 0; padding: 0; pointer-events: none; } .ghost.ghost.ghost > .dz.dz, .ghost.ghost.ghost > .dz.dz > * { background: none !important; } .ghost .stub, .ghost .request-body > .q { visibility: hidden; } .ghost.ghost.ghost.dock { position: fixed; z-index: 6; inset: auto 0 0; }
+.pair [data-do="again"][data-do] { border-color: var(--ph); color: var(--ph); }
 </style>
 </head>
 <body>
-<!-- The drawings of the signs below. MIT License. Copyright (c) 2023 Phosphor Icons. Permission is hereby granted, free of charge, to any person obtaining a copy of this
-software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The
-above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
-OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. -->
+<!--NOTICE-->
 <!--ICONS-->
 <nav class="ph"><ol id="tabs"></ol><!--MARK--></nav>
-<script type="application/json" id="report"><!--DATA--></script>
+<script type="application/json" id="report"><!--DATA state.js report.json--></script>
 <dialog id="end" aria-labelledby="end-t"></dialog>
 <main id="app"></main>
 <script>
 // The page of a hub's close: it draws the data that pages.cjs put into it (report.json, whose fields report.cjs explains). While the hub waits for the decisions and its sync takes them for this
-// very report, the developer decides here, one question at a time or by the hub's recommendation for several; what they chose is a draft in this browser until the button at the foot sends all of it at once. In every other case it is to read, and says why.
-const { lang, repo, asked, report: R } = JSON.parse(document.getElementById("report").textContent), app = document.getElementById("app"), root = document.documentElement;
+// very report, the developer decides here, one question at a time or by the hub's recommendation for several (ticket.js); what they chose is a draft in this browser until the button at the foot sends all of it at once. In every other case it is to read, and says why.
+const { lang, repo, asked, report: R } = JSON.parse(document.getElementById("report").textContent);
 const T = {
-  ko: { tabs: ["시작", "개발", "마무리"], loop: "PR마다 워크스루", merged: "병합", left: "남은 결정", all: "모두 병합", next: "남은 일 보기 ↘", last: at => `마지막 병합 ${at}`, ran: t => `${t} 진행`, long: (h, m) => [h && `${h}시간`, m && `${m}분`], began: at => `시작 ${at}`,
+  ko: { merged: "병합", left: "남은 결정", all: "모두 병합", next: "남은 일 보기 ↘", last: at => `마지막 병합 ${at}`, ran: t => `${t} 진행`, long: (h, m) => [h && `${h}시간`, m && `${m}분`], began: at => `시작 ${at}`,
     secs: { dec: "결정", care: "주의", res: "결과", alone: "허브의 결정", stall: "멈춘 일", rest: "그 밖의 기록" }, none: { dec: "남은 일이 없습니다.", care: "따로 알아 두실 것은 없습니다.", res: "병합한 PR이 없습니다.", checks: "마지막에 따로 확인한 것은 없습니다.", alone: "허브가 혼자 정한 것은 없습니다.", stall: "멈춘 일은 없습니다." },
     lines: { read: "이 화면은 읽기만 합니다. 여기에 대해 여쭐 것이 있으면 허브가 채팅에서 번호로 여쭤봅니다.", take: "하나씩 정하시거나, 허브의 추천대로 한 건, 한 묶음 또는 남은 것 모두에 답하실 수 있습니다. 맨 아래 단추는 무엇을 넘기는지 먼저 보여 드리고, 거기서 어떻게 닫을지 고르시기 전에는 아무것도 보내지 않습니다. 정하신 것은 허브가 인계 문서에 적습니다. 이슈 등록도 다른 일도 새 세션이 그 문서를 맡은 뒤에 시작합니다.", chat: "허브의 동기화가 멈췄거나 예전 버전이어서 지금은 여기서 답을 받지 않습니다. 허브 채팅에서 번호로 답하시고, 새 세션에서 이어서 시작할지 닫기만 할지도 말씀해 주세요.",
       file: "파일로 연 화면이어서 여기서는 답을 받지 않습니다. 허브가 드린 링크로 여시거나, 허브 채팅에서 번호로 답하시고 새 세션에서 이어서 시작할지 닫기만 할지도 말씀해 주세요.", old: "이보다 새로운 화면이 있어 여기서는 답을 받지 않습니다.", sent: "답을 허브에 보냈습니다. 허브가 인계 문서에 적고 닫습니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", on: "답을 허브에 보냈습니다. 허브가 인계 문서를 쓰고, 새 세션이 그것을 이어받으면 닫힙니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", done: "허브가 답을 받아 마무리하고 있습니다.", hand: "정하신 답은 허브가 받았습니다. 어디까지 진행되었는지는 이 화면 위쪽에 있습니다.", closed: "허브가 닫혀 이 화면은 읽기만 합니다." },
     fails: { lost: "허브가 답을 받았는지 확인하지 못했습니다.", sent: "이 결정들의 답이 이미 허브에 있어 다시 보내지 않았습니다.", closed: "허브가 이미 닫혀 답을 보내지 않았습니다.", gone: "허브가 더는 이 결정을 기다리지 않아 답을 보내지 않았습니다.", missing: "답과 보고서의 질문이 서로 맞지 않아 저장하지 않았습니다. 화면을 새로 고쳐 주세요.", option: "보고서에 없는 선택지가 있어 저장하지 않았습니다. 화면을 새로 고쳐 주세요.", words: "덧붙이신 말이 너무 깁니다. 결정마다 2,000자까지 보낼 수 있습니다.", token: "허브의 동기화가 다시 시작되었습니다. 한 번 더 눌러 주세요.", changed: "답이 닿기 전에 보고서가 바뀌어 저장하지 않았습니다.", old: "허브가 업데이트되기 전의 화면이어서 저장하지 않았습니다.", net: "보내지 못했습니다. 답은 이 화면에 남아 있습니다. 다시 누르시거나 허브 채팅에서 답해 주세요." },
-    load: "새 화면 열기", opts: "선택지", own: "덧붙일 말이 있으면 여기에 적고 위의 답을 눌러 주세요", ownName: "덧붙일 말", redo: "답 바꾸기", took: "추천대로", same: "추천과 같음", one: "추천대로", group: "모두 추천대로", every: n => n === 1 ? "남은 1건 추천대로" : `남은 ${n}건 모두 추천대로`, back: "추천대로 답한 것 되돌리기", yours: n => `말씀만 적으신 ${n}건은 직접 정해 주세요`, away: "HUB 세션이 닫혔습니다. 새 세션을 열어 허브를 다시 시작해 주세요.", but: name => `추천은 ${name}`, have: (n, all) => `결정 ${n} / ${all}`, wait: n => `정하실 것이 ${n}건 남았습니다`, go: "결정을 마치고 허브 닫기", going: "보내는 중입니다", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 닫습니다."], ask: ["직접 판단하실 것", "되돌리기 어렵거나 확인하지 못한 것입니다"], rec: ["추천대로 해도 되는 것", "누르면 설명이 열립니다"], kinds: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
-    cells: ["언제 문제가 되나", "그대로 두면", "고치는 크기", "근거"], marks: { seen: "재현함", calc: "계산한 값", none: "확인 못 함", fact: "확인한 사실" }, sug: "추천:", why: "추천 이유", tag: "허브 권장", filed: "등록한 이슈:",
+    load: "새 화면 열기", away: "HUB 세션이 닫혔습니다. 새 세션을 열어 허브를 다시 시작해 주세요.", go: "결정을 마치고 허브 닫기", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 닫습니다."], ask: ["직접 판단하실 것", "되돌리기 어렵거나 확인하지 못한 것입니다"], rec: ["추천대로 해도 되는 것", "누르면 설명이 열립니다"], kinds: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
+    cells: ["언제 문제가 되나", "그대로 두면", "고치는 크기", "근거"], filed: "등록한 이슈:",
     care: ["알고 계셔야 하는 것", "병합했지만 확인이 덜 된 부분도 있습니다"], res: "PR별 결과", noCi: "노랑은 CI 없이 병합한 PR입니다", ci: ["병합", "CI 없음"], walk: "워크스루", rounds: n => `독립 리뷰 ${n}회`, record: "검토 기록", after: "승인하신 뒤에 바뀐 것:", checks: "종료 점검", ok: ["통과", "실패"],
     other: "병합하지 않은 것", held: n => `리뷰 지적 ${n}건은 reviews/에 있습니다.`, alone: ["묻지 않고 정한 것", "이유와 함께 적었습니다"], aside: item => `${item} 리뷰의 지적을 받아들이지 않았습니다:`, stall: ["진행 중에 멈춘 일", "막대는 전체 시간에서 차지한 비율입니다"], whole: "전체", share: n => `전체 시간의 ${n}%`,
     settled: "더 할 일이 없는 지적", count: (all, done, gone) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, ${done === all ? "모두" : `그중 ${done}건은`} 더 할 일이 없습니다.${gone ? ` 진행 중에 끝난 ${gone}건은 아래에 없습니다.` : ""}`, lists: { specChanges: "진행 중에 바꾸신 약속", offBaseline: "다른 모델이나 노력 수준으로 시작한 작업자", kept: "남겨 둔 것", next: "다음 단계", deleted: "이 폴더에서 지운 것" }, report: "글로 된 보고서:",
@@ -119,13 +55,13 @@ const T = {
       put: ["허브를 닫았습니다", "지금 할 일은 없습니다. 나중으로 미루신 것은 인계 문서에 있고, 새 세션에 이 명령을 입력하시면 이어집니다."], rest: ["허브를 닫았습니다", "이어서 할 일은 없습니다. 허브의 세션도 닫으셔도 됩니다."],
       again: "다시 시도", chat: "이 명령을 새 세션에 직접 입력하시거나, 허브 채팅에서 \"다시 시도\" 또는 \"닫기만\"이라고 답해 주세요.", page: "다시 시도하시거나 닫기만 하실 수 있습니다. 이 명령을 새 세션에 직접 입력하셔도 됩니다.", out: { again: "허브가 답을 받았습니다. 다시 시도합니다.", close: "허브가 답을 받았습니다. 닫기만 합니다." },
       fails: { sent: "답이 이미 허브에 있어 다시 보내지 않았습니다.", changed: "그사이 상태가 바뀌어 보내지 않았습니다. 지금 화면을 보고 다시 골라 주세요.", net: "보내지 못했습니다. 다시 누르시거나 허브 채팅에서 말씀해 주세요." } } },
-  en: { tabs: ["Start", "Development", "Close"], loop: "a walkthrough for each PR", merged: "Merged", left: "To decide", all: "All merged", next: "What is left ↘", last: at => `Last merge ${at}`, ran: t => `ran ${t}`, long: (h, m) => [h && `${h} h`, m && `${m} min`], began: at => `Began ${at}`,
+  en: { merged: "Merged", left: "To decide", all: "All merged", next: "What is left ↘", last: at => `Last merge ${at}`, ran: t => `ran ${t}`, long: (h, m) => [h && `${h} h`, m && `${m} min`], began: at => `Began ${at}`,
     secs: { dec: "Decisions", care: "To know", res: "Results", alone: "The hub's decisions", stall: "Stalls", rest: "Also on record" }, none: { dec: "Nothing is left to do.", care: "There is nothing else to know.", res: "No pull request merged.", checks: "Nothing more was checked at the end.", alone: "The hub decided nothing alone.", stall: "Nothing stood still." },
     lines: { read: "This page is to read only. What the hub has to ask about these, it asks in the chat, by number.", take: "Decide them one at a time, or take the hub's recommendation for one, a group or all that is left. The button at the foot of the page first shows what is handed over, and nothing is sent before you choose there how the hub closes. The hub writes what you decide into a hand-over document. All of it, the issues too, waits there until a new session takes it.", chat: "This page takes no answer now, since the hub's sync stopped or is an older one. Answer by number in the hub chat, and say there whether a new session goes on or the hub only closes.",
       file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat, and say there whether a new session goes on or the hub only closes.", old: "There is a newer page than this one, so it takes no answer here.", sent: "Your answers are with the hub. It writes them into a hand-over document and closes. To change one, say so in the hub chat.", on: "Your answers are with the hub. It writes a hand-over document, and closes once a new session took it over. To change one, say so in the hub chat.", done: "The hub has your answers and is closing.", hand: "The hub has your answers. How far it is stands at the top of this page.", closed: "The hub is closed, and this page is to read only." },
     fails: { lost: "The hub did not confirm that it has your answers.", sent: "The hub already has answers to these, so nothing was sent again.", closed: "The hub is closed already, so nothing was sent.", gone: "The hub no longer waits for these decisions, so nothing was sent.", missing: "Your answers and the questions of the report do not match, so nothing was saved. Load this page again.", option: "One answer is no option of the report, so nothing was saved. Load this page again.", words: "Your words are too long: 2,000 characters fit with each decision.", token: "The hub's sync was started again. Press the button once more.", changed: "The report changed before your answers arrived, so nothing was saved.", old: "This page is from before an update of the hub, so nothing was saved.", net: "Could not send them. Your answers are still on this page: press again, or answer in the hub chat." },
-    load: "Open the new page", opts: "Options", own: "Anything to add? Write it here, then press an answer above", ownName: "Your own words", redo: "Change the answer", took: "as recommended", same: "same as recommended", one: "As recommended", group: "All as recommended", every: n => n === 1 ? "The last one as recommended" : `All ${n} left as recommended`, back: "Take back the answers as recommended", yours: n => `${n} with your own words ${n === 1 ? "is" : "are"} yours to decide`, away: "The hub's session is closed. Open a new session and start the hub again.", but: name => `recommended: ${name}`, have: (n, all) => `Decided ${n} / ${all}`, wait: n => `${n} decision${n === 1 ? " is" : "s are"} left`, go: "Finish the decisions and close the hub", going: "Sending", ready: ["All decided.", "All decided. The button at the foot closes the hub."], ask: ["Yours to judge", "Hard to undo, or not confirmed"], rec: ["Fine as recommended", "Press one to read it"], kinds: { seen: "Bug", bug: "Suspected bug", old: "Older problem", more: "To improve", put: "Put off" },
-    cells: ["When it is a problem", "If it is left", "Size of the fix", "Evidence"], marks: { seen: "Reproduced", calc: "Calculated", none: "Not confirmed", fact: "Fact" }, sug: "Recommended:", why: "Why", tag: "Recommended", filed: "Filed as an issue:",
+    load: "Open the new page", away: "The hub's session is closed. Open a new session and start the hub again.", go: "Finish the decisions and close the hub", ready: ["All decided.", "All decided. The button at the foot closes the hub."], ask: ["Yours to judge", "Hard to undo, or not confirmed"], rec: ["Fine as recommended", "Press one to read it"], kinds: { seen: "Bug", bug: "Suspected bug", old: "Older problem", more: "To improve", put: "Put off" },
+    cells: ["When it is a problem", "If it is left", "Size of the fix", "Evidence"], filed: "Filed as an issue:",
     care: ["What you should know", "Some of what merged was not fully checked"], res: "Each pull request", noCi: "Yellow is a pull request merged without CI", ci: ["Merged", "No CI"], walk: "Walk", rounds: n => `${n} independent review${n === 1 ? "" : "s"}`, record: "Record", after: "Changed after you approved it:", checks: "Checks at the end", ok: ["Passed", "Failed"],
     other: "Not merged", held: n => `Its reviews left ${n} note${n === 1 ? "" : "s"}, in reviews/.`, alone: ["Decided without asking", "Each with its reason"], aside: item => `The hub set aside what the review of ${item} said:`, stall: ["What stood still during the run", "A bar is the share of the whole time"], whole: "All", share: n => `${n}% of the whole time`,
     settled: "Findings that need nothing more", count: (all, done, gone) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block, and ${done === all ? "none needs" : `${done} of them need${done === 1 ? "s" : ""}`} ${done === all ? "anything" : "nothing"} more.${gone ? ` ${gone} settled during the run ${gone === 1 ? "is" : "are"} not listed.` : ""}`, lists: { specChanges: "What you changed on the way", offBaseline: "Workers started on another model or effort", kept: "What was kept", next: "The next stages", deleted: "What was deleted from this folder" }, report: "The report as a text:",
@@ -139,16 +75,23 @@ const T = {
       again: "Try again", chat: "Type this line in a new session yourself, or answer in the hub chat with \"try again\" or \"close only\".", page: "You can try again or close only. You can also type this line in a new session yourself.", out: { again: "The hub has your word and tries again.", close: "The hub has your word and only closes." },
       fails: { sent: "The hub already has your word, so nothing was sent again.", changed: "Things changed meanwhile, so nothing was sent. Choose again by what the page shows now.", net: "Could not send it. Press again, or say so in the hub chat." } } },
 }[lang];
-// Whatever the data holds is text: it is escaped, `code` alone becomes a tag, and only a web address becomes a link.
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), rich = s => esc(s).replace(/`([^`\n]+)`/g, "<code>$1</code>"), link = (url, name) => /^https?:\/\//.test(url) ? `<a href="${esc(url)}">${esc(name)}</a>` : name && `<span>${esc(name)}</span>`;
+// What is this page's own beside the questions: ticket.js says what each of these is.
+const PAGE = {
+  lang, stage: 2, leads: ["", "dashboard.html"], secs: T.secs, art: { dec: "M3 3h18v18H3zM7 12l4 4 6-8", care: "M12 3l10 18H2zM12 10v5M12 17.5v1", res: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", alone: "M6 3v18M6 5h11l-2 4 2 4H6", stall: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", rest: "M4 6h16M4 12h16M4 18h10" },
+  groups: [R.followUps.filter(e => e.ask), R.followUps.filter(e => !e.ask)], asks: R.followUps.filter(e => !e.issue), bulk: () => true,
+  kind: e => T.kinds[e.group === "bug" && e.mark === "seen" ? "seen" : e.group], filed: e => e.issue ? `<p class="filed">${T.filed} ${link(e.issue, e.issue)}</p>` : "",
+  cells: e => { const places = [...new Set((e.of || []).map(id => record(id)?.place).filter(Boolean))].map(p => `<code>${esc(p)}</code>`), where = [...items(e).map(esc), ...places].join(" · "); return [e.when, e.leave, e.size, e.evidence].map((text, i) => [T.cells[i], text, ...(i === 3 ? [e.mark, where] : [])]); },
+  draft: { key: `vera-close-${location.pathname}`, of: asked }, takes: () => mode() === "take", given: e => became(e) ? became(e).answer : (out()?.answers || []).find(a => a.n === e.n) || e.answer,
+  sees: () => [mode(), out(), away(), L?.became, S?.closing, canSay() && L.failed, word()], ready: () => !!S, draw: () => page(), alert: () => alarm(), line: "#dec .how", grows: ".nv-w", anew: () => { slip = ""; },
+  go: T.go, end: () => show(ending()), acts: { load: () => location.reload(), send: then => win.open && send(then), again: () => say("again"), close: () => say("close") },
+};
+<!--TICKET_SCRIPT-->
+
 const record = id => R.records?.[id], items = e => [...new Set((e.of || []).map(id => record(id)?.item).filter(Boolean))], fits = id => `<b${id.length > 4 ? ` style="font-size: ${(4.4 / id.length).toFixed(2)}em"` : ""}>${esc(id)}</b>`, long = n => T.long(Math.floor(n / 60), n % 60).filter(Boolean).join(" ");
-const whole = `<small>${T.whole}</small>`, ART = { dec: "M3 3h18v18H3zM7 12l4 4 6-8", care: "M12 3l10 18H2zM12 10v5M12 17.5v1", res: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", alone: "M6 3v18M6 5h11l-2 4 2 4H6", stall: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", rest: "M4 6h16M4 12h16M4 18h10" };
-const sec = (id, n, body, look = "") => `<section class="sec" id="${id}" aria-label="${T.secs[id]}" style="--k: ${Object.keys(ART).indexOf(id)}"><div class="rail-h"><i></i><i></i><h2><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${ART[id]}"/></svg>${T.secs[id]}<b${look}>${n}</b></h2></div><div class="sec-b">${body}</div></section>`;
-const band = (name, small, right, act = "") => `<div class="lane-t gb"><b>${name}${small ? `<small>${small}</small>` : ""}</b>${right ? `<span>${right}</span>` : ""}${act}</div>`, none = k => `<p class="none">${T.none[k]}</p>`;
-const rows = (list, look = "") => list.map(([s, t, p = [], more = ""]) => `<div class="rw ${look}"><span class="s">${s}</span><div>${t && `<b class="t">${t}</b>`}${p.filter(Boolean).map(x => `<p>${x}</p>`).join("")}${more}</div></div>`).join("");
+const whole = `<small>${T.whole}</small>`, none = k => `<p class="none">${T.none[k]}</p>`;
 
 // What the hub and its sync say now, read as the dashboard reads them: `asked` in live.js is the report the sync takes the decisions for.
-let S = null, L = null, way = null, sent = null, spoke = null, old = false, busy = false, fail = "", slip = "", now = 0;
+let S = null, L = null, way = null, sent = null, spoke = null, old = false, slip = "";
 const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
 const became = e => (L?.became || []).find(b => b.n === e.n && b.title === e.title); // what became of a question since this page was built, once the hub has the answers: over what was sent, since they may have changed it in the chat
 const read = async () => {
@@ -164,42 +107,28 @@ const out = () => { const a = sent || saved("close"); return a?.answers && (!a.s
 // A hand-over that failed: which one the sync takes a word on, whether this page can send one, and the word that is out.
 const fell = () => S?.closing?.session === "failed" && !S.closed, canSay = () => fell() && !!L?.failed && fresh() && !filed(), word = () => fell() ? saved("handover")?.option || (spoke?.of === L?.failed ? spoke?.option : "") || "" : "";
 const mode = () => S?.closed ? "closed" : S && !S.closing ? "read" : S?.closing.left === 0 ? "done" : old || L?.asked && L.asked !== asked ? "old" : out() ? "sent" : filed() ? "file" : L?.asked && fresh() ? "take" : "chat";
-// The draft: by the number of a decision, { option, by, note, open, last }. It holds for the report it was made for. `open`: they are changing it, so it is no answer until they press one again. `last`: the last press on a group
-// or on all answered it, and this is how it stood before. The other tabs of the page write the same draft: meet() takes what they decided meanwhile, before every press, so that none goes over it. A browser that keeps nothing has this tab alone.
-const KEY = `vera-close-${location.pathname}`; let said = {}, draft = () => { try { const kept = JSON.parse(localStorage.getItem(KEY)); return kept.asked === asked && kept.said || {}; } catch { return {}; } };
-const meet = () => { said = { ...said, ...draft() }; }, keep = more => { said = { ...said, ...more }; try { localStorage.setItem(KEY, JSON.stringify({ asked, said })); } catch { draft = () => ({}); } }; meet();
-const asks = R.followUps.filter(e => !e.issue), answer = e => mode() !== "take" ? became(e) ? became(e).answer : (out()?.answers || []).find(a => a.n === e.n) || e.answer : !said[e.n]?.option ? e.answer : said[e.n].open ? null : said[e.n], left = () => asks.filter(e => !answer(e));
 const does = e => e.options.find(o => o.name === answer(e)?.option)?.does, work = () => R.followUps.filter(e => does(e) === "work").length; // what an answer leads to, and how many lead to work for a new session
-const free = of => of.filter(e => !answer(e) && !said[e.n]?.note?.trim()), lately = () => asks.filter(e => said[e.n]?.last); // what a press on several would answer: words without an answer are the developer's own, and may say the opposite
 
-// A decision. Its number is the one report.md and the hub's question in the chat go by.
-const ticket = e => { const open = e.n === now, a = answer(e), take = !a && !e.issue && mode() === "take", { option, note = "" } = said[e.n] || {}, places = [...new Set((e.of || []).map(id => record(id)?.place).filter(Boolean))].map(p => `<code>${esc(p)}</code>`), where = [...items(e).map(esc), ...places].join(" · "), sure = { seen: "g", calc: "w", none: "b", fact: "g" }[e.mark];
-  return `<li class="tn-ask dz${e.ask ? "" : " t2"}${a ? " ans" : ""}${open ? " open" : ""}" data-n="${e.n}"><span class="stub"><b>${e.n}</b><small class="kd">${T.kinds[e.group === "bug" && e.mark === "seen" ? "seen" : e.group]}</small></span><div class="request-body"><div class="q"><button type="button" class="ask-q" aria-expanded="${open}">${rich(e.title)}</button></div>${a ? `<div class="got"><span>${rich(a.option)} <small>${a.by === "recommended" ? T.took : a.option === e.recommend ? T.same : rich(T.but(e.recommend))}</small>${a.note ? `<q>${esc(a.note)}</q>` : ""}</span>${mode() === "take" ? `<button type="button" class="redo" data-do="redo">${T.redo}</button>` : ""}</div>` : `<div class="sug">${T.sug} <b>${rich(e.recommend)}</b></div>${take && !open ? `<button type="button" class="rec-b" data-do="rec">${T.one}</button>` : ""}`}${e.issue ? `<p class="filed">${T.filed} ${link(e.issue, e.issue)}</p>` : ""}<p class="what">${rich(e.text)}</p>
-<dl class="brief">${[e.when, e.leave, e.size, e.evidence].map((text, i) => `<div><dt>${T.cells[i]}${i === 3 ? ` <span class="cf ${sure}">${T.marks[e.mark]}</span>` : ""}</dt><dd>${rich(text)}${i === 3 && where ? ` <small>${where}</small>` : ""}</dd></div>`).join("")}</dl><div class="why"><b>${T.why}</b> <span>${rich(e.why)}</span></div>
-${take ? `<div class="opts" role="group" aria-label="${T.opts}">${e.options.map((o, k) => `<button type="button" class="opt${o.name === e.recommend ? " rec" : ""}" data-do="pick" data-k="${k}" aria-pressed="${o.name === option}"><span><span class="on-l">${rich(o.name)}${o.name === e.recommend ? `<i class="tag">${T.tag}</i>` : ""}</span><span class="eff">${rich(o.text)}</span></span></button>`).join("")}</div>
-<textarea class="own" data-own rows="1" maxlength="2000" aria-label="${T.ownName}" placeholder="${T.own}">${esc(note)}</textarea></div></li>` : `<div class="ways" role="list">${e.options.map(o => `<div class="way" role="listitem"><b>${rich(o.name)}</b>${o.name === e.recommend ? ` <i class="way-r">${T.tag}</i>` : ""} <span>${rich(o.text)}</span></div>`).join("")}</div></div></li>`}`; };
 const card = i => { const none = R.noCi.includes(i.id), walk = /-w(\d+)$/.exec(i.walkthrough || ""), at = i.rounds && !record(`${i.id} r${i.rounds}`);
   return `<div class="node ${none ? "k-noci" : "k-done"}"><div class="st"><span class="sk">${T.ci[+none]}</span></div><div class="hd"><span class="id">${fits(i.id)}</span>${i.pr || walk ? `<div class="links">${i.pr ? link(i.prUrl, `#${i.pr}`) : ""}${walk && !record(`${i.id} w${walk[1]}`) ? `<a href="walkthrough.html?w=${encodeURIComponent(i.walkthrough)}">${T.walk}</a>` : ""}</div>` : ""}</div><div class="bd"><div class="t">${rich(i.done || i.title)}</div>
 ${i.rounds || i.mergeSha ? `<div class="sofar">${[i.rounds && T.rounds(i.rounds), at && `<a href="reviews/${encodeURIComponent(i.id)}-r${i.rounds}.md">${T.record}</a>`, i.mergeSha && `<code>${esc(i.mergeSha.slice(0, 7))}</code>`].filter(Boolean).join(" · ")}</div>` : ""}${i.checked ? `<div class="sofar">${rich(i.checked)}</div>` : ""}${i.after.map(a => `<div class="sofar">${T.after} ${rich(a)}</div>`).join("")}</div></div>`; };
 
 // How long the run took, where both ends are known. A stall's share is drawn against it, and against nothing else.
 const { began, merged } = R.span || {}, ms = s => Date.parse(String(s).replace(" ", "T")), took = began && merged ? Math.max(0, Math.round((ms(merged) - ms(began)) / 60000)) : 0;
-const mine = [R.followUps.filter(e => e.ask), R.followUps.filter(e => !e.ask)], next = () => mine.flat().find(e => left().includes(e))?.n || 0, list = (k, [name, small], all = mine[k]) => all.length ? `${band(name, small, "", mode() === "take" ? `<button type="button" class="rec-b" data-do="group" data-k="${k}"${free(all.filter(e => asks.includes(e))).length ? "" : " disabled"}>${T.group}</button>` : "")}<ol class="todo todo">${all.map(ticket).join("")}</ol>` : "";
 const loose = R.care.flatMap(e => e.of || []).some(id => / unverified\.\d+$/.test(id) && R.items.some(i => i.id === record(id)?.item)); // something that merged was not fully checked
 const times = [began && T.began(esc(began)), merged && T.last(esc(merged))].filter(Boolean).join(" · "); // when the run began and when it merged last
 const bar = n => { const part = Math.min(100, Math.round(n / took * 100)); return `<div class="stall" role="img" aria-label="${T.share(part)}"><i style="width: ${part}%"></i></div>`; }, done = R.notes?.done + R.settled.flatMap(e => e.of || []).filter(id => / r\d+\.\d+$/.test(id)).length;
 const over = R.settled.flatMap(e => (e.of?.length ? e.of : [""]).map(id => [record(id)?.item ? fits(record(id).item) : whole, rich(record(id)?.what), [rich(e.why)]])); // a row for each record, so that the rows agree with the count over them
 const settled = over.length || R.notes?.raised ? band(T.settled, R.notes?.raised ? T.count(R.notes.raised, done, R.notes.done) : "") + rows(over) : "";
 const more = Object.entries(T.lists).map(([k, name]) => [name, [].concat(R[k] || []).filter(Boolean)]).filter(([, all]) => all.length), count = over.length + more.reduce((n, [, all]) => n + all.length, 0), total = R.items.length + R.other.length;
-document.getElementById("tabs").innerHTML = `<li><span>${T.tabs[0]}</span></li><li><a href="dashboard.html">${T.tabs[1]}<small>${T.loop}</small></a></li><li class="on" aria-current="step"><span>${T.tabs[2]}</span></li>`;
 const side = `${sec("care", R.care.length, R.care.length ? band(T.care[0], loose ? T.care[1] : "") + rows(R.care.map(e => [items(e).map(fits).join("") || whole, rich(e.title), [rich(e.text)]]), "w") : none("care"))}
 ${sec("res", R.items.length, `${R.items.length ? `${band(T.res, R.noCi.length ? T.noCi : "")}<div class="cards">${R.items.map(card).join("")}</div>` : none("res")}${R.other.length ? band(T.other) + rows(R.other.map(i => [fits(i.id), rich(i.title), [i.pr && link(i.prUrl, `#${i.pr}`), rich(i.ext), i.notes && T.held(i.notes)]])) : ""}${R.checks.length ? band(T.checks) + R.checks.map(c => rows([[T.ok[+!c.ok], rich(c.title), [rich(c.text)]]], c.ok ? "g" : "b")).join("") : none("checks")}`)}
 ${sec("alone", R.alone.length, R.alone.length ? band(...T.alone) + rows(R.alone.map((d, i) => [i + 1, / overruled\.\d+$/.test(d.id) ? `${T.aside(esc(d.id.split(" ")[0]))} ${rich(d.text)}` : rich(d.text), [rich(d.answer), rich(d.why)]])) : none("alone"))}
 ${sec("stall", R.stalls.length, R.stalls.length ? band(T.stall[0], took ? T.stall[1] : "", times) + rows(R.stalls.map(s => [s.item ? fits(s.item) : whole, `${rich(s.title)}<span class="long">${long(s.minutes)}</span>`, [rich(s.text)], took ? bar(s.minutes) : ""])) : `${times && band(T.stall[0], "", times)}${none("stall")}`)}
 ${settled || more.length ? sec("rest", count, settled + more.map(([name, all]) => band(name) + all.map(x => `<p class="none">${rich(x)}</p>`).join("")).join("")) : ""}
 <p class="foot-r">${T.report} <a href="report.md">report.md</a></p>`;
-const told = (text, look = "") => `<p${look} role="alert"${text ? "" : " hidden"}>${text}</p>`; // its place is always there, so that what stands after it is never drawn anew
-const line = m => `<p class="none how" tabindex="-1">${T.lines[m === "sent" && out().then === "go-on" ? "on" : m === "done" && S.closing.then ? "hand" : m]}${m === "old" ? ` <button type="button" data-do="load">${T.load}</button>` : ""}</p>${told(m === "take" ? "" : [fail, away()].filter(Boolean).join(" "), ' class="none"')}`;
+const alarm = () => [fail, away()].filter(Boolean).join(" ");
+const line = m => `<p class="none how" tabindex="-1">${T.lines[m === "sent" && out().then === "go-on" ? "on" : m === "done" && S.closing.then ? "hand" : m]}${m === "old" ? ` <button type="button" data-do="load">${T.load}</button>` : ""}</p>${told(m === "take" ? "" : alarm(), ' class="none"')}`;
 // How the hand-over goes, under the title, by `closing` in state.js and nothing else: a step is done once the hub wrote so. Its place is always there.
 const DID = { write: 0, opening: 1, taken: 3, gone: 3 }, stage = ({ then, session }) => !then ? "" : then === "go-on" ? S.closed ? "gone" : session || "write" : !S.closed ? "ends" : work() ? "later" : asks.some(e => does(e) !== "none") ? "put" : "rest";
 const handed = (c = S?.closing || {}, k = stage(c), n = work(), H = T.hand, w = word(), can = canSay() && !w) => `<div class="nv-w" role="status">${!k ? "" : `<section class="nv" data-k="${k}">${n ? `<div class="nv-v"><small>${H.n[0]}</small><b>${n}${H.n[1] && ` <em>${H.n[1]}</em>`}</b></div>` : ""}<div class="nv-t" tabindex="-1"><b class="nv-h">${H[k][0]}</b><p class="nv-p">${k === "failed" ? esc(c.why) : H[k][1]}</p>${k === "failed" ? `<p>${w ? H.out[w] : can ? H.page : H.chat}</p>` : ""}${c.line && ["failed", "later", "put"].includes(k) ? `<p class="nv-c"><small>${H.line}</small><code class="nv-l">${esc(c.line)}</code></p>` : ""}${told(slip)}</div>
@@ -208,134 +137,13 @@ ${k in DID ? `<ol class="nv-s">${H.steps.map((name, i) => `<li${i < DID[k] ? ' c
 const ending = (n = work(), W = T.end) => { const of = new Map(asks.flatMap(e => e.options).map(o => [o.name, []])); for (const e of asks) of.get(answer(e).option).push(e);
   return `<b id="end-t" tabindex="-1">${W.head(n)}</b><div><p>${n ? W.on_p : W.no_p}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2>${[...of].filter(([, all]) => all.length).sort(([, a], [, b]) => (does(a[0]) === "later") - (does(b[0]) === "later")).map(([name, all]) => `<h3>${rich(name)} <small>${all.length}</small></h3><ol>${all.map(e => `<li value="${e.n}">${rich(e.title)}${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol>`).join("")}</section>
 <div class="pair"><button type="button" data-do="stay">${W.stay}</button><button type="button"${n ? "" : ' class="big"'} data-do="send" data-k="close">${n ? W.only : W.close}</button>${n ? `<button type="button" class="big" data-do="send" data-k="go-on">${W.on}</button>` : ""}</div></div>`; };
-// The place of the button for all is always there too, so that the page's own never comes to stand on it.
-const dock = (n, some = free(asks).length, does = some ? "all" : !n && lately().length ? "back" : "") => `<footer class="dock"><div><p tabindex="-1">${T.have(`<b data-c="have">${asks.length - n}</b>`, `<b>${asks.length}</b>`)}${n > some ? `<small>${T.yours(n - some)}</small>` : ""}</p>${told([fail, away()].filter(Boolean).join(" "))}<span class="rec-w">${does ? `<button type="button" class="rec-b" data-do="${does}"${busy ? " disabled" : ""}>${does === "all" ? T.every(some) : T.back}</button>` : ""}</span><button type="button" class="big" data-do="end"${n || busy ? " disabled" : ""}>${busy ? T.going : n ? T.wait(n) : T.go}</button></div></footer>`;
-const page = () => { const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`; return `<header class="top"><div class="ticket">${R.items.length && !R.other.length ? `<div class="mark">${merged ? `<small>${esc(merged.slice(0, 10))}</small>` : ""}${T.all}</div>` : ""}<div class="figs"><b class="word">${T.tabs[2]}</b><div><span>${T.merged} <b>${R.items.length}<i>/${total}</i></b></span><span>${T.left} ${c}</span></div></div>
+const page = () => { const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`; return `<header class="top"><div class="ticket">${R.items.length && !R.other.length ? `<div class="mark">${merged ? `<small>${esc(merged.slice(0, 10))}</small>` : ""}${T.all}</div>` : ""}<div class="figs"><b class="word">${WORDS.tabs[PAGE.stage]}</b><div><span>${T.merged} <b>${R.items.length}<i>/${total}</i></b></span><span>${T.left} ${c}</span></div></div>
 <div class="about">${merged ? `<div class="pulse"><span class="sync"><span>${[T.last(esc(merged.slice(11))), took && T.ran(long(took))].filter(Boolean).join(" · ")}</span></span></div>` : ""}<div class="identity">${repo ? `<b>${esc(repo)}</b>` : ""}${esc(R.feature)}</div><p class="lead-s">${rich(R.lead)}</p>${n ? `<a class="next" href="#dec"><span>${T.next}</span>${c}</a>` : asks.length ? `<span class="next"><span>${T.ready[+take]}</span></span>` : ""}</div></div><div class="prog" aria-hidden="true"><span class="prog-done" style="width: ${total ? R.items.length / total * 100 : 0}%"></span></div></header>
 ${handed()}<div class="duo"><div class="L">${sec("dec", n, R.followUps.length ? `${asks.length ? line(mode()) : ""}${list(0, T.ask)}${list(1, T.rec)}` : none("dec"), asks.length && !n ? ' class="all-in"' : ' data-c="left"')}</div><div class="R">
 ${side}</div></div>${take && asks.length ? dock(n) : ""}`; };
 
-root.lang = lang;
-document.title = `${R.feature} · ${T.tabs[2]}`;
+document.title = `${R.feature} · ${WORDS.tabs[PAGE.stage]}`;
 
-// Motion goes by the dashboard's curve, lengths and setting: "None", or a system that asks for less, moves nothing, and "Some" moves what was pressed, without a glide of the page or a count that runs.
-const EASE = "cubic-bezier(.2, .7, .2, 1)", motion = () => VIEW.of("motion"), high = e => e.getBoundingClientRect().height, size = e => parseFloat(getComputedStyle(e.querySelector(".q")).fontSize);
-let end = null, seen = "", quiet = 0, down = null, key = null;
-const win = document.getElementById("end"), sees = () => JSON.stringify([mode(), out(), away(), L?.became, mode() === "take" ? said : 0, S?.closing, canSay() && L.failed, word()]);
-// A press counts only for what the developer could read as it began: for a moment after the page was drawn, by them or by the hub, none does, as on the dashboard after a fold. Else the second click of a double click, or a second
-// Enter, would answer the next decision or send. A key that is held presses once. quiet: until when; down and key: when the press of a pointer or of a key that is under way began. A click is judged by its own alone: a pointer's has a `detail`, a key's comes before the key is up
-// again, and one of assistive technology has neither. A press that gives no click, such as the right button or a finger that scrolls, leaves nothing behind. It stands before every other listener.
-for (const type of ["pointerdown", "pointercancel", "contextmenu", "keydown", "keyup", "click"]) document.addEventListener(type, e => {
-  if (type.startsWith("key")) { if (!["Enter", " "].includes(e.key)) return; if (type === "keyup") setTimeout(() => { key = null; }); else if (e.target.closest("button, a")) { if (e.repeat) e.preventDefault(); else key = e.timeStamp; } return; }
-  if (type !== "click") { down = type === "pointerdown" ? e.timeStamp : null; return; }
-  if (((e.detail > 0 ? down : key) ?? e.timeStamp) < quiet) { e.preventDefault(); e.stopImmediatePropagation(); }
-  down = key = null;
-}, true);
-// The window is over the page, so a press that began before it opened or shut counts on neither.
-document.addEventListener("close", () => { quiet = performance.now() + 800; }, true);
-function ask() {
-  if (mode() !== "take" || busy || held || left().length) return;
-  meet(); if (seen !== sees()) return look(); // another tab changed an answer, which is to be read here first
-  app.querySelector(".big")?.focus({ preventScroll: true }); // where the keyboard goes on once the window is shut, also in a browser that gives a pressed button no focus
-  win.innerHTML = ending(); win.showModal(); win.querySelector("b").focus(); quiet = performance.now() + 800;
-}
-// Draws the page as it is now, and anew only what is other than it was: all else stays the same element, with its place, the focus, the words in its field and a motion that runs. was() gets each ticket that changes, as it stood.
-function draw(was = () => {}) {
-  if (end) end();
-  seen = sees(); quiet = performance.now() + 800;
-  if (!app.firstChild) { app.innerHTML = page(); return; }
-  const next = document.createElement("template"), put = (from, to) => {
-    const old = [...from.childNodes], now = [...to.childNodes];
-    now.forEach((n, i) => {
-      const o = old[i];
-      if (!o) from.append(n);
-      else if (o.isEqualNode(n)) return;
-      else if (o.nodeName !== n.nodeName) o.replaceWith(n);
-      else if (o.nodeType !== 1) o.data = n.data;
-      else {
-        if (o.matches(".dz")) was(o);
-        for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
-        for (const { name, value } of n.attributes) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
-        put(o, n);
-      }
-    });
-    for (const o of old.slice(now.length)) o.remove();
-  };
-  next.innerHTML = page(); put(app, next.content);
-}
-// A count runs to its new value. It is set at the end in any case, since a window that is not shown draws no frames. A later run of the same count ends an earlier one.
-function roll(e, from) {
-  const to = Number(e.textContent), t0 = performance.now(), run = e.run = {}, put = v => { if (e.run === run) e.textContent = v; }, step = t => { const p = Math.min(1, Math.max(0, (t - t0) / 360)); put(Math.round(from + (to - from) * (1 - (1 - p) ** 3))); if (p < 1 && e.run === run) requestAnimationFrame(step); };
-  if (from === to) return;
-  step(t0); setTimeout(put, 420, to);
-}
-// The stub of a ticket that was just answered turns over from the colour it had, and its check comes in.
-function flip(stub, had) {
-  stub.animate([had, { ...had, transform: "rotateY(90deg)", offset: .5 }], { duration: 360 });
-  stub.animate([{ transform: "scale(0)", easing: EASE }, { transform: "scale(1.18)", easing: EASE, offset: .6 }], { duration: 220, delay: 220, fill: "backwards", pseudoElement: "::after" });
-}
-// change() changes what is open or decided, and the page is drawn again. Each ticket that is other than it was goes from the height it had to its new one: what it held fades, then what it holds now comes in, and its
-// question grows or shrinks to its new size, so that no word is drawn twice. One that was answered turns its stub over. where() then names what to bring into sight (`to`) and where the keyboard goes on (`focus`). `still`: nothing moves.
-function turn(change, where, still = motion() === "off") {
-  const y = scrollY, was = new Map(), counts = new Map(), foot = still ? null : app.querySelector(".dock"), all = () => [...app.querySelectorAll(".dz")].filter(e => !e.closest(".ghost")), moves = [], over = [];
-  const read = [...all(), ...app.querySelectorAll(".sec")].find(e => e.getBoundingClientRect().bottom > 60), place = () => read ? read.getBoundingClientRect().top + scrollY : 0, stood = place(); // what the developer looks at, which stays where it is when something over it gets shorter
-  if (!still) for (const e of all()) was.set(e, { look: e.className, high: high(e), size: size(e), tone: getComputedStyle(e.querySelector(".stub")).backgroundColor });
-  if (!still && motion() === "high") for (const e of app.querySelectorAll("[data-c]")) counts.set(e.dataset.c, Number(e.textContent));
-  const nv = app.querySelector(".nv-w"), tall = nv ? high(nv) : 0, above = !nv || nv.getBoundingClientRect().top < 0; // above: the band of the hand-over is out of sight, and what they look at stays where it is
-  change(); draw(e => { if (!still) was.get(e).copy = e.cloneNode(true); });
-  const grown = above ? 0 : high(nv) - tall;
-  const { to, focus } = where();
-  if (focus) app.querySelector(focus)?.focus({ preventScroll: true });
-  const el = to && app.querySelector(to), b = el && el.getBoundingClientRect(), top = b && b.top + scrollY - 60, low = b && b.bottom + scrollY - innerHeight + 30 + (app.querySelector(".dock")?.offsetHeight || 0), at = !b || top >= y && low <= y ? null : Math.max(0, top < y ? top : Math.min(top, low)); // where the page has to stand to show it, by the layout it ends with
-  const lay = (e, look, into) => { const g = document.createElement(into === app ? "div" : "ol"); g.className = look; g.inert = true; g.append(...e); into.append(g); over.push(g); return g; }, fade = (e, from, to, delay) => moves.push(e.animate([{ opacity: from }, { opacity: to }], { duration: 120, delay, easing: "linear", fill: "both" }));
-  for (const [e, now] of still ? [] : all().map(e => [e, high(e)])) {
-    const o = was.get(e), same = o.look === e.className;
-    if (same && Math.abs(o.high - now) < 1) continue;
-    moves.push(e.animate([o.high, now].map(px => ({ height: `${px}px`, overflow: "clip" })), { duration: 260, easing: EASE, fill: "both" }));
-    if (same) continue;
-    const q = e.querySelector(".q"), rest = [...e.querySelectorAll(":scope > .request-body > :not(.q)")].filter(x => x.getClientRects().length);
-    moves.push(q.animate([{ transform: `scale(${o.size / size(e)})`, transformOrigin: "0 0" }, { transform: "none", transformOrigin: "0 0" }], { duration: 260, easing: EASE, fill: "both" }));
-    for (const x of rest) fade(x, 0, 1, 120);
-    o.copy.style.height = `${o.high}px`; fade(lay([o.copy], "todo todo ghost", e), 1, 0, 0);
-    if (e.classList.contains("ans") && !/ ans\b/.test(o.look)) flip(e.querySelector(".stub"), { backgroundColor: o.tone, color: "var(--on-solid)", easing: EASE });
-  }
-  if (foot && !app.querySelector(".dock")) moves.push(lay(foot.childNodes, "dock ghost", app).animate([{ transform: "none" }, { transform: "translateY(100%)" }], { duration: 220, easing: EASE, fill: "both" }));
-  for (const e of app.querySelectorAll("[data-c]")) if (counts.has(e.dataset.c)) roll(e, counts.get(e.dataset.c));
-  scrollTo({ top: y + place() - stood - grown, behavior: "instant" }); // also where it stands there: a glide to where an earlier press led ends
-  if (Math.abs(grown) > 1 && (!still || motion() === "high")) nv.animate([tall, tall + grown].map(px => ({ height: `${px}px`, overflow: "clip" })), { duration: 260, easing: EASE });
-  const go = () => scrollTo({ top: at, behavior: motion() === "high" ? "smooth" : "instant" }), short = at !== null && moves.length && at > root.scrollHeight - innerHeight; // the page is not yet as long as it will be
-  if (at !== null) go();
-  if (!moves.length) return;
-  const stop = end = () => { if (end !== stop) return; end = null; for (const m of moves) m.cancel(); for (const g of over) g.remove(); if (short) go(); };
-  Promise.all(moves.map(m => m.finished)).then(stop, () => {}); setTimeout(stop, 420); // a window that draws no frames ends no animation
-}
-const of = n => `[data-n="${n}"]`, quest = n => `${of(n)} .ask-q`, onward = () => now ? { to: of(now), focus: quest(now) } : { focus: ".dock p" }; // after an answer: the next decision, or the count right before the button at the foot, so that no press on an answer reaches the button
-const goOn = () => { if (!now || answer(R.followUps.find(e => e.n === now))) now = next(); }; // the open question stays open until it is decided
-let held = false;
-function act(b, n) {
-  const what = b.dataset.do, e = asks.find(x => x.n === n), was = now;
-  if (what === "load") return location.reload();
-  if (what === "end") return ask();
-  if (what === "stay") return win.close();
-  if (what === "send") return win.open && send(b.dataset.k);
-  if (what === "again" || what === "close") return say(what);
-  if (mode() !== "take" || busy || held) return;
-  meet(); fail = "";
-  const own = more => ({ [n]: { note: "", ...e.answer, ...said[n], last: undefined, ...more } }), rec = { by: "recommended", open: false };
-  // Where nothing new opened, the keyboard goes on at the question that was answered, or at the first of the group, and the page stands still.
-  const several = (more, at) => turn(() => { keep(more); goOn(); }, () => now && now === was && at ? { focus: quest(at) } : onward());
-  if (what === "back") return several(Object.fromEntries(lately().map(e => [e.n, { ...said[e.n].last, note: said[e.n].note }])));
-  if (what === "all" || what === "group") {
-    const all = what === "all" ? asks : mine[b.dataset.k], on = free(asks.filter(e => all.includes(e)));
-    return several(Object.fromEntries([...lately().map(e => [e.n, { ...said[e.n], last: undefined }]), ...on.map(e => [e.n, { note: "", ...said[e.n], ...rec, option: e.recommend, last: { ...said[e.n], last: undefined } }])]), what === "group" && all[0].n);
-  }
-  if (!e) return;
-  if (what === "rec") return several(own({ ...rec, option: e.recommend }), n);
-  if (what === "redo") return turn(() => { keep(own({ open: true })); now = n; }, () => ({ to: of(n), focus: `${of(n)} [aria-pressed="true"]` }));
-  const go = () => { held = false; turn(() => { meet(); keep(own({ option: e.options[b.dataset.k].name, by: "self", open: false })); now = next(); }, onward); };
-  b.classList.add("go"); // the chosen row fills first, as on the dashboard, and then the ticket turns
-  if (motion() === "off") go(); else { held = true; setTimeout(go, 220); }
-}
 // One request of this page. "": the hub's sync saved it. `can`: whether the page could send it again, and `has`: whether the hub has it all the same.
 async function post(kind, more, can, has) {
   const { port, token } = L.walk;
@@ -366,36 +174,9 @@ async function say(option) {
   const key = { gone: "changed", closed: "changed", old: "changed" }[why] || why, again = canSay() && !word(); // without its buttons the band alone says what stands now
   turn(() => { slip = key && (again || key !== "changed") ? T.hand.fails[key] || T.fails[key] || T.hand.fails.net : ""; }, () => ({ focus: key && again ? `[data-do="${option}"]` : ".nv-t" }));
 }
-document.addEventListener("click", ev => {
-  const b = ev.target.closest("[data-do]"), t = ev.target.closest(".dz"), n = t && Number(t.dataset.n);
-  if (b) act(b, n);
-  else if (t && !held && !ev.target.closest("a") && (n !== now || ev.target.closest(".ask-q"))) turn(() => { now = n === now ? 0 : n; }, () => ({ to: now && of(now), focus: quest(n) }));
-});
-// Words that begin or end change what a press on several would answer: the buttons say so at once, and a press right after still counts.
-document.addEventListener("input", ev => {
-  if (!ev.target.closest("[data-own]")) return;
-  meet(); const n = Number(ev.target.closest(".dz").dataset.n), same = seen === sees(), before = free(asks).length, until = quiet;
-  keep({ [n]: { ...said[n], note: ev.target.value } });
-  if (!same || free(asks).length !== before) { draw(); if (same) quiet = until; } else seen = sees(); // not the same: another tab decided something in this very moment
-});
-// It follows the hub while it is open, and is drawn again only when what it may do, or what was sent, is other than it was.
-function look() {
-  meet();
-  if (busy || held || seen === sees()) return;
-  if (win?.open) win.close(); // it showed what is over
-  const here = () => app.contains(document.activeElement), had = here();
-  turn(() => { fail = slip = ""; goOn(); }, () => ({ focus: had && !here() && "#dec .how" }), true);
-  for (const own of app.querySelectorAll("[data-own]")) { const note = said[own.closest(".dz").dataset.n]?.note || ""; if (own.value !== note) own.value = note; } // typed in another tab
-}
 const tick = () => read().then(look);
-// A choice of view and motion made on a dashboard in another tab holds here too, and so does what another tab of this page decided.
-for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, () => { if (VIEW.take()) VIEW.put(); if (S) look(); });
-VIEW.less.addEventListener("change", VIEW.put);
-// The page as it opens, once what the hub says now is read, by the dashboard's own sheet: the header comes down and the sections rise in turn.
-read().then(() => {
-  now = next(); draw(); setInterval(tick, 5000);
-  if (motion() !== "off") { app.classList.add("boot"); setTimeout(() => app.classList.remove("boot"), 1600); }
-});
+// The page as it opens, once what the hub says now is read, and it follows the hub while it is open.
+read().then(() => { begin(); setInterval(tick, 5000); });
 </script>
 </body>
 </html>
