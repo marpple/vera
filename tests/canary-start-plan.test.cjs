@@ -10,8 +10,8 @@ const { draw, TOKEN } = require("./page.cjs"), { until, atEnd } = require("./hel
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), WORDS = 'N5 <b>"first"</b>\nplease';
 const GO = "Start with <this> plan", CHANGE = "Change the plan", PLAN = { id: "PLAN", status: "open", text: "Start with this plan? `no` worker starts before.", options: [GO, CHANGE], recommend: GO, items: ["N1"] };
 const item = (id, more) => ({ id, title: `Title <${id}>`, status: "todo", phases: 0, base: "main", ...more }), lane = (name, ...items) => ({ name, countsAsPr: true, items });
-// N1 and N5 can start, N6 could but for a third place, N7 waits for a decision, N8 for what the hub wrote, N9 for the developer's word, and the others for an item. P30 is merged, P31 somebody else's, and P32 was parked.
-const LANES = [{ name: "Before", countsAsPr: false, items: [item("P30", { status: "merged" }), item("P31", { ext: "sam-builds-it" })] }, lane("Base", item("N1"), item("N2", { ext: "ext-of-N2" }), item("N3")), lane("UI", item("N4", { after: ["N3"] })), lane("A", item("N5")), lane("B", item("N6")), lane("C", item("N7")), lane("D", item("N8", { after: ["N1"], ext: "same-file-as-N1" })), lane("E", item("N9", { hold: "until <Friday>" })), { name: "On <hold>", countsAsPr: false, items: [item("P32", { ext: "you-want-it-later" })] }];
+// N1 and N5 can start, N6 could but for a third place, N7 waits for a decision, N8 for what the hub wrote, N9 for the developer's word, N0 for somebody else's pull request, and the others for an item. P30 is merged, P31 somebody else's, and P32 was parked.
+const LANES = [{ name: "Before", countsAsPr: false, items: [item("P30", { status: "merged" }), item("P31", { status: "pr", ext: "sam-builds-it" })] }, lane("Base", item("N1"), item("N2", { ext: "ext-of-N2" }), item("N3")), lane("UI", item("N4", { after: ["N3"] })), lane("A", item("N5")), lane("B", item("N6")), lane("C", item("N7")), lane("D", item("N8", { after: ["N1"], ext: "same-file-as-N1" })), lane("E", item("N9", { hold: "until <Friday>" })), lane("F", item("N0", { after: ["P31"] })), { name: "On <hold>", countsAsPr: false, items: [item("P32", { ext: "you-want-it-later" })] }];
 const Q1 = { id: "Q1", status: "open", text: "Which?", options: ["a", "b"], items: ["N7"] }, state = more => ({ autonomy: "low", workerCap: 2, lanes: LANES, decisions: [PLAN, Q1], ...more }), said = { ...PLAN, status: "answered", answer: GO, items: [] };
 const SAID = {
   en: { now: "Starts once you approve", wait: "Waits", all: "The plan you approved", cap: n => `At most ${n} workers at a time.`, into: "Merges go into develop.", after: id => `Starts after ${id}`, ask: "Waits for an open decision", place: "Starts once a place is free", sent: /^Your approval is with the hub/, both: /^Your approval and your words are with the hub.*only if they ask for no change/, words: /^Your words are with the hub.*Nothing is approved/, yes: /^You approved this plan/, chat: /sync does not run.*"start" in the hub chat/, file: /opened as a file.*"start" in the hub chat/, anew: /^The plan changed.*counts for nothing/,
@@ -41,21 +41,19 @@ async function tap(at, [down, more], from, to = from) {
   await at.idle();
 }
 
-// The folder of a start whose questions were answered on the page and taken by the first session, and in which another one then built the hub, with the copy's real sync unless `sync` is false. `h.page()` is its page, over the files as they are at each reading.
-async function started(t, root, lang, { sync = true, ...more } = {}) {
+// The folder of a start whose questions were answered on the page and taken by the first session, and in which another one then built the hub, with the copy's real sync. `h.page()` is its page, over the files as they are at each reading.
+async function started(t, root, lang) {
   const h = folder(t, root, { lang, questions: [question("built", "made")] }), first = await open(h), bin = h.at("bin"), env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "60", VERA_UPDATE_CHECK: "0", VERA_TRANSCRIPTS: h.at("transcripts") };
   await first.press(1, "pick", 1); await first.press(0, "end"); await first.press(0, "send");
   fs.writeFileSync(h.at("spec.md"), "# Night\n\n- S1 (level): \"?\" Answer: \"Low\" (`level: low`). x\n"); assert.match(h.run("startsteps.cjs", "--take"), /^(settled|chat):/);
   const js = (name, global) => { try { const c = { window: {} }; vm.runInNewContext(fs.readFileSync(h.at(name), "utf8"), c); return JSON.parse(JSON.stringify(c.window[global])); } catch { return null; } };
-  h.state = now => { fs.writeFileSync(h.at("state.new"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", runId: "run_1", lang, title: "Night", owner: "D", workers: [], needs: [], log: [], ...state(), ...more, ...now })};\n`); fs.renameSync(h.at("state.new"), h.at("state.js")); };
+  h.state = now => { fs.writeFileSync(h.at("state.new"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", runId: "run_1", lang, title: "Night", owner: "D", workers: [], needs: [], log: [], ...state(), ...now })};\n`); fs.renameSync(h.at("state.new"), h.at("state.js")); };
   h.hub = () => js("live.js", "HUB_LIVE"); h.sync = (...args) => spawnSync(process.execPath, [h.at("sync.cjs"), ...args], { encoding: "utf8", env, timeout: 30000 }).stdout.trim(); h.files = () => h.saved().filter(f => f.endsWith(".json") && !f.endsWith(".done.json"));
   h.state(); fs.writeFileSync(h.at("dashboard.html"), ""); await h.ends(); await until("the start's server to end", () => h.live().dashboard);
   fs.mkdirSync(bin); for (const name of ["orca", "gh"]) fs.writeFileSync(path.join(bin, name), "#!/bin/sh\necho '{}'\n", { mode: 0o755 });
-  if (sync) {
-    fs.copyFileSync(path.join(ROOT, root, "skills/hub/templates/sync.cjs"), h.at("sync.cjs"));
-    h.kid = spawn(process.execPath, [h.at("sync.cjs")], { env, stdio: "ignore" }); h.end = async () => { h.kid.kill("SIGKILL"); await until("the sync to exit", () => h.kid.exitCode !== null || h.kid.signalCode !== null); }; atEnd(t, h.end);
-    await until("the sync to take answers", () => h.hub()?.walk && h.hub().answers);
-  }
+  fs.copyFileSync(path.join(ROOT, root, "skills/hub/templates/sync.cjs"), h.at("sync.cjs"));
+  h.kid = spawn(process.execPath, [h.at("sync.cjs")], { env, stdio: "ignore" }); h.end = async () => { h.kid.kill("SIGKILL"); await until("the sync to exit", () => h.kid.exitCode !== null || h.kid.signalCode !== null); }; atEnd(t, h.end);
+  await until("the sync to take answers", () => h.hub()?.walk && h.hub().answers);
   const files = () => ({ state: js("state.js", "HUB_STATE"), live: h.hub() && { walk: undefined, answers: undefined, ...h.hub() } });
   h.page = async () => { let at; at = await open(h, { of: files(), wire: async send => { try { return await send(); } finally { at.p.set(files()); } } }); at.look = async () => { at.p.set(files()); await at.p.tick(); }; return at; };
   h.first = first; h.now = files;
@@ -69,7 +67,7 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
     const h = only(t, root, lang);
     for (const autonomy of ["low", "very-low", undefined]) {
       const at = await shown(h, { state: state({ autonomy, baseBranch: "develop" }) }), { bands, top, asks, ways, field, alert } = plan(at), row = (id, ...why) => [id, `Title <${id}>`, ...why];
-      assert.deepEqual(bands, [[S.now, [row("N1"), row("N5")]], [S.wait, [row("N2", "ext-of-N2"), row("N3", S.after("N2")), row("N4", S.after("N3")), row("N6", S.place), row("N7", S.ask), row("N8", "same-file-as-N1"), row("N9", "until <Friday>")]], ["Before", [row("P31", "sam-builds-it")]], ["On <hold>", [row("P32", "you-want-it-later")]]]);
+      assert.deepEqual(bands, [[S.now, [row("N1"), row("N5")]], [S.wait, [row("N2", "ext-of-N2"), row("N3", S.after("N2")), row("N4", S.after("N3")), row("N6", S.place), row("N7", S.ask), row("N8", "same-file-as-N1"), row("N9", "until <Friday>"), row("N0", S.after("P31"))]], ["Before", [row("P31", "sam-builds-it")]], ["On <hold>", [row("P32", "you-want-it-later")]]]);
       assert.deepEqual([top.startsWith(S.cap(2)), top.includes(S.into), asks, ways.map(w => w[1].replace(/ (Recommended|허브 권장)$/, "")), field, alert], [true, true, "Start with this plan? no worker starts before.", [GO, CHANGE], true, ""]);
       assert.match(at.line(), S.line); assert.ok(text(at.p.html()).includes(S.next), "the header leads there");
       assert.ok(at.p.html().indexOf('id="plan"') > at.p.html().indexOf('id="touch"'), "below what was settled");
@@ -111,7 +109,7 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
     await GOES(other); assert.deepEqual([h.files().length, plan(other).ways], [1, []], "a second tab saves nothing more"); assert.match(plan(other).says, S.sent); assert.match(plan(other).alert, S.twice);
     await at.look(); assert.match(plan(at).says, S.sent); at.p.press(at.near(0, "plan", "go")); await at.idle(); assert.equal(at.p.posts.length, 1);
     h.state({ decisions: [said] }); h.sync("--answered", list[0].id); await at.look();
-    assert.match(plan(at).says, S.yes); assert.deepEqual([plan(at).bands.map(([b, rows]) => [b, rows.map(r => r.length)]), ids(at, S.all), plan(at).done, plan(at).got, plan(at).dev, plan(at).ways], [[[S.all, Array(9).fill(2)]], ["N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8", "N9"], true, GO, S.dev, []]);
+    assert.match(plan(at).says, S.yes); assert.deepEqual([plan(at).bands.map(([b, rows]) => [b, rows.map(r => r.length)]), ids(at, S.all), plan(at).done, plan(at).got, plan(at).dev, plan(at).ways], [[[S.all, Array(10).fill(2)]], ["N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8", "N9", "N0"], true, GO, S.dev, []]);
     assert.deepEqual([...still, plan(at).still], [true, true, true], "one block stands over the ticket at every step, so the page turns that ticket over and never draws another in its place");
     assert.ok(!text(at.p.html()).includes(S.next)); assert.ok(!S.line.test(at.line()));
   });
@@ -160,12 +158,18 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
     gives(second); await second.p.tick(); assert.deepEqual([plan(second).ways.length, plan(second).alert], [2, ""], "the hub handled those words, so it has no answer any more");
   });
 
-  it("the dashboard, its diagram, the sync and the page call the same items next", async t => {
-    const at = await shown(only(t, root, lang), { state: state() }), dash = await draw(path.join(root, "skills/hub/templates/dashboard.html"), { state: state({ lang }), live: { hubSession: { state: "waiting", since: new Date().toISOString(), say: "", wakes: { count: 0, at: null } } } });
-    const { capacity } = require(path.join(ROOT, root, "skills/hub/templates/sync.cjs")), starts = ids(at, S.now), free = capacity(state()).next.map(i => i.id), html = dash.html(), soon = html.slice(html.indexOf('<div class="soon">'), html.indexOf('<div class="later">'));
-    assert.deepEqual([starts, free, free.filter(id => !starts.includes(id)).every(id => ids(at, S.wait).includes(id))], [["N1", "N5"], ["N1", "N5", "N6", "N7"], true], "what the page starts is next for the sync, and the rest of that waits for a place or an answer");
-    assert.deepEqual([[...soon.matchAll(/<b>(N\d)<\/b>/g)].map(m => m[1]), soon.includes(S.starts)], [free, true]);
-    if (html.includes('class="fm-b')) assert.deepEqual([...html.matchAll(/<(a|div) class="fm-i ([^"]*)"[^>]*data-k="(N\d)"[^>]*>([\s\S]*?)<\/\1>/g)].filter(m => m[4].includes(`<small>${S.alone}</small>`)).map(m => m[3]).sort(), free, "the diagram");
+  it("the page, the dashboard and the state check say by one rule what starts with the approval", async t => {
+    const h = only(t, root, lang), { capacity } = require(path.join(ROOT, root, "skills/hub/templates/sync.cjs")), works = [{ item: "N1", tone: "active", state: "", dispatch: "d" }], at1 = LANES.map(l => ({ ...l, items: l.items.map(i => i.id === "N1" ? { ...i, status: "active" } : i) }));
+    const alike = async more => {
+      const S1 = state(more), at = await shown(h, { state: S1 }), dash = await draw(path.join(root, "skills/hub/templates/dashboard.html"), { state: { ...S1, lang }, live: { hubSession: { state: "waiting", since: new Date().toISOString(), say: "", wakes: { count: 0, at: null } } } }), html = dash.html();
+      const soon = [...html.slice(html.indexOf('<div class="soon">'), html.indexOf('<div class="later">')).matchAll(/<span class="ids">(.*?)<\/span><small[^>]*>(.*?)<\/small>/g)].map(m => [m[2], [...m[1].matchAll(/<b>(\w+)<\/b>/g)].map(x => x[1])]), bare = capacity(S1).next.filter(i => !i.ext).map(i => i.id);
+      fs.rmSync(h.at("state.good.js"), { force: true }); fs.writeFileSync(h.at("state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", runId: "r", lang, title: "N", owner: "D", updatedAt: new Date().toISOString(), workers: [], needs: [], log: [], ...S1 })};\n`);
+      const asked = [...h.run("statecheck.cjs").matchAll(/^warn: (\w+): it is in todo with an empty ext.*: write what it waits for$/gm)].map(m => m[1]), now = ids(at, S.now);
+      assert.deepEqual([soon[0], soon.slice(1).some(([why]) => why === S.starts), bare.filter(id => !asked.includes(id))], [[S.starts, now], false, now], JSON.stringify(more || {})); return [now, asked, html];
+    };
+    const [now, asked, html] = await alike(); assert.deepEqual([now, asked], [["N1", "N5"], ["N6", "N7", "N0"]]);
+    for (const [more, starts] of [[{ workerCap: 1 }, ["N1"]], [{ workerCap: 9 }, ["N1", "N5", "N6"]], [{ lanes: at1, workers: works }, ["N5"]], [{ lanes: [...["x", "y", "z"].map(ext => lane(ext, item(`M${ext}`, { ext }))), lane("L", item("N1"))] }, ["N1"]]]) assert.deepEqual((await alike(more))[0], starts);
+    if (html.includes('class="fm-b')) assert.deepEqual([...html.matchAll(/<(a|div) class="fm-i ([^"]*)"[^>]*data-k="(N\d)"[^>]*>([\s\S]*?)<\/\1>/g)].filter(m => m[4].includes(`<small>${S.alone}</small>`)).map(m => m[3]).sort(), ["N1", "N5", "N6", "N7"], "in the diagram these wait for no other item");
   });
 
   it("no press for several questions and no other press of the page answers it", async t => {
@@ -180,12 +184,12 @@ for (const { name, root } of copies(NAME)) test(`${name}: the steps build the pa
   const read = f => fs.readFileSync(path.join(ROOT, root, "skills/hub/references", f), "utf8"), start = read("start.md"), steps = read("start-page.md"), mine = steps.split("\n## ").find(s => s.startsWith("The plan on the page")) || "", has = (s, ...parts) => { let from = 0; for (const p of parts) { const i = s.indexOf(p, from); assert.ok(i >= 0, `${p}: not there, or not in this order`); from = i + p.length; } };
   has(start.split("\n## ").find(s => s.startsWith("The work plan")), "start no worker", "a resume, a compaction or a hand-over", '[start-page.md](start-page.md), "The plan on the page"', "After a resume or a compaction with `PLAN` still open", "**At `medium` and `high`**");
   has(mine, "`very-low` and `low`", "nothing it needs is outside the hub folder", "scripts/pages.cjs <hub> start-page`", "`cannot build:`", "orca tab list --worktree all --json", "orca tab switch --page <browserPageId> --focus", "orca reload --page <browserPageId>", 'orca tab create --url "file://<hub>/start-page.html" --split right --focus --json', "On the Claude app", "the whole plan", '"start"', "first option", "No worker starts");
-  has(mine, "starts with the approval", "empty `ext`", "its `after`", "`statecheck.cjs`", "scripts/pages.cjs");
+  has(mine, "starts with the approval", "empty `ext`", "its `after`", "`statecheck.cjs`", "look at those yourself", "scripts/pages.cjs");
   has(steps.split("\n## ").find(s => s.startsWith("After the start")), "On the Claude app", "While `PLAN` is open", '"The plan on the page"');
   assert.match(mine, /`medium` and `high`[^.]*nothing/);
 });
-for (const { name, root } of copies(NAME)) test(`${name}: while PLAN is open the state check asks for no reason where an item starts with the approval, and for one where it does not`, t => {
-  const h = folder(t, root, { serve: false }), check = more => { fs.rmSync(h.at("state.good.js"), { force: true }); fs.writeFileSync(h.at("state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", runId: "r", lang: "en", title: "N", owner: "D", updatedAt: new Date().toISOString(), workers: [], needs: [], log: [], ...state(more) })};\n`); return [...h.run("statecheck.cjs").matchAll(/^warn: (N\d): it is in todo with an empty ext.*: (.*)$/gm)].map(m => m.slice(1)); }, why = "write what it waits for";
-  assert.deepEqual([check(), check({ workerCap: 9 }), check({ workerCap: 9, decisions: [said] })], [[["N6", why], ["N7", why]], [["N7", why]], ["N1", "N5", "N6", "N7"].map(id => [id, `start it, or ${why}`])]);
+for (const { name, root } of copies(NAME)) test(`${name}: what starts with the approval is one line of code, the same in the page, the dashboard and the state check`, () => {
+  const [page, ...others] = ["pages/start-page.html", "templates/dashboard.html", "scripts/statecheck.cjs"].map(f => fs.readFileSync(path.join(ROOT, root, "skills/hub", f), "utf8").split("\n").find(l => l.startsWith("const planStarts = ")));
+  assert.ok(page); assert.deepEqual(others, [page, page]);
 });
 test("Stable's start says nothing of it before a promotion", () => assert.equal(fs.readFileSync(path.join(ROOT, "skills/hub/references/start.md"), "utf8").includes("The plan on the page"), stableHas(NAME)));
