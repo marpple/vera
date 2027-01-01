@@ -73,6 +73,34 @@ test("outgoing references, messages, paths and added lines are checked without p
   check(0, `HEAD ${clean} refs/heads/change ${old}\n`);
 });
 
+// A page or a manifest holds the address in quotes. Each line is a commit of its own, checked from the commit before it.
+const OWNER = "https://github.com/" + "marpple/";
+function links(t) {
+  const { write, commit, check, base } = fixture(t);
+  let old = base;
+  return (expected, line) => {
+    write("guide", line);
+    const head = commit("Add a link"), out = check(expected, undefined, [old]);
+    assert.ok(!expected || out.includes("added text") && !out.includes(OWNER), out);
+    old = head;
+  };
+}
+
+for (const [name, quote] of [["double", '"'], ["single", "'"]])
+  test(`a link to our own repository passes before a ${name} quote`, t => {
+    const add = links(t);
+    for (const own of ["vera", "vera.git"]) add(0, `<a href=${quote}${OWNER}${own}${quote}>`);
+  });
+
+test("a link to any other repository of the owner is refused before a quote too", t => {
+  const add = links(t);
+  for (const quote of ['"', "'"]) {
+    for (const other of ["example", "vera-internal", "vera.docs", "vera_x", "vera2", "verax", "vera-", "vera.", "vera.git-x"])
+      add(1, `<a href=${quote}${OWNER}${other}${quote}>`);
+    add(1, `<a href=${quote}${OWNER}vera${quote}> <a href=${quote}${OWNER}example${quote}>`); // ours clears no other link of its line
+  }
+});
+
 test("a file in a folder and a commit without a parent are read as any other", t => {
   const { git, write, commit, marker, check, base } = fixture(t);
   const push = head => `HEAD ${head} refs/heads/topic ${base}\n`;
