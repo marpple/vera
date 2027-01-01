@@ -221,7 +221,7 @@ both("the dashboard's status block says nothing when nothing is asked", () => {
 });
 
 both("the walkthrough leads back to the dashboard from its header, and from a bar that stays once the header is gone", () => {
-  const page = hub("templates/walkthrough.html");
+  const page = hub("templates/walkthrough.html").replace('<header class="ticket"${on("1")}>', '<header class="ticket">'); // walk-pages names the page the header is on
   const home = '<a class="home" href="dashboard.html"><i>←</i>${T.home}</a>';
   // The stub's class says whether a row names the kind of the round: the id beside the rows then spans one row more.
   assert.ok(page.includes(`<header class="ticket"><div class="figs\${kind ? " kinded" : ""}">${home}`), "the header has no way back");

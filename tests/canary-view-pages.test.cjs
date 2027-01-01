@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { draw, cssRules, viewsOf, HIDES, noViews, item, DASHBOARD } = require("./page.cjs");
 const { copies, stableHas } = require("./channel.cjs");
+const { asPreview } = require("./helpers.cjs");
 
 const NAME = "view-settings", KEY = "vera-view", read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const WALK = "skills/hub/templates/walkthrough.html", DOC = "skills/hub/templates/doc.html", VIEWS = ["s", "m", "r", "l"], MOTIONS = ["high", "mid", "off"], EVENTS = ["storage", "focus", "pageshow", "visibilitychange"];
@@ -45,7 +46,7 @@ async function open(file, { lang = "en", kept, calm = false, broken = false } = 
 test("Stable's two pages have none of it before a promotion, and the preview's are Stable's but for it and the channel's strip", () => {
   for (const file of [WALK, DOC]) {
     for (const mark of ["vw-first", "vw-views", "vw-follow", "data-view", "data-motion"]) assert.equal(read(file).includes(mark), stableHas(NAME), `${file}: ${mark}`);
-    assert.equal(noViews(read("canary/" + file)).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), noViews(read(file)), file);
+    assert.equal(noViews(read("canary/" + file)).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), noViews(asPreview(file.slice("skills/hub/".length))), file);
   }
 });
 
