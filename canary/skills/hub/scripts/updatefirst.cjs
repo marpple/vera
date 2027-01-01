@@ -9,7 +9,7 @@
 //   failed:     nothing may start. `by hand:` has the commands for the developer. Also where an update was installed and this session, which began
 //               after that, still runs the old version, or nothing says when it began: a second try is the developer's to ask for (--again), or
 //               sessions could install and open the next one for ever
-//   ask:        and the `update:` line: an update in Codex takes the old copy from every hub at once and another hub is open, or no client
+//   ask:        and the `update:` line: an update in Codex takes the old copy from every hub that has none of its own and such a hub is open, or no client
 //               installed this copy. `run:` and `then:` are for a yes: they prove that update as any other
 // The two checks run from a copy in the user's cache folder, since Codex takes this skill's folder away with the update:
 //   --installed  installed: once every install that a session here loads holds the version, by the client's record and the VERSION in the folder it
@@ -25,9 +25,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
-const { parse, newer, ownVersion, commands } = require("./latest.cjs");
+const { parse, newer, ownVersion, commands, ROOT: FROM } = require("./latest.cjs"); // ROOT: the install that a hub's own copy came from
 
-const ID = "vera-canary@mco", ROOT = path.join(__dirname, "..", "..", ".."), COPIED = ownVersion() === null; // the copy has no VERSION above it
+const ID = "vera-canary@mco", ROOT = FROM || path.join(__dirname, "..", "..", ".."), COPIED = ownVersion() === null; // the copy has no VERSION above it
 const xdg = process.env.XDG_CACHE_HOME, caches = process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
   : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache"));
 const real = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
@@ -81,12 +81,18 @@ function installed(record) {
   say(0, `installed: ${record.version}`, check(`--started ${record.version} ${+now}`));
 }
 
-// The folders of the open hubs on this computer, in the workspaces of this repository, of Orca and of the Claude app. What cannot be read may be one.
+// Whether a hub runs from a copy of its own that is there: its state.js names it as `skill`, and no update takes that away.
+function ownCopy(hub) {
+  const { topFields } = require("./statefile.cjs"), file = ["state.js", "state.good.js"].map(f => path.join(hub, f)).find(f => fs.existsSync(f));
+  try { const { skill } = topFields(fs.readFileSync(file, "utf8"), ["skill"]); return path.isAbsolute(skill) && fs.existsSync(path.join(skill, "SKILL.md")); } catch { return false; }
+}
+// The folders of the open hubs on this computer that an update can take the old copy from, in the workspaces of this repository, of Orca and of the
+// Claude app. What cannot be read may be one.
 function openHubs(root) {
   const spaces = [path.resolve(root, "..", ".."), path.join(os.homedir(), "orca", "workspaces"), path.join(os.homedir(), ".vera", "workspaces")];
   const roots = new Set([root, ...spaces.flatMap(s => list(s).map(repo => path.join(s, repo, path.basename(root))))].filter(r => fs.existsSync(r)).map(real));
   return [...roots].flatMap(r => {
-    try { return execFileSync(process.execPath, [path.join(__dirname, "findhub.cjs"), r], { encoding: "utf8" }).split("\n").filter(l => /^(open|saved|unreadable): /.test(l)).map(l => l.replace(/^\w+: /, "")); }
+    try { return execFileSync(process.execPath, [path.join(__dirname, "findhub.cjs"), r], { encoding: "utf8" }).split("\n").filter(l => /^(open|saved|unreadable): /.test(l)).map(l => l.replace(/^\w+: /, "")).filter(hub => !ownCopy(hub)); }
     catch { return [r]; }
   });
 }
@@ -111,11 +117,11 @@ function start(root, again) {
   record.hand = each(late.length ? late : installs(record));
   try {
     fs.mkdirSync(DIR, { recursive: true });
-    for (const name of ["updatefirst.cjs", "latest.cjs"]) fs.copyFileSync(path.join(__dirname, name), path.join(DIR, name));
+    for (const name of ["updatefirst.cjs", "latest.cjs"]) fs.writeFileSync(path.join(DIR, `${name}.${process.pid}`), fs.readFileSync(path.join(__dirname, name))), fs.renameSync(path.join(DIR, `${name}.${process.pid}`), path.join(DIR, name)); // over a read-only one too
     write(record);
   } catch (e) { return failed(`${version} is out, and the record that keeps an update from running for ever cannot be written (${e.code || e.message})`, record.hand); }
   const open = codex && !bare ? openHubs(root) : [];
-  const why = bare ? `no client installed the copy in ${real(ROOT)}, so a client's update may not reach it` : open.length ? `an update in Codex takes the old copy away from every hub at once, and another hub is open: ${open.join(", ")}` : "";
+  const why = bare ? `no client installed the copy in ${real(ROOT)}, so a client's update may not reach it` : open.length ? `an update in Codex takes the old copy away from every hub that has none of its own, and another hub is open: ${open.join(", ")}` : "";
   if (!why && !late.length && installs(record).length) return installed(record);
   say(0, ...(why ? [`ask: ${why}`, line] : [`install: ${version} is out, and this session runs ${own}`]), `run: ${each(late, real(record.cwd))}`, check("--installed"));
 }

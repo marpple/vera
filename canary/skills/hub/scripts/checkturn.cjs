@@ -20,7 +20,10 @@ const { execFileSync } = require("node:child_process");
 
 // The first part of the line, for the protocol and for the rule allow.cjs writes: one string, and none for a path that holds anything but
 // these plain characters: inside double quotes the shell reads $ ` \ and ", and a Bash rule reads a * as a wildcard and would allow other paths.
-const LINE = /^[\p{L}\p{M}\p{N}_ .\/@+=,%-]+$/u.test(__filename) ? `node "${__filename}"` : "";
+// In a hub's own copy of the skill (latest.cjs: ORIGIN) it names this file in the plugin's folder of Claude Code, which keeps that one for two weeks:
+// the protocol and the rule hold one string then, also once the hub runs from that folder again. Codex deletes it at the next release.
+const AT = (() => { try { const { root, client } = require("./latest.cjs").ORIGIN, f = path.join(root, "skills", "hub", "scripts", "checkturn.cjs"); return client !== "codex" && fs.existsSync(f) ? f : __filename; } catch { return __filename; } })();
+const LINE = /^[\p{L}\p{M}\p{N}_ .\/@+=,%-]+$/u.test(AT) ? `node "${AT}"` : "";
 if (require.main !== module) return void (module.exports = { LINE });
 
 const PLACES = Math.max(1, Math.floor(Number(process.env.VERA_CHECK_PLACES)) || 1), LONGEST = (Number(process.env.VERA_CHECK_TURN_MINUTES) > 0 ? Number(process.env.VERA_CHECK_TURN_MINUTES) : 30) * 60000;

@@ -243,6 +243,23 @@ for (const { name, root } of copies(FEATURE)) {
     assert.equal((await c.start(OLD)).word, "install");
   });
 
+  test(`${name}: in Codex an open hub that runs from a copy of its own loses nothing, so it makes no question`, async t => {
+    const l = lab(t, root, "codex"), own = l.at("copies/0.1.0/hub"), hub = (name, state) => l.put(path.join(l.hubs, name), `window.HUB_STATE = ${JSON.stringify({ closed: false, ...state })};\n`);
+    hub("night/state.js", { skill: own }), hub("saved/state.good.js", { skill: own });
+    assert.equal((await l.start(OLD)).word, "ask", "the copy it names is not there");
+    l.put(path.join(own, "SKILL.md"), "x");
+    assert.equal((await l.start(OLD)).word, "install");
+    hub("older/state.js", {});
+    const said = await l.start(OLD);
+    assert.deepEqual([said.word, said.out.match(/another hub is open: (.*)/)[1]], ["ask", path.join(l.hubs, "older")], "only the one without a copy is named");
+  });
+
+  test(`${name}: what the check needs is written again where a read-only file of an earlier start stands`, async t => {
+    const l = lab(t, root);
+    for (const f of ["updatefirst.cjs", "latest.cjs"]) fs.chmodSync(path.join(l.cache, OLD, "skills/hub/scripts", f), 0o444); // as in a hub's own copy
+    assert.deepEqual([(await l.start(OLD)).word, (await l.start(OLD)).word], ["install", "install"]);
+  });
+
   test(`${name}: a copy that no client installed is a question, since no command of a client updates it`, async t => {
     const l = lab(t, root), to = l.at("src/checkout");
     fs.cpSync(path.join(l.cache, OLD), to, { recursive: true });
