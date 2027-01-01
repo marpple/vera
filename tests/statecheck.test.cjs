@@ -820,7 +820,7 @@ for (const [channel, root] of [["Stable", HUB], ["Canary", path.join(HUB, "..", 
   const open = (id, n = 2) => `problem: ${id}: id is used by ${n} open decisions: an answer to one of them on the page counts for the first: give each an id of its own`;
   const fixed = (id, what, n = 2) => `problem: ${id}: id is used by ${n} open decisions: an answer to one of them on the page counts for the first: keep the current one open, and set each other one to answered, with an answer that says it was replaced: ${id} is a fixed name, and under another id it is no ${what} to the pages`;
   const ASK = "following a rule is not safe here: change no record and no limit, and ask the developer which record holds";
-  const cut = (id, edit = "") => `problem: ${id}: id is used by 2 decisions: the last one hides the others: ${edit === ASK ? ASK : `of each such number the first record in decisions keeps it, and every later one, in the order they stand, gets a number of its own, above the highest that state.js and archive.js hold${edit}`} (references/staging.md, "Stage review")`;
+  const cut = (id, edit = "") => `problem: ${id}: id is used by 2 decisions: the last one hides the others: ${edit || "of each such number the first record in decisions keeps it, and every later one, in the order they stand, gets a number of its own, above the highest that state.js and archive.js hold"} (references/staging.md, "Stage review")`;
   const move = { verdict: "move", to: 2, moved: ["B1"], items: [] };
 
   // #909: the page and the sync find an open decision by its id and take the first, and stageplan.cjs keeps the last CUT-<k> of an id.
@@ -837,15 +837,15 @@ for (const [channel, root] of [["Stable", HUB], ["Canary", path.join(HUB, "..", 
 
   // #954: each line names an edit that ends it.
   test(`${channel}: a hub that does what the line about a doubled id says gets ok, and keeps its limit`, () => {
-    const ok = n => [0, `ok: 1 item in 1 lane, 1 worker row, ${n} decisions`], stage = { project: "Night mode", stage: 1, stages: 2 }, at = n => `, and ${n} in place of a limit it has, so that planLimit stays`;
+    const ok = n => [0, `ok: 1 item in 1 lane, 1 worker row, ${n} decisions`], stage = { project: "Night mode", stage: 1, stages: 2 };
     // What each kind of record makes of the limit before it, in the form of staging.md, "The record".
     const KIND = { keep: n => ({ verdict: "keep", limit: n + 7 }), move: n => ({ verdict: "move", to: 2, moved: [], limit: n }), hubKeep: n => ({ by: "hub", verdict: "keep", limit: n + 5 }), hubMove: n => ({ by: "hub", verdict: "move", to: 2, moved: [], limit: n }) };
     const cutOf = (k, o) => d(`CUT-${k}`, "answered", { items: [], ...o }), keep = (k, limit) => cutOf(k, { verdict: "keep", limit });
-    // Each case: the records, planLimit, what the line says (absent: either of the two), the saved copy's records, and the archive's.
-    const cases = [[[keep(1, 20), cutOf(1, { verdict: "move", to: 2, moved: [] })], 20, "", [keep(1, 20)]], [[keep(1, 20), keep(2, 25), keep(1, 30)], 30, ""], [[keep(1, 20), cutOf(1, KIND.move(20)), keep(2, 25)], 25, at(25)],
-      [[keep(1, 20), cutOf(1, KIND.move(20)), keep(2, 25)], undefined, at(25)], [[keep(1, 20), cutOf(1, KIND.move(20))], 25, at(25), undefined, [keep(2, 25)]],
-      [[keep(1, 20), keep(1, 25)], 20, ASK], [[keep(1, 20), keep(2, 25), keep(1, 30)], 25, ASK], // a limit the developer set and planLimit never got
-      [[cutOf(1, KIND.move(20)), keep(1, 20), keep(2, 25)], 25, ASK, [keep(1, 20), keep(2, 25)]]]; // the saved copy has the other one under that number
+    // Each case: the records, planLimit, what the line says (absent: either), the saved copy's records, and the archive's.
+    const cases = [[[keep(1, 20), cutOf(1, { verdict: "move", to: 2, moved: [] })], 20, "", [keep(1, 20)]], [[keep(1, 20), keep(2, 25), keep(1, 30)], 30, ""], [[keep(1, 20), cutOf(1, KIND.move(20)), keep(2, 25)], 25, ASK],
+      [[keep(1, 20), cutOf(1, KIND.move(20)), keep(2, 25)], undefined, ASK], [[keep(1, 20), cutOf(1, KIND.move(20))], 25, ASK, undefined, [keep(2, 25)]],
+      [[keep(1, 20), keep(1, 25)], 20, ASK], [[keep(1, 20), keep(1, 25)], 40, ASK], [[keep(1, 20), keep(2, 25), keep(1, 30)], 25, ASK], // a limit the developer set and planLimit never got
+      [[cutOf(1, KIND.move(20)), keep(1, 20)], 20, ASK, [keep(1, 20)]]]; // the saved copy has the other one under that number
     // Every order of three records that passes, the second under the number of the first, and orders of four with two doubled numbers.
     const kinds = Object.keys(KIND), three = kinds.flatMap(a => kinds.flatMap(b => ["keep", "hubKeep", "hubMove"].map(c => [a, b, c])));
     for (const order of [...three, ["move", "hubMove", "hubMove", "keep"], ["keep", "keep", "move", "keep"], ["keep", "move", "move", "hubMove"]].filter(o => o.filter(k => k === "hubKeep").length < 2)) {
@@ -861,14 +861,14 @@ for (const [channel, root] of [["Stable", HUB], ["Canary", path.join(HUB, "..", 
       if (archived) fs.writeFileSync(path.join(dir, "archive.js"), `window.HUB_ARCHIVE = ${JSON.stringify({ items: {}, decisions: archived, workers: [] })};\n`);
       if (before) { put(dir, with_(before, { ...stage, planLimit })); assert.strictEqual(run(dir)[0], 0, why); }
       put(dir, with_(rows, { ...stage, planLimit }));
-      const says = run(dir), edit = want ?? ["", at(planLimit), ASK].find(e => says[2] === cut(twice[0], e));
+      const says = run(dir), edit = want ?? ["", ASK].find(e => says[2] === cut(twice[0], e));
       assert.deepStrictEqual(says, [2, `refused: ${twice.length} problem${twice.length > 1 ? "s" : ""} in state.js`, ...twice.map(id => cut(id, edit))], why);
       if (edit === ASK) { asked++; continue; }
       let top = 2 - (twice.length === 1 && !archived && !rows.some(r => r.id === "CUT-2"));
-      put(dir, with_(rows.map((r, n) => rows.findIndex(o => o.id === r.id) === n ? r : { ...r, id: `CUT-${++top}`, ...(edit && "limit" in r ? { limit: planLimit ?? 25 } : {}) }), { ...stage, planLimit }));
+      put(dir, with_(rows.map((r, n) => rows.findIndex(o => o.id === r.id) === n ? r : { ...r, id: `CUT-${++top}` }), { ...stage, planLimit }));
       assert.deepStrictEqual(run(dir), ok(rows.length), why);
     }
-    assert.deepStrictEqual([asked, cases.length], [16, 50]); // so neither line stands for all of them
+    assert.deepStrictEqual([asked, cases.length], [38, 51]); // so neither line stands for all of them
     for (const [id, what] of [["PLAN", "plan"], ["CODE-A_1-b", "change that waits for its commit"]]) {
       const dir = hub(with_([d(id, "open", { unit: 1 }), d(id, "open", { unit: 2 })]));
       assert.strictEqual(run(dir)[2], fixed(id, what));

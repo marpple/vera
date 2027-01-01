@@ -198,23 +198,18 @@ function shared(S) {
 }
 
 // What ends a shared id, for the hub that does just that. The limit goes by the numbers of the CUT-<k>, so the edit for them is one
-// for the whole file, and it is named only when this script's own checks of the limit pass it on a copy of S: each later record with
-// its own limit, or else with the one in force. `copy` is the saved copy and its file, or nothing.
+// for the whole file, every record with its own limit, and it is named only when this script's own checks of the limit pass it on a
+// copy of S and the limit stays. `copy` is the saved copy and its file, or nothing.
 function apart(S, A, dir, copy, id) {
   const fixed = id === "PLAN" ? "plan" : id.startsWith("CODE-") ? "change that waits for its commit" : "", rows = list(S.decisions);
   if (!CUT.test(id)) return `an answer to one of them on the page counts for the first: ${fixed ? `keep the current one open, and set each other one to answered, with an answer that says it was replaced: ${id} is a fixed name, and under another id it is no ${fixed} to the pages` : "give each an id of its own"}`;
-  const all = plan.records(S, A), limited = d => d.status === "answered" && d.limit !== undefined, last = all.filter(limited).pop();
-  const planLimit = S.planLimit ?? (copy && copy[0].planLimit), force = planLimit ?? (last && last.limit);
-  const later = new Set(rows.filter((d, n) => isObj(d) && CUT.test(d.id) && rows.findIndex(o => isObj(o) && o.id === d.id) < n));
-  const passes = own => {
-    let k = all[all.length - 1].k;
-    const T = { ...S, planLimit, decisions: rows.map(d => later.has(d) ? { ...d, id: `CUT-${++k}`, ...(own || !limited(d) ? {} : { limit: force }) } : d) }, L = plan.limit(T, A, dir), before = problems.length;
-    if (copy) kept(T, ...copy, A);
-    return !problems.splice(before).length && !L.problems.length && (force === undefined || L.limit === force);
-  };
-  // A limit over the one in force is one that planLimit never got: no line may take it out of its record.
-  const own = passes(true), safe = own || (![...later].some(d => limited(d) && d.limit > force) && passes(false));
-  return `the last one hides the others: ${safe ? `of each such number the first record in decisions keeps it, and every later one, in the order they stand, gets a number of its own, above the highest that state.js and archive.js hold${own ? "" : `, and ${force} in place of a limit it has, so that planLimit stays`}` : "following a rule is not safe here: change no record and no limit, and ask the developer which record holds"} ${READ}`;
+  const all = plan.records(S, A), last = all.filter(d => d.status === "answered" && d.limit !== undefined).pop();
+  const planLimit = S.planLimit ?? (copy && copy[0].planLimit), force = planLimit ?? (last && last.limit), before = problems.length;
+  let k = all[all.length - 1].k;
+  const T = { ...S, planLimit, decisions: rows.map((d, n) => isObj(d) && CUT.test(d.id) && rows.findIndex(o => isObj(o) && o.id === d.id) < n ? { ...d, id: `CUT-${++k}` } : d) }, L = plan.limit(T, A, dir);
+  if (copy) kept(T, ...copy, A);
+  const safe = !problems.splice(before).length && !L.problems.length && (force === undefined || L.limit === force);
+  return `the last one hides the others: ${safe ? "of each such number the first record in decisions keeps it, and every later one, in the order they stand, gets a number of its own, above the highest that state.js and archive.js hold" : "following a rule is not safe here: change no record and no limit, and ask the developer which record holds"} ${READ}`;
 }
 
 // The plan against the saved copy P, the newest that runs, of whatever run: a planLimit that went, an answered CUT-<k> that
