@@ -9,7 +9,7 @@
 // - a process is of a run when it works in the folder or its command names it, it and its parents began after the run, and they
 //   lead to the run itself or to process 1. It is looked at again right before its signal;
 // - one that leads to process 1 can be a terminal, an editor or a connection that someone opened in the folder. So the topmost of
-//   its parents has to be there too, to be the node of the tests or a script of the folder, and to have begun while the run can
+//   its parents has to be there too, to be one that the tests can have started (`ours`), and to have begun while the run can
 //   have lived. Of a run from before the computer's last boot nothing can be left;
 // - a folder stays while another process works in it or names it, and nothing outside vera-tests is looked at.
 const { spawnSync } = require("node:child_process");
@@ -21,6 +21,7 @@ const SLACK = 2000; // ps gives whole seconds
 const YOUNG = 600000; // a run that began since is taken to live while a process has its id: that asks no other program
 const PATIENCE = 10000; // for what was ended to be gone; the next run goes on after that
 const LONGEST = 3600000; // that a run can live: a file takes minutes, and CI ends a whole half of them after 30
+const BORN = Date.UTC(2027, 0, 1); // no run has a folder from before this file
 const ANSWER = 5000; // for ps and lsof: one that waits for a drive holds no test
 const env = { ...process.env, LC_ALL: "C.UTF-8", TZ: "UTC" }; // as it was before a test changed it
 const wait = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -62,10 +63,16 @@ function around({ folder, began }, { all, cwds }, own, boot) {
   const names = [folder, real, real.replace(/^\/private(?=\/(?:tmp|var)\/)/, "")].map(text).join("|"); // macOS has /tmp and /var as links into /private
   const exact = new RegExp(`(?:^|file:\\/\\/|[^\\p{L}\\p{M}\\p{N}_./:-])(?:${names})${end}`, "u"), alike = new RegExp(text(`/vera-tests/${path.basename(folder)}`) + end, "u");
   const near = by => [...all].filter(([pid, p]) => pid !== process.pid && (by.test(p.command) || by.test(cwds.get(pid) || ""))).map(([pid]) => pid);
-  // A script runs as "<program> <path> ...", and its own first line names the program: what someone typed in front of a file there does not count.
-  const script = new RegExp(`^(\\S+) ((?:${names})/\\S+)`, "u"), first = file => { try { return fs.statSync(file).isFile() ? fs.readFileSync(file, "utf8").split("\n", 1)[0] : ""; } catch { return ""; } };
-  const ours = command => { const [, program, file] = script.exec(command) || []; return `${command} `.startsWith(`${process.execPath} `) || (!!file && first(file).startsWith("#!") && path.basename(first(file).split(/[\s!]/).at(-1)) === path.basename(program)); };
-  const sure = new Set(near(exact)), left = pid => sure.has(pid) && began >= boot && all.get(pid).began <= began + LONGEST && ours(all.get(pid).command);
+  // What the tests can have left, by its command: the node of this run, with code in the command or a script of the folder or of this
+  // checkout, and a script of the folder that runs as its own first line says, "/bin/sh <script>", which is also how someone may have typed it.
+  const inside = new RegExp(`^(?:${[names, text(path.join(__dirname, ".."))].join("|")})/`, "u"), script = new RegExp(`^(\\S+) ((?:${names})/\\S+)`, "u");
+  const first = file => { try { return fs.statSync(file).isFile() ? fs.readFileSync(file, "utf8").split("\n", 1)[0].split(/^#!\s*|\s+/) : []; } catch { return []; } };
+  const ours = (command, cwd) => {
+    if (`${command} `.startsWith(`${process.execPath} `)) { const [, code, file] = /^((?:-\S+ )*?(?:-e|-p|--eval|--print) )?(?:-\S+ )*(.*)$/.exec(command.slice(process.execPath.length + 1)); return !!code || (!!file && inside.test(path.resolve(cwd || "/", file))); }
+    const [, program, file] = script.exec(command) || [], [, by, name] = file ? first(file) : [];
+    return !!program && program === (by === "/usr/bin/env" ? name : by);
+  };
+  const sure = new Set(near(exact)), left = pid => sure.has(pid) && began >= boot && all.get(pid).began <= began + LONGEST && ours(all.get(pid).command, cwds.get(pid));
   const of = [...sure].filter(pid => { const from = origin(all, pid, began, own); return from && (from === own || left(from)); });
   return { of, others: near(alike).length - of.length };
 }
@@ -102,7 +109,7 @@ function remove(folder) {
 function takeBack(root, now = Date.now(), boot = booted()) {
   clear(fs.readdirSync(root, { withFileTypes: true }).flatMap(entry => {
     const [, pid, began] = (entry.isDirectory() && /^([1-9]\d*)-([0-9a-z]+)$/.exec(entry.name)) || [], run = { folder: path.join(root, entry.name), pid: Number(pid), began: parseInt(began, 36) };
-    return pid && !lives(run, now) ? [run] : [];
+    return run.began >= BORN && run.began <= now + SLACK && !lives(run, now) ? [run] : [];
   }), undefined, boot);
 }
 
