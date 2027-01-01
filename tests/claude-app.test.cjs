@@ -430,7 +430,7 @@ test("sync.cjs --wait never ends this hub's sync loop when wait.pid names it", a
   const l = waitLab("2026-11-23T00:01:00Z");
   const { spawn } = require("node:child_process");
   // A process whose command names this hub's sync.cjs without --wait, as the loop's does.
-  const loop = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", path.join(l.hub, "sync.cjs")]);
+  const loop = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)", path.join(l.hub, "sync.cjs")]);
   try {
     await new Promise(r => setTimeout(r, 300));
     fs.writeFileSync(path.join(l.hub, "wait.pid"), String(loop.pid)); // a stale pid the loop now holds

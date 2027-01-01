@@ -48,7 +48,7 @@ function hub(t, root, data = start()) {
   // A wait of the hub, once it runs: whether it still waits, and how it ended.
   const follow = async () => {
     const up = path.join(top, "up.cjs"), got = { code: null, said: "" };
-    fs.writeFileSync(up, 'setImmediate(() => process.stderr.write("up"));');
+    fs.writeFileSync(up, 'setImmediate(() => process.stderr.write("up")); setTimeout(() => process.exit(9), 300000).unref();');
     const kid = spawn(process.execPath, ["-r", up, script(root), dir, "--feedback", "--follow"], { env, stdio: ["ignore", "pipe", "pipe"] });
     atEnd(t, () => kid.kill("SIGKILL"));
     kid.stdout.on("data", d => { got.said += d; }), kid.on("close", code => { got.code = code; });
@@ -91,7 +91,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: a process id that another program got since is no server: --start starts one, and --stop ends nothing`, async t => {
-    const h = hub(t, root), kid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", h.at()], { stdio: "ignore" });
+    const h = hub(t, root), kid = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)", h.at()], { stdio: "ignore" });
     atEnd(t, () => kid.kill("SIGKILL"));
     fs.writeFileSync(h.at("start-page.pid"), String(kid.pid));
     assert.deepEqual([h.run("--stop"), lives(kid.pid)], [{ code: 0, said: "none: no server of this folder runs\n" }, true]);

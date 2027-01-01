@@ -9,8 +9,7 @@
 // - a process is of a run when it works in the folder or its command names it, it and its parents began after the run, and they
 //   lead to the run itself or to process 1. It is looked at again right before its signal;
 // - one that leads to process 1 can be a terminal, an editor or a connection that someone opened in the folder. So the topmost of
-//   its parents has to be there too, to be one that the tests can have started (`ours`), and to have begun while the run can
-//   have lived. Of a run from before the computer's last boot nothing can be left;
+//   its parents has to run a script that the tests can have left (`ours`), and to have begun while the run can have lived. Of a run from before the computer's last boot nothing can be left;
 // - a folder stays while another process works in it or names it, and nothing outside vera-tests is looked at.
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -63,16 +62,20 @@ function around({ folder, began }, { all, cwds }, own, boot) {
   const names = [folder, real, real.replace(/^\/private(?=\/(?:tmp|var)\/)/, "")].map(text).join("|"); // macOS has /tmp and /var as links into /private
   const exact = new RegExp(`(?:^|file:\\/\\/|[^\\p{L}\\p{M}\\p{N}_./:-])(?:${names})${end}`, "u"), alike = new RegExp(text(`/vera-tests/${path.basename(folder)}`) + end, "u");
   const near = by => [...all].filter(([pid, p]) => pid !== process.pid && (by.test(p.command) || by.test(cwds.get(pid) || ""))).map(([pid]) => pid);
-  // What the tests can have left, by its command: the node of this run, with code in the command or a script of the folder or of this
-  // checkout, and a script of the folder that runs as its own first line says, "/bin/sh <script>", which is also how someone may have typed it.
-  const inside = new RegExp(`^(?:${[names, text(path.join(__dirname, ".."))].join("|")})/`, "u"), script = new RegExp(`^(\\S+) ((?:${names})/\\S+)`, "u");
-  const first = file => { try { return fs.statSync(file).isFile() ? fs.readFileSync(file, "utf8").split("\n", 1)[0].split(/^#!\s*|\s+/) : []; } catch { return []; } };
-  const ours = (command, cwd) => {
-    if (`${command} `.startsWith(`${process.execPath} `)) { const [, code, file] = /^((?:-\S+ )*?(?:-e|-p|--eval|--print) )?(?:-\S+ )*(.*)$/.exec(command.slice(process.execPath.length + 1)); return !!code || (!!file && inside.test(path.resolve(cwd || "/", file))); }
-    const [, program, file] = script.exec(command) || [], [, by, name] = file ? first(file) : [];
-    return !!program && program === (by === "/usr/bin/env" ? name : by);
+  // Whether the tests can have left it, by the first word after its program, which has to be a script: with the node of this run one of the
+  // folder, or one of this checkout when a later word names the folder; with another program one of the folder whose first line names just
+  // that program. Anything else, an option or code in that place above all, is left alone: a command does not tell what its words mean.
+  const ours = ({ command }, cwd) => {
+    try {
+      const node = command.startsWith(`${process.execPath} `), program = node ? process.execPath : command.split(" ", 1)[0];
+      const [, word, rest] = /^ ([^\s-]\S*)(.*)$/.exec(command.slice(program.length)), script = fs.realpathSync.native(path.resolve(path.isAbsolute(word) ? "/" : cwd, word));
+      const within = dir => script.startsWith(fs.realpathSync.native(dir) + path.sep);
+      if (node) return within(folder) || (within(path.join(__dirname, "..")) && exact.test(rest));
+      const [, by, name] = /^#!\s*(\S+)[^\S\n]*(\S*)/.exec(within(folder) && fs.statSync(script).isFile() ? fs.readFileSync(script, "utf8") : "");
+      return program === (by === "/usr/bin/env" ? name : by);
+    } catch { return false; } // no such word, no such file, or none that can be read
   };
-  const sure = new Set(near(exact)), left = pid => sure.has(pid) && began >= boot && all.get(pid).began <= began + LONGEST && ours(all.get(pid).command, cwds.get(pid));
+  const sure = new Set(near(exact)), left = pid => began >= boot && all.get(pid).began <= began + LONGEST && ours(all.get(pid), cwds.get(pid));
   const of = [...sure].filter(pid => { const from = origin(all, pid, began, own); return from && (from === own || left(from)); });
   return { of, others: near(alike).length - of.length };
 }
