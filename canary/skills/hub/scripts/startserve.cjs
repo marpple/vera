@@ -32,7 +32,7 @@
 //   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
 //   facts                      what startfacts.cjs printed, as it is, also where a fact was not read
 //   settled                    [{ id, name, option, text }], where something was settled before the page: what was answered already, each with the id its question would have. It is shown and not asked
-//   handed                     [{ hub, name, filed }], the hubs that handed something over, by startleft.cjs: what stands there has its issue or asks for one, and is not asked
+//   handed                     [{ hub, name, filed }], the hubs that handed something over, by startleft.cjs: what stands there has its issue and is not asked
 //   Whatever else a later page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
 //   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
 //   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.

@@ -46,7 +46,7 @@ Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come 
 Do this when this start took the document of a closed hub ([handover.md](handover.md), "Taking over from a closed hub"). The page shows it in a part of its own, which a script writes: you write no question for it, and no line of it in `spec.md`.
 
 1. The hub folder of this start has to have that slug as its name, the one the document was taken with. The script finds the document by it, in a later session too.
-2. File the issues first, by step 2 there. The page then shows their links.
+2. File no issue before the page. An entry that asks for one stands there as decided and can be changed, and "File the issues" below says when it is filed. One that has its issue stands with its link.
 3. Go on with "Write the questions". Below its first line, `--ask` prints one line `handed over:` for each hub. When a hub is missing there, see 1. When a `problem:` line says that a document cannot be read, say so, and ask how to go on.
 
 The developer sees what was decided with its answer and can change it. Only what was put off or not answered is asked. Say in one or two sentences what you took over, and ask none of it in the chat.
@@ -55,13 +55,25 @@ The developer sees what was decided with its answer and can change it. Only what
 
 - What they left as it was is a confirmed line of the spec. A line that says what it takes the place of holds the new answer. The folder of the closed hub stays as it is.
 - A line with `open` is no yes, also where they chose to decide later. It is the Q line of that question. The `open` decision you make from it says the same: the last close left it open, and only the developer answers it, at High too.
-- A new answer that asks for an issue: file it now, by step 2 there.
+- An answer that asks for an issue is no work of this hub: "File the issues" below.
 
 **Before there is a hub.** Where the work makes no hub by itself, step 4 there asks in the chat. When it does become a hub, do "Write the questions", take each `id` from `start-page.json`, write the answers down by "Ask in the terminal", step 3, and run `--ask` again. The page then asks none of them.
 
-**In the terminal.** `--chat` writes what was decided into `spec.md` and names each open one by its `id`, its hub and its number in the `handover.json` there. Ask those with their options, what the document recommends and why. Show what was decided in the summary of the spec, and say that each can still be changed. In `--note`, `answer` is the name of the option where they chose one.
+**In the terminal.** `--chat` writes what was decided into `spec.md` and names each open one by its `id`, its hub and its number in the `handover.json` there. Ask those with their options, what the document recommends and why. Show what was decided in the summary of the spec, the issues to file among it by number and title, and say that each can still be changed. The issues are filed after they confirmed, by "File the issues". In `--note`, `answer` is the name of the option where they chose one.
 
 **Right before you build the folder**, a stage looks for documents once more. When it took one, run `startsteps.cjs <hub> --take` again: it writes what was decided there, and `chat:` names what is open.
+
+## File the issues
+
+Only the session that builds the hub does this, once, after the plan is made and right before it builds the folder ([start.md](start.md), step 5); a stage looks for documents once more first, as above. A session that only prepares the hub and hands it over files none: the one that took it does.
+
+1. Run `node <this skill's folder>/scripts/startsteps.cjs <hub>`. Each `file:` line under its first line names an issue that the developer decided on and that is still to be filed, by its `id`. Go by these lines and not by what you remember. Without one there is nothing to do here.
+2. Where `their words` in a line ask for something else than an issue, ask the developer which of the two they mean before you file that one, and file the others. Write a change down by "Ask in the terminal", step 3.
+3. Write `<hub>/start-page.issues.json` with your file tool: `[{ "id": "<id of the line>", "title": "<what is wrong>", "body": "<the text>" }]`. Write each in the PR language. What it says: [cleanup.md](cleanup.md), "Closing the hub", step 5. Write neither the slug nor a path of this computer into it; the place in the repo (`file:line`) stays. A line that says `filed as` needs no text.
+4. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --file <hub>/start-page.issues.json`. It looks for each in the repo, files what is not there, and writes the link into the report of the closed hub and onto its page. Never file one yourself. For a `problem:` line nothing was filed: correct your file and run it again.
+5. Give the developer the links. Say in one line what a `failed:` or a `not shown:` line says, and go on: it holds up nothing. "After the start" and the close of this hub try it again.
+
+An issue that the developer takes back in the chat before it is filed is a change too: write it down the same way, at every step of the start and later.
 
 ## Open the page and wait
 
@@ -83,7 +95,7 @@ When a step here fails, do "Ask in the terminal".
    - `chat:`: a question that the start waits for was left open. Ask it once more, by "Ask in the terminal" from its step 2. The level is never set without an answer of its own.
    - `problem:`: nothing was lost. Correct what it names and run it again.
    - `settled:`: go on with 3.
-3. Read the S lines and do what they say. Where the developer's own words differ from the option, their words hold.
+3. Read the S lines and do what they say. A `file:` line below `settled:` is an issue to file later: when its words ask for something else, ask now, by "File the issues", step 2. Where the developer's own words differ from the option, their words hold.
    - A line that says `open` is no yes: it goes the way step 3 gives a skipped question.
    - Where they said that the spec or what a merge does is not right, correct `spec.md`. Then ask only what they corrected once more: "Write the questions" with a number behind its `id` (`built-2`) and every answer so far under `settled`.
 4. Ask nothing more of step 3: no Plannotator page for the spec, and no offer to install it. Go on with "**Hand over here**" in step 3.
@@ -109,7 +121,7 @@ Step 5 of [start.md](start.md) takes these from the S lines. Where a question ha
 - `workerCap` from `count: …`: a number is the developer's own (`workerCapBy: "developer"`), and `auto` is the machine's ([splitting.md](splitting.md), "How many workers at once").
 - `approvals`, and the other defaults, from the line `defaults`, with the developer's own words first.
 
-Once `state.js` and `dashboard.html` are in the hub folder:
+Once `state.js` and `dashboard.html` are in the hub folder, run `startsteps.cjs <hub>` once more. When a `file:` line is left, do "File the issues" again, once. Then:
 
 1. Build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. It then leads to the dashboard whenever it is opened, and shows what was settled, to read. On `cannot build:` leave out step 2: nothing waits for this page any more.
 2. See that a page which is still open leads there too:

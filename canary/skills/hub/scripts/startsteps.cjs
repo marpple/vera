@@ -9,18 +9,22 @@
 //   --chat        ends the page for this start: its server, and its questions, which become start-page.chat.json, so that the page can take no answer beside the terminal. An answer that came first counts
 //   --note <file> puts answers of the terminal into spec.md: { lang, answers: [{ id, ask, answer, value, shown, words }] }, or { id, ask, skipped: true } for one they skipped. answer is the option or what they typed, value the level, agent or
 //                 count for a script, shown the values that stood with "defaults" as [{ name, text }], and words what they added. It writes nothing when one of them lacks something
+//   --file <file> files the issues that a `file:` line names (below), with their texts from <file>: [{ id, title, body }]. fileissues.cjs does it, says how each went, and files none twice. The start page is built again with the links, and a line "not shown: the start page: <why>" says that it was not
 // What the last close handed over (startleft.cjs) comes in by itself: --ask puts it among the questions and says under its line what each hub handed over, --take and --chat write what the close decided and nobody changed, and --note takes its ids too.
-// The last four print the same line once they are done.
+// The last five print the same line once they are done.
 //   write:     no questions are there, or they do not fit: why       open:      they are written, and no server takes the answers       waits:    a server takes them, and none came
 //   take:      an answer waits for --take       chat:      the terminal has to ask, and what       settled:  spec.md holds all the start waits for
 //   fix:       lines of spec.md lack what a later step takes from them, and nothing goes on before they have it
 //   prepared:  ready.md or taken.md is there, and handover.md goes on       started:   state.js is there, and the start is over
+// Under settled:, started: and prepared: with taken.md, and once the chat has the level and the defaults, a line for each issue the developer decided on and nobody filed yet, or whose link the closed hub's report does not show:
+//   file: <id>: "<title>" (follow-up <n> of "<hub>"), their words: "<words>"
+// It goes by the last answer in spec.md and by the files of the closed hub, so nothing stands there before the page was submitted. A session that handed the hub over (ready.md) files none.
 // A line of spec.md: - S<n> (<id of the question>): "<question>" Answer: "<option>" (`level: low`). <who chose it> Their words: "<words>"      with the level, agent or count for a script where the question has one, and for "defaults" the values that stood there
 //   One of the last close also says so, from which hub it is, and what its report says. Put off once more, it is an open one.
 //   One that was left open is - S<n> (<id>, open): and says so, and a level that was skipped in the terminal, which is low, - S<n> (level, skipped):. The last answer to an id holds, and a line that was left open takes none back. Each text stands in quotes as JSON writes it, on the one line, so that no text of a question or an answer begins a line of its own.
 // Exit 0, 1 with a `problem:` line for each thing that is wrong, and then nothing was changed, or 2 for a wrong use.
 const fs = require("node:fs"), path = require("node:path"), { execFileSync } = require("node:child_process");
-const { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, hub, ASKED } = require("./startserve.cjs"), { handed } = require("./startleft.cjs");
+const { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, hub, ASKED } = require("./startserve.cjs"), { handed, FILE } = require("./startleft.cjs");
 
 const at = name => path.join(hub, name), SPEC = path.join(hub, "spec.md"), CHAT = path.join(hub, "start-page.chat.json"), there = file => fs.existsSync(file), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
 const T = {
@@ -59,6 +63,15 @@ function settledIn(text) {
   }
   return all;
 }
+// What is still to be filed: the entries of the last close whose last answer in spec.md asks for an issue, without a link, or with one that the report there does not show. Nothing before the answers of the start are in.
+const TEXT = '"(?:[^"\\\\]|\\\\.)*"', SAID = new RegExp(`^- S\\d+ \\((left-[a-z0-9-]+)(?:, open)?\\): ${TEXT} (?:Answer:|답:) (${TEXT})(?:[^"]|${TEXT})*?(?:(?:Their words:|덧붙인 말:) (${TEXT})|$)`, "gm");
+function unfiled(now = where()) {
+  const text = spec(), has = settledIn(text), chatted = () => !there(ASKED) && there(CHAT) && !load(CHAT).asked && ["level", "defaults"].every(k => Object.keys(has).some(id => first(id) === k && has[id] === "answered")) && handed(hub).questions.every(q => q.given || has[q.id]);
+  if (!/^(settled:|started:|prepared: taken)/.test(now) && !(now.startsWith("chat:") && chatted())) return [];
+  const last = Object.fromEntries([...text.matchAll(SAID)].map(([, id, option, words]) => [id, { option: JSON.parse(option), words: words && JSON.parse(words) }])), shows = (e, name) => { try { return fs.readFileSync(path.join(path.dirname(hub), e.hub, name), "utf8").includes(e.url); } catch { return name !== "report.md"; } };
+  return handed(hub).all.filter(e => FILE.includes(last[e.id]?.option) && !(e.url && shows(e, "report.md") && shows(e, "closing.html"))).map(e => ({ ...e, words: last[e.id].words }));
+}
+const stand = () => { const now = where(); console.log([now, ...unfiled(now).map(e => `file: ${e.id}: ${quote(e.title)} (follow-up ${e.n} of ${quote(e.hub)})${e.url ? `, filed as ${e.url}, which the report there does not show` : ""}${e.words ? `, their words: ${quote(e.words)}` : ""}`)].join("\n")); };
 // What the terminal asks, by the subjects of start.md, step 3. A question that was left open is not asked again, except one the start waits for: the level, whether what is made is right, and the defaults.
 // How many work at once is never asked there: without a number the hub follows the machine.
 const SUBJECTS = [["What is built", q => q.group !== "settings" || first(q.id) === "deploy"], ["What a merge does", q => first(q.id) === "merge"], ["How much you check", q => first(q.id) === "level"], ["How the work runs", () => true]];
@@ -123,7 +136,7 @@ function take() {
   const { data, asked } = load(), answer = asked && answerTo(asked), done = id => fs.renameSync(at(`answers/${id}.json`), at(`answers/${id}.done.json`));
   const late = lang => { try { carry(lang); return true; } catch (e) { fail([`spec.md cannot be written: ${flat(e)}`]); } };
   if (!over() && !asked && there(CHAT) && there(SPEC) && !late(load(CHAT).data?.lang)) return; // a document that came after the chat took over
-  if (over() || !asked) return console.log(where());
+  if (over() || !asked) return stand();
   const old = saved(".json").filter(a => a.asked !== asked);
   for (const a of old) done(a.id);
   if (old.length) console.log(`stale: ${old.length} answer${old.length > 1 ? "s" : ""} to questions that changed since count${old.length > 1 ? "" : "s"} for nothing`);
@@ -133,7 +146,7 @@ function take() {
     if (!answer.handled) done(answer.id);
     if (!late(data.lang)) return;
   }
-  console.log(where());
+  stand();
 }
 
 // Answers of the terminal. What the developer typed is only ever text here, so no mark in it can end a quote, begin a line or stand as a value.
@@ -151,8 +164,10 @@ function lacking(a, has, past) {
   if (first(a.id) === "defaults" && !(Array.isArray(a.shown) && a.shown.length && a.shown.every(c => says(c?.name) && says(c.text)))) return "shown has to list the values that stood with the question, each with its name and text";
   return a.words === undefined || typeof a.words === "string" ? "" : "words is no text";
 }
+// After the start only an issue that is not filed yet can still change, or an entry become one, and never where the hub was handed over.
+const still = file => { try { const open = unfiled(), list = read(file).answers; return !there(at("ready.md")) && list.length > 0 && list.every(a => String(a.id).startsWith("left-") && (FILE.includes(a.answer) || open.some(e => e.id === a.id && !e.url))); } catch { return false; } };
 function note(file) {
-  if (over()) return console.log(where());
+  if (over() && !still(file)) return stand();
   let data, text;
   try { data = read(file); text = fs.readFileSync(SPEC, "utf8"); } catch (e) { return fail([flat(e)]); }
   const list = Array.isArray(data?.answers) ? data.answers : [], has = settledIn(text), past = Object.fromEntries(handed(hub, data?.lang).questions.map(q => [q.id, q])), wrong = list.map((a, i) => [lacking(a, has, past) || (list.findIndex(b => b?.id === a.id) < i ? "another answer has its id" : ""), `answer ${i + 1}${says(a?.id) && /^[a-z0-9-]{1,40}$/.test(a.id) ? ` (${a.id})` : ""}`]).filter(([why]) => why).map(([why, which]) => `${which}: ${why}`);
@@ -161,7 +176,20 @@ function note(file) {
   if (wrong.length) return fail(wrong);
   const answers = list.map(a => { const key = keyOf(a.id), low = a.skipped && key === "level"; return { id: a.id, option: a.answer, by: "chat", text: a.words, open: a.skipped && !low, skipped: low, ...(key && { [key]: low ? "low" : a.skipped ? undefined : a.value }) }; });
   try { put(SPEC, written({ answers }, { lang: data.lang, questions: list.map(a => past[a.id] || { id: a.id, ask: a.ask, cells: a.shown || [] }) }, text)); } catch (e) { return fail([`spec.md cannot be written: ${flat(e)}`]); }
-  console.log(where());
+  stand();
+}
+
+function file(name) {
+  let texts;
+  try { texts = read(name); } catch (e) { return fail([flat(e)]); }
+  const { fileIssues, unfit } = require("./fileissues.cjs"), open = unfiled(), list = Array.isArray(texts) ? texts : [], of = t => open.find(e => e.id === t?.id), plain = t => typeof t?.id === "string" && /^[a-z0-9-]{1,40}$/.test(t.id) ? t.id : "a text";
+  const wrong = list.map((t, i) => [!of(t) ? "asks for no issue that is still to be filed" : list.findIndex(o => o?.id === t.id) < i ? "stands there twice" : unfit(t), plain(t)]).filter(([why]) => why).map(([why, id]) => `${id} ${why}`);
+  if (!Array.isArray(texts)) wrong.push("the file holds no list");
+  if (wrong.length) return fail(wrong);
+  for (const from of new Set(open.map(e => e.hub))) try { for (const line of fileIssues(path.join(path.dirname(hub), from), list.filter(t => of(t).hub === from).map(t => ({ ...t, n: of(t).n })))) console.log(line); }
+  catch (e) { for (const t of list.filter(t => of(t).hub === from)) console.log(`failed: ${t.id}: ${flat(e)}`); }
+  if (there(at("start-page.html"))) try { execFileSync(process.execPath, [path.join(__dirname, "pages.cjs"), hub, "start-page"], { encoding: "utf8", stdio: "pipe" }); } catch (e) { console.log(`not shown: the start page: ${flat(e.stdout?.trim() || e.stderr?.trim() || e)}`); } // it shows the links when it is opened again
+  stand();
 }
 
 function toChat() {
@@ -172,9 +200,9 @@ function toChat() {
     if (there(ASKED)) fs.renameSync(ASKED, CHAT); else if (!there(CHAT)) put(CHAT, "{}\n");
     if (came()) fs.renameSync(CHAT, ASKED); // it was sent right before the questions went
   }
-  console.log(where());
+  stand();
 }
 
-const [command, ...more] = process.argv.slice(3), fits = { undefined: true, "--ask": more.length === 3 && Object.hasOwn(AGENTS, more[2]), "--take": !more.length, "--chat": !more.length, "--note": more.length === 1 };
-if (!hub || !fits[command]) { console.error("usage: node startsteps.cjs <hub> [--ask <own file> <facts file> claude|codex | --take | --chat | --note <file>]"); process.exitCode = 2; }
-else ({ undefined: () => console.log(where()), "--ask": () => ask(...more), "--take": take, "--chat": toChat, "--note": () => note(...more) })[command]();
+const [command, ...more] = process.argv.slice(3), fits = { undefined: true, "--ask": more.length === 3 && Object.hasOwn(AGENTS, more[2]), "--take": !more.length, "--chat": !more.length, "--note": more.length === 1, "--file": more.length === 1 };
+if (!hub || !fits[command]) { console.error("usage: node startsteps.cjs <hub> [--ask <own file> <facts file> claude|codex | --take | --chat | --note <file> | --file <file>]"); process.exitCode = 2; }
+else ({ undefined: stand, "--ask": () => ask(...more), "--take": take, "--chat": toChat, "--note": () => note(...more), "--file": () => file(...more) })[command]();

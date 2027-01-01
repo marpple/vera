@@ -676,10 +676,10 @@ index 54bb220..dbb003c 100644
      else if (age >= opt.days) say("warn", dir, `the hub is open, state.js was last written ${count(age, "day")} ago, and no sync runs: resume it to go on, or to park what is left and close it`);
 diff --git a/skills/hub/scripts/pages.cjs b/skills/hub/scripts/pages.cjs
 new file mode 100644
-index 0000000..b2e975b
+index 00000000..cb921241
 --- /dev/null
 +++ b/skills/hub/scripts/pages.cjs
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,114 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Puts a page of the hub folder together from a small template of its own, the parts of the dashboard it looks like, and the parts that several
@@ -698,7 +698,7 @@ index 0000000..b2e975b
 +//   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them. Its head says what it takes from the page
 +//   <!--DATA <files>-->    one JSON object of what the page needs of the hub folder. The place names the files, or none, and the page gets of each:
 +//                          state.js: lang and repo, the hub's language and its repo
-+//                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), dashboard, whether the folder holds one, and answer, what was answered to it
++//                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), with links, the link of each issue by the id of its question, dashboard, whether the folder holds one, and answer, what was answered to it
 +//                          a name that ends in .html: there, whether the folder holds that page, which it need not
 +//                          report.json: asked and report, the hash of what the page asks (asked.cjs), and the whole of the file (report.cjs)
 +// Exit 0: "ok: <page>.html".
@@ -744,11 +744,15 @@ index 0000000..b2e975b
 +  if (pages.length) all.there = Object.fromEntries(pages.map(name => [name, fs.existsSync(path.join(hub, name))]));
 +  return JSON.stringify(all).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 +}
++// The questions of a start: in start-page.json, and after the developer answered in the chat in start-page.chat.json alone (startsteps.cjs --chat). The page then takes no answer to them, and can still take the approval of the work plan, which goes to sync.cjs.
++const asks = hub => ["start-page.json", "start-page.chat.json"].find(name => fs.existsSync(path.join(hub, name))) || "start-page.json";
 +// What a start asks and shows, as its own script reads it. That script is there only with the page that needs it.
 +function starting(hub) {
-+  const { load, answerTo } = require("./startserve.cjs"), { data: start, wrong, asked } = load(path.join(hub, "start-page.json"));
-+  if (wrong.length) cannot(`start-page.json does not fit: ${wrong.join("; ")}`);
-+  return { lang: start.lang, asked, start, dashboard: fs.existsSync(path.join(hub, "dashboard.html")), answer: answerTo(asked) };
++  const { load, answerTo } = require("./startserve.cjs"), { data: start, wrong, asked } = load(path.join(hub, asks(hub)));
++  if (wrong.length) cannot(`${asks(hub)} does not fit: ${wrong.join("; ")}`);
++  // What a closed hub handed over and has its issue by now: the page shows each link, also of one that was filed after the questions were written.
++  const links = start.questions.some(q => q.of) ? Object.fromEntries(require("./startleft.cjs").handed(hub).all.filter(e => e.url).map(e => [e.id, e.url])) : undefined;
++  return { lang: start.lang, asked, start: { ...start, links }, dashboard: fs.existsSync(path.join(hub, "dashboard.html")), answer: answerTo(asked) };
 +}
 +// A finished report. project: the hub is a stage of one, and its report says what comes next.
 +function reported(hub, project) {
@@ -770,7 +774,7 @@ index 0000000..b2e975b
 +  if (!dir || dir.startsWith("--") || !want || more.length) cannot("usage: pages.cjs <hub folder> <page>");
 +  if (!pages.includes(want)) cannot(`${all.some(n => !n.endsWith(".html") && [n, path.parse(n).name].includes(want)) ? `${want} is a part that pages take, and no page` : `there is no page ${want}`}: pages/ holds ${pages.join(", ")}`);
 +  const hub = path.resolve(dir), name = `${want}.html`, template = read("pages", name), places = [...template.matchAll(PLACE)];
-+  const needs = places.filter(([, place]) => place === "DATA").flatMap(([, , files]) => files.split(" ").slice(1)), other = needs.filter(file => !NEEDS[file] && !page(file)), none = needs.find(file => !page(file) && !fs.existsSync(path.join(hub, file)));
++  const needs = places.filter(([, place]) => place === "DATA").flatMap(([, , files]) => files.split(" ").slice(1)), other = needs.filter(file => !NEEDS[file] && !page(file)), none = needs.find(file => !page(file) && !fs.existsSync(path.join(hub, file === "start-page.json" ? asks(hub) : file)));
 +  if (other.length) cannot(`pages/${name} needs ${other.join(", ")}, and this script reads only ${Object.keys(NEEDS).join(", ")}`);
 +  if (none) cannot(NEEDS[none](hub));
 +  const blocks = read("templates", "dashboard.html").match(BLOCK) || [], parts = { DATA: data(hub, needs) }, wrong = [];
