@@ -100,8 +100,8 @@ const fits = (rule, name) => name.length > 1 && !name[0] && rule[0].startsWith("
 // A rule for files may reach the line when each folder and file it names stands in the line, fits a pattern there or is a folder the session is in; or
 // when an rm in the line names one of them. Letters count in either case. In doubt it does.
 function mayReach(body, line, roots, dirs) {
-  // A dot before a pattern that begins a name in quotes is one of a regular expression.
-  const text = plain(line.replace(/(?:'[^']*|"(?:\\[^]?|[^"\\])*)(['"]?)/g, (q, end) => end ? q.replace(/(?<![^\s/;&|()<>`{},$=:'"\\])\\*\.(?=[*?[])/g, "") : q)).toLowerCase();
+  // A dot right before a pattern at the start of a name is one of a regular expression, never of a file name. With nothing but the pattern behind it, the name goes too.
+  const text = plain(line).toLowerCase().replace(/(?<![^\s/;&|()<>`{},$=:])\.(?=[*?[])((?:[*?]|\[[^\s[\]]*\])+(?![^\s/;&|()<>`{},$=:]))?/g, "");
   const apart = text.split(" ").map(word => written(word, /\(([^\s()|]*\|[^\s()]*)\)/, "|")), more = [text, ...apart.filter(Boolean).filter(names => names.length > 1).flat()].join(" ");
   const said = plain(line).toLowerCase() + " " + more, far = body.startsWith("//") ? ["/"] : body.startsWith("~") ? [os.homedir()] : null;
   const rules = written(plain(body.replace(/\\[^]/g, "*").replace(/\[[^\]/]*\]|\?/g, "*")).toLowerCase(), /\{([^{}]*)\}/, ",");
