@@ -29,16 +29,16 @@ const given = (...answers) => asked => ({ asked, answer: { asked, answers } });
 const BARE = { bare: true, branch: undefined, tracked: undefined, untracked: undefined, unpushed: undefined }; // as startfacts.cjs says it: with nothing of a folder
 
 const SAID = {
-  ko: { names: ["자율 수준", "GitHub 계정", "작업자 에이전트", "시작 브랜치", "HEAD", "내 작업 폴더", "CI", "열려 있는 PR", "Vera"], secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인" },
+  ko: { names: ["자율 수준", "GitHub 계정", "작업자 에이전트", "시작 브랜치", "HEAD", "내 작업 폴더", "CI", "열려 있는 PR", "Vera"], secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인" }, ran: { success: "성공", failure: "실패", cancelled: "취소됨", skipped: "건너뜀", neutral: "통과도 실패도 아님", timed_out: "시간 초과", startup_failure: "시작하지 못함", action_required: "누군가의 확인을 기다림", stale: "끝나지 않아 GitHub가 정리함", constructor: "이 페이지가 모르는 결과", new_one: "이 페이지가 모르는 결과" },
     read: [["정해 주세요", "아래 1번 질문입니다"], ["alex", "쓰기 권한이 있습니다"], ["Claude Code", "Codex: 로그인이 필요합니다"], ["main", "병합도 이 브랜치로 합니다"], ["a1b2c3d", "Send mail later (#38) · 12분 전"], ["커밋하지 않은 파일 3개", "이번 작업에는 들어가지 않습니다 · 푸시하지 않은 커밋 4개 · 브랜치 feat/night"],
-      ["PR마다 실행됩니다", "통과해야 병합: test, lint · 마지막 실행: 성공 (ci)"], ["2건", "파일이 겹치는지는 계획을 세울 때 확인합니다"], ["Canary 0.1.22", "최신 버전입니다"]],
+      ["PR에서 실행되도록 설정되어 있습니다", "통과해야 병합: test, lint · 마지막 실행: 성공 (ci)"], ["2건", "파일이 겹치는지는 계획을 세울 때 확인합니다"], ["Canary 0.1.22", "최신 버전입니다"]],
     unread: "확인하지 못했습니다", none: "이 페이지에 자율 수준을 묻는 질문이 없습니다.", tag: "허브 권장", why: "추천 이유", bands: ["다 만들면 이렇게 됩니다", "이번에는 하지 않는 것", "직접 판단하실 것", "추천대로 해도 되는 것"], left: "정할 것", took: ["추천은", "추천대로", "추천과 같음"], how: ["이 화면은 읽기만 합니다", "정하신 답을 허브가 받았습니다", "질문이 바뀌었습니다"], tabs: ["시작", "개발 시작한 뒤에 열립니다", "마무리 모두 병합한 뒤에 열립니다"], dev: "개발 PR마다 워크스루",
     bad: [["account", { right: "read" }, "읽기 권한만 있습니다"], ["account", { right: "none" }, "이 저장소에 권한이 없습니다"], ["agents", { claude: { installed: false, signedIn: false } }, "쓸 수 있는 에이전트가 없습니다"], ["startBranch", { exists: false }, "GitHub에 없는 브랜치입니다"], ["head", { sha: null, short: null, subject: null, pr: null, at: null }, "커밋이 없습니다"],
-      ["ci", { required: [], workflows: [] }, "PR에서 실행되는 CI가 없습니다"], ["ci", { lastRun: { name: "ci", conclusion: "failure", at: "2026-12-31T07:55:00Z" } }, "마지막 실행: 실패 (ci)"], ["vera", { newer: "0.1.23" }, "새 버전 0.1.23이 나와 있습니다"]],
+      ["ci", { required: [], workflows: [] }, "PR에서 실행되는 CI가 없습니다"], ["ci", { lastRun: { name: "ci", conclusion: "failure", at: "2026-12-31T07:55:00Z" } }, "마지막 실행: 실패 (ci)"], ["vera", { newer: "0.1.23" }, "새 버전이 나와 있습니다: 0.1.23"]],
     good: [["folder", { tracked: 0, untracked: 0, unpushed: 0 }, "모두 커밋했습니다"], ["folder", BARE, "작업 폴더가 없는 저장소입니다"], ["folder", { branch: null, tracked: 0, untracked: 0, unpushed: 0 }, "브랜치 없이 커밋에 있습니다"], ["head", { at: "2026-12-31T05:04:00.000Z" }, "3시간 전"], ["head", { at: "2026-12-29T07:00:00.000Z" }, "2일 전"], ["pullRequests", { count: 0, list: [] }, "없습니다"], ["ci", { lastRun: null }, "끝난 실행이 없습니다"], ["ci", { required: [] }, "꼭 통과해야 하는 검사는 없습니다"], ["account", { right: "admin" }, "관리자 권한이 있습니다"], ["vera", { channel: "stable" }, "Stable 0.1.22"]] },
-  en: { names: ["Autonomy level", "GitHub account", "Worker agents", "Start branch", "HEAD", "Your own folder", "CI", "Open pull requests", "Vera"], secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" },
+  en: { names: ["Autonomy level", "GitHub account", "Worker agents", "Start branch", "HEAD", "Your own folder", "CI", "Open pull requests", "Vera"], secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" }, ran: { success: "passed", failure: "failed", cancelled: "cancelled", skipped: "skipped", neutral: "neither passed nor failed", timed_out: "ran out of time", startup_failure: "could not start", action_required: "waits for someone to act", stale: "never finished, and GitHub closed it", constructor: "a result this page does not know", new_one: "a result this page does not know" },
     read: [["To decide", "Question 1 below"], ["alex", "May write to the repo"], ["Claude Code", "Codex: not signed in"], ["main", "Merges go into it too"], ["a1b2c3d", "Send mail later (#38) · 12 min ago"], ["3 files not committed", "They are not part of this work · 4 commits not pushed · on branch feat/night"],
-      ["Runs on each pull request", "Must pass before a merge: test, lint · Last run: passed (ci)"], ["2", "The plan checks whether they change the same files"], ["Canary 0.1.22", "The newest version"]],
+      ["Set up to run on pull requests", "Must pass before a merge: test, lint · Last run: passed (ci)"], ["2", "The plan checks whether they change the same files"], ["Canary 0.1.22", "The newest version"]],
     unread: "Could not be read", none: "No question on this page asks for the autonomy level.", tag: "Recommended", why: "Why", bands: ["Once it is done", "Not this time", "Yours to judge", "Fine as recommended"], left: "To decide", took: ["recommended:", "as recommended", "same as recommended"], how: ["This page is to read only", "The hub has your answers", "The questions changed"], tabs: ["Start", "Development opens after the start", "Close opens once all is merged"], dev: "Development a walkthrough for each PR",
     bad: [["account", { right: "read" }, "May only read the repo"], ["account", { right: "none" }, "Has no right on this repo"], ["agents", { claude: { installed: false, signedIn: false } }, "No agent can be used"], ["startBranch", { exists: false }, "This branch is not on GitHub"], ["head", { sha: null, short: null, subject: null, pr: null, at: null }, "No commit yet"],
       ["ci", { required: [], workflows: [] }, "No CI runs on a pull request"], ["ci", { lastRun: { name: "ci", conclusion: "failure", at: "2026-12-31T07:55:00Z" } }, "Last run: failed (ci)"], ["vera", { newer: "0.1.23" }, "Version 0.1.23 is out"]],
@@ -63,6 +63,14 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
         assert.ok(`${f.value} · ${f.notes.join(" · ")}`.includes(says), `${fact}: ${says} in ${JSON.stringify(f)}`);
         assert.equal(f.look.includes("vf-w"), out, `${fact}: ${says}`);
       }
+    }
+  });
+
+  it("how the last run of CI ended is said in words, whatever GitHub calls it, and only a run that passed or had nothing to do looks good", async t => {
+    for (const [conclusion, says] of Object.entries(S.ran)) {
+      const { notes: [note], look } = facts((await open(t, { facts: having("ci", { lastRun: { ...FACTS.ci.lastRun, conclusion } }) })).html)[AT("ci")];
+      assert.equal(note, S.read[6][1].replace(`${S.ran.success} (ci)`, `${says} (ci)`), conclusion);
+      assert.equal(look, ["success", "skipped", "neutral"].includes(conclusion) ? "" : "vf-w", conclusion);
     }
   });
 
@@ -121,6 +129,16 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     assert.ok(!html.includes("data-do"), "and it cannot be changed here");
     assert.deepEqual(counts((await open(t, {}, { live: () => ({ asked: "other", answer: { asked: "other", answers: live().answer.answers } }) })).html)[0], 5, "an answer to other questions is none to these");
     assert.ok(p.loads.every(f => f === "start-page.js"), "and it reads no other file");
+  });
+
+  it("nothing is drawn before the page has read whether it was answered, also when the window comes to the front meanwhile", async t => {
+    const early = html => `${html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1]}
+      globalThis.scrollY = 0; globalThis.scrollTo = () => {};
+      { const on = [], listen = addEventListener, load = document.head.appendChild; globalThis.addEventListener = (type, fn) => { on.push([type, fn]); listen(type, fn); };
+        document.head.appendChild = e => { if (!globalThis.before) { for (const [type, fn] of on) if (type === "focus") fn({ type }); globalThis.before = [on.filter(([type]) => type === "focus").length, String(document.getElementById("app").innerHTML)]; } load(e); }; }`;
+    const { p, html } = await open(t, {}, { live: given({ id: "level", option: "That level", by: "self", text: "" }), early });
+    assert.ok(p.ctx.before[0] > 0 && tickets(html)[0].got, "the event came, and the answer stands there afterwards");
+    assert.equal(tickets(p.ctx.before[1]).length, 0, "no question was drawn as open first");
   });
 
   it("one line over the first question says that the page is to read, that the hub has the answers, or that the questions changed since", async t => {
