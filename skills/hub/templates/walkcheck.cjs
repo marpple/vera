@@ -207,11 +207,12 @@ if (D.kind !== "mechanical") arr(D.tests).forEach((t, i) => {
     if (!filesRead.has(t.file)) filesRead.set(t.file, readFile(fileLines(t.file)));
     const { src, texts } = filesRead.get(t.file), name = flat(t.test), last = name.split(GROUP).at(-1);
     if (!TEST.test(src) || made(texts, name) || texts.some(x => accounts(x, last) || GROUP.test(x.title) && accounts(x, name))) return;
-    // The closest is the one that shares most words with the name, and none when that is under a third of them. "a" shares its one word with many
-    // names, so a text with no part of three letters is taken only where the file has no other.
-    const mine = new Set(wordsOf(name)), near = x => 2 * [...x.words].filter(w => mine.has(w)).length / (x.words.size + mine.size);
-    const long = texts.filter(x => x.long), best = (long.length ? long : texts).reduce((a, b) => a && near(a) >= near(b) ? a : b, null);
-    missing.push(`note: tests[${i}]: ${JSON.stringify(t.test)} is not in ${t.file} at the head${best && near(best) >= 1 / 3 ? `; the closest there is ${JSON.stringify(best.title.replaceAll(GAP, "…"))} (line ${src.slice(0, best.at).split("\n").length})` : ""}. Look for the test in that file: leave the row when it is there, and when it is not, write its name as the file has it or give the file that holds it.`);
+    // The closest is the one that shares most words with the name, and at least a third of them. "a" would be near to many names, so a text with no
+    // part of three letters comes only after the longer ones, and with at least half of the words of the name.
+    const mine = new Set(wordsOf(name)), both = x => [...x.words].filter(w => mine.has(w)).length, near = x => 2 * both(x) / (x.words.size + mine.size);
+    const nearest = of => texts.filter(of).reduce((a, b) => a && near(a) >= near(b) ? a : b, null);
+    const best = nearest(x => x.long && near(x) >= 1 / 3) || nearest(x => !x.long && both(x) && 2 * both(x) >= mine.size);
+    missing.push(`note: tests[${i}]: ${JSON.stringify(t.test)} is not in ${t.file} at the head${best ? `; the closest there is ${JSON.stringify(best.title.replaceAll(GAP, "…"))} (line ${src.slice(0, best.at).split("\n").length})` : ""}. Look for the test in that file: leave the row when it is there, and when it is not, write its name as the file has it or give the file that holds it.`);
   } catch { /* silence, as said above */ }
 });
 // Two steps of the flow with one name at one line are one step written twice.
