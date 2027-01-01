@@ -592,7 +592,8 @@ async function syncWorkers(S, ps, discovered, errors) {
       state: a.state || row.status || null,
       say: null,
       tool: toolOf(a),
-      wait: a.agentWait || null
+      wait: a.agentWait || null,
+      ...(/\borca orchestration ask\b/.test(a.toolInput) ? { asks: true } : {}) // it waits for the hub's answer
     };
     let said = saidLast(a);
     if (waiting.length) {
@@ -1220,10 +1221,10 @@ function waitLines(S, workers, vera, now = Date.now()) {
 // One wait per hub folder: a new one replaces the one wait.pid names, which leaves with exit 3 and prints nothing,
 // so a hub that started a second wait (after a compaction, or in a new session) is woken once per message.
 // A wait of this hub: never the sync loop, which a stale pid in wait.pid could name after a reboot.
-function isWait(pid, unread = false) { // unread: what it says when ps gives no answer
+function isWait(pid) {
   if (!isSync(pid)) return false;
   try { return /\s--wait(\s|$)/.test(execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000 })); }
-  catch { return unread; } // without ps, end nothing: a stale pid may name something else
+  catch { return false; } // without ps, end nothing: a stale pid may name something else
 }
 const ownsWait = () => { try { return fs.readFileSync(WAIT_PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 function waitForWorkers(now) {
@@ -2720,33 +2721,40 @@ const lostFor = { at: 0, gone: 0, silent: 0 }; // the last cycle, and the time a
 const mtime = file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
 const changed = (key, at) => { const is = !!at && at !== lostFor[key]; if (is) lostFor[key] = at; return is; }; // since it was last asked
 
-// What this cycle read of the hub's own session: "here", however long it is idle, "listed" when its row shows no process, "gone", or "" when Orca did not say.
-// answered: Orca said whom the Run names. The hub's row is the one at its address or in its last pane. Only while neither was ever seen is it any in the hub's worktree, where other sessions can be.
-let sign = "", lostEnd = null;
-const hubAt = () => hubHandle || wakes.holder || "";
-function signOf(S, ps, answered) {
+// What Orca answers of the hub's own session, and the clock that runs then. Every state but the first has an end.
+//   its row has hasLivePty, however long it is idle                                      "here"     none: both start again
+//   its row has an address alone: an Orca chat, or a terminal that sleeps                "listed"   the longer, from the last thing it did
+//   no such row, and no terminal of it is open, or none with the agent's name            "gone"     the shorter
+//   no such row, and an open terminal has the name: its row was seen there (wakes.seen)  "gone"     the shorter: it ended, and its shell stays
+//   the same, and its row was not seen there under this run of Orca                      "gone"     the longer: Orca started again and shows it only once it acts, or it has not begun
+//   no such row, and its terminal sleeps, it is a chat, or Orca does not list terminals  "gone"     the longer
+//   no answer, or a list that was cut short                                              ""         the longer
+// Its row is the one at its address or in its last pane. Only while neither was ever seen is it any in the hub's worktree, where other sessions can be.
+let sign = "", lostEnd = null, lastS = null, waiting = 0; // the state.js read last; the --wait that ps named
+const hubAt = () => hubHandle || wakes.holder || "", seenAt = (said, handle) => `${said._meta?.runtimeId} ${handle}`;
+function signOf(S, ps, answered) { // answered: Orca said whom the Run names
+  if (S.runtime === "claude-app") { // a --wait that runs. ps is asked once for each: a stale wait.pid can name something else
+    let pid = 0; try { pid = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
+    if (pid !== waiting || !alive(pid)) waiting = pid && isWait(pid) ? pid : 0;
+    return waiting ? "here" : "";
+  }
+  if (!ps) return "";
   const known = hubAt() || wakes.pane, its = x => x.address && x.address === hubAt() || wakes.pane && x.paneKey === wakes.pane && !x.parentPaneKey;
-  const own = rows(result(ps).worktrees).flatMap(w => rows(w.agents).filter(x => known ? its(x) : w.path === S.hubWorktree)).filter(lives);
-  if (own.some(x => x.hasLivePty)) return "here"; // a live process in a terminal
-  // An address alone is an Orca chat, whose row stays with no process behind it, or a terminal that sleeps. There only what it does is a sign, so the longer clock runs from its last activity.
+  const own = rows(result(ps).worktrees).flatMap(w => rows(w.agents).filter(x => known ? its(x) : w.path === S.hubWorktree)).filter(lives), live = own.find(x => x.hasLivePty);
+  if (live?.address) keep("seen", seenAt(ps, live.address));
+  if (live) return "here";
   if (own.length) return changed("acted", Math.max(...own.map(x => x.updatedAt || 0))) ? "here" : "listed";
   return answered && known && !result(ps).truncated ? "gone" : "";
 }
 
-// Asked only before an end: "here", "gone", "" when nothing proves either, or "unread" when ps did not say whether a wait runs.
-async function lastLook(S) {
-  if (S && S.runtime === "claude-app") {
-    let pid = 0; try { pid = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
-    return pid ? { true: "here", false: "", null: "unread" }[isWait(pid, null)] : "";
-  }
-  if (hubAt() && !hubAt().startsWith("term_")) return ""; // Orca does not say of a chat that it is gone
+// Asked only before an end: whether the hub's open terminals say "here" (an older Orca, which has no hasLivePty), "gone", or "", as above.
+async function lastLook() {
+  if (lastS?.runtime === "claude-app" || hubAt() && !hubAt().startsWith("term_")) return "";
   try {
-    const { terminals, truncated } = result(await run("orca", ["terminal", "list", "--limit", "1000", "--json"]));
-    const open = terminals.filter(t => t.connected && (t.handle === hubAt() || `${t.tabId}:${t.leafId}` === wakes.pane));
-    // The terminal the hub held keeps the agent's name after the agent was killed in it, so it counts only while the agent has a row. Another one in its pane is
-    // the session that Orca opened again, as it does under another account: that has no row while it stands at a prompt before it begins.
-    if (open.some(t => t.ptyId && t.agentIdentity && (t.handle !== hubAt() || sign === "listed"))) return "here";
-    return truncated || open.some(t => !t.ptyId) ? "" : "gone"; // connected without a process: Orca put it to sleep
+    const said = await run("orca", ["terminal", "list", "--limit", "1000", "--json"]), { terminals, truncated } = result(said);
+    const open = terminals.filter(t => t.connected && (t.handle === hubAt() || `${t.tabId}:${t.leafId}` === wakes.pane)), named = open.filter(t => t.ptyId && t.agentIdentity);
+    if (sign === "listed" && named.length) return "here";
+    return truncated || open.some(t => !t.ptyId) || named.some(t => seenAt(said, t.handle) !== wakes.seen) ? "" : "gone"; // open without a process: it sleeps
   } catch { return ""; }
 }
 
@@ -2754,13 +2762,13 @@ async function lastLook(S) {
 // two of those Orca names no tool for some seconds, so it works again once it ran something else, or for two minutes no ask. waits: the time awake since its last one.
 const waits = {}, ASK_MS = 2 * 60000;
 const works = (id, w, awake) => {
-  waits[id] = /\borca orchestration ask\b/.test(w.tool) ? 0 : w.tool ? ASK_MS : (waits[id] ?? ASK_MS) + awake;
+  waits[id] = w.asks ? 0 : w.tool ? ASK_MS : (waits[id] ?? ASK_MS) + awake;
   return w.state === "working" && Date.now() - ms(w.at) < SILENT_MS && waits[id] >= ASK_MS;
 };
 
 // Only a sign of a live process sets the clocks back. All else runs on the longer one, which always ends the loop: no answer, no error, and no "gone" that nothing confirms.
 const there = () => { lostFor.gone = lostFor.silent = 0; return ""; };
-async function lostWhy(S) {
+async function lostWhy() {
   const now = Date.now(), gap = lostFor.at ? Math.max(0, now - lostFor.at) : 0, awake = gap > NAP_MS ? CYCLE_MS : gap;
   lostFor.at = now;
   const signs = [sign === "here", changed("wrote", mtime(STATE)), changed("asked", mtime(PID)), ...(prev.workersStale ? [] : Object.entries(prev.workers).map(([id, w]) => works(id, w, awake)))]; // --start touches sync.pid
@@ -2768,9 +2776,9 @@ async function lostWhy(S) {
   lostFor.silent += awake;
   if (sign === "gone") lostFor.gone += awake;
   if (lostFor.gone < LOST_MS && lostFor.silent < SILENT_MS) return "";
-  const last = await lastLook(S);
+  const last = await lastLook();
   if (last === "here") return there();
-  return last === "gone" && lostFor.gone >= LOST_MS ? "gone" : lostFor.silent >= SILENT_MS + (last === "unread" ? LOST_MS : 0) ? "silent" : "";
+  return last === "gone" && lostFor.gone >= LOST_MS ? "gone" : lostFor.silent >= SILENT_MS ? "silent" : "";
 }
 
 let hubSession = null, hubHandle = null; // what the hub's own session does (hubState), and its handle ("": the Run has none; null: Orca was not asked yet): the last answer of each
@@ -2787,7 +2795,12 @@ async function syncOnce(withGh) {
   const readAt = stateAt(); // before the read: a hub that writes meanwhile is never missed
   let S;
   try { S = readHub(); }
-  catch (e) { writeAgain([`state.js: ${oneLine(e.message, 120)}`]); return null; }
+  catch (e) {
+    writeAgain([`state.js: ${oneLine(e.message, 120)}`]);
+    if (lastS) sign = signOf(lastS, lastS.runtime === "claude-app" ? null : await readAgents().catch(() => null), false); // a hub that is there stays there
+    return null;
+  }
+  lastS = S;
   voidHeld(S);
   talkHere = talkOn(S);
   try { talkFromNow = talkHere ? talkFroms(S) : null; } catch { talkFromNow = null; }
@@ -2796,6 +2809,7 @@ async function syncOnce(withGh) {
   if (S.runtime === "claude-app" || !S.runId) hubSession = null; // no Orca session to read: the page has only what state.js holds
   const readPrs = () => withGh ? syncPrs(S, (ghErrors = [])) : Promise.resolve(prev.prs);
   if (S.runtime === "claude-app") {
+    sign = signOf(S, null, false);
     const prs = await readPrs();
     const { workers, vera, lost } = syncAppWorkers(S, errors);
     for (const l of lost) console.error(new Date().toISOString(), l);
@@ -2816,7 +2830,7 @@ async function syncOnce(withGh) {
     S.runId ? soft("orca run-show", run("orca", ["orchestration", "run-show", "--id", S.runId, "--full", "--json"])) : null // every cycle: a hub resumed in another session has another handle
   ]);
   if (runShow) hubHandle = (result(runShow).run || {}).coordinator_handle || "";
-  if (ps) sign = signOf(S, ps, !!runShow || noRun);
+  sign = signOf(S, ps, !!runShow || noRun);
   const discovered = workerList && taskList ? discover(S, workerList, taskList, ids) : prev.discovered;
   const workers = await syncWorkers(S, ps, discovered, errors);
   await workerPrompts(S, workers, ps, workerList, inbox, discovered);
@@ -3072,7 +3086,7 @@ if (require.main !== module) {
     if (changed("asked", mtime(PID))) return [there()];
     fs.unlinkSync(PID);
     sign = "";
-    const S = await syncOnce(false).catch(e => { failed(e); return null; }), why = S && S.closed ? "" : await lostWhy(S);
+    const S = await syncOnce(false).catch(e => { failed(e); return null; }), why = S && S.closed ? "" : await lostWhy();
     if (why && !fs.existsSync(PID)) return [why, S];
     try { fs.writeFileSync(PID, String(process.pid), { flag: "wx" }); changed("asked", mtime(PID)); } catch {} // another loop runs: the next cycle leaves
     return [];
@@ -3113,7 +3127,7 @@ if (require.main !== module) {
     let S = null, why = "";
     sign = "";
     try { S = await cycleOnce(); } catch (e) { failed(e); }
-    try { why = S && S.closed ? "" : await lostWhy(S); if (why) [why, S] = await lostAgain(); } catch (e) { why = ""; failed(e); }
+    try { why = S && S.closed ? "" : await lostWhy(); if (why) [why, S] = await lostAgain(); } catch (e) { why = ""; failed(e); }
     if (why) return endLost(S, why);
     setTimeout(loop, Math.min(CYCLE_MS, Math.max(0, CYCLE_MS - (Date.now() - t)))); // at most one cycle: a clock set back while the cycle ran puts its start ahead
   };
