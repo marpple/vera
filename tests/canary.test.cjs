@@ -237,7 +237,7 @@ both("the dashboard names the feature once and lines its reference lists up in c
   assert.match(page, /\$\{head \? `<h1>\$\{esc\(head\)\}<\/h1>` : ""\}/);
   // No line under the status title repeats the owner and the base: the project's stage stands beside the project, the level in the line of facts under the title.
   assert.doesNotMatch(page, /meta: \(t, o, sha\)|class="meta"/);
-  assert.match(page, /<b>\$\{staged \? T\.projectStage\(S\.stage, S\.stages, esc\(identity\)\) : esc\(identity\)\}<\/b>/);
+  assert.match(page, /<b>\$\{staged \? stageLine\(esc\(identity\)\) : esc\(identity\)\}<\/b>/);
   assert.match(page, /<span title="\$\{esc\(T\.levelTip\[SHOWN\] \|\| T\.levelL\)\}">\$\{GAUGE\}\$\{T\.levelL\} <b>\$\{T\.levelName\[SHOWN\]\}<\/b><\/span>/);
   assert.doesNotMatch(page, /class="lvl"/);
   // The checkpoint table has a row per PR and a column per checkpoint, and no line above it says how to use it.

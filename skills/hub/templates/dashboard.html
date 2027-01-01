@@ -1242,7 +1242,7 @@ const L10N = {
       gone: "실시간 동기화가 끝나 이 화면이 더 이상 갱신되지 않습니다", goneHow: "허브 대화에서 동기화를 다시 시작해 달라고 하면, 허브가 이 페이지를 새 주소로 다시 엽니다. 여기 보이는 것은 마지막으로 읽은 값이고, 이 페이지에서는 답할 수 없습니다.",
       broken: "state.js를 읽지 못해 마지막으로 읽은 화면을 보여 줍니다", brokenHow: "허브가 파일을 고치는 중이면 곧 저절로 사라집니다. 계속 남아 있으면 허브 대화에서 state.js를 확인해 달라고 해 주세요. 그 전에는 이 페이지에서 답할 수 없습니다." },
     hubClosed: "이 허브는 닫혔습니다. 화면은 더 이상 갱신되지 않으며, 아래는 마지막으로 읽은 값입니다.",
-    projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, updated: at => `허브 갱신 ${at}`,
+    projectStage: (n, of, name) => `${name} · 스테이지 ${n}/${of}`, stagePlace: (n, at, of, name) => `${name} · ${n}단계 (${of}개 중 ${at}번째)`, updated: at => `허브 갱신 ${at}`,
     hubWrote: a => `허브 동기화 ${a}`, hubQuiet: "작업자가 일하는 동안 허브가 상태를 기록하지 않았습니다. 작업자의 다음 보고를 기다리는 중일 수 있습니다. 계속되면 허브 대화를 확인합니다.",
     bot: { working: "작업 중", waiting: "대기 중", ask: "답을 기다리는 중", late: "지연", stalled: "응답 없음", sleep: "동기화 멈춤", done: "완료" },
     docsH: n => `정본 ${n}`, docsTip: "이 작업이 따르는 규약과 문서", toDos: n => `할 일 ${n}`, foldMore: n => `이전 ${n}건 더 보기`, foldLess: "접기", flowH: "개발 흐름", sumOne: "요약", sumAll: "전체 요약",
@@ -1329,6 +1329,7 @@ const L10N = {
       gone: "Live sync has ended, so this page no longer updates", goneHow: "Ask the hub in its chat to start it again: the hub then opens this page at a new address. What you see is from the last reading, and this page takes no answer.",
       broken: "state.js cannot be read, so this is the last good screen", brokenHow: "If the hub is editing the file, this goes by itself. If it stays, ask the hub in its chat to check state.js. Until then this page takes no answer." },
     hubClosed: "This hub is closed. The page no longer updates, and what it shows is from the last reading.",
+    stagePlace: (n, at, of, name) => `stage ${n} (${at}${{ one: "st", two: "nd", few: "rd" }[new Intl.PluralRules("en", { type: "ordinal" }).select(at)] || "th"} of ${of}) · ${name}`,
     projectStage: (n, of, name) => `stage ${n} of ${of} · ${name}`, updated: at => `Hub updated ${at}`,
     hubWrote: a => `Hub updated ${a}`, hubQuiet: "A worker is at work and the hub has not written its state. It may be waiting for the worker's next message: check the hub chat if this goes on.",
     bot: { working: "At work", waiting: "Waiting", ask: "Waiting for you", late: "Running late", stalled: "Not answering", sleep: "Sync off", done: "Done" },
@@ -2517,6 +2518,9 @@ function render(quiet) {
   const identity = String((typeof S.project === "string" && S.project) || S.repo || ""), full = String(S.title);
   const feature = identity && full.startsWith(identity) && CUT.test(full.slice(identity.length)) ? full.slice(identity.length).replace(CUT, "") : full;
   const staged = identity === S.project && Number.isInteger(S.stage) && Number.isInteger(S.stages) && S.stage >= 1 && S.stage <= S.stages;
+  // Where the stage runs, by the project file's line Order: (stageOrder): said only where it is not the stage's number. A list that cannot be that line says no place.
+  const order = staged && Array.isArray(S.stageOrder) ? [...S.stageOrder] : [], ordered = order.every((n, k) => Number.isInteger(n) && n >= 1 && n <= S.stages && order.indexOf(n) === k);
+  const place = ordered ? order.indexOf(S.stage) + 1 : 0, stageLine = name => place && place !== S.stage ? T.stagePlace(S.stage, place, order.length, name) : T.projectStage(S.stage, S.stages, name);
   const first = todo[0]?.waitKind ? { id: todo[0].id, kind: todo[0].waitKind } : todo[0];
   // The three figures of the run. The label table joins "Merged" to its count, so the count's markup goes in through the two arguments.
   // The repository is a link only when its name has GitHub's own form; the start comes from the sync's reading (live.js).
@@ -2611,7 +2615,7 @@ function render(quiet) {
     : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
   const html = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}${docsTop}</div>${S.closed ? `<p class="ended">${T.hubClosed}</p>` : ""}
-<div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
+<div class="identity">${identity && identity !== feature ? `<b>${staged ? stageLine(esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 ${head ? `<h1>${esc(head)}</h1>` : ""}
 ${asks}

@@ -16,7 +16,7 @@ window.HUB_STATE = {
   workerCapBy: "machine",    // who set workerCap: "machine" (scripts/ceiling.cjs; scripts/startcheck.cjs then also holds a start that the machine does not carry at that moment) or "developer" (a number they named: the machine holds no start). In a state.js from an older version it is absent, and the machine holds none either
   planLimit: 15,             // how many PR items may pass through this hub: startcheck.cjs holds the start that would be one more. It moves only with a CUT-<k> decision (references/staging.md, "Stage review")
   flowSummary: "Base lane → UI lane",   // optional: shown after the Work flow heading
-  // project, stage, stages: only in a stage hub (references/staging.md): the project's name, this stage's number, and how many stages there are. The header shows them.
+  // project, stage, stages, stageOrder: only in a stage hub (references/staging.md): the project's name, this stage's number, how many stages there are, and their numbers in the order they run, such as [1, 4, 2, 3]. The header shows them.
   repo: "acme/app",          // GitHub owner/name: sync.cjs runs `gh pr view --repo` with it
   // ghUser: only when the repo belongs to another account than gh's active one: that account's login, never a token. sync.cjs and mergecheck.cjs ask GitHub as it (references/start.md, "Another gh account").
   baseBranch: "main",        // the branch this hub's pull requests merge into (references/start.md, "The base branch"); absent or no text = "main"
