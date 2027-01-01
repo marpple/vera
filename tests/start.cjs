@@ -1,6 +1,9 @@
 "use strict";
 // Not a test: what a hub writes into start-page.json, for the tests of start-page. FACTS is what `startfacts.cjs` prints when it read everything. `form(more)` is the whole file,
 // with a question in each group; `question(id, group, more)` is one of them, and `level(lang, more)` the one of the level, whose options are the same in every start. Each text ends in a word of its own, so that a page is searched for each.
+// `hub(t, root, data)` is a hub folder with that file and the copy's real server, and `open(h)` its page, to press and to read.
+const assert = require("node:assert/strict"), fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm"), { spawnSync } = require("node:child_process");
+const { draw } = require("./page.cjs"), { until, atEnd, wholeFetch } = require("./helpers.cjs"), ROOT = path.join(__dirname, "..");
 const FACTS = { form: 1, at: "2026-12-31T08:05:00.000Z",
   account: { ok: true, login: "alex", right: "write" },
   agents: { ok: true, claude: { installed: true, signedIn: true }, codex: { installed: true, signedIn: false } },
@@ -16,4 +19,43 @@ const LEVELS = { en: ["Very low", "Low", "Medium", "High"], ko: ["매우 낮음"
 const level = (lang, more, names = LEVELS[lang] || LEVELS.en) => question("level", "settings", { options: names.map((name, i) => ({ level: ["very-low", "low", "medium", "high"][i], name })), recommend: names[1], words: false, bulk: false, ...more });
 const form = more => ({ lang: "en", runtime: "orca", repo: "acme/app", title: "Night mode", lead: "lead1", facts: FACTS, made: [{ title: "made1", text: "made2" }], notMade: [{ title: "not1", text: "not2" }], touches: [{ title: "touch1", text: "touch2" }],
   questions: [level(more?.lang), question("merge", "settings", { bulk: false }), question("built", "made"), question("default", "yours"), question("days", "rest", { cells: [] })], ...more });
-module.exports = { FACTS, LEVELS, question, level, form };
+const text = x => x.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[^\S\n]+/g, " ").trim(), one = (html, re) => text((html.match(re) || ["", ""])[1]);
+
+// The level's question as it is drawn: the level shown, what is said of it, of a change and by the button, [level, pieces of each colour, lit] of the ring, the cards with whose side is up and which tilt, and the names with what the keyboard and a screen reader get.
+const dial = li => ({ at: one(li, /class="lg-n"><b>(.*?)<\/b>/), count: [...(li.match(/class="lg-n">([\s\S]*?)<\/div>/) || ["", ""])[1].matchAll(/<b>(\d)<\/b>/g)].map(m => Number(m[1])), says: one(li, /class="lg-s"><span>(.*?)<\/span>/), moves: one(li, /class="lg-h[^"]*"><span[^>]*>(.*?)<\/span>/), go: one(li, /class="lg-ok"[^>]*>(.*?)<\/button>/), stays: one(li, /class="lg-x">(.*?)<\/p>/),
+  ring: [...li.matchAll(/<g class="lz([^"]*)"(?: data-lv="(\d)")?>([\s\S]*?)<\/g>/g)].map(([, look, k, inside]) => ({ k, look: look.trim(), pieces: (inside.match(/class="pc \w"/g) || []).map(c => c.at(-2)).join(""), field: inside.match(/points="(.*?)"/)?.[1].split(" ").map(p => p.split(",").map(Number)) })),
+  cards: li.split(/(?=<div class="gc)/).slice(1).map(c => ({ up: / ag\b/.test(c.match(/class="([^"]*)"/)[1]) ? 1 : 0, tilts: / peek\b/.test(c.match(/class="([^"]*)"/)[1]), label: c.match(/aria-label="(.*?)"/)?.[1], sides: ["m", "a"].map(x => [...(c.match(new RegExp(`<span class="gc-f ${x}"[^>]*>([\\s\\S]*?)</small>`)) || ["", ""])[1].matchAll(/<(?:span class="gc-w"|b|small)>([^<]*)/g)].map(m => m[1])) })),
+  names: [...li.matchAll(/<(button|span)( [^>]*class="lg-b[^>]*)>(.*?)<\/\1>/g)].map(([, tag, a, name]) => ({ tag, name: text(name), ...Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => m.slice(1))) })) });
+
+// A hub folder at its start with those questions, and its server unless `serve` is false.
+function hub(t, root, { serve = true, env: more, ...data } = {}) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "start-answer-"))), at = (...p) => path.join(dir, ...p), env = { ...process.env, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000", ...more };
+  atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const run = (file, ...args) => spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts", file), dir, ...args], { encoding: "utf8", env, timeout: 30000 }).stdout.trim();
+  const write = now => { fs.writeFileSync(at("new"), JSON.stringify(form({ ...data, ...now }))); fs.renameSync(at("new"), at("start-page.json")); };
+  const live = () => { try { const c = { window: {} }; vm.runInNewContext(fs.readFileSync(at("start-page.js"), "utf8"), c); return JSON.parse(JSON.stringify(c.window.START_PAGE)); } catch { return null; } };
+  write();
+  if (serve) { atEnd(t, () => run("startserve.cjs", "--stop")); assert.match(run("startserve.cjs", "--start"), /^started/); }
+  return { at, run, write, live, saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")) : [], list: () => JSON.parse(run("startserve.cjs", "--feedback")), ends: () => until("the server to end", () => live()?.ended) };
+}
+
+// The page as a browser has it, over the files of the folder as they are at each reading. live: changes what start-page.js says; wire(send): stands between the page and the server. A press is refused by the helper where the page draws no such control.
+async function open(h, { stored = {}, calm = true, live = v => v, wire = send => send(), protocol } = {}) {
+  assert.equal(h.run("pages.cjs", "start-page"), "ok: start-page.html");
+  const textContent = fs.readFileSync(h.at("start-page.html"), "utf8").match(/id="start">([\s\S]*?)<\/script>/)[1], app = JSON.parse(textContent).start.runtime === "claude-app";
+  const dlg = { innerHTML: "", open: false, opened: 0, showModal() { dlg.open = true; dlg.opened++; }, close() { dlg.open = false; p.tell("close"); }, querySelector: () => ({ focus() {} }) }, focus = [];
+  const p = await draw(path.relative(ROOT, h.at("start-page.html")), { calm, stored, protocol, parts: { start: { textContent }, tabs: { innerHTML: "" }, end: dlg }, more: { "start-page.js": ["START_PAGE", () => live(h.live())] }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1],
+    fetch: (url, o) => wire(() => wholeFetch(url, { ...o, headers: { origin: app ? new URL(url).origin : "null" } })) });
+  Object.assign(p.ctx, { scrollY: 0, scrollTo() {}, css: fs.readFileSync(h.at("start-page.html"), "utf8").match(/<style id="start-page">([\s\S]*?)<\/style>/)[1] }); p.app.querySelector = s => ({ focus: () => focus.push(s), getBoundingClientRect: () => ({ top: 0, bottom: 0 }) });
+  const li = n => p.html().split(/(?=<li class="tn-ask)/).slice(1).find(x => x.includes(`data-n="${n}"`)) || "", foot = () => (p.html().match(/<footer class="dock">[\s\S]*/) || [""])[0];
+  const near = (n, what, k) => ({ "button, a": {}, "[data-do]": { dataset: { do: what, k }, classList: { add() {} } }, ".dz": n && { dataset: { n: String(n) } } }), idle = async () => { await p.settle(); await until("the page to be calm", () => !p.run("busy")); await p.settle(); };
+  // The dial: a press on a level, the pointer over one or, with null, over none, and a key while the name of one has the focus.
+  const on = k => { const e = { dataset: { lv: String(k) } }; return { closest: s => s === ".dz" ? { dataset: { n: "1" } } : s === "[data-lv]" && k !== null ? e : null }; }, fire = (type, e) => { for (const l of p.listeners.filter(l => l.type === type)) l.fn(e); };
+  const level = { press: k => p.press(on(k)), point: (k, pointerType = "mouse") => fire("pointermove", { pointerType, target: on(k) }), leave: () => fire("pointerout", { pointerType: "mouse", relatedTarget: null }), key: (k, key, more) => { let no = false; fire("keydown", { key, target: on(k), preventDefault() { no = true; }, ...more }); return no; } };
+  const press = async (n, what, k) => { if (what === "pick" && li(n).includes('class="lg"')) level.press(k); assert.match(n ? li(n) : p.html() + (dlg.open ? dlg.innerHTML : ""), new RegExp(`data-do="${what}"${k === undefined ? "" : ` data-k="${k}"`}(?! disabled)`), `the page draws ${what} ${k ?? ""} ${n || ""}`); p.press(near(n, what, k)); return idle(); };
+  return { p, press, level, dial: () => dial(li(1)), near, idle, li, foot, dlg, focus, type: (n, value) => { for (const l of p.listeners.filter(l => l.type === "input")) l.fn({ target: { value, closest: q => q === ".dz" ? { dataset: { n: String(n) } } : q === "[data-own]" ? {} : null } }); },
+    // Of each question: "open", what was decided with the words, or "". The line over the first, what the page says went wrong, what its foot names as left, the last button for several, the page's own, and every control that answers.
+    now: () => [...p.html().matchAll(/<li class="tn-ask/g)].map((_, i) => one(li(i + 1), /<div class="got"><span>([\s\S]*?)<\/span>/) || (/^<li class="[^"]*\bopen\b/.test(li(i + 1)) ? "open" : "")), line: () => one(p.html(), /<p class="none how"[^>]*>([\s\S]*?)<\/p>/), alert: () => one(p.html(), /role="alert">([\s\S]*?)<\/p>/), alone: () => [...foot().matchAll(/<small>(.*?)<\/small>/g)].map(m => text(m[1])),
+    several: () => one(foot(), /<span class="rec-w">([\s\S]*?)<\/span>/), button: () => one(foot(), /class="big[^"]*"[^>]*>([\s\S]*?)<\/button>/), takes: () => /data-do=|<textarea|class="dock"/.test(p.html()) };
+}
+module.exports = { FACTS, LEVELS, question, level, form, text, one, hub, open };
