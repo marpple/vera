@@ -10,22 +10,29 @@
 // trimlog.cjs and archive.cjs itself, once it has checked that it is the hub. It runs no file it finds through the list: it
 // reads closed and hubWorktree of each listed state.js as data, with statefile.cjs's topFields. It never fails: every
 // outcome exits 0, and it exits as soon as its output is written.
-//   stdin: the hook's JSON ({ cwd, session_id, source: "compact" | "resume" | "fork" }); empty or not JSON means process.cwd(), and
-//   any source but "resume" and "fork" is a compaction
+//   stdin: the hook's JSON ({ cwd, session_id, source: "compact" | "resume" | "fork" }); empty, not JSON or not whole
+//   after 5 s means process.cwd(), and any source but "resume" and "fork" is a compaction
 // The open hubs are listed in <git common dir>/vera-canary-hubs, one hub folder per line, kept by each hub's sync.cjs loop.
 // This script only reads that list.
 const fs = require("node:fs");
 const path = require("node:path");
+const { isatty } = require("node:tty");
 const { execFileSync } = require("node:child_process");
 
 const SKILL = path.resolve(__dirname, "..", "SKILL.md"), HANDOVER = path.resolve(__dirname, "..", "references", "handover.md");
 
+// The hook's JSON, {} without any. A client may write late, in parts, or never close the pipe: the input counts as soon as it
+// is whole, and after 5 s it is not waited for. With git's 5 s below that stays well inside the 30 s hooks.json gives.
 function input() {
-  if (process.stdin.isTTY) return {}; // run by hand: no hook JSON to wait for
-  try {
-    const j = JSON.parse(fs.readFileSync(0, "utf8"));
-    return j && typeof j === "object" ? j : {};
-  } catch { return {}; }
+  if (isatty(0)) return {}; // run by hand: no hook JSON to wait for
+  return new Promise(done => {
+    let text = "";
+    const read = last => {
+      try { const j = JSON.parse(text); done(j && typeof j === "object" ? j : {}); } catch { if (last) done({}); }
+    };
+    setTimeout(read, 5000, true);
+    process.stdin.setEncoding("utf8").on("data", d => { text += d; read(false); }).on("end", () => read(true)).on("error", () => read(true));
+  });
 }
 
 // Paths compared in one Unicode form: on macOS git prints the folder's on-disk form, and state.js holds what the hub typed.
@@ -59,8 +66,8 @@ function blockOf(hub, resumed) {
 }
 
 // The text to print: "" outside an open hub.
-function main() {
-  const j = input();
+async function main() {
+  const j = await input();
   const cwd = typeof j.cwd === "string" ? j.cwd : process.cwd();
   let top, common;
   try {
@@ -79,9 +86,6 @@ function main() {
 if (require.main !== module) {
   module.exports = { blockOf }; // loaded by tests: start nothing
 } else {
-  let text = "";
-  try { text = main(); } catch {}
   process.stdout.on("error", () => process.exit(0)); // a reader that went away
-  if (text) process.stdout.write(text, () => process.exit(0));
-  else process.exit(0);
+  main().catch(() => "").then(text => text ? process.stdout.write(text, () => process.exit(0)) : process.exit(0));
 }
