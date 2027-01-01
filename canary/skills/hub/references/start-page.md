@@ -14,7 +14,7 @@ Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come 
 |---|---|
 | `write:` | Do "Write the questions" |
 | `open:` | Do "Open the page and wait". When the facts it names are more than an hour old, do "Write the questions" first |
-| `waits:` | The page takes answers. Do "Open the page and wait" from its step 1, which changes nothing that runs |
+| `waits:` | The page takes answers. Do "Open the page and wait" from its step 1, which changes nothing that runs. Its step 2 makes the page this session's: the server ends some time after the session that ran it last |
 | `take:` | Do "Take the answers" |
 | `fix:` | Write each answer that it names once more, by "Ask in the terminal", step 3, and leave the old line as it is. Do nothing else before |
 | `chat:` | Do "Ask in the terminal" from its step 2 |

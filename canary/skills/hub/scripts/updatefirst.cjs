@@ -31,7 +31,7 @@ const ID = "vera-canary@mco", ROOT = FROM || path.join(__dirname, "..", "..", ".
 const xdg = process.env.XDG_CACHE_HOME, caches = process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
   : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache"));
 const real = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-const printed = (command, ...args) => execFileSync(command, args, { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
+const printed = (command, ...args) => execFileSync(command, args, { encoding: "utf8", timeout: 15000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
 // The folders of this repository's checkouts, the main one first. Claude Code loads what a project installed in its linked worktrees too.
 function checkouts(cwd) {
   try { return printed("git", "-C", cwd, "worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).map(l => real(l.slice(9))); } catch { return [real(cwd)]; }

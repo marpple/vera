@@ -85,7 +85,7 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: --start returns once the server takes answers and changes nothing when one runs, and --stop ends that one alone`, async t => {
     const h = hub(t, root), other = hub(t, root), first = h.run("--start"), [, pid] = first.said.match(/^started: pid (\d+)\n$/) || assert.fail(`--start said "${first.said}"`), live = h.live();
     // The server writes start-page.js anew all the time, each time through a file of its own beside it.
-    assert.deepEqual([first.code, h.read("start-page.pid"), typeof live.port, /^[0-9a-f]{32}$/.test(live.token), h.files().filter(n => !n.endsWith(".tmp"))], [0, pid, "number", true, ["spec.md", "start-page.js", "start-page.json", "start-page.pid"]]);
+    assert.deepEqual([first.code, h.read("start-page.pid"), typeof live.port, /^[0-9a-f]{32}$/.test(live.token), h.files().filter(n => !n.endsWith(".tmp"))], [0, pid, "number", true, ["spec.md", "start-page.js", "start-page.json", "start-page.owner", "start-page.pid"]]);
     assert.deepEqual([h.run("--start"), h.live().port, h.live().token], [{ code: 0, said: `running: pid ${pid}\n` }, live.port, live.token]);
     assert.equal(other.run("--start").code, 0);
     assert.deepEqual([h.run("--stop"), lives(pid), lives(other.read("start-page.pid"))], [{ code: 0, said: `stopped: pid ${pid}\n` }, false, true], "the server of another folder goes on");

@@ -134,7 +134,7 @@ function turns(t) {
   atEnd(t, () => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
   const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: tmp, stdio: "pipe" });
   for (const dir of [one, other]) {
-    for (const file of ["tests/git-env.cjs", "tools/test-changed.cjs", TURN]) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.copyFileSync(path.join(root, file), path.join(dir, file)); }
+    for (const file of ["tests/git-env.cjs", "tools/test-changed.cjs", TURN, "canary/skills/hub/scripts/owner.cjs"]) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.copyFileSync(path.join(root, file), path.join(dir, file)); }
     for (const args of [["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "base"]]) git("-C", dir, ...args);
   }
   git("-C", one, "worktree", "add", "-q", two);

@@ -38,7 +38,7 @@ async function wake(run, subject, body, wanted = () => true) {
   let id = crypto.randomUUID(), renewed = false;
   for (let n = 0, ms = Number(process.env.VERA_WAKE_RETRY_MS) || 4000; wanted(); n++, ms *= 2) {
     const r = spawnSync("orca", ["orchestration", "send", "--to", `run:${run}`, "--type", "question", "--subject", subject, "--body", body, ...(id ? ["--retry-request", id] : [])],
-      { encoding: "utf8", timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 30000 });
+      { encoding: "utf8", timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 30000, killSignal: "SIGKILL" }); // a signal it cannot ignore
     if (!r.error && r.status === 0) return true;
     const [, code, unknown] = /^error: (\w+):(.*unknown (?:flag|option).*--retry-request)?/im.exec(r.stderr) || [];
     if (code === "request_mismatch") return true;
@@ -94,7 +94,7 @@ const PS_ENV = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.
 // or a page that is gone would stay there for good.
 async function whose(s) {
   if (!alive(s.pid)) return "gone";
-  const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env: PS_ENV });
+  const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env: PS_ENV });
   if (!r.error && r.status === 0) {
     // macOS reaches one folder by its name in NFC or in NFD, so both sides are compared in NFC.
     const cmd = r.stdout.normalize("NFC");

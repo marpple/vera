@@ -13,6 +13,7 @@
 // Exit 3: "waiting: after <n> ms at <head>: ...": the timeout came first (30 minutes), with what had not concluded and its status.
 // Exit 2: "cannot check: <reason>": the command or gh did not answer, which says nothing about the checks. A gh call that
 //   does not end within 60 s is ended and is this answer.
+// Exit 4: "ended: the session that started this is gone": nobody is left to hear an answer (owner.cjs). It looks for that every 2 seconds.
 // Never an answer: a state GitHub has not computed (UNKNOWN, or none), an empty rollup (GitHub shows none right after a push,
 // so a pull request with no check at all ends in waiting:), a check with no conclusion yet, and with --after, any answer whose
 // head is that old head (GitHub may show the update a moment late).
@@ -31,6 +32,7 @@
 // It runs no merge and no update-branch, no gh command but pr view, and writes nothing.
 const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
+const { findOwner, ownerGone, OWNER_GONE } = require("./owner.cjs");
 
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"], STILL = ["PENDING", "EXPECTED"], FIELDS = ["headRefOid", "mergeStateStatus", "statusCheckRollup"];
 // One line: a line break or another control character in a value from gh becomes a space, so no value starts a line.
@@ -52,7 +54,7 @@ const timeout = ms(opts["--timeout-ms"] ?? env.VERA_CHECKSWAIT_TIMEOUT_MS, 30 * 
 if (!fs.statSync(repoPath, { throwIfNoEntry: false })?.isDirectory()) cannot(`no folder at ${repoPath}`);
 
 function view() {
-  const r = spawnSync("gh", ["pr", "view", n, "--json", FIELDS.join(",")], { cwd: repoPath, encoding: "utf8", timeout: ghTimeout, maxBuffer: 64 * 1024 * 1024, env: ghEnv });
+  const r = spawnSync("gh", ["pr", "view", n, "--json", FIELDS.join(",")], { cwd: repoPath, encoding: "utf8", timeout: ghTimeout, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, env: ghEnv });
   if (r.error && r.error.code === "ETIMEDOUT") cannot(`gh pr view ${n} did not answer within ${ghTimeout} ms`);
   if (r.error || r.status !== 0) cannot(`gh pr view ${n} failed: ${r.error ? r.error.message : (r.stderr || r.stdout).trim().split("\n")[0] || `exit ${r.status}`}`);
   let pr = null;
@@ -85,7 +87,7 @@ function checks(rollup) {
   return all.filter(old => !later(old).some(l => l.entries.some(e => e.result !== "SKIPPED"))).flatMap(old => later(old).length ? old.entries.map(e => ({ ...e, past: old.run })) : old.entries);
 }
 
-const start = Date.now(), deadline = start + timeout, pause = new Int32Array(new SharedArrayBuffer(4));
+const owner = findOwner(), start = Date.now(), deadline = start + timeout, pause = new Int32Array(new SharedArrayBuffer(4));
 let seen = null; // the first of the two answers ok needs: { sig, at }
 for (;;) {
   const pr = view(), asked = Date.now(), state = pr.mergeStateStatus || "", all = checks(pr.statusCheckRollup);
@@ -104,5 +106,8 @@ for (;;) {
       [computed ? "" : "the merge state is not computed yet", all.length ? "" : "no check has reported yet", open.length ? `not concluded: ${open.map(c => `${c.name} ${c.status}`).join(", ")}` : ""];
     say(3, "waiting", `after ${timeout} ms at ${pr.headRefOid}: ${why.filter(Boolean).join("; ")}`);
   }
-  Atomics.wait(pause, 0, 0, Math.min(interval, deadline - now));
+  for (let left; (left = Math.min(now + interval, deadline) - Date.now()) > 0;) {
+    if (ownerGone(owner)) say(4, ...OWNER_GONE.split(": "));
+    Atomics.wait(pause, 0, 0, Math.min(left, 2000));
+  }
 }

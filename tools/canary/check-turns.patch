@@ -138,10 +138,10 @@ index aea7884..c791b08 100644
    process.exit(2);
 diff --git a/skills/hub/scripts/checkturn.cjs b/skills/hub/scripts/checkturn.cjs
 new file mode 100644
-index 0000000..9c1b70b
+index 0000000..01e4fb5
 --- /dev/null
 +++ b/skills/hub/scripts/checkturn.cjs
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,145 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Lets the full checks of workers and reviewers take turns on one machine. An agent runs one line of two parts,
@@ -152,7 +152,10 @@ index 0000000..9c1b70b
 +// a check that ended, was killed or was cut off gives its place back with no step of its own. First come, first served.
 +// Nobody waits and no place is held longer than VERA_CHECK_TURN_MINUTES (30): after that a check runs without a turn, so a shell that
 +// lives on after its check, or a process a check left behind, holds up nobody for good. Whatever fails, the script says so and exits 0.
-+// What it says goes to stderr: `turn: waiting ...` once for each check it waits behind, then `turn: taken ...`.
++// While it waits it looks every 2 seconds (VERA_CHECK_TURN_LOOK_MS), with one `ps` each time. Once the session that started the line is gone
++// (owner.cjs), nobody is left for the check: the script gives its place in the list back and ends the line, its own shell, which goes on
++// without the session and would begin the check.
++// What it says goes to stderr: `turn: waiting ...` once for each check it waits behind, then `turn: taken ...`, or `turn: ended ...`.
 +// The places are the user's, for every hub, repository and channel: <the user's cache folder>/vera-check-turns/turns.<n>.json, of which
 +// the newest holds the list in order, the first entries the places: [{ pid, born, group, cwd, since, at }]. An entry holds the folder
 +// and the times and nothing of the command. While it waits (`at` null) it names this process, afterwards the shell.
@@ -167,12 +170,44 @@ index 0000000..9c1b70b
 +// A hub that runs from a copy of its own has another line, without a version in it (hubcopy.cjs: turnLine), which leads to turn() below.
 +const LINE = /^[\p{L}\p{M}\p{N}_ .\/@+=,%-]+$/u.test(__filename) ? `node "${__filename}"` : "";
 +
++// A worker's line can lead here from beside the copies (turnline.cjs), which compares this file alone with the one its copy was made with. So it loads nothing of this folder,
++// and holds the lines on who started a wait as owner.cjs has them: tests/waits-end.test.cjs compares them.
++// The owner of a wait: the nearest process above this one that is no shell, { pid, born }. Its id alone does not tell it, since another program can get that, so the time it
++// began stands beside it. null where none can be told: ps gives no answer, or launchd took this process over. Then nothing ends early, and the wait keeps its longest time.
++// Linux reckons the time of ps from when it started, which moves with the clock: there the ticks since then stand for it, in /proc.
++const ticks = pid => { try { return fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\)\s+/s, "").split(" ")[19]; } catch { return ""; } };
++const OWNER_MS = Number(process.env.VERA_OWNER_MS) || 60000, SHELL = /^-?(?:.*\/)?(?:sh|bash|zsh|dash|ash|ksh|mksh|csh|tcsh|fish|nu|pwsh)$/;
++function processes(which, time = 5000) {
++  try {
++    return execFileSync("ps", [...which, "-o", "pid=,ppid=,stat=,lstart=,comm="], { encoding: "utf8", timeout: time, killSignal: "SIGKILL", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } })
++      .split("\n").map(l => l.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.*\S)/)).filter(Boolean).map(([, pid, ppid, stat, at, comm]) => ({ pid: Number(pid), ppid: Number(ppid), stat, at, born: ticks(pid) || at, comm }));
++  } catch { return []; }
++}
++function findOwner() {
++  const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // asked once, and on a busy computer the whole list takes a while
++  let p = all.get(process.ppid);
++  while (p && SHELL.test(p.comm)) p = all.get(p.ppid);
++  return p && p.pid > 1 ? { pid: p.pid, born: p.born, asked: Date.now() } : null;
++}
++// Whether it is gone. Each look asks only whether the id still lives, which starts no program, and ps once a minute whether it is still the same process, and no zombie.
++function ownerGone(o) {
++  if (!o) return false;
++  try { process.kill(o.pid, 0); } catch (e) { if (e.code !== "EPERM") return true; }
++  if (Date.now() - o.asked < OWNER_MS) return false;
++  o.asked = Date.now();
++  const [p] = processes(["-p", String(o.pid)]);
++  return !!p && (p.born !== o.born || p.stat.startsWith("Z"));
++}
++const OWNER_GONE = "ended: the session that started this is gone"; // what a wait says then, and it exits with 4
++// End of the owner.
++
 +const PLACES = Math.max(1, Math.floor(Number(process.env.VERA_CHECK_PLACES)) || 1), LONGEST = (Number(process.env.VERA_CHECK_TURN_MINUTES) > 0 ? Number(process.env.VERA_CHECK_TURN_MINUTES) : 30) * 60000;
 +const xdg = process.env.XDG_CACHE_HOME, dir = path.join(process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg
 +  : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
 +  : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache")), "vera-check-turns");
 +const file = n => path.join(dir, `turns.${n}.json`), number = f => +(f.match(/^turns\.(\d+)\.json$/) || [])[1] || 0;
-+const say = text => process.stderr.write(`turn: ${text}\n`);
++const say = text => process.stderr.write(`turn: ${text}\n`), LOOK = Number(process.env.VERA_CHECK_TURN_LOOK_MS) || 2000;
++const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 +
 +// The processes of these ids as ps knows them: when each began and its group, in the same words whatever the reader's locale and time
 +// zone. null where ps does not run, and from then on once it gave no answer in five seconds: a ps that hangs holds no check up.
@@ -181,9 +216,9 @@ index 0000000..9c1b70b
 +  let rows = "";
 +  if (noPs || !pids.length) return noPs ? null : new Map();
 +  try {
-+    rows = execFileSync("ps", ["-o", "pid=,pgid=,lstart=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
++    rows = execFileSync("ps", ["-o", "pid=,pgid=,lstart=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
 +  } catch (e) { if (e.status !== 1) return (noPs = true, null); rows = String(e.stdout); }
-+  return new Map(rows.split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/)).filter(Boolean).map(m => [+m[1], { group: +m[2], born: m[3] }]));
++  return new Map(rows.split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/)).filter(Boolean).map(m => [+m[1], { group: +m[2], born: ticks(m[1]) || m[3] }]));
 +}
 +const lives = pid => { try { return process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
 +// An entry counts while its owner lives: the process that began when the entry says (another program that got its id did not), or,
@@ -212,13 +247,30 @@ index 0000000..9c1b70b
 +  }
 +}
 +
++// Ends the line: the shell that runs it, which cannot begin the check while this script still runs. Only the process that was the parent when the script began, and
++// only while it still is: a parent that ended has another one in its place at once, so the id is never that of another program. With a session above it that is no
++// shell, the parent is one (findOwner passes over shells alone), or it was the session itself and is gone. SIGKILL after 2 seconds, for a shell that takes no SIGTERM.
++function endLine(shell) {
++  for (let n = 0; process.ppid === shell; n++) {
++    try { process.kill(shell, n < 20 ? "SIGTERM" : "SIGKILL"); } catch { return; }
++    sleep(100);
++  }
++}
++
 +function main() {
++  const line = process.ppid, owner = findOwner();
 +  fs.mkdirSync(dir, { recursive: true });
 +  const began = Date.now(), since = new Date(began).toISOString(), ps = seen([process.pid, process.ppid]) || new Map(), shell = ps.get(process.ppid) || {};
 +  const me = { pid: process.pid, born: (ps.get(process.pid) || {}).born || "", group: false, cwd: process.cwd(), since, at: null };
 +  // A place this shell still holds is of a line it ran before: a shell that runs many lines waits for none of its own.
 +  const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === process.ppid && e.born === (shell.born || "");
 +  for (let told; ;) {
++    if (ownerGone(owner)) {
++      change(l => l.filter(e => !mine(e)));
++      say(`${OWNER_GONE}, so its check does not run`);
++      process.exitCode = 4;
++      return endLine(line);
++    }
 +    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : [...l.filter(e => !earlier(e)), me])), k = list.findIndex(mine), [head] = list;
 +    if (k < PLACES) {
 +      change(l => l.map(e => (mine(e) ? { ...me, pid: process.ppid, born: shell.born || "", group: shell.group === process.ppid, at: new Date().toISOString() } : e)));
@@ -230,7 +282,7 @@ index 0000000..9c1b70b
 +    }
 +    if (told !== head.cwd + head.since) say(`waiting for the full check in ${head.cwd} since ${head.at || head.since}, ${k - PLACES} before this one`);
 +    told = head.cwd + head.since;
-+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
++    sleep(LOOK);
 +  }
 +}
 +const turn = () => { try { main(); } catch (e) { say(`cannot keep the places (${e.code || e.message}); the check runs without a turn`); } };
@@ -332,10 +384,10 @@ index eb05568..fda7bbb 100644
      return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
    };
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index 1a38674..043d215 100644
+index 913a9ea..9307743 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
-@@ -45,6 +45,7 @@
+@@ -48,6 +48,7 @@
     In waiting, "prompt" says that the session stands at a prompt that only its terminal answers, its own or a subagent's: since is when that came up,
     null where Orca does not say, and prompt its kind. No text of the prompt is here. Such a hub is never late and gets no wake, which it could not read.
     state.js has a hubSession of its own: the hub's session id on the Claude app.
@@ -343,7 +395,7 @@ index 1a38674..043d215 100644
     The loop wakes an Orca hub that left something undone and whose turn is over: a worker message, an answer or a request from a
     page, a state.js lookAgain ({ at: <local time>, why }) whose time came, a place under workerCap that an item in todo could
     take, or the close of a hub whose every item is merged. One message to its Run names all of it, 3 minutes after the oldest became the hub's (10 for a free place and the close), 5 minutes
-@@ -599,6 +600,34 @@ async function syncWorkers(S, ps, discovered, errors) {
+@@ -623,6 +624,34 @@ async function syncWorkers(S, ps, discovered, errors) {
    return out;
  }
  
@@ -365,7 +417,7 @@ index 1a38674..043d215 100644
 +    if (!waits.length) return {};
 +    const ahead = list.slice(0, list.indexOf(waits.at(-1)[0]) + 1), env = { ...process.env, LC_ALL: "C", TZ: "UTC" }; // up to the last of ours
 +    // One process each: asked for several, ps of macOS reads every process of the machine, which takes ten times as long. Exit 1: no such process.
-+    const bornOf = pid => new Promise((ok, fail) => execFile("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 5000, env }, (err, out) => err && err.code !== 1 ? fail(err) : ok([pid, out.trim()])));
++    const bornOf = pid => new Promise((ok, fail) => execFile("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env }, (err, out) => err && err.code !== 1 ? fail(err) : ok([pid, out.trim() && (ticks(pid) || out.trim())])));
 +    const born = new Map(await Promise.all([...new Set(ahead.map(e => e.pid))].map(bornOf)));
 +    // As `alive` there: its process, or of a place what is left of its group, and neither for longer than the bound.
 +    const counts = e => Date.now() - Date.parse(e.at || e.since) < TURN_MAX_MS && (born.get(e.pid) ? !e.born || born.get(e.pid) === e.born : Boolean(e.at && e.group && alive(-e.pid)));
@@ -378,7 +430,7 @@ index 1a38674..043d215 100644
  // What is the hub's to do and it has not done, by `from`: { key, at: since when it is the hub's, due: when its first wake
  // goes out, from: where its clock starts, 3 minutes before that and never before `at`, what: how a wake names it, say: how the page
  // does }. The first by `from` sets the wakes, so a free place that is older than a message, and due after it, changes none of its times.
-@@ -2651,7 +2680,8 @@ async function syncOnce(withGh) {
+@@ -2870,7 +2899,8 @@ async function syncOnce(withGh) {
      const { workers, vera, lost } = syncAppWorkers(S, errors);
      for (const l of lost) console.error(new Date().toISOString(), l);
      prev = { workers, prs, discovered: {}, hub: appPending(S, vera), walkAsked: walkAsked(S), walkReady: walksReady(S) };
@@ -388,7 +440,7 @@ index 1a38674..043d215 100644
      return S;
    }
    const ids = new Set(arr(S.lanes).flatMap(l => arr(l.items)).map(i => i.id));
-@@ -2677,7 +2707,8 @@ async function syncOnce(withGh) {
+@@ -2898,7 +2928,8 @@ async function syncOnce(withGh) {
    // What an old inbox, state.js or ps says does not prove that the hub still has to handle it, or that it is idle: the next cycle decides.
    if (!inbox || stateAt() !== readAt || Date.now() - psAt > 5000) toWake = [];
    else toTell = !!runShow && !!hubSession && hubSession.state === "stalled";

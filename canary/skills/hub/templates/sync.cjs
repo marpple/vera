@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /* Live sync for the hub dashboard. Copied into the hub folder; never edited there.
-   Every cycle (15 s after the previous one started, never overlapping) it runs, in parallel:
+   Every cycle (15 s after the previous one started, never overlapping) it looks whether state.js, answers/ or walk-feedback/ changed, and makes a pass, which runs, in parallel:
    - `orca worktree ps --agent-wait` (what each worker is doing, prompt waits); while it fails, its last answer stays, marked workersStale,
    - `orca orchestration worker-list`, `task-list`, and `inbox` for the hub's Run, so it sees workers the hub has not
      written into state.js yet and worker messages the hub has not handled yet (state.js lastMsgId),
-   - every 4th cycle `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
+   - once a minute `gh pr view` for each open PR (CI, and what GitHub says about the PR). A PR whose call fails keeps
      its last answer, marked stale with the time it was read, and the error stays in live.js until gh runs again,
    and writes live.js, with the time state.js was last written (stateAt: how long ago the hub wrote its state). dashboard.html re-reads live.js every 5 s. It writes walk-feedback/ and answers/ on submission, live.js, sync.pid, and, in loop mode, this hub
    folder's line in vera-canary-hubs (the list of open hubs in the git common dir of state.js hubWorktree, which the plugin's
@@ -18,6 +18,9 @@
    POST /focus/<item id>?t=<token>, from the dashboard's "Open session", and runs `orca worktree activate` for the path
    state.js holds for that item's live worker; POST /focus-hub?t=<token>, from the HUB card, does so for hubWorktree. live.js carries the port and the token (focus), which only a page that
    reads the hub folder from disk can see.
+   A hub at rest (atRest: no worker at work, no check that runs, no prompt, and no message, answer or request that waits) has a pass once a minute, in every 4th cycle, and asks
+   GitHub every 5 minutes. A changed file ends the rest in the next cycle, and what Orca or GitHub shows with the pass that reads it. A click on a page is taken by the
+   page server and wakes the hub at once, whatever the loop does. On the Claude app, where a pass reads files alone, only GitHub is asked less.
    live.js hubSession says what the hub's own session does: { state: "working" | "waiting" | "late" | "stalled",
    since: <ISO time or null>, say: <one line or null>, wakes: { count: <number>, at: <ISO time or null> }, cause: "gone" | "silent" | "limit" | "prompt" (optional),
    until: <ISO time or null> (with "limit" alone), prompt: "permission" | "question" (with "prompt" alone, where Orca tells it) }. It comes from the
@@ -106,7 +109,8 @@
                                 answer, one after a done does), while no background command, agent, or workflow it started
                                 still runs (one with no end after an hour counts as gone); exits 1 when state.js stays unreadable, 2 when the hub is not
                                 claude-app. One wait per hub folder (wait.pid): a new one replaces the running one, which exits 3
-                                and prints nothing; one ended from outside exits 143. Each VERA line is followed by its
+                                and prints nothing; one ended from outside exits 143; one whose session is gone exits 4, as does one
+                                that cannot tell its session, after 6 hours (--feedback --follow too). Each VERA line is followed by its
                                 message's body, indented by four spaces. The hub runs it in the background so a worker's
                                 message wakes it: SendMessage can stop on a prompt in the app, so workers end their turn
                                 with the VERA message as its text instead (references/claude-app.md).
@@ -125,7 +129,7 @@ const HUB = __dirname;
 const STATE = path.join(HUB, "state.js"), ARCHIVE = path.join(HUB, "archive.js"), LIVE = path.join(HUB, "live.js"), PID = path.join(HUB, "sync.pid"), PORT = path.join(HUB, "sync.port"), WAIT_PID = path.join(HUB, "wait.pid");
 const PROJECTS = process.env.VERA_TRANSCRIPTS || path.join(os.homedir(), ".claude", "projects"); // claude-app transcripts
 const CALL = { timeout: Number(process.env.VERA_CALL_MS) || 25000, killSignal: "SIGKILL" }; // one that takes no SIGTERM would hold the cycle that waits for it
-const CYCLE_MS = Number(process.env.VERA_CYCLE_MS) || 15000, GH_EVERY = 4, INBOX_LIMIT = 60, MISSING_CYCLES = 4, CLOSED_CYCLES = 5;
+const CYCLE_MS = Number(process.env.VERA_CYCLE_MS) || 15000, REST_EVERY = 4, GH_EVERY = 4, GH_REST = 20, INBOX_LIMIT = 60, MISSING_CYCLES = 4, CLOSED_CYCLES = 5;
 const PHASE_NUM = { red: 1, green: 2, verified: 3, "pr-open": 6, "ci-green": 7 }; // status --phase → state.js phases
 const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escalation"]);
 // The notices that wake the hub for the developer's click or decision, and its own reviewer's, are questions too, since Orca
@@ -639,7 +643,7 @@ async function turnsOf(S, discovered) {
     if (!waits.length) return {};
     const ahead = list.slice(0, list.indexOf(waits.at(-1)[0]) + 1), env = { ...process.env, LC_ALL: "C", TZ: "UTC" }; // up to the last of ours
     // One process each: asked for several, ps of macOS reads every process of the machine, which takes ten times as long. Exit 1: no such process.
-    const bornOf = pid => new Promise((ok, fail) => execFile("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 5000, env }, (err, out) => err && err.code !== 1 ? fail(err) : ok([pid, out.trim()])));
+    const bornOf = pid => new Promise((ok, fail) => execFile("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env }, (err, out) => err && err.code !== 1 ? fail(err) : ok([pid, out.trim() && (ticks(pid) || out.trim())])));
     const born = new Map(await Promise.all([...new Set(ahead.map(e => e.pid))].map(bornOf)));
     // As `alive` there: its process, or of a place what is left of its group, and neither for longer than the bound.
     const counts = e => Date.now() - Date.parse(e.at || e.since) < TURN_MAX_MS && (born.get(e.pid) ? !e.born || born.get(e.pid) === e.born : Boolean(e.at && e.group && alive(-e.pid)));
@@ -954,7 +958,7 @@ function tellDeveloper(S) {
   const done = (e, stdout, stderr) => e && console.error(new Date().toISOString(), "the notification that the hub does not answer failed:", oneLine(stderr || e.message, 120));
   try {
     execFile("osascript", ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run",
-      (HELP[S.lang] || HELP.ko)[hubSession.cause || "type"], "Vera HUB · " + oneLine(S.title, 100)], { timeout: 10000 }, done);
+      (HELP[S.lang] || HELP.ko)[hubSession.cause || "type"], "Vera HUB · " + oneLine(S.title, 100)], { timeout: 10000, killSignal: "SIGKILL" }, done);
   } catch (e) { done(e); }
 }
 
@@ -1286,12 +1290,48 @@ function waitLines(S, workers, vera, now = Date.now()) {
   return out;
 }
 
+// The owner of a wait: the nearest process above this one that is no shell, { pid, born }. Its id alone does not tell it, since another program can get that, so the time it
+// began stands beside it. null where none can be told: ps gives no answer, or launchd took this process over. Then nothing ends early, and the wait keeps its longest time.
+// Linux reckons the time of ps from when it started, which moves with the clock: there the ticks since then stand for it, in /proc.
+const ticks = pid => { try { return fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\)\s+/s, "").split(" ")[19]; } catch { return ""; } };
+const OWNER_MS = Number(process.env.VERA_OWNER_MS) || 60000, SHELL = /^-?(?:.*\/)?(?:sh|bash|zsh|dash|ash|ksh|mksh|csh|tcsh|fish|nu|pwsh)$/;
+function processes(which, time = 5000) {
+  try {
+    return execFileSync("ps", [...which, "-o", "pid=,ppid=,stat=,lstart=,comm="], { encoding: "utf8", timeout: time, killSignal: "SIGKILL", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } })
+      .split("\n").map(l => l.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.*\S)/)).filter(Boolean).map(([, pid, ppid, stat, at, comm]) => ({ pid: Number(pid), ppid: Number(ppid), stat, at, born: ticks(pid) || at, comm }));
+  } catch { return []; }
+}
+function findOwner() {
+  const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // asked once, and on a busy computer the whole list takes a while
+  let p = all.get(process.ppid);
+  while (p && SHELL.test(p.comm)) p = all.get(p.ppid);
+  return p && p.pid > 1 ? { pid: p.pid, born: p.born, asked: Date.now() } : null;
+}
+// Whether it is gone. Each look asks only whether the id still lives, which starts no program, and ps once a minute whether it is still the same process, and no zombie.
+function ownerGone(o) {
+  if (!o) return false;
+  try { process.kill(o.pid, 0); } catch (e) { if (e.code !== "EPERM") return true; }
+  if (Date.now() - o.asked < OWNER_MS) return false;
+  o.asked = Date.now();
+  const [p] = processes(["-p", String(o.pid)]);
+  return !!p && (p.born !== o.born || p.stat.startsWith("Z"));
+}
+const OWNER_GONE = "ended: the session that started this is gone"; // what a wait says then, and it exits with 4
+// End of the owner.
+// The line that ends a wait of this file before its time, or "". One that cannot tell its session ends after SILENT_MS, as the loop does for a hub that gives no sign.
+let waiter = null;
+function waitOver() {
+  waiter ||= { owner: findOwner(), at: Date.now() };
+  if (ownerGone(waiter.owner)) return OWNER_GONE;
+  return waiter.owner || Date.now() - waiter.at < SILENT_MS ? "" : `ended: after ${SILENT_MS / 3600000} hours, since nothing tells which session started this; start it again`;
+}
+
 // One wait per hub folder: a new one replaces the one wait.pid names, which leaves with exit 3 and prints nothing,
 // so a hub that started a second wait (after a compaction, or in a new session) is woken once per message.
 // A wait of this hub: never the sync loop, which a stale pid in wait.pid could name after a reboot.
 function isWait(pid, unread = false) { // unread: what it says when ps gives no answer
   if (!isSync(pid)) return false;
-  try { return /\s--wait(\s|$)/.test(execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000 })); }
+  try { return /\s--wait(\s|$)/.test(execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL" })); }
   catch { return unread; } // without ps, end nothing: a stale pid may name something else
 }
 const ownsWait = () => { try { return fs.readFileSync(WAIT_PID, "utf8").trim() === String(process.pid); } catch { return false; } };
@@ -1328,6 +1368,8 @@ function waitForWorkers(now) {
       try { next = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
       process.exit(next && next !== process.pid && alive(next) ? 3 : 143);
     }
+    const over = waitOver();
+    if (over) { console.log(over); leave(4); }
     let S;
     try { S = readHub(); misses = 0; } catch (e) {
       console.error(`state.js: ${oneLine(e.message, 120)}`);
@@ -1380,7 +1422,7 @@ function focusWorker(req, res, id, token) { // id: an item, or null for the hub 
   }
   focusing = true;
   // execFile throws at once for an argument it cannot pass (a NUL in the path): that must not end the sync.
-  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${w.path}`, "--json"], { timeout: 15000 }, err => { focusing = false; end(err ? 502 : 204); }); }
+  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${w.path}`, "--json"], { ...CALL, timeout: Math.min(CALL.timeout, 15000) }, err => { focusing = false; end(err ? 502 : 204); }); }
   catch { focusing = false; end(502); }
 }
 
@@ -1464,6 +1506,8 @@ function walkAsked(S) {
   return asked;
 }
 function feedback(wait, misses = 0) {
+  const over = wait && waitOver();
+  if (over) { console.log(over); process.exit(4); }
   let s;
   try { s = readState(); } catch (e) {
     console.error(`state.js: ${oneLine(e.message, 120)}`);
@@ -1583,11 +1627,11 @@ function walkRequest(req, res) {
         const root = fs.realpathSync(w.path), target = path.resolve(root, file);
         if (!target.startsWith(root + path.sep) || fs.realpathSync(target) !== target || !fs.statSync(target).isFile()) return end(403);
         if (focusing) return end(429);
-        const git = (...args) => execFileSync("git", ["-C", root, ...args], { timeout: 3000, encoding: "utf8", stdio: ["ignore","pipe","ignore"] }).trim();
+        const git = (...args) => execFileSync("git", ["-C", root, ...args], { timeout: 3000, killSignal: "SIGKILL", encoding: "utf8", stdio: ["ignore","pipe","ignore"] }).trim();
         if (!git("rev-parse","HEAD").startsWith(d.head) || git("hash-object","--",file) !== git("rev-parse","HEAD:" + file)) return end(409);
         focusing = true;
         try { execFile("orca", ["file","open",file,"--line",String(line),"--worktree","path:" + root,"--focus","--json"],
-          { timeout: 10000 }, err => { focusing = false; end(err ? 502 : 200); }); }
+          { ...CALL, timeout: Math.min(CALL.timeout, 10000) }, err => { focusing = false; end(err ? 502 : 200); }); }
         catch { focusing = false; end(502); }
         return;
       }
@@ -1913,7 +1957,7 @@ function lookForUpdate() {
 // where the update's commands run, and where a prompt for them waits. Only on Orca, and a failure changes nothing.
 function showHub(s) {
   if (s.runtime === "claude-app" || typeof s.hubWorktree !== "string" || !path.isAbsolute(s.hubWorktree)) return;
-  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${s.hubWorktree}`, "--json"], { timeout: 15000 }, () => {}); } catch {}
+  try { execFile("orca", ["worktree", "activate", "--worktree", `path:${s.hubWorktree}`, "--json"], { ...CALL, timeout: Math.min(CALL.timeout, 15000) }, () => {}); } catch {}
 }
 function answerRequest(req, res) {
   const end = (status, result = {}) => res.writeHead(status, { "cache-control": "no-store", "content-type": "application/json",
@@ -2610,7 +2654,8 @@ function talkRequest(req, res) {
       talkGate(t.snap).then(release => {
         if (waits.left) return release();
         let child;
-        try { child = spawn("claude", args, { cwd: talkCwd(), env: talkEnv(), detached: true, stdio: ["ignore", "pipe", "pipe"] }); }
+        // The shell becomes claude once the guard has its group: a loop that is killed before that closes its stdin, and no session begins.
+        try { child = spawn("/bin/sh", ["-c", 'read -r go && exec "$@" < /dev/null', "vera-talk", "claude", ...args], { cwd: talkCwd(), env: talkEnv(), detached: true, stdio: ["pipe", "pipe", "pipe"] }); }
         catch (e) { release(); talkBusy.delete(ref); out({ t: "done", error: true }); return res.end(); }
         talkBusy.set(ref, child);
         // It is a group of its own and ends with all it started, also when it takes no SIGTERM.
@@ -2618,6 +2663,7 @@ function talkRequest(req, res) {
         child.kill = () => { signal("SIGTERM"); setTimeout(signal, 2000, "SIGKILL"); };
         const limit = setTimeout(child.kill, TALK_MS);
         if (child.pid) guardGroup("+", child.pid);
+        child.stdin.on("error", () => {}).end("go\n");
         t.started = true;
         let buf = "", err = "", done = false, failed = false;
         const rel = p => String(p || "").split(s.hubWorktree + path.sep).join("").split(HUB + path.sep).join("hub/");
@@ -2735,7 +2781,7 @@ function copyDocs(S) {
 // What gh said last about the item's own PR. By the item, since PRs in two repos can have one number; and only while the item
 // has that PR: a replacement worker opens another one.
 const lastPr = i => { const p = prev.prs[i.id]; return p && p.pr === i.pr ? p : null; };
-// errors: this gh run's own list. syncOnce keeps it in live.js until the next run, three cycles later.
+// errors: this gh run's own list. syncOnce keeps it in live.js until the next run.
 async function syncPrs(S, errors) {
   const items = arr(S.lanes).flatMap(l => arr(l.items)).filter(i => i.pr && i.status !== "merged");
   const out = {}, at = new Date().toISOString();
@@ -2899,8 +2945,14 @@ async function lostWhy() {
   return last === "gone" && lostFor.gone >= LOST_MS ? "gone" : lostFor.silent >= SILENT_MS ? "silent" : "";
 }
 
+// Nothing works and nothing waits for the hub, as the last answers say. A worker that repeats its ask waits for the hub too, and a hub in its own turn works.
+function atRest(S, { workers, prs, hub }) {
+  try { if (hub && hub.count || unhandled(S).length || outstanding().length) return false; } catch { return false; }
+  return !Object.values(prs).some(p => p.ci === "pending") && !Object.values(workers).some(w => w.wait || w.background || w.state === "working" && !w.asks) && (!hubSession || hubSession.state === "waiting" && hubSession.cause !== "prompt");
+}
+
 let hubSession = null, hubHandle = null; // what the hub's own session does (hubState), and its handle ("": the Run has none; null: Orca was not asked yet): the last answer of each
-let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, cycle = 0, serving = false, myPort = "";
+let prev = { workers: {}, prs: {}, discovered: {}, hub: null }, serving = false, myPort = "";
 let ghErrors = []; // what the last gh run could not read: shown until the next one, not only in the cycle that ran it
 // When state.js was last written: the page shows it as how long ago the hub wrote its state, without a field the hub must keep.
 // Anything that rewrites the file moves it too (scripts/trimlog.cjs and scripts/archive.cjs on a resume or after a compaction).
@@ -3035,7 +3087,7 @@ function isSync(pid) {
   let cmd;
   // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8 (en_US.UTF-8 is always there on macOS).
   const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
-  try { cmd = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env }).normalize("NFC"); }
+  try { cmd = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env }).normalize("NFC"); }
   catch { return true; }
   // This hub's own copy, by its real path or by the path this command was run with (a link to the hub folder), or one
   // started with a relative path. Another hub's sync (an absolute path to another folder) is not this one.
@@ -3049,7 +3101,7 @@ const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === Str
 // plugin's compaction hook) reads it to find the hub of the session's folder. Only the loop keeps it: every cycle it checks
 // that the line is still there (another hub's rewrite at the same moment, or a removed file, can drop it) and puts it back.
 function registryOf(worktree) {
-  const out = execFileSync("git", ["-C", worktree, "rev-parse", "--git-common-dir"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const out = execFileSync("git", ["-C", worktree, "rev-parse", "--git-common-dir"], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"] }).trim();
   if (!out) throw new Error("git printed no common dir");
   return path.join(path.resolve(worktree, out), "vera-canary-hubs");
 }
@@ -3202,7 +3254,8 @@ if (require.main !== module) {
   fs.rmSync(PORT, { force: true }); // a sync that crashed left its port: gone before sync.pid names this one, so nobody opens an address that nobody serves
   fs.writeFileSync(PID, String(process.pid));
   const stop = () => { try { if (ownsPid()) { fs.unlinkSync(PID); fs.rmSync(PORT, { force: true }); } } catch {} process.exit(0); };
-  let missing = 0, closedFor = 0;
+  let missing = 0, closedFor = 0, resting = false, marked = "", sincePass = 0, sinceGh = Infinity; // the last two count cycles
+  const marks = () => [STATE, PID, ANSWERS, MAIL].map(mtime).join(" "); // --start touches sync.pid
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
   // An error in a cycle stands in live.js, and the next one runs. The log gets one that stays once an hour.
@@ -3228,7 +3281,7 @@ if (require.main !== module) {
     // An open page of the Claude app reads it only from this server, as it does a close.
     setTimeout(() => process.exit(0), S && S.runtime === "claude-app" && serving ? CLOSED_CYCLES * CYCLE_MS : 0);
   };
-  const cycleOnce = async () => {
+  const cycleOnce = async () => { // undefined: no pass was due, so nothing new is known
     let S = null;
     keepGuard();
     if (!ownsPid()) { // another sync started at the same moment and wrote sync.pid last: it runs, this one leaves
@@ -3238,13 +3291,21 @@ if (require.main !== module) {
     // The hub folder was removed. One cycle without state.js is the hub rewriting it, so wait a few before leaving.
     missing = fs.existsSync(STATE) ? 0 : missing + 1;
     if (missing >= MISSING_CYCLES) stop();
-    try { S = await syncOnce(cycle++ % GH_EVERY === 0); } catch (e) { failed(e); }
+    const now = marks(), rest = resting && now === marked;
+    sincePass++; sinceGh++;
+    if (rest && lastS.runtime !== "claude-app" && sincePass < REST_EVERY) return undefined;
+    const withGh = sinceGh >= (rest ? GH_REST : GH_EVERY);
+    marked = now; sincePass = 0;
+    if (withGh) sinceGh = 0;
+    try { S = await syncOnce(withGh); } catch (e) { failed(e); }
     if (S) copyDocs(S); // before a closed hub's sync leaves: its documents stay readable
     if (S && S.closed) { // the hub set closed: true after the final sweep
       unregister(S);
       // An open page of the Claude app hears of the close only from this server, and a hidden one asks it once a minute.
       if (!serving || S.runtime !== "claude-app" || ++closedFor > CLOSED_CYCLES) stop();
     } else if (S) { register(S); wakeOverdue(S); tellDeveloper(S); }
+    // A page learns only from a pass after the first where to send. And what changed meanwhile is not in this S: atRest would take an answer to a new to-do for one that nobody waits for.
+    resting = !!S && serving && marks() === marked && atRest(S, prev);
     if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
     if (serving) wakeHub(); // again for each click whose notice failed
     if (S) lookForUpdate();
@@ -3256,7 +3317,7 @@ if (require.main !== module) {
     let S = null, why = "";
     sign = "";
     try { S = await cycleOnce(); } catch (e) { failed(e); }
-    try { why = S && S.closed ? "" : await lostWhy(); if (why) [why, S] = await lostAgain(); } catch (e) { why = ""; failed(e); }
+    if (S !== undefined) try { why = S && S.closed ? "" : await lostWhy(); if (why) [why, S] = await lostAgain(); } catch (e) { why = ""; failed(e); }
     if (why) return endLost(S, why);
     setTimeout(loop, Math.min(CYCLE_MS, Math.max(0, CYCLE_MS - (Date.now() - t)))); // at most one cycle: a clock set back while the cycle ran puts its start ahead
   };

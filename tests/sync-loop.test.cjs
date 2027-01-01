@@ -140,13 +140,14 @@ for (const channel of [".", "canary"]) test(`${channel}: a starting sync removes
 for (const channel of [".", "canary"]) test(`${channel}: on the Claude app a closed hub's sync serves its pages for five more cycles, so that an open page reads the close, and then exits`, { timeout: 120000 }, async t => {
   const h = hub(t);
   fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), path.join(h.dir, "sync.cjs"));
-  // The sync asks gh in its first cycle and in every fourth one after it, and a cycle waits for the answer while the server goes on.
+  // While checks run the sync asks gh in its first cycle and in every fourth one after it, and a cycle waits for the answer while the server goes on.
   // Each call waits here until the test lets it go, so the test asks for the page in a cycle it knows, however slow the machine is.
   const bin = path.join(h.dir, "bin"), calls = path.join(bin, "calls"), go = n => fs.writeFileSync(path.join(bin, `go-${n}`), "");
   const asked = n => () => { assert.strictEqual(k.code, undefined, `the sync ended before gh call ${n}: ${k.out}`); return fs.existsSync(calls) && fs.readFileSync(calls, "utf8").length >= n; };
+  const CHECKS_RUN = JSON.stringify({ state: "OPEN", statusCheckRollup: [{ __typename: "CheckRun", name: "test", status: "IN_PROGRESS", conclusion: "" }] });
   const withPr = closed => `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "claude-app", lanes: [{ items: [{ id: "N1", status: "pr", pr: 7 }] }] }).slice(0, -1)}${closed ? ", closed: true" : ""}};\n`;
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf x >> "$BIN/calls"\nn=$(($(wc -c < "$BIN/calls")))\nwhile [ -d "$BIN" ] && [ ! -f "$BIN/go-$n" ]; do sleep 0.05; done\necho '{}'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf x >> "$BIN/calls"\nn=$(($(wc -c < "$BIN/calls")))\nwhile [ -d "$BIN" ] && [ ! -f "$BIN/go-$n" ]; do sleep 0.05; done\necho '${CHECKS_RUN}'\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(h.dir, "state.js"), withPr(false));
   go(1);
   const k = h.start("400", { PATH: bin + path.delimiter + process.env.PATH, BIN: bin }), port = await until("sync.port", () => { try { return Number(fs.readFileSync(path.join(h.dir, "sync.port"), "utf8")); } catch { return 0; } });

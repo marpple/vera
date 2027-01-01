@@ -88,7 +88,7 @@ async function main() {
   let top, common;
   try {
     const out = execFileSync("git", ["-C", cwd, "rev-parse", "--show-toplevel", "--git-common-dir"],
-      { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).split("\n").map(l => l.trim());
+      { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] }).split("\n").map(l => l.trim());
     if (!out[0] || !out[1]) return "";
     top = fs.realpathSync(out[0]);
     common = path.resolve(cwd, out[1]);

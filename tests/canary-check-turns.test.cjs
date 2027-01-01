@@ -33,7 +33,7 @@ function lab(t, root, env = {}) {
   const line = (what, o = {}) => {
     fs.mkdirSync(path.join(dir, o.cwd || "a"), { recursive: true });
     const p = spawn("/bin/sh", ["-c", `${o.turn || `node "${script}"`}${joined(root) || "; "}${what}`], { cwd: path.join(dir, o.cwd || "a"), detached: true,
-      env: { ...process.env, VERA_CACHE_DIR: path.join(dir, "cache"), VERA_CHECK_TURN_MINUTES: "1", LOG: log, ...env, ...o.env }, stdio: [o.input ? "pipe" : "ignore", "pipe", "pipe"] });
+      env: { ...process.env, VERA_CACHE_DIR: path.join(dir, "cache"), VERA_CHECK_TURN_MINUTES: "1", VERA_CHECK_TURN_LOOK_MS: "200", LOG: log, ...env, ...o.env }, stdio: [o.input ? "pipe" : "ignore", "pipe", "pipe"] });
     const out = [], err = [];
     if (o.input) p.stdin.end(o.input);
     p.stdout.on("data", d => out.push(d)), p.stderr.on("data", d => err.push(d)), lines.push(p.group = held(p));
@@ -170,8 +170,8 @@ for (const { name, root } of copies(FEATURE)) {
     const r = await line(check("a", 0), { turn: `node "${path.join(ROOT, root, "skills/hub/scripts/checkturn.cjs")}" touch "${mark}" -e 'require("fs").writeFileSync("${mark}", "")' --run "touch ${mark}"`, input: `touch ${mark}\n` }).done;
     assert.deepEqual([r.err, read(), fs.existsSync(mark)], ["turn: taken at once\n", ["begin a", "end a"], false]);
     const source = text(root, "scripts/checkturn.cjs");
-    assert.deepEqual(source.replace(/(\/m|\bre)\.exec\(/g, "").match(/\b(exec\w*|spawn\w*|fork|eval|Function)\(|process\.(argv|stdin)/g), ["execFileSync(", "execFileSync("], "it reads neither, and starts two programs");
-    assert.deepEqual(source.match(/execFileSync\([^,]+,/g), ['execFileSync("ps",', 'execFileSync("vm_stat",'], "each by its name");
+    assert.deepEqual(source.replace(/(\/m|\bre)\.exec\(/g, "").match(/\b(exec\w*|spawn\w*|fork|eval|Function)\(|process\.(argv|stdin)/g), ["execFileSync(", "execFileSync(", "execFileSync("], "it reads neither, and starts two programs");
+    assert.deepEqual(source.match(/execFileSync\([^,]+,/g), ['execFileSync("ps",', 'execFileSync("ps",', 'execFileSync("vm_stat",'], "each by its name");
   });
 
   test(`${name}: nobody waits longer than the bound, and no place is held longer`, async t => {
@@ -191,6 +191,17 @@ for (const { name, root } of copies(FEATURE)) {
     end(a);
   });
 
+  test(`${name}: a script that waits asks ps once in two seconds, and no more`, async t => {
+    const { dir, line, holds, waits, end } = lab(t, root), a = line("sleep 60"), bin = path.join(dir, "bin"), log = path.join(dir, "asked");
+    fs.mkdirSync(bin), fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\necho x >> "${log}"\nexec /bin/ps "$@"\n`, { mode: 0o755 });
+    await holds(a), line("true", { cwd: "b", env: { VERA_CHECK_TURN_LOOK_MS: "", PATH: `${bin}:${process.env.PATH}` } });
+    await waits(1);
+    const asked = () => fs.readFileSync(log, "utf8").split("x").length - 1, first = asked(), began = Date.now();
+    await until("it to ask four times more", () => asked() >= first + 4);
+    assert.ok(Date.now() - began > 5500, `it asked four times in ${Date.now() - began} ms`); // a slow machine only takes longer
+    end(a);
+  });
+
   test(`${name}: a shell that asks again gives its earlier place back`, async t => {
     const { line } = lab(t, root), turn = `node "${path.join(ROOT, root, "skills/hub/scripts/checkturn.cjs")}"`;
     assert.equal((await line(`${check("a", 0)}; ${turn}; ${check("b", 0)}`).done).err, "turn: taken at once\nturn: taken at once\n", "a shell that runs many lines waits for none of its own");
@@ -199,8 +210,8 @@ for (const { name, root } of copies(FEATURE)) {
   test(`${name}: a ps that does not answer holds no check up`, async t => {
     const { dir, line, read } = lab(t, root), bin = path.join(dir, "bin");
     fs.mkdirSync(bin), fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\nexec sleep 600\n", { mode: 0o755 });
-    // The script gives ps five seconds; the rest of the wait is for a node that starts slowly. The stand-in outlasts both.
-    let late; const r = await Promise.race([line(check("a", 0), { env: { PATH: `${bin}:${process.env.PATH}` } }).done, new Promise(done => (late = setTimeout(done, 50000)))]);
+    // The script gives ps 20 seconds to name its session and five for each later question; the rest of the wait is for a node that starts slowly. The stand-in outlasts both.
+    let late; const r = await Promise.race([line(check("a", 0), { env: { PATH: `${bin}:${process.env.PATH}` } }).done, new Promise(done => (late = setTimeout(done, 80000)))]);
     clearTimeout(late);
     assert.deepEqual([r ? r.err : "the script did not end", read()], ["turn: taken at once\n", ["begin a", "end a"]]);
   });

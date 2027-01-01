@@ -41,6 +41,7 @@ const ALWAYS = ["agents-md", "repo-setup", "readme", "size-budget", "template-co
 // script get their row by hand. asPreview in tests/helpers.cjs copies skills/hub, to read named files: no row.
 const FOLDERS = {
   "channel": ["tests"], "git-env": ["tests"], "sync-ends": ["tests"], "test-changed": ["tests"],
+  "waits-end": ["skills/hub/scripts", "skills/hub/templates", "canary/skills/hub/scripts", "canary/skills/hub/templates"],
   "codex": ["skills/hub/references"], "findhub": ["skills/hub/references"], "worker-model": ["skills/hub/references"],
   "allow": ["skills/hub/references", "canary/skills/hub/references"],
   "canary": ["skills", "hooks", "canary", ".claude-plugin", "tools/canary"],
