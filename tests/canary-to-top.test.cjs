@@ -120,8 +120,8 @@ each("the button has its name in both locales, also when a redraw changes the la
 each("the button stands in the free margin or at the corner, under what floats, and still for who asked for less motion; the page keeps no room for it", file => {
   const css = cssOf(file), own = rule(css, "#toTop"), px = (body, prop) => Number(body.match(new RegExp(`(?:^|[ ;])${prop}: (\\d+)`))[1]);
   assert.match(own, /position: fixed;/);
-  assert.ok(own.includes(`right: max(16px, calc(50% - ${file === "dashboard.html" ? "668px" : "37.5rem - 68px"}));`), "beside the 1200 px of the content: 600, a gap of 20, and its own 48");
-  assert.deepStrictEqual([px(own, "width"), px(own, "height")], [48, 48]);
+  assert.ok(own.includes(file === "dashboard.html" ? "right: max(1rem, calc(50% - 41.75rem));" : "right: max(16px, calc(50% - 37.5rem - 68px));"), "beside the 1200 px of the content: 600, a gap of 20, and its own 48");
+  assert.match(own, file === "dashboard.html" ? /; width: 3rem; height: 3rem;/ : /; width: 48px; height: 48px;/);
   // It floats over the end of the page: the page ends where its last section ends, with no band left empty under it.
   assert.doesNotMatch(css, /main \{ padding-bottom:/);
   for (const over of [".mini", ".sb", ...(file === "walkthrough.html" ? ["#tip"] : [])]) assert.ok(px(own, "z-index") < px(rule(css, over), "z-index"), over);

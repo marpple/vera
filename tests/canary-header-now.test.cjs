@@ -102,10 +102,10 @@ test("with a worker limit the line ends with the occupied slots, one mark each u
 
 test("the line is as high as the one it stands in for, shortens before it wraps, and moves only for who did not ask for less", () => {
   const [css] = page("canary/skills/hub").split("<script>"), [still, motion] = css.split("@media (prefers-reduced-motion: no-preference) {");
-  assert.match(still, /\n\.hnow \{ margin-top: auto; border-top: 1px dashed var\(--perf\); padding-top: 13px; min-height: calc\(15px \* 1\.55 \+ 14px\);[^}]*white-space: nowrap; overflow: hidden; \}/);
-  assert.match(still, /\n\.next \{ margin-top: auto; border-top: 1px dashed var\(--perf\); padding-top: 13px;[^}]*font-size: 15px;/, "the 15px and the 13px + 1px that the height above repeats");
-  assert.match(still, /\.hnow \.w \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/);
-  assert.match(still, /@media \(max-width: 460px\) \{ \.hnow \.end, \.hnow \.w:not\(\.on\) \{ display: none; \} \}/);
+  assert.match(still, /\n\.hnow \{ margin-top: auto; border-top: 1px dashed var\(--perf\); padding-top: 13px; min-height: calc\(\.9375rem \* 1\.55 \+ 14px\);[^}]*white-space: nowrap; overflow: hidden; \}/);
+  assert.match(still, /\n\.next \{ margin-top: auto; border-top: 1px dashed var\(--perf\); padding-top: 13px;[^}]*font-size: \.9375rem;/, "the letters' size and the 13px + 1px that the height above repeats");
+  assert.match(still, /\.hnow \.w \{ flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; \}/);
+  assert.match(still, /@media \(max-width: 28\.75em\) \{ \.hnow \.end, \.hnow \.w:not\(\.on\) \{ display: none; \} \}/);
   assert.doesNotMatch(still, /\.hnow[^{}]*\{[^}]*animation/);
   assert.match(motion.split("\n}")[0], /\n  \.hnow \.dot:not\(\.rest\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) var\(--ever\); \}/);
 });

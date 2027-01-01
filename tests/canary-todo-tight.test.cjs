@@ -18,23 +18,23 @@ test("the page has the tight tickets in a sheet of its own, and Stable's page ha
 
 test("the sizes follow the width of the list itself, and an answer keeps a row of its own", () => {
   assert.match(sheet, /ol\.todo\.todo \{ container: todo \/ inline-size; \}/);
-  assert.match(sheet, /\.q \{ font-size: clamp\(14px, [^)]*cqi, 15\.5px\)/);
+  assert.match(sheet, /\.q \{ font-size: clamp\(\.875rem, [^)]*cqi, \.96875rem\)/);
   // Nothing lays the answers side by side: the list of answers keeps the page's own layout, a row each.
   assert.ok(!/\.opts \{[^}]*(display|flex|grid-template)/.test(sheet), "the sheet gives the answers no layout of its own");
 });
 
 test("the field for their own words is one line until they go into it or it holds words, and grows over a moment", () => {
-  assert.match(sheet, /form\.say textarea:not\(:focus\):placeholder-shown \{ height: 32px !important; min-height: 32px;/);
+  assert.match(sheet, /form\.say textarea:not\(:focus\):placeholder-shown \{ height: 2rem !important; min-height: 2rem;/);
   assert.match(sheet, /form\.say textarea \{ transition: height 200ms var\(--ease\), min-height 200ms var\(--ease\)/);
   assert.match(sheet, /@media \(prefers-reduced-motion: reduce\) \{ ol\.todo\.todo form\.say textarea \{ transition: none; \} \}/);
 });
 
 test("a wide list has the field beside the answers, and a narrow window a lower Send with room kept for it", () => {
-  const wide = sheet.match(/@container todo \(min-width: 900px\) \{([\s\S]*?)\n\}/)[1];
+  const wide = sheet.match(/@container todo \(min-width: 56\.25rem\) \{([\s\S]*?)\n\}/)[1];
   assert.match(wide, /> \.opts \{ grid-column: 1; order: 3; \}/);
   assert.match(wide, /> form\.say \{ grid-column: 2; order: 4; align-self: stretch; \}/);
   assert.match(wide, /:has\(\.opts > button\):has\(form\.say textarea\)/, "only a ticket with answers and a field");
-  const narrow = sheet.match(/@media \(max-width: 460px\) \{([\s\S]*?)\n\}/)[1];
-  assert.match(narrow, /li:has\(button\.send\) > \.request-body \{ padding-bottom: 44px; \}/);
-  assert.match(narrow, /button\.send \{ height: 36px; \}/);
+  const narrow = sheet.match(/@media \(max-width: 28\.75em\) \{([\s\S]*?)\n\}/)[1];
+  assert.match(narrow, /li:has\(button\.send\) > \.request-body \{ padding-bottom: calc\(2\.25rem \+ 8px\); \}/);
+  assert.match(narrow, /button\.send \{ height: 2\.25rem; \}/);
 });

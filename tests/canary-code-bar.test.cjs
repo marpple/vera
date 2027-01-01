@@ -42,7 +42,7 @@ test("the bar is a code of three rows of bars, on the ticket's edges and against
   for (const a of steps) for (const b of steps) if (a !== b) assert.strictEqual(gcd(a, b), 1, `${a} and ${b}`);
   assert.ok(steps.reduce((a, b) => a * b) >= 385, "no stretch of the code looks like the next");
   for (const r of rows) assert.ok(Number(r[1]) < Number(r[2]), "each row leaves room between its bars");
-  assert.strictEqual(rule(css, ".prog"), "position: relative; z-index: 1; height: 16px; background: #33352f; display: flex; mask: var(--bars);");
+  assert.strictEqual(rule(css, ".prog"), "position: relative; z-index: 1; height: 1rem; background: #33352f; display: flex; mask: var(--bars);");
   assert.strictEqual(rule(css, ".mprog"), "display: flex; height: 6px; background: #33352f; mask: var(--bars);");
   // The notch that ends the ticket's perforation is a circle half in the ticket and half under it: the bar lies over the lower half.
   assert.match(rule(css, ".ticket::before, .ticket::after"), /position: absolute; z-index: 1;.*border-radius: 50%; background: var\(--bg\);$/);
@@ -64,6 +64,6 @@ test("the page draws the bar as before: the share merged, then the share reached
 test("Stable's bar is the same code, with no slant", () => {
   const css = cssOf("skills/hub");
   assert.match(css, /^:root \{ --bars: .*; \}$/m);
-  assert.strictEqual(rule(css, ".prog"), "position: relative; z-index: 1; height: 16px; background: #33352f; display: flex; mask: var(--bars);");
+  assert.strictEqual(rule(css, ".prog"), "position: relative; z-index: 1; height: 1rem; background: #33352f; display: flex; mask: var(--bars);");
   assert.ok(css === cssOf(CANARY), "one style sheet for both");
 });

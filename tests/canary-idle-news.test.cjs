@@ -260,7 +260,7 @@ test("every story of a list stands under the card, each list in the same place a
   assert.doesNotMatch((await open({ state: state({ closed: true }), live: {}, news: NEWS })).box(), /class="nw/, "a run that is over");
   // The box is as high as four rows of the list that needs most, which the page measures after each drawing and keeps for the next.
   const css = file(CANARY, "dashboard.html");
-  assert.match(css, /\.nw-w \{ display: grid; border-top: 1px solid var\(--line\); \} \.nw-l \{ grid-area: 1 \/ 1; list-style: none; margin: 0; padding: 0; max-height: var\(--four, 188px\); overflow-y: auto; overscroll-behavior: contain; \} \.nw-l:not\(\.on\) \{ visibility: hidden; \}/);
+  assert.match(css, /\.nw-w \{ display: grid; border-top: 1px solid var\(--line\); \} \.nw-l \{ grid-area: 1 \/ 1; list-style: none; margin: 0; padding: 0; max-height: var\(--four, 11\.75rem\); overflow-y: auto; overscroll-behavior: contain; \} \.nw-l:not\(\.on\) \{ visibility: hidden; \}/);
   assert.match(css, /most = Math\.max\(most, \[\.\.\.l\.children\]\.slice\(0, 4\)\.reduce\(\(h, r\) => h \+ r\.getBoundingClientRect\(\)\.height, 0\) - \(l\.children\.length > 4 \? 1 : 0\)\);/);
   assert.match(css, /<div class="nw-w"\$\{readFour \? ` style="--four: \$\{readFour\}px"` : ""\}>/, "a new drawing starts as high as the last one was");
   assert.match(css, /if \(readTop\[l\.dataset\.list\]\) l\.scrollTop = readTop\[l\.dataset\.list\];/, "and each list where it was scrolled to");
@@ -284,8 +284,8 @@ test("a ranking's rows carry their rank and the newest a dot, with points and co
   assert.strictEqual(row(ko.box()), `<li><b class="nw-r">1</b><a class="nw-t" href="https://news.hada.io/topic?id=11" ${out} data-story="11" data-from="geeknews"><span>인기 11</span></a><span class="nw-m"><span class="nw-n"><span title="추천 6">§6</span><span title="댓글 3개">§3</span></span><time>25분 전</time></span>`);
   assert.strictEqual(row(ko.box(), 1), `<li><b class="nw-r">2</b><a class="nw-t" href="https://news.hada.io/topic?id=12" ${out} data-story="12" data-from="geeknews"><span>인기 12</span></a><span class="nw-m"><span class="nw-n"><span title="추천 0">§0</span></span><time>4일 전</time></span>`, "no comments: no mark for them");
   const css = file(CANARY, "dashboard.html");
-  assert.match(css, /\.nw-l li \{ position: relative; display: grid; grid-template-columns: 16px minmax\(0, 1fr\) auto;/, "a place of one width for the dot or the rank: the titles start where they did in the other list");
-  assert.match(css, /\.nw-m \{ display: grid; justify-items: end; align-content: center; gap: 2px; min-height: 29px;/, "and two lines of room at the end, so a row is as high in every list");
+  assert.match(css, /\.nw-l li \{ position: relative; display: grid; grid-template-columns: 1rem minmax\(0, 1fr\) auto;/, "a place of one width for the dot or the rank: the titles start where they did in the other list");
+  assert.match(css, /\.nw-m \{ display: grid; justify-items: end; align-content: center; gap: 2px; min-height: 1\.8125rem;/, "and two lines of room at the end, so a row is as high in every list");
   assert.match(css, /\.nw-t span \{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; \}/, "a title of more than two lines is cut");
   assert.match(css, /MIT License\. Copyright \(c\) 2023 Phosphor Icons\./, "the two marks are Phosphor's, with its notice");
 });

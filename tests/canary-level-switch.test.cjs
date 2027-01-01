@@ -436,7 +436,7 @@ test("the labels are in both locales, the two parts have a colour each, and the 
   assert.match(html, /const LV = \["very-low", "low", "medium", "high"\], LV_FROM = \[1, 2, 2, 3, 3, 3, 4\];/, "a row per label, in the order the hub takes them over");
   assert.match(html, /\.lv \{ position: relative; --me: var\(--bad\); --hub: var\(--check\); \}/);
   assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{ \.lv-dot, \.lv-note > i \{ animation: none; \} \}/);
-  assert.match(html, /\.lv-pop \{[^}]*left: -7px;[^}]*width: min\(420px, calc\(100vw - 24px\)\);/, "the table opens under the left edge of the button's frame, and fits a narrow pane");
+  assert.match(html, /\.lv-pop \{[^}]*left: -7px;[^}]*width: min\(26\.25rem, calc\(100vw - 24px\)\);/, "the table opens under the left edge of the button's frame, and fits a narrow pane");
   assert.match(html, /\.lv-band\.c-cur \{ z-index: 2; background: #ffffff0d; box-shadow: inset 0 0 0 2px var\(--text\); \}/, "a frame down the column of the level that holds");
   assert.match(html, /\.lv-h \{[^}]*padding: 10px 1px 8px;/, "and a level's name has the width of its column: with more at its sides \"medium\" broke at 360 px");
   assert.match(html, /\.lv-h\.c-cur \{ background: var\(--text\); color: var\(--on-solid\); \}/, "and its name on a light field");

@@ -278,13 +278,13 @@ index 7570f60..d649806 100644
    const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
 @@ -2896,7 +3090,7 @@ function fitIds() {
      b.style.fontSize = "";
-     if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
+     if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(letters(b) * b.clientWidth / b.scrollWidth * 16) / 16 + "rem";
    }
 -  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b, .tablewrap .pid, .plan dd b")) {
 +  for (const b of app.querySelectorAll("ol.todo .stub b, .td-nav b, .node .id b, .wn-id b, .tablewrap .pid, .plan dd b")) {
      Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
-     const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
-     if (size < full) b.style.fontSize = Math.max(12, size) + "px";
+     const full = letters(b), size = Math.floor(full * roomOf(b) / b.offsetWidth * 16) / 16;
+     if (size < full) b.style.fontSize = Math.max(least, size) + "rem";
 @@ -2911,7 +3105,7 @@ function placeMini() {
    if (top && mini) mini.classList.toggle("on", BAR = top.getBoundingClientRect().bottom <= 0);
  }
@@ -313,40 +313,40 @@ index 7570f60..d649806 100644
 +.fd-b { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; } .fd-b:focus-visible { outline: none; }
 +.rail-h:has(> .fd-b:is(:hover, :focus-visible)) { --rail-bg: #b8bab0; } .fd-b:focus-visible ~ h2, .fd-b:focus-visible ~ .rail-t h2 { outline: 3px solid var(--bg); outline-offset: -4px; }
 +.fd-b:is(:hover, :focus-visible) ~ :is(h2, .rail-t) { z-index: 4; } /* over what is sticky in the section, and under the bar */
-+.rail-h h2 { pointer-events: none; } @media (min-width: 461px) { .rail-h h2 { display: flex; flex-direction: column; } }
-+.fd-m { order: 1; position: relative; flex: none; align-self: center; width: 18px; height: 18px; margin-top: 7px; border-radius: 50%; writing-mode: horizontal-tb; opacity: .8; transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease); }
++.rail-h h2 { pointer-events: none; } @media (width > 28.75em) { .rail-h h2 { display: flex; flex-direction: column; } }
++.fd-m { order: 1; position: relative; flex: none; align-self: center; width: 1.125rem; height: 1.125rem; margin-top: 7px; border-radius: 50%; writing-mode: horizontal-tb; opacity: .8; transition: background-color var(--t1) var(--ease), color var(--t1) var(--ease); }
 +.fd-m::before { content: ""; position: absolute; top: 4px; left: 5.5px; width: 7px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform var(--t2) var(--ease); } .folded .fd-m::before { top: 5.5px; left: 4px; transform: rotate(-45deg); }
 +.fd-m::after { content: attr(data-tip); position: absolute; top: 50%; left: calc(100% + 7px); translate: 0 -50%; padding: 5px 9px 5px 14px; background: var(--text); clip-path: polygon(5px 0, 100% 0, 100% 100%, 5px 100%, 5px calc(50% + 5px), 0 50%, 5px calc(50% - 5px)); color: var(--bg);
-+  font: 700 13px/1.2 var(--sans); letter-spacing: 0; white-space: nowrap; opacity: 0; visibility: hidden; }
++  font: 700 .8125rem/1.2 var(--sans); letter-spacing: 0; white-space: nowrap; opacity: 0; visibility: hidden; }
 +.fd-b:is(:hover, :focus-visible) ~ * .fd-m { background: var(--bg); color: var(--clay); opacity: 1; &::after { opacity: 1; visibility: visible; transition: opacity 120ms 250ms, visibility 0s 250ms; } }
 +
 +/* Folded: the stub keeps its sign, its name, its number and its mark where they are, and ends under them. The line beside it is a grid of the same columns in every section. */
 +.sec > .sec-b, .fd-l { grid-area: 1 / 2; } .sec.folded:not(.folding) > .sec-b { display: none; }
 +.fd-l { display: grid; min-width: 0; padding: var(--cut) 0 var(--cut) var(--gap); } .sec:first-of-type > .fd-l { padding-top: 0; } .sec:last-of-type > .fd-l { padding-bottom: 0; } .folding > .fd-l { align-self: start; }
-+.fd-l > div { --fd: 124px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(14px, var(--f14, 14px)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
-+.fd-s { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { white-space: normal; color: var(--bad); }
++.fd-l > div { --fd: 7.75rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(.875rem, var(--f14, .875rem)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
++.fd-s { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { white-space: normal; color: var(--bad); } :root[data-large] .fd-s { white-space: normal; }
 +/* a chip: its name at the left end, its number at the right end in every one of them, and its ids or its bar before the number. Read out, the number comes right after the name. */
 +.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 7px; border: 1px solid var(--line); } .fd-c > :is(span, small) { min-width: 0; overflow-wrap: break-word; } .fit > .fd-c { white-space: nowrap; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
-+.fd-c b { color: var(--text); font: bold 17px/1 var(--display); letter-spacing: .01em; } .fd-c small { color: var(--text-3); font-size: min(13px, var(--f13, 13px)); }
++.fd-c b { color: var(--text); font: bold 1.0625rem/1 var(--display); letter-spacing: .01em; } .fd-c small { color: var(--text-3); font-size: min(.8125rem, var(--f13, .8125rem)); }
 +.fd-c.you { border-color: var(--bad); &, b { color: var(--bad); } } .fd-c.run { border-color: var(--clay); } .fd-c.done { &, b { color: var(--text-3); } }
 +.fd-p { display: inline-flex; gap: 1px; } .fd-p i { width: 5px; height: 9px; background: var(--line); } .fd-p .on { background: var(--clay); } .fd-p .now { background: var(--text); } .done > .fd-p .on { background: var(--text-3); }
 +.sec.folded > .rail-h { padding-bottom: 0; &::before, &::after, > i, h2::after { display: none; } } .sec.folded > .rail-h h2 { padding-bottom: 5px; } .sec.folded > .rail-h .fd-m { margin-top: 2px; } .folded > .rail-h .rail-t { padding-bottom: 0; }
-+@media (max-width: 460px) { .fd-l > div { padding: 8px 10px; } .fd-p i { width: 4px; } .sec.folded > .rail-h h2 { gap: 6px; font-size: 14px; } }
-+html[data-view="s"] { .fd-l > div { --fd: 100px; padding-inline: 12px; } .fd-p i { width: 4px; } }
++@media (max-width: 28.75em) { .fd-l > div { padding: 8px 10px; } .fd-p i { width: 4px; } .sec.folded > .rail-h h2 { gap: 6px; font-size: .875rem; } }
++html[data-view="s"] { .fd-l > div { --fd: 6.25rem; padding-inline: 12px; } .fd-p i { width: 4px; } }
 +
 +/* The list of the to-dos goes down the section with its name. A chip has the colour of its to-do's stub, which fills it for the one in view. */
-+.rail-t { position: sticky; z-index: 1; top: 60px; padding-bottom: 6px; background: var(--rail-bg); pointer-events: none; } .rail-t h2 { position: relative; top: 0; } .folded .td-nav { display: none; }
-+.td-nav { position: relative; display: grid; gap: 3px; max-height: calc(100vh - 220px); padding: 3px 5px; overflow-y: auto; scrollbar-width: none; pointer-events: auto; }
++.rail-t { position: sticky; z-index: 1; top: calc(3.625rem + 2px); padding-bottom: 6px; background: var(--rail-bg); pointer-events: none; } .rail-t h2 { position: relative; top: 0; } .folded .td-nav { display: none; }
++.td-nav { position: relative; display: grid; gap: 3px; max-height: calc(100vh - 13.75rem); padding: 3px 5px; overflow-y: auto; scrollbar-width: none; pointer-events: auto; }
 +/* longer than its room: it fades at the end where it goes on, and scrolling it does not go over to the page, which would move it back */
-+.td-nav:is([data-cut~="up"], [data-cut~="down"]) { --up: 0px; --down: 0px; scroll-padding-block: 30px; overscroll-behavior: contain; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
++.td-nav:is([data-cut~="up"], [data-cut~="down"]) { --up: 0px; --down: 0px; scroll-padding-block: 1.875rem; overscroll-behavior: contain; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
 +.td-nav[data-cut~="up"] { --up: 30px; } .td-nav[data-cut~="down"] { --down: 30px; }
-+.td-nav button { --k: var(--bad); display: grid; place-items: center; min-width: 0; min-height: 24px; padding: 3px 0 0; border: 0; border-radius: var(--r-ctl); background: var(--bg); color: var(--k); cursor: pointer; } .td-nav b { font: bold 15px/1 var(--display); white-space: nowrap; }
++.td-nav button { --k: var(--bad); display: grid; place-items: center; min-width: 0; min-height: 1.5rem; padding: 3px 0 0; border: 0; border-radius: var(--r-ctl); background: var(--bg); color: var(--k); cursor: pointer; } .td-nav b { font: bold .9375rem/1 var(--display); white-space: nowrap; }
 +.td-nav .tn-go { --k: var(--clay); } .td-nav :is(.tn-ask, .tn-ok) { --k: var(--check); } .td-nav .tn-do { --k: var(--text-3); } .td-nav .done { --k: var(--text-3); background: var(--idle-bg); text-decoration: line-through; }
 +.td-nav button:is(:hover, [aria-current]) { background: var(--k); color: var(--on-solid); } .td-nav [aria-current] { box-shadow: 0 0 0 2px var(--bg); } .td-nav button:focus-visible { outline: 2px solid var(--bg); outline-offset: 1px; }
-+@media (max-width: 460px) { .td-nav { padding: 3px 3px 3px 2px; } .td-nav b { font-size: 14px; } }
-+@media (min-width: 1320px) { html[data-view="s"] #app > .sec[data-col="1"]:not(.sec[data-col="1"] ~ .sec) > .fd-l { padding-top: 0; } }
++@media (max-width: 28.75em) { .td-nav { padding: 3px 3px 3px 2px; } .td-nav b { font-size: .875rem; } }
++@media (width >= 82.5em) { html[data-view="s"] #app > .sec[data-col="1"]:not(.sec[data-col="1"] ~ .sec) > .fd-l { padding-top: 0; } }
 +/* the longest name of a row in the panel */
-+#vw:lang(en) .vw-r { grid-template-columns: 56px minmax(0, 1fr); }
++#vw:lang(en) .vw-r { grid-template-columns: 3.5rem minmax(0, 1fr); } @media (max-width: 22em) { .td-nav { display: none; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; } .fd-c > small { grid-area: 2 / 1 / auto / -1; } #vw:nth-child(n) .vw-r { grid-template-columns: minmax(0, 1fr); } #vw .vw-r > div { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 +</style>
 +<style>
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens

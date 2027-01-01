@@ -127,7 +127,7 @@ both("the dashboard's header is one ticket, and a bar of one line takes over onc
   assert.match(page, /\.mini \.sync \{ flex: 0 1 auto; max-width: 45%; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; \}/);
   // The redraw gives the keyboard's focus back, to a button and to a link.
   // (the next test shows it)
-  assert.match(page, /html \{ scroll-padding-top: 72px; \}/);
+  assert.match(page, /html \{ scroll-padding-top: calc\(3\.625rem \+ 14px\); \}/);
   // Nothing in the ticket is cut with an ellipsis: a narrow side panel wraps it. The hub's mascot shortens the lines beside the stub
   // in place of wrapping them, so that the stub keeps its height: its two rules are its own (tests/canary-hub-bot.test.cjs), and the title still wraps.
   const css = page.split("\n").filter(line => /^\.(top|ticket|identity|pulse|about|pct|figs|next|prog)\b/.test(line) && !/^\.about \.(pulse:not\(:has\(\.pill\)\), \.about|next span)/.test(line)).join("\n");

@@ -259,7 +259,7 @@ index b9ecc4b..7570f60 100644
      // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
      setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
    } else {
-@@ -3792,6 +3843,206 @@ setInterval(tick, POLL_MS);
+@@ -3792,6 +3843,210 @@ setInterval(tick, POLL_MS);
  })();
  </script>
  <style>
@@ -269,19 +269,19 @@ index b9ecc4b..7570f60 100644
 +   "l" (Large, the first one) give each thing more room. What a view does stands under its own name on <html>, which also gives its rules the weight to
 +   hold against those above. In every view the page stops shrinking at 360px: a narrower window scrolls sideways. */
 +html { min-width: 360px; }
-+html:not([data-view="m"]) #vera-update .up-b { font-size: 13px; } /* the strip over the page is set smaller than any word of it */
-+.vw-b { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-block: -6px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text-2); cursor: pointer; }
++html:not([data-view="m"]) #vera-update .up-b { font-size: .8125rem; } /* the strip over the page is set smaller than any word of it */
++.vw-b { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; margin-block: -6px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text-2); cursor: pointer; }
 +.vw-b:is(:hover, [aria-expanded="true"]) { border-color: var(--clay); color: var(--clay); } .vw-b:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-+.vw-b svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .vw-g { flex: none; display: flex; align-items: center; gap: inherit; margin-left: auto; } @media (max-width: 460px) { .vw-g { gap: 5px; } }
-+#vw { position: absolute; z-index: 60; width: min(328px, calc(100vw - 16px)); padding: 10px 12px 11px; border: 1px solid var(--clay); border-radius: var(--r-ctl); background: var(--soft); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 13px/1.4 var(--sans); } #vw[hidden] { display: none; }
-+#vw:lang(en) { width: min(364px, calc(100vw - 16px)); }
-+#vw button { border: 0; background: none; color: var(--text-2); font: 600 13px/1.2 var(--sans); cursor: pointer; } #vw button:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--text); outline-offset: 2px; }
-+.vw-h { display: flex; align-items: center; justify-content: space-between; min-height: 20px; margin-bottom: 8px; } .vw-h b { font-weight: 800; }
++.vw-b svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; } .vw-g { flex: none; display: flex; align-items: center; gap: inherit; margin-left: auto; } @media (max-width: 28.75em) { .vw-g { gap: 5px; } }
++#vw { position: absolute; z-index: 60; width: min(20.5rem, calc(100vw - 16px)); padding: 10px 12px 11px; border: 1px solid var(--clay); border-radius: var(--r-ctl); background: var(--soft); box-shadow: 0 14px 34px #000b; color: var(--text); font: 400 .8125rem/1.4 var(--sans); } #vw[hidden] { display: none; }
++#vw:lang(en) { width: min(22.75rem, calc(100vw - 16px)); }
++#vw button { border: 0; background: none; color: var(--text-2); font: 600 .8125rem/1.2 var(--sans); cursor: pointer; } #vw button:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--text); outline-offset: 2px; }
++.vw-h { display: flex; align-items: center; justify-content: space-between; min-height: 1.25rem; margin-bottom: 8px; } .vw-h b { font-weight: 800; }
 +#vw .vw-h button { padding: 2px 0; color: var(--text-3); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; } #vw .vw-h button:hover { color: var(--clay); }
-+.vw-r { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 10px; } .vw-r + .vw-r { margin-top: 6px; } .vw-r > span { color: var(--text-2); font-weight: 600; }
-+.vw-r > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--line); } #vw .vw-r button { display: grid; place-items: center; gap: 5px; min-height: 28px; padding: 5px 2px; letter-spacing: -.02em; } #vw .vw-r button + button { border-left: 1px solid var(--line); }
++.vw-r { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); align-items: center; gap: 10px; } .vw-r + .vw-r { margin-top: 6px; } .vw-r > span { color: var(--text-2); font-weight: 600; }
++.vw-r > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--line); } #vw .vw-r button { display: grid; place-items: center; gap: 5px; min-height: 1.75rem; padding: 5px 2px; letter-spacing: -.02em; } #vw .vw-r button + button { border-left: 1px solid var(--line); }
 +#vw .vw-r button:enabled:hover { background: #ffffff10; color: var(--text); } #vw .vw-r button[aria-pressed="true"] { background: var(--clay); color: var(--on-solid); } #vw .vw-r button:disabled:not([aria-pressed="true"]) { color: var(--text-3); cursor: default; }
-+.vw-r svg { width: 40px; height: 26px; fill: currentColor; } .vw-r rect + rect { opacity: .5; } .vw-r [aria-pressed="true"] rect + rect { opacity: 1; }
++.vw-r svg { width: 2.5rem; height: 1.625rem; fill: currentColor; } .vw-r rect + rect { opacity: .5; } .vw-r [aria-pressed="true"] rect + rect { opacity: 1; }
 +#vw p { min-height: calc(2.8em + 8px); margin: 9px 0 0; padding-top: 7px; border-top: 1px dashed var(--perf); color: var(--text-3); }
 +
 +/* How much moves. "high" is the page as it is, "mid" leaves only what is the developer's turn (their to-dos, and the marks of what waits for them) and
@@ -292,7 +292,7 @@ index b9ecc4b..7570f60 100644
 +html[data-motion="off"] { scroll-behavior: auto; *, *::before, *::after { animation: none !important; transition: none !important; } }
 +
 +/* The size of the words. The page writes most of them in four sizes, 13 to 17px, and each view has its own for these. */
-+html[data-view="s"] { --f13: 12px; --f14: 13px; --f15: 14px; --f17: 14px; } html[data-view="r"] { --f13: 14px; --f14: 14px; --f15: 15px; --f17: 17px; } html[data-view="l"] { --f13: 14px; --f14: 15px; --f15: 16px; --f17: 18px; }
++html[data-view="s"] { --f13: .75rem; --f14: .8125rem; --f15: .875rem; --f17: .875rem; } html[data-view="r"] { --f13: .875rem; --f14: .875rem; --f15: .9375rem; --f17: 1.0625rem; } html[data-view="l"] { --f13: .875rem; --f14: .9375rem; --f15: 1rem; --f17: 1.125rem; }
 +html:not([data-view="m"]) {
 +  main .pill, .figs span, .sync, .next b, .top .docs, .facts, .hnow .k, .hnow .end, .hnow .w.on small, .mini .name small, ol.todo .stub small, ol.todo .tag, .bk-l .tag, .wn-age, .now .age, .plan time, .hb-slots small, .sum small, .sm-b, .node > .st, .sr-p, .sr-l .pill.pill,
 +  .node .id .sess:disabled::after, .node .t .sess[data-fail]::after, .opens[data-fail]::after, .rail i > span, .tablewrap, .tablewrap thead th + th, li.logrow time, .rn-s, .nw-m, .nw-n, .nw-f, .nw-f button, .nw-h button i,
@@ -304,8 +304,8 @@ index b9ecc4b..7570f60 100644
 +  /* the talk of a to-do and the words of the links keep to their column */
 +  :is(ol.todo .stub, .node) .links > * { font-size: var(--f13); letter-spacing: -.05em; }
 +}
-+@media (min-width: 461px) { html:not([data-view="m"]) .rail-h h2 { font-size: var(--f13); } }
-+@media (max-width: 900px) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: 13px; letter-spacing: -.07em; white-space: nowrap; } html:is([data-view="r"], [data-view="l"]):lang(en) .node.node .links > * { letter-spacing: -.04em; } }
++@media (width > 28.75em) { html:not([data-view="m"]) .rail-h h2 { font-size: var(--f13); } }
++@media (max-width: 56.25em) { html:is([data-view="r"], [data-view="l"]) :is(ol.todo .stub, .node) .links > * { font-size: .8125rem; letter-spacing: -.07em; white-space: nowrap; } html:is([data-view="r"], [data-view="l"]):lang(en) .node.node .links > * { letter-spacing: -.04em; } }
 +
 +/* What the three have in common. The stages stand in a row, and the way of the work runs along the width: the rows of a station are those of the track,
 +   so the counts, the names and the ids of all of them stand on one line each. */
@@ -325,135 +325,139 @@ index b9ecc4b..7570f60 100644
 +/* Where a step is narrower than the longest word under it, they stand in rows of four or fewer, without the line. */
 +@container steps (max-width: 36em) { html:not([data-view="m"]) { .track { --step: 5.2em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
 +@container steps (max-width: 62em) { html:not([data-view="m"]) { .track:lang(en) { --step: 7.5em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage:lang(en) { grid-area: auto / auto / span 4; } .beam:lang(en), .track:lang(en)::before { display: none; } } }
++/* Up to this window the numbers under the steps have no room in one row, also where the names over them would fit. */
++@media (max-width: 37.5em) { html:not([data-view="m"]) { .track { --step: 5.2em; grid-template-columns: repeat(auto-fit, minmax(max(var(--step), 22%), 1fr)); row-gap: 18px; } .stage { grid-area: auto / auto / span 4; } .beam, .track::before { display: none; } } }
 +/* On a phone the header gives what runs now and what comes next a line each, and its buttons a line under that of the sync. A column of the checkpoints is
 +   narrower there than the longest word over it, and the name of the last checkpoint would reach past the page. */
-+@media (max-width: 460px) {
++@media (max-width: 28.75em) {
 +  html:not([data-view="m"]) { .about .pulse.pulse:not(:has(.pill)), .about .hnow { flex-wrap: wrap; } .about .hnow { gap: 2px 7px; } .rail i:last-child > span { left: 0; } }
 +  html:is([data-view="r"], [data-view="l"]) .hnow .arr { flex-basis: 100%; height: 0; }
 +}
-+@media (max-width: 400px) { html:not([data-view="m"]) .hnow .arr { flex-basis: 100%; height: 0; } }
++@media (max-width: 25em) { html:not([data-view="m"]) .hnow .arr { flex-basis: 100%; height: 0; } }
 +/* How far an item is and what comes next, in words, beside its line of checkpoints. */
-+.vw-step { color: var(--text-2); font: 600 14px/1.4 var(--sans); } .vw-step b { margin-right: 6px; color: var(--s); font: bold 20px/1 var(--display); } .k-wait .vw-step b { color: var(--text-2); } .vw-step i { color: var(--text-3); font-style: normal; font-size: .72em; }
++.vw-step { color: var(--text-2); font: 600 .875rem/1.4 var(--sans); } .vw-step b { margin-right: 6px; color: var(--s); font: bold 1.25rem/1 var(--display); } .k-wait .vw-step b { color: var(--text-2); } .vw-step i { color: var(--text-3); font-style: normal; font-size: .72em; }
 +
 +/* ---- Roomy: the page's own arrangement with more room. The question takes the width of the card with what waits for it right under it, each choice is a
 +   button of its own, and the field stands beside them, two choices high. */
 +html[data-view="r"] {
 +  --cut: 12px; --gap: 4px; --pad: 20px; ol.todo { --pad: 22px; }
-+  .top .about { padding: 15px 20px; } .top .about .identity { font-size: 27px; }
++  .top .about { padding: 15px 20px; } .top .about .identity { font-size: 1.6875rem; }
 +  ol.todo { gap: 8px; } ol.todo.todo .stub { padding-top: 17px; }
 +  ol.todo.todo > li > .request-body {
 +    gap: 12px 16px; padding: 16px var(--pad) 18px;
-+    > * { order: 5; } > .q { order: 1; max-width: 46em; font-size: 18px; line-height: 1.45; text-wrap: pretty; } > .how { order: 2; margin-top: -6px; } > .opts { order: 3; margin-top: 8px; } > form.say { order: 4; margin-top: 8px; }
++    > * { order: 5; } > .q { order: 1; max-width: 46em; font-size: 1.125rem; line-height: 1.45; text-wrap: pretty; } > .how { order: 2; margin-top: -6px; } > .opts { order: 3; margin-top: 8px; } > form.say { order: 4; margin-top: 8px; }
 +  }
 +  ol.todo.todo > li:has(button.send) > .request-body { padding-right: calc(var(--send) + var(--pad)); }
 +  ol.todo.todo .opts:has(button) { gap: 6px; overflow: visible; border: 0; background: none; }
-+  ol.todo.todo > li .opts > button.opt { min-height: 42px; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); font-size: 15px; &:hover { border-color: var(--text-3); } &::before { width: 21px; height: 21px; } }
-+  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 42px; padding: 10px 14px 8px; font-size: 15px; &:not(:focus):placeholder-shown { height: 42px !important; } }
-+  @container vw-todo (min-width: 900px) {
-+    ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body { grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr); align-items: start; > * { grid-column: 1 / -1; } > .opts { grid-column: 1; } > form.say { grid-column: 2; } > form.say textarea { min-height: 90px; } }
++  ol.todo.todo > li .opts > button.opt { min-height: 2.625rem; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); font-size: .9375rem; &:hover { border-color: var(--text-3); } &::before { width: 1.3125rem; height: 1.3125rem; } }
++  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 2.625rem; padding: 10px 14px 8px; font-size: .9375rem; &:not(:focus):placeholder-shown { height: 2.625rem !important; } }
++  @container vw-todo (min-width: 56.25rem) {
++    ol.todo.todo > li:has(.opts > button):has(form.say textarea) > .request-body { grid-template-columns: minmax(0, 3fr) minmax(15rem, 2fr); align-items: start; > * { grid-column: 1 / -1; } > .opts { grid-column: 1; } > form.say { grid-column: 2; } > form.say textarea { min-height: 5.625rem; } }
 +  }
-+  button.send svg { width: 24px; height: 24px; }
-+  .sum .tk-body { padding: 20px 24px; } .sum p { line-height: 1.55; } .sum .lead { font-size: 19px; }
-+  .track { margin-top: 6px; padding: 19px 12px 17px; } .stage { gap: 11px 0; } .stage .n { font-size: 30px; } .stage .lbl { gap: 6px; } .stage .what { gap: 8px 0; }
-+  .wn-row { grid-template-columns: var(--col) minmax(0, 1fr); } .wn-main { padding: 14px 18px; } .wn-text { gap: 3px 12px; font-size: 16px; }
++  button.send svg { width: 1.5rem; height: 1.5rem; }
++  .sum .tk-body { padding: 20px 24px; } .sum p { line-height: 1.55; } .sum .lead { font-size: 1.1875rem; }
++  .track { margin-top: 6px; padding: 19px 12px 17px; } .stage { gap: 11px 0; } .stage .n { font-size: 1.875rem; } .stage .lbl { gap: 6px; } .stage .what { gap: 8px 0; }
++  .wn-row { grid-template-columns: var(--col) minmax(0, 1fr); } .wn-main { padding: 14px 18px; } .wn-text { gap: 3px 12px; font-size: 1rem; }
 +  .lane + .lane { margin-top: 12px; } .lane-t { padding: 12px 18px; } .flow { gap: 6px; } .sm-b { padding: 5px 12px; }
-+  .node .hd { padding-top: 18px; } .node .bd { padding: 16px 22px 13px; } .node .foot { margin: 0 22px 14px; } .node .t { font-size: 18px; } .node .sofar { line-height: 1.55; }
-+  .node .rail { display: inline-flex; width: min(220px, 100% - 18px); margin-right: 18px; vertical-align: middle; } .vw-step { display: inline-block; vertical-align: middle; }
-+  .sr { padding: 10px 18px 12px 14px; } .tablewrap tbody :is(th, td) { height: 43px; } .tablewrap thead th { padding-top: 13px; }
++  .node .hd { padding-top: 18px; } .node .bd { padding: 16px 22px 13px; } .node .foot { margin: 0 22px 14px; } .node .t { font-size: 1.125rem; } .node .sofar { line-height: 1.55; }
++  .node .rail { display: inline-flex; width: min(13.75rem, 100% - 1.125rem); margin-right: 18px; vertical-align: middle; } .vw-step { display: inline-block; vertical-align: middle; }
++  .sr { padding: 10px 18px 12px 14px; } .tablewrap tbody :is(th, td) { height: 2.6875rem; } .tablewrap thead th { padding-top: 13px; }
 +}
-+@media (min-width: 461px) { html[data-view="r"] .sec { --rail: 64px; } } @media (min-width: 901px) { html[data-view="r"] { --col: 78px; --send: 88px; } }
-+@media (max-width: 600px) { html[data-view="r"] { --col: 64px; ol.todo { --pad: 14px; } ol.todo.todo > li > .request-body { padding-block: 13px 15px; } } }
++@media (width > 28.75em) { html[data-view="r"] .sec { --rail: 4rem; } } @media (width > 56.25em) { html[data-view="r"] { --col: 4.875rem; --send: 5.5rem; } }
++@media (max-width: 37.5em) { html[data-view="r"] { --col: 4rem; ol.todo { --pad: 14px; } ol.todo.todo > li > .request-body { padding-block: 13px 15px; } } }
 +
 +/* ---- Large: one thing after the other, large enough to read and to hit. A to-do is its question at reading size, each choice a large button beside the
 +   others, the field under them, and Send down the whole right edge. */
 +html[data-view="l"] {
-+  --cut: 16px; --gap: 4px; --pad: 21px; --col: 84px; ol.todo { --pad: 26px; }
-+  :is(main, .mini > .line, .mini > div, #vs, #vc) { max-width: 1280px; }
-+  .ticket .figs { padding: 28px 20px 14px; } .figs span b { font-size: 22px; } .top .about { padding: 18px 24px; } .top .about .identity { margin-bottom: 20px; font-size: 30px; } .facts { margin-bottom: 20px; }
++  --cut: 16px; --gap: 4px; --pad: 21px; --col: 5.25rem; ol.todo { --pad: 26px; }
++  :is(main, .mini > .line, .mini > div, #vs, #vc) { max-width: 80rem; }
++  .ticket .figs { padding: 28px 20px 14px; } .figs span b { font-size: 1.375rem; } .top .about { padding: 18px 24px; } .top .about .identity { margin-bottom: 20px; font-size: 1.875rem; } .facts { margin-bottom: 20px; }
 +  ol.todo { gap: 12px; } ol.todo.todo .stub { padding-top: 22px; }
 +  ol.todo.todo > li > .request-body {
 +    gap: 16px; padding: 22px var(--pad) 24px;
-+    > * { order: 5; } > .q { order: 1; max-width: 44em; font-size: 20px; line-height: 1.45; text-wrap: pretty; } > .how { order: 2; margin-top: -10px; line-height: 1.5; } > .opts { order: 3; margin-top: 8px; } > form.say { order: 4; margin-top: 8px; }
++    > * { order: 5; } > .q { order: 1; max-width: 44em; font-size: 1.25rem; line-height: 1.45; text-wrap: pretty; } > .how { order: 2; margin-top: -10px; line-height: 1.5; } > .opts { order: 3; margin-top: 8px; } > form.say { order: 4; margin-top: 8px; }
 +  }
 +  ol.todo.todo > li:has(button.send) > .request-body { padding-right: calc(var(--send) + var(--pad)); }
-+  ol.todo.todo .opts:has(button) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; overflow: visible; border: 0; background: none; }
-+  ol.todo.todo > li.tn-ask .opts:has(button) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
-+  ol.todo.todo > li .opts > button.opt { min-height: 52px; gap: 12px; padding: 11px 14px; border: 1px solid var(--line); font-size: 16px; &:hover { border-color: var(--text-3); } &::before { width: 24px; height: 24px; } }
++  ol.todo.todo .opts:has(button) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.875rem), 1fr)); gap: 8px; overflow: visible; border: 0; background: none; }
++  ol.todo.todo > li.tn-ask .opts:has(button) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20.625rem), 1fr)); }
++  ol.todo.todo > li .opts > button.opt { min-height: 3.25rem; gap: 12px; padding: 11px 14px; border: 1px solid var(--line); font-size: 1rem; &:hover { border-color: var(--text-3); } &::before { width: 1.5rem; height: 1.5rem; } }
 +  /* the way out of a question is none of its answers: it never stands alone in half a row */
-+  ol.todo.todo > li.tn-ask .opts > button.opt.unsure:nth-child(odd) { grid-column: 1 / -1; min-height: 44px; }
-+  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 52px; padding: 14px 16px 10px; &:not(:focus):placeholder-shown { height: 52px !important; } }
-+  @container vw-todo (max-width: 760px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { display: flex; flex-wrap: wrap; > button.opt { flex: 1 1 calc(50% - 4px); max-width: 100%; overflow-wrap: break-word; } > button.opt.unsure { flex-basis: 100%; } } }
-+  @container vw-todo (max-width: 420px) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) > button.opt { flex-basis: 100%; } }
-+  button.send svg { width: 26px; height: 26px; }
-+  .sum .tk-stub { gap: 8px; padding-block: 16px; } .sum .tk-body { gap: 17px; padding: 24px 28px; } .sum p { padding-left: 17px; line-height: 1.6; } .sum .lead { font-size: 20px; }
-+  .track { margin-top: 10px; padding: 24px 14px 22px; } .stage { gap: 14px 0; } .stage .n { font-size: 34px; } .stage .lbl { gap: 8px; } .stage .what { gap: 8px 0; } .stage .ids { gap: 6px; } .chip { padding: 7px 11px 2px; font-size: 18px; }
-+  .wn { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 10px; } .wn-h { grid-column: 1 / -1; margin: 0; padding: 8px 14px 7px; }
++  ol.todo.todo > li.tn-ask .opts > button.opt.unsure:nth-child(odd) { grid-column: 1 / -1; min-height: 2.75rem; }
++  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 3.25rem; padding: 14px 16px 10px; &:not(:focus):placeholder-shown { height: 3.25rem !important; } }
++  @container vw-todo (max-width: 47.5rem) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) { display: flex; flex-wrap: wrap; > button.opt { flex: 1 1 calc(50% - 4px); max-width: 100%; overflow-wrap: break-word; } > button.opt.unsure { flex-basis: 100%; } } }
++  @container vw-todo (max-width: 26.25rem) { ol.todo.todo > li:not(.tn-ask) .opts:has(button) > button.opt { flex-basis: 100%; } }
++  button.send svg { width: 1.625rem; height: 1.625rem; }
++  .sum .tk-stub { gap: 8px; padding-block: 16px; } .sum .tk-body { gap: 17px; padding: 24px 28px; } .sum p { padding-left: 17px; line-height: 1.6; } .sum .lead { font-size: 1.25rem; }
++  .track { margin-top: 10px; padding: 24px 14px 22px; } .stage { gap: 14px 0; } .stage .n { font-size: 2.125rem; } .stage .lbl { gap: 8px; } .stage .what { gap: 8px 0; } .stage .ids { gap: 6px; } .chip { padding: 7px 11px 2px; font-size: 1.125rem; }
++  .wn { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 27.5rem), 1fr)); gap: 10px; } .wn-h { grid-column: 1 / -1; margin: 0; padding: 8px 14px 7px; }
 +  .wn-row { grid-template-columns: var(--col) minmax(0, 1fr); } .wn-row + .wn-row { margin-top: 0; } .wn-main { align-items: flex-start; padding: 16px 20px; } .wn-text { gap: 4px 12px; }
 +  .lane-h { padding-left: 14px; } .lane + .lane { margin-top: 18px; } .lane-t { padding: 13px 20px; } .flow { gap: 10px; } .sm-b { padding: 6px 13px; }
-+  .node .hd { padding-top: 20px; } .node .bd { padding: 20px 26px 16px; } .node .foot { margin: 0 26px 18px; } .node .t { font-size: 19px; } .node .sofar { line-height: 1.6; }
-+  .sr { padding: 11px 20px 13px 15px; } .sr-t b { font-size: 22px; } .tablewrap tbody :is(th, td) { height: 48px; } .tablewrap thead th { padding: 14px 2px 11px; }
++  .node .hd { padding-top: 20px; } .node .bd { padding: 20px 26px 16px; } .node .foot { margin: 0 26px 18px; } .node .t { font-size: 1.1875rem; } .node .sofar { line-height: 1.6; }
++  .sr { padding: 11px 20px 13px 15px; } .sr-t b { font-size: 1.375rem; } .tablewrap tbody :is(th, td) { height: 3rem; } .tablewrap thead th { padding: 14px 2px 11px; }
 +  li.logrow :is(time, span), ul.decs .db { padding-block: 18px; }
 +}
-+@media (min-width: 461px) { html[data-view="l"] .sec { --rail: 70px; } } @media (min-width: 901px) { html[data-view="l"] { --send: 108px; } }
++@media (width > 28.75em) { html[data-view="l"] .sec { --rail: 4.375rem; } } @media (width > 56.25em) { html[data-view="l"] { --send: 6.75rem; } }
 +/* a card of the work flow: what it is at the left; at the right, past a perforation, how far it is and what holds it */
-+@media (min-width: 900px) {
-+  html[data-view="l"] .node .bd { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-rows: auto auto auto 1fr; column-gap: 44px;
-+    &::after { content: ""; position: absolute; top: 44px; bottom: 14px; right: 318px; border-left: 1px dashed var(--perf); }
++@media (width >= 56.25em) {
++  html[data-view="l"] .node .bd { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 16.875rem; grid-template-rows: auto auto auto 1fr; column-gap: 44px;
++    &::after { content: ""; position: absolute; top: 2.75rem; bottom: .875rem; right: 19.875rem; border-left: 1px dashed var(--perf); }
 +    > * { grid-column: 1; } > .t { padding-right: 0; } > .rail { grid-area: 2 / 2; max-width: none; margin: 10px 0 12px; } > .vw-step { grid-area: 3 / 2; } > .pills { grid-area: 4 / 2; align-self: start; } > .sofar { grid-area: 2 / 1 / span 2; margin-top: 8px; } > .now { grid-area: 4 / 1; margin-top: 10px; }
 +  }
 +}
-+@media (max-width: 600px) { html[data-view="l"] { --col: 70px; ol.todo { --pad: 14px; } ol.todo.todo > li > .request-body { padding-block: 16px 18px; } } }
++@media (max-width: 37.5em) { html[data-view="l"] { --col: 4.375rem; ol.todo { --pad: 14px; } ol.todo.todo > li > .request-body { padding-block: 16px 18px; } } }
 +/* narrow: Send lies along the foot of the ticket, and the mark of the hub's choice under its words */
-+@media (max-width: 460px) {
-+  html[data-view="r"] { --col: 56px; --box: 31px; } html[data-view="l"] { --col: 58px; --box: 36px; }
-+  html[data-view="r"] ol.todo.todo { > li:has(button.send) > .request-body { padding: 13px var(--pad) 56px; } button.send { height: 42px; } } html[data-view="l"] ol.todo.todo { > li:has(button.send) > .request-body { padding: 16px var(--pad) 62px; } button.send { height: 46px; } }
-+  html:is([data-view="r"], [data-view="l"]) ol.todo.todo > li .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 5px; > span { flex: 1 1 calc(100% - 44px); } > .tag { margin-left: calc(var(--box) + 2px); } }
++@media (max-width: 28.75em) {
++  html[data-view="r"] { --col: 3.5rem; --box: calc(1.3125rem + 10px); } html[data-view="l"] { --col: 3.625rem; --box: calc(1.5rem + 12px); }
++  html[data-view="r"] ol.todo.todo { > li:has(button.send) > .request-body { padding: 13px var(--pad) calc(2.625rem + 14px); } button.send { height: 2.625rem; } } html[data-view="l"] ol.todo.todo { > li:has(button.send) > .request-body { padding: 16px var(--pad) calc(2.875rem + 16px); } button.send { height: 2.875rem; } }
++  html:is([data-view="r"], [data-view="l"]) ol.todo.todo > li .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 5px; > span { flex: 1 1 calc(100% - 2.75rem); } > .tag { margin-left: calc(var(--box) + 2px); } }
 +}
++@media (max-width: 22em) { html:is([data-view="r"], [data-view="l"]) { --box: -2px; } } /* some twenty letters a line: the mark starts under the letter */
 +
 +/* ---- At a glance: the most on one screen. The header is two lines, and whatever can be a line is one. */
 +html[data-view="s"] {
-+  --col: 60px; --pad: 12px;
-+  :is(main, .mini > .line, .mini > div, #vs, #vc) { max-width: 1760px; } .sec { --rail: 56px; }
-+  .top .ticket { --stub: 212px; } .ticket .figs { flex-direction: row; align-items: center; gap: 14px; min-height: 0; padding: 12px 12px 10px; > div { flex: 1; min-width: 0; } span { margin-top: 3px; padding-top: 3px; } } .ticket .figs .pct { margin: 0; padding: 0; font-size: 60px; }
-+  .top .about { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(62%); align-items: center; gap: 6px 18px; padding: 10px 14px; > * { margin: 0; } > .identity { order: 1; font-size: 21px; b { display: inline; margin-right: 10px; } } > .pulse { order: 2; gap: 8px; } > .facts { order: 3; } > :is(.next, .hnow) { order: 4; min-height: 0; padding: 0; border: 0; } > .ended { order: 5; grid-column: 1 / -1; } }
++  --col: 3.75rem; --pad: 12px;
++  :is(main, .mini > .line, .mini > div, #vs, #vc) { max-width: 110rem; } .sec { --rail: 3.5rem; }
++  .top .ticket { --stub: 13.25rem; } .ticket .figs { flex-direction: row; align-items: center; gap: 14px; min-height: 0; padding: 12px 12px 10px; > div { flex: 1; min-width: 0; } span { margin-top: 3px; padding-top: 3px; } } .ticket .figs .pct { margin: 0; padding: 0; font-size: 3.75rem; }
++  .top .about { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(62%); align-items: center; gap: 6px 18px; padding: 10px 14px; > * { margin: 0; } > .identity { order: 1; font-size: 1.3125rem; b { display: inline; margin-right: 10px; } } > .pulse { order: 2; gap: 8px; } > .facts { order: 3; } > :is(.next, .hnow) { order: 4; min-height: 0; padding: 0; border: 0; } > .ended { order: 5; grid-column: 1 / -1; } }
++  .about .pulse:not(:has(.pill)) .sync.sync { flex-wrap: wrap; > * { white-space: normal; } } /* beside the title it has less room: what does not fit takes a second line */
 +  .top .pulse .docs { padding: 5px 7px; } .next b { padding-inline: 6px; } .bk-lead { padding: 7px 10px; } .bk button { padding: 5px 12px; }
 +  /* A to-do is two lines: what it is and what waits for it, then its choices in a row, with the field on what is left of that row. Its stub holds the id over its links. */
-+  ol.todo { --send: 52px; gap: 3px; align-content: start; } ol.todo.todo .stub { padding: 8px 3px 7px; }
-+  ol.todo .stub:has(.links) small { display: none; } ol.todo .stub small:has(.si) { --si: 18px; margin-top: 5px; } ol.todo .stub .links { gap: 3px; margin: 6px 1px 0; padding: 0; border: 0; > * { padding: 3px 0; } }
++  ol.todo { --send: 3.25rem; gap: 3px; align-content: start; } ol.todo.todo .stub { padding: 8px 3px 7px; }
++  ol.todo .stub:has(.links) small { display: none; } ol.todo .stub small:has(.si) { --si: 1.125rem; margin-top: 5px; } ol.todo .stub .links { gap: 3px; margin: 6px 1px 0; padding: 0; border: 0; > * { padding: 3px 0; } }
 +  ol.todo.todo > li > .request-body {
 +    display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 6px 10px; padding: 8px var(--pad);
 +    &::before { content: ""; order: 3; flex: 0 0 100%; margin-top: -6px; } > * { order: 6; flex: 1 1 100%; }
-+    > .q { order: 1; flex: 0 1 auto; align-self: baseline; max-width: 100%; font-size: 15px; line-height: 1.35; } > .how { order: 2; flex: 1 1 auto; align-self: baseline; margin-left: 4px; font-size: 12px; }
-+    > .opts:has(button) { order: 4; flex: 0 1 auto; display: flex; gap: 4px; margin-top: 5px; overflow: visible; border: 0; background: none; } > form.say { order: 5; flex: 1 1 220px; margin-top: 5px; }
++    > .q { order: 1; flex: 0 1 auto; align-self: baseline; max-width: 100%; font-size: .9375rem; line-height: 1.35; } > .how { order: 2; flex: 1 1 auto; align-self: baseline; margin-left: 4px; font-size: .75rem; }
++    > .opts:has(button) { order: 4; flex: 0 1 auto; display: flex; gap: 4px; margin-top: 5px; overflow: visible; border: 0; background: none; } > form.say { order: 5; flex: 1 1 13.75rem; margin-top: 5px; }
 +    &:not(:has(form.say)) > :is(.q, .how) { flex-basis: 100%; margin-left: 0; }
 +  }
 +  ol.todo.todo > li:has(button.send) > .request-body { padding-right: calc(var(--send) + var(--pad)); }
 +  ol.todo.todo > li .opts > button.opt { gap: 6px; padding: 4px 9px 4px 6px; border: 1px solid var(--line); &:hover { border-color: var(--text-3); } > .tag { margin: 0; padding: 1px 5px; } }
-+  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 30px; padding: 4px 9px; &:not(:focus):placeholder-shown { height: 30px !important; } }
-+  button.send { .face { gap: 4px; } .face > span { writing-mode: horizontal-tb; letter-spacing: 0; font-size: 13px; } svg { width: 18px; height: 18px; } } button.send:enabled kbd { display: none; }
-+  .sum .tk-stub { gap: 10px; padding-block: 8px; svg { display: none; } } .sum small { padding-top: 8px; } .sum .tk-body { gap: 10px; padding: 9px 14px; } .sum p { padding: 1px 0 1px 10px; font-size: 13px; line-height: 1.45; } .sum .lead { font-size: 14px; }
-+  .track { padding: 11px 6px 10px; } .stage { gap: 6px 0; padding: 0 1px; } .stage .what { gap: 5px 0; } .stage .lbl { font-size: 12px; line-height: 1.25; svg { display: none; } } .stage .ids { gap: 3px; } .chip { padding: 6px 6px 3px; font-size: 15px; }
-+  .wn-h { gap: 6px; padding: 5px 8px 4px; } .wn-row { grid-template-columns: var(--col) minmax(0, 1fr); container-type: inline-size; } .wn-id { min-height: 34px; padding: 3px 2px 0; } .wn-id b { font-size: 21px; }
-+  .wn-main { flex-wrap: nowrap; gap: 2px 14px; padding: 5px 12px; } .wn-age { flex: none; } .wn-text { gap: 0 8px; font-size: 13.5px; line-height: 1.35; } .wn-what + .wn-say { font-size: 12px; }
-+  @container (min-width: 860px) { .wn-text { grid-template-columns: auto minmax(0, 1fr) fit-content(44%); align-items: center; .wn-dot { margin: 0; } } .wn-what, .wn-say { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .wn-say { grid-column: 3; } }
-+  .tablewrap thead th { padding: 6px 2px 5px; } .tablewrap tbody :is(th, td) { height: 28px; } ul.items li.logrow { font-size: 13px; } li.logrow time { padding: 5px 4px; } li.logrow span { padding: 5px 12px; } .fold { padding: 7px 10px; }
++  ol.todo.todo > li:nth-child(n) form.say textarea { min-height: 1.875rem; padding: 4px 9px; &:not(:focus):placeholder-shown { height: 1.875rem !important; } }
++  button.send { .face { gap: 4px; } .face > span { writing-mode: horizontal-tb; letter-spacing: 0; font-size: .8125rem; } svg { width: 1.125rem; height: 1.125rem; } } button.send:enabled kbd { display: none; }
++  .sum .tk-stub { gap: 10px; padding-block: 8px; svg { display: none; } } .sum small { padding-top: 8px; } .sum .tk-body { gap: 10px; padding: 9px 14px; } .sum p { padding: 1px 0 1px 10px; font-size: .8125rem; line-height: 1.45; } .sum .lead { font-size: .875rem; }
++  .track { padding: 11px 6px 10px; } .stage { gap: 6px 0; padding: 0 1px; } .stage .what { gap: 5px 0; } .stage .lbl { font-size: .75rem; line-height: 1.25; svg { display: none; } } .stage .ids { gap: 3px; } .chip { padding: 6px 6px 3px; font-size: .9375rem; }
++  .wn-h { gap: 6px; padding: 5px 8px 4px; } .wn-row { grid-template-columns: var(--col) minmax(0, 1fr); container-type: inline-size; } .wn-id { min-height: 2.125rem; padding: 3px 2px 0; } .wn-id b { font-size: 1.3125rem; }
++  .wn-main { flex-wrap: nowrap; gap: 2px 14px; padding: 5px 12px; } .wn-age { flex: none; } .wn-text { gap: 0 8px; font-size: .84375rem; line-height: 1.35; } .wn-what + .wn-say { font-size: .75rem; } &[data-large] .wn-main { flex-wrap: wrap; } &[data-large] .wn-text { flex: 1 1 10em; }
++  @container (min-width: 53.75rem) { .wn-text { grid-template-columns: auto minmax(0, 1fr) fit-content(44%); align-items: center; .wn-dot { margin: 0; } } .wn-what, .wn-say { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .wn-say { grid-column: 3; } }
++  .tablewrap thead th { padding: 6px 2px 5px; } .tablewrap tbody :is(th, td) { height: 1.75rem; } ul.items li.logrow { font-size: .8125rem; } li.logrow time { padding: 5px 4px; } li.logrow span { padding: 5px 12px; } .fold { padding: 7px 10px; }
 +  .rail-h h2 { padding: 15px 1px 20px; } .sec-b h3 { padding: 6px 12px; } ul.decs .did { padding: 8px 4px 5px; } ul.decs .db { padding: 7px 12px; } ul.decs .ds { margin-top: 7px; .lv-btn { padding: 5px 12px; } }
 +  /* The work flow starts as the page's own summary of each lane, so the buttons that say so are quiet. A title is whole, and the item's marks stand under it. */
-+  .sec-b:has(> .sm-all) { position: relative; } .sm-b { gap: 5px; padding: 3px 7px; } .sm-b.sm-all { position: absolute; top: var(--cut); right: 0; float: none; margin: 0; }
++  .sec-b:has(> .sm-all) { position: relative; } .sm-b { gap: 5px; padding: 3px 7px; } .sm-b.sm-all { position: absolute; top: var(--cut); right: 0; float: none; margin: 0; } .sec-b:not(:has(.lane-h)) > .sm-all { position: static; display: flex; margin: 0 0 6px auto; }
 +  .sm-b.sm-b[aria-pressed="true"] { border-color: var(--text-3); background: none; color: var(--text-2); } .lane-t .sm-b.sm-b[aria-pressed="true"] { color: var(--gh-ink); }
-+  .lane-h { min-height: 29px; margin: 0 0 6px; padding: 4px 110px 0 8px; font-size: 16px; } .lane { margin-bottom: 4px; } .lane-t { gap: 3px 11px; padding: 5px 8px; }
-+  .rows { grid-template-columns: max-content fit-content(38%) minmax(0, 1fr) auto 58px 40px; gap: 2px 10px; } .sr { min-height: 34px; padding: 6px 12px 6px 9px; row-gap: 4px; } .sr.k-wait .sr-t b { color: var(--text-3); } .sr-t b { font-size: 18px; } .sr-t span { overflow: visible; white-space: normal; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
++  .lane-h { min-height: 1.8125rem; margin: 0 0 6px; padding: 4px 110px 0 8px; font-size: 1rem; } .lane { margin-bottom: 4px; } .lane-t { gap: 3px 11px; padding: 5px 8px; }
++  .rows { grid-template-columns: max-content fit-content(38%) minmax(0, 1fr) auto 3.625rem 2.5rem; gap: 2px 10px; } .sr { min-height: 2.125rem; padding: 6px 12px 6px 9px; row-gap: 4px; } .sr.k-wait .sr-t b { color: var(--text-3); } .sr-t b { font-size: 1.125rem; } .sr-t span { overflow: visible; white-space: normal; font-size: .84375rem; font-weight: 600; line-height: 1.35; }
 +  .sr-l:not(:has(.pills)), .sr-l > span:not(.pills) { display: none; } .sr-l .pills { flex-wrap: wrap; gap: 4px; } .sr-l .pill.pill { padding: 0 6px; }
 +  /* a lane in full: its cards beside each other, as low as they can be */
-+  .flow { grid-template-columns: repeat(auto-fit, minmax(min(100%, 262px), 1fr)); } .node .hd { padding: 8px 2px; } .node .id b { font-size: 22px; line-height: 1; } .node .links { gap: 3px; margin-top: 6px; padding-top: 6px; }
-+  .node .bd { padding: 8px 10px; } .node .t { padding-right: 42px; font-size: 14px; line-height: 1.35; } .node > .st { min-width: 0; padding: 3px 7px; svg.si { width: 18px; height: 18px; } } .node .rail { max-width: 170px; margin: 8px 0; } .node .foot { margin: 0 10px 7px; padding-top: 5px; } .node .now { margin-top: 4px; } .now .age { display: none; } .node .pills { margin-top: 5px; }
++  .flow { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.375rem), 1fr)); } .node .hd { padding: 8px 2px; } .node .id b { font-size: 1.375rem; line-height: 1; } .node .links { gap: 3px; margin-top: 6px; padding-top: 6px; }
++  .node .bd { padding: 8px 10px; } .node .t { padding-right: calc(1.125rem + 24px); font-size: .875rem; line-height: 1.35; } .node > .st { min-width: 0; padding: 3px 7px; svg.si { width: 1.125rem; height: 1.125rem; } } .node .rail { max-width: 10.625rem; margin: 8px 0; } .node .foot { margin: 0 10px 7px; padding-top: 5px; } .node .now { margin-top: 4px; } .now .age { display: none; } .node .pills { margin-top: 5px; }
 +}
-+@media (max-width: 700px) { html[data-view="s"] { .top .ticket { --stub: 128px; } .ticket .figs { flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; > div { flex: none; } } .top .about { grid-template-columns: minmax(0, 1fr); > .pulse { order: 0; } } .lane-h { padding-right: 8px; } .sm-b.sm-all { position: static; float: right; margin: 0 0 6px 12px; } } }
-+@media (max-width: 600px) { html[data-view="s"] { --col: 56px; ol.todo.todo > li > .request-body { > .q { flex-basis: 100%; } > .how { flex: 1 1 100%; margin-left: 0; } } ol.todo.todo > li .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 3px; padding-left: 32px; &::before { position: absolute; inset: 0 auto 0 6px; margin-block: auto; } } .sr-t span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } } }
-+@media (max-width: 460px) { html[data-view="s"] { .sec { --rail: 42px; } ol.todo.todo > li:has(button.send) > .request-body { padding: 8px var(--pad) 46px; } } }
++@media (max-width: 43.75em) { html[data-view="s"] { .top .ticket { --stub: 8rem; } .ticket .figs { flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; > div { flex: none; } } .top .about { grid-template-columns: minmax(0, 1fr); > .pulse { order: 0; } } .lane-h { padding-right: 8px; } .sm-b.sm-all { position: static; float: right; margin: 0 0 6px 12px; } } }
++@media (max-width: 37.5em) { html[data-view="s"] { --col: 3.5rem; ol.todo.todo > li > .request-body { > .q { flex-basis: 100%; } > .how { flex: 1 1 100%; margin-left: 0; } } ol.todo.todo > li .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 3px; padding-left: calc(1.125rem + 14px); &::before { position: absolute; inset: 0 auto 0 6px; margin-block: auto; } } .sr-t span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } } }
++@media (max-width: 28.75em) { html[data-view="s"] { .sec { --rail: 2.625rem; } ol.todo.todo > li:has(button.send) > .request-body { padding: 8px var(--pad) calc(2.25rem + 10px); } } }
 +/* Wide, it is two columns, each as high as its own sections: at the left the to-dos and the work flow, at the right the others in their order. The rows are
 +   1px high, and a section takes as many as it is high, which the page's script counts (columns). What stands before the sections, as the header, runs over both. */
-+@media (min-width: 1320px) {
++@media (width >= 82.5em) {
 +  html[data-view="s"] {
 +    #app { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: repeat(var(--over, 1), auto); grid-auto-rows: 1px; column-gap: 12px; > * { grid-column: 1 / -1; } }
 +    #app > .sec { grid-column: 2; grid-row: var(--from, auto) / span var(--high, 1); align-self: start; margin-top: 0; } #app > .sec[data-col="0"] { grid-column: 1; } #app > :not(.sec, .mini) { margin-bottom: 6px; }
@@ -466,8 +470,8 @@ index b9ecc4b..7570f60 100644
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
     under the ticket as its second row, and closed it is one line of the last answer. Blue is the colour of asking, as the
     stub of a decision: yellow stays the colour of what goes to the hub. */
-@@ -3858,5 +4109,97 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
- @media (max-width: 460px) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } }
+@@ -3858,5 +4113,97 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
+ @media (max-width: 28.75em) { ol.todo.todo > li.qa-has button.send { left: 0; } .qa { padding: 10px 14px 12px; } .qa-peek { padding: 6px 14px; } }
  @media (prefers-reduced-motion: reduce) { .qa-chip::before, .qa-now i { animation: none !important; } .qa-chip, .qa-fold { transition: none !important; } }
  </style>
 +<div id="vw" role="dialog" tabindex="-1" hidden></div>
@@ -506,7 +510,7 @@ index b9ecc4b..7570f60 100644
 +    pop.hidden = !on;
 +    if (on) { draw(); mark(); say(); }
 +    place();
-+    if (on) at("view").focus({ preventScroll: true });
++    if (on) { const b = at("view"); (b.offsetTop + b.offsetHeight > pop.clientHeight ? pop : b).focus({ preventScroll: true }); } // not on a button that a low window leaves out of sight
 +  };
 +  const put = () => { VIEW.put(); if (!pop.hidden) { mark(); say(); } };
 +  // The page is drawn again in the new view. The lanes start as the view shows them: a line for each item at a glance, and in full elsewhere.

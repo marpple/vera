@@ -191,10 +191,10 @@ test("the hub is told that words can keep an approval from counting", () => {
 });
 
 test("Send stands at the edge of the ticket, as wide as the window allows, and under the card in a narrow one", () => {
-  const css = read(CANARY, "templates/dashboard.html").split("<script>")[0], narrow = css.slice(css.indexOf("@media (max-width: 460px) {", css.indexOf("--send:")));
-  assert.match(css, /--send: clamp\(34px, 34px \+ \(100vw - 640px\) \* \.146, 72px\);/);
+  const css = read(CANARY, "templates/dashboard.html").split("<script>")[0], narrow = css.slice(css.indexOf("@media (max-width: 28.75em) {", css.indexOf("--send:")));
+  assert.match(css, /--send: clamp\(2\.125rem, 2\.125rem \+ \(100vw - 40rem\) \* \.146, 4\.5rem\);/);
   assert.match(css, /button\.send \{ position: absolute; top: 0; right: 0; bottom: 0; width: var\(--send\);/);
-  assert.match(narrow, /button\.send \{ top: auto; left: var\(--col\); width: auto; height: 44px;/);
+  assert.match(narrow, /button\.send \{ top: auto; left: var\(--col\); width: auto; height: 2\.75rem;/);
   // Its fill alone sets it off from the card: no line between the two, in either layout.
   for (const [, body] of css.matchAll(/button\.send[^{}]*\{([^{}]*)\}/g)) assert.doesNotMatch(body, /border(-left|-top)?: [^0;]|dashed/);
   // What moves is only for who did not ask for less.

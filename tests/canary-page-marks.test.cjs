@@ -71,9 +71,9 @@ test("checkpoint links have 24px targets without enlarging the marks", async () 
   for (const file of DASHBOARDS) {
     const text = fs.readFileSync(path.join(ROOT, file), "utf8");
     const rule = line(text, ".tablewrap td > a {");
-    assert.match(rule, /width: 24px; height: 24px; margin-inline: -3px;/);
+    assert.match(rule, /width: 1\.5rem; height: 1\.5rem; margin-inline: -3px;/);
     assert.match(rule, /align-items: center; justify-content: center; vertical-align: middle;/);
-    assert.match(line(text, ".box { border-radius: 50%;"), /width: 18px; height: 18px;/);
+    assert.match(line(text, ".box { border-radius: 50%;"), /width: 1\.125rem; height: 1\.125rem;/);
     for (const lang of ["en", "ko"]) {
       const p = await draw(file, { state: { lang, lanes: [{ name: "Lane", countsAsPr: true, items: [
         { id: "N1", title: "One", status: "ready", phases: 7, base: "main", pr: 1,

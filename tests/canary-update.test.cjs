@@ -416,7 +416,7 @@ test("the notice's labels are in both locales, and its motion stops for who aske
   assert.ok(less.split(", ").includes(".up-b i::after"), less);
   const [, some] = html.match(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}\n/);
   assert.match(some, /\.up-b\.in \{ animation: m-drop /, "the mark comes down only for who did not ask for less motion");
-  assert.match(html, /@media \(max-width: 460px\) \{ \.up-b \.w \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \} \}/, "a narrow header keeps the version and takes the word from the eye, not from the button's name");
+  assert.match(html, /@media \(max-width: 28\.75em\) \{ \.up-b \.w \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); white-space: nowrap; \} \}/, "a narrow header keeps the version and takes the word from the eye, not from the button's name");
 });
 
 test("the instructions say in which order the hub acts on an update answer", () => {

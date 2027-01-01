@@ -54,7 +54,7 @@ test("a to-do's pull request and walkthrough stand in its stub, and its title ho
 test("the boxes are the work flow's, in the colour of the stub they stand in", () => {
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.ok(css.includes("ol.todo .stub .links { display: grid; gap: 7px; margin: 12px 6px 0; padding-top: 12px; border-top: 1px dashed var(--edge, var(--perf)); }"));
-  const box = /\{ padding: \.125rem 0; border: 1px solid ([^;]+); border-radius: var\(--r-ctl\); color: ([^;]+); font: 600 max\(13px, calc\(var\(--col\) \* \.19\)\)\/1\.4 var\(--sans\); letter-spacing: -\.03em; text-decoration: none; \}/;
+  const box = /\{ padding: \.125rem 0; border: 1px solid ([^;]+); border-radius: var\(--r-ctl\); color: ([^;]+); font: 600 max\(\.8125rem, calc\(var\(--col\) \* \.19\)\)\/1\.4 var\(--sans\); letter-spacing: -\.03em; text-decoration: none; \}/;
   const flow = css.match(new RegExp("\\.node \\.links > \\* " + box.source)), todo = css.match(new RegExp("ol\\.todo \\.stub \\.links > \\* " + box.source));
   assert.ok(flow && todo, "one box, but for its two colours");
   assert.deepStrictEqual(todo.slice(1), ["color-mix(in srgb, currentColor 40%, transparent)", "inherit"], "the first to-do's stub has another colour than the others: the box takes the one it stands in");
@@ -92,7 +92,7 @@ test("the stub names what the to-do asks for: a problem, an approval, a question
   assert.deepEqual(tones(await draw(CANARY, "en", { decisions: own.decisions, autonomy: "very-low" })).filter(([id]) => /CODE|PLAN/.test(id)).sort(), [["CODE-N1", "ok"], ["PLAN", "ok"]]);
   const css = page(CANARY).match(/<style>([\s\S]*?)<\/style>/)[1];
   // In English the long word under an id stands in the narrow face of the id, on one line.
-  assert.match(css, /^:lang\(en\) ol\.todo \.stub small, :lang\(en\) ol\.todo \.stub \.links > \* \{ font: 600 12px\/1\.4 var\(--display\); letter-spacing: \.02em; \} :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 2px; \} @media \(max-width: 600px\) \{ :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 0; \} :lang\(en\) ol\.todo \.stub \.links > \* \{ letter-spacing: 0; \} \}$/m);
+  assert.match(css, /^:lang\(en\) ol\.todo \.stub small, :lang\(en\) ol\.todo \.stub \.links > \* \{ font: 600 \.75rem\/1\.4 var\(--display\); letter-spacing: \.02em; \} :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 2px; \} @media \(max-width: 37\.5em\) \{ :lang\(en\) ol\.todo \.stub \.links \{ margin-inline: 0; \} :lang\(en\) ol\.todo \.stub \.links > \* \{ letter-spacing: 0; \} \}$/m);
   // The red of a problem is the rule every stub has: the three others stand after it and weigh more.
   assert.match(css, /^ol\.todo\.todo > li\.tn-go > \.stub \{ background: var\(--clay\); --edge: #7a6a00; \} ol\.todo\.todo > li:is\(\.tn-ask, \.tn-ok\) > \.stub \{ background: var\(--check\); --edge: #3f6690; \} ol\.todo\.todo > li\.tn-do > \.stub \{ background: var\(--text-3\); --edge: #55574f; \}$/m);
   assert.ok(css.indexOf("li.tn-go > .stub") > css.indexOf("ol.todo.todo > li:nth-child(n) > .stub"));

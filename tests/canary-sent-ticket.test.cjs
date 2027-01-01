@@ -60,7 +60,7 @@ test("the stub takes the tone and the mark of the answer, with a notch, and the 
   assert.match(css, /ol\.todo li:has\(\.sent\[data-as=late\]\) \{ --mark: var\(--on-amber\); --mark-bg: var\(--amber\);/);
   assert.match(css, /ol\.todo li:has\(\.sent\[data-as=ask\]\) \{ --mark: var\(--on-solid\); --mark-bg: var\(--check\);/);
   assert.match(css, /ol\.todo li:has\(\.sent:not\(\.fail\)\) \.stub \{ position: relative; background: var\(--mark-bg\); color: var\(--mark\); \}/);
-  assert.match(css, /\.stub::before \{ content: ""; position: absolute; left: -7px;[^}]*border-radius: 50%; background: var\(--bg\); \}/, "the notch");
+  assert.match(css, /\.stub::before \{ content: ""; position: absolute; left: -\.4375rem;[^}]*border-radius: 50%; background: var\(--bg\); \}/, "the notch");
   assert.match(css, /\.stub::after \{[^}]*background: currentColor;[^}]*mask: var\(--glyph\) center \/ contain no-repeat; \}/, "the mark");
   assert.match(css, /ol\.todo li:has\(\.sent:not\(\.fail\)\) \.q \{[^}]*-webkit-line-clamp: 2;[^}]*color: var\(--mute\); \}/);
   assert.match(css, /ol\.todo li:has\(\.sent:not\(\.fail\)\) \.how \{[^}]*border-top: 1px dashed var\(--edge\); \}/);
