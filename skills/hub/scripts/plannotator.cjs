@@ -3,8 +3,8 @@
 // recognising and ending the detached process that shows one of its pages, and waking the hub with a decision.
 // Required by the scripts, never run by the hub. Plannotator is optional, and this installs nothing.
 // A session is { pid, born, mark, url, shows, own }: the page's process, and when it began (none in a record from before
-// that was kept); a path only this session's command line holds; the page's address; shows(), which asks the page
-// whether it is this session's (null: it does not answer), for a machine where ps is refused; and for the process that
+// that was kept); a path only this session's command line holds; the page's address; shows(), which asks the page whether
+// it is this session's (null: it does not answer), where no start is on record or ps is refused; and for the process that
 // started the page itself, own(): whether its child still runs, which no other process can be mistaken for.
 const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
@@ -88,32 +88,30 @@ async function ask(url, route, method, max = 65536) {
 // none: so ps runs with one, en_US.UTF-8 on macOS, where it is always there, and C.UTF-8 elsewhere.
 const PS_ENV = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
 
-// What ps says of a process: { said }, its command line, or { error }, why there is none. macOS reaches one folder by its name
-// in NFC or in NFD, so a command line is compared in NFC.
-function command(pid) {
-  const r = spawnSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env: PS_ENV });
-  return !r.error && r.status === 0 ? { said: r.stdout.trim().normalize("NFC") } : { error: r.error || {} };
-}
-
 // Is the session's process still the one start made? "ours" when ps shows its command line naming plannotator and the
 // session's mark; "other" when ps shows something else (after a reboot the pid can belong to another program); "gone".
 // Without ps to ask (a sandbox can refuse it), "page" when the page still answers as this session's: it counts as open,
 // but it is only asked to end through its page, never signalled. "unsure" when the page does not answer either: the process
 // runs, and this command, in a sandbox for one, cannot see whose it is. A machine that has no ps at all is never unsure,
 // or a page that is gone would stay there for good.
+// The same words can be another program's by now: "ours", which alone is ever signalled, also needs the start time on record.
+// Without one the page is asked as where ps is missing: "page", or "doubt" when it does not say that it is this session's.
 async function whose(s) {
   if (s.own) return s.own() ? "ours" : "gone";
   if (!alive(s.pid)) return "gone";
-  const { said, error } = command(s.pid);
-  if (!error) {
-    if (!said.includes("plannotator") || !said.includes(s.mark.normalize("NFC"))) return "other";
-    const born = s.born && bornOf(s.pid); // the same words on a command line can be another start's
-    return !s.born || born === s.born ? "ours" : born ? "other" : "unsure";
+  const r = spawnSync("ps", ["-ww", "-p", String(s.pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env: PS_ENV });
+  if (!r.error && r.status === 0) {
+    // macOS reaches one folder by its name in NFC or in NFD, so both sides are compared in NFC.
+    const cmd = r.stdout.normalize("NFC");
+    if (!cmd.includes("plannotator") || !cmd.includes(s.mark.normalize("NFC"))) return "other";
+    const born = s.born && bornOf(s.pid); if (born) return born === s.born ? "ours" : "other";
   }
   const own = await s.shows();
-  return own ? "page" : own === null && error.code !== "ENOENT" ? "unsure" : "other";
+  return own ? "page" : !alive(s.pid) ? "gone" : !r.error && r.status === 0 ? "doubt" : own === null && !(r.error && r.error.code === "ENOENT") ? "unsure" : "other"; // gone: since the first line, so that ps knew nothing of it
 }
 const isOpen = async s => ["ours", "page"].includes(await whose(s));
+const over = async s => ["gone", "other"].includes(await whose(s));
+const unseen = async s => await whose(s) === "doubt" ? `nothing shows for certain that it is this page: ask the developer to close ${s.url}` : "this command cannot reach it: run it again outside the sandbox"; // what helps with a page that a command leaves
 
 // Signals the process group start made pid the leader of: SIGTERM, then SIGKILL if it is still there after 2 s.
 async function signalGroup(pid, stillThere) {
@@ -124,13 +122,13 @@ async function signalGroup(pid, stillThere) {
 
 // Ends the session: first through the page itself (POST /api/exit, what its own Close does), so Plannotator shuts down
 // as it does when the developer closes it, then, when that does not end it and ps shows it is this session, with a
-// signal. True when it ended.
+// signal. True when it ended. One it cannot tell only gets that time, since it may be ending already.
 async function end(s) {
   const w = await whose(s);
-  if (w !== "ours" && w !== "page") return false;
-  if (s.url) await ask(s.url, "/api/exit", "POST");
-  for (let i = 0; s.url && i < 40 && await isOpen(s); i++) await sleep(100);
-  if (!await isOpen(s)) return true;
+  if (w === "gone" || w === "other") return false;
+  if (s.url && (w === "ours" || w === "page")) await ask(s.url, "/api/exit", "POST");
+  for (let i = 0; s.url && i < 40 && !await over(s); i++) await sleep(100);
+  if (await over(s)) return true;
   if (await whose(s) !== "ours") return false;
   await signalGroup(s.pid, async () => await whose(s) === "ours");
   return true;
@@ -159,4 +157,4 @@ function address(readyFile, logFile) {
   return null;
 }
 
-module.exports = { find, alive, sleep, ask, whose, isOpen, end, tail, address, wake };
+module.exports = { find, alive, sleep, ask, whose, isOpen, over, unseen, end, tail, address, wake };

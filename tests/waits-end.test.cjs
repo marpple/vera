@@ -47,9 +47,11 @@ const WAITS = {
 // none: its `ps` answers nothing. other(): from then on it gives the session another start time.
 async function lab(t, { args, turn }, root, env = {}, none = false) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "waits-end-"))), pids = [], at = (...p) => path.join(top, ...p), waiting = [];
-  const left = p => { try { return process.kill(-p, 0); } catch { return false; } };
+  // What ps shows now in the group of a session and began before that session ended: a group that came later can have the same id, on a busy computer within two minutes.
+  const left = () => spawnSync("/bin/ps", ["-ww", "-A", "-o", "pid=,pgid=,lstart=,command="], { encoding: "utf8", maxBuffer: 1 << 26, env: { ...process.env, LC_ALL: "C" } }).stdout.split("\n").map(l => /^\s*(\d+)\s+(\d+)\s+(.{24})\s(.*)$/.exec(l))
+    .filter(m => m && pids.some(p => p.pid === Number(m[2]) && Date.parse(m[3]) <= (p.over || Infinity)) && [top, ROOT].some(d => m[4].includes(d))).map(m => Number(m[1]));
   atEnd(t, () => fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-  atEnd(t, async () => { for (const p of pids.filter(left)) process.kill(-p, "SIGKILL"); await until("what was started to exit", () => !pids.some(left)); });
+  atEnd(t, async () => { await until("what was started to exit", () => { const now = left(); for (const p of now) try { process.kill(p, "SIGKILL"); } catch {} return !now.length; }); });
   const all = { ...process.env, VERA_CACHE_DIR: at("cache"), VERA_CHECK_TURN_LOOK_MS: "100", VERA_WAIT_MS: "200", VERA_START_NOBODY_MS: "60000", ...env };
   const session = async (name, line) => {
     const dir = at(name), bin = path.join(dir, "bin"), file = f => path.join(dir, f), read = f => { try { return fs.readFileSync(file(f), "utf8"); } catch { return ""; } };
@@ -58,7 +60,7 @@ async function lab(t, { args, turn }, root, env = {}, none = false) {
     if (none) fs.writeFileSync(file("none"), "");
     fs.writeFileSync(file("line"), line || `node ${args(t, root, dir, all).map(a => `"${a}"`).join(" ")} > "${dir}/said" 2>&1${turn ? `; touch "${dir}/ran"` : ""}\n`);
     const began = Date.now(), p = spawn(process.execPath, ["-e", SESSION, dir], { detached: true, stdio: "ignore", env: { ...all, PATH: [bin, all.PATH].join(path.delimiter) } });
-    pids.push(p.pid);
+    pids.push(p), p.once("exit", () => { p.over = Date.now(); });
     const s = { said: () => read("said"), over: () => read("code").trim(), ran: () => fs.existsSync(file("ran")), asked: () => read("asked").split("\n").filter(l => l.includes("stat=")).length, other: () => fs.writeFileSync(file("other"), String(p.pid)),
       kill: async () => { p.kill("SIGKILL"); await until("the session to exit", () => p.signalCode); },
       ended: async () => { await until("the wait to end", s.over).catch(e => assert.fail(`${e.message}; it said "${s.said()}"`)); return { code: Number(s.over()), took: Date.now() - began }; } };

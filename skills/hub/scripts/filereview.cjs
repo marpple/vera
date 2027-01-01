@@ -60,7 +60,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
   const session = o => ({ pid: o.pid, born: o.born, mark: result(o.round), url: o.url, shows: () => pageShowsFile(o.url) });
   const isOpen = o => pn.isOpen(session(o));
   const end = o => pn.end(session(o));
-  const unsure = async o => await pn.whose(session(o)) === "unsure"; // still there, and not to be seen from here
+  const unsure = async o => ["unsure", "doubt"].includes(await pn.whose(session(o))); // still there, and not to be seen from here
   const voided = n => { try { return sameText && fs.readFileSync(readOf(n), "utf8") === "void"; } catch { return false; } };
 
   function nextRound() {
@@ -96,9 +96,9 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
         // the file changed since this page opened: end it and show the new text in the next round
         const ended = await end(open);
         if (theirs(decisionOf(open.round))) return decidedLine(open.round);
-        if (!ended) return { out: `failed: round ${open.round}'s page shows an older ${path.basename(file)} and did not end when asked; it ends 30 s after its tab is closed`, code: 1 };
+        if (!ended) return { out: `failed: round ${open.round}'s page shows an older ${path.basename(file)} and did not end when asked: ask the developer to close ${open.url}; it ends 30 s after that`, code: 1 };
       }
-      if (await unsure(open)) return { out: `failed: round ${open.round}'s page may still be open, but this command cannot reach it: run it again outside the sandbox`, code: 1 };
+      if (await unsure(open)) return { out: `failed: round ${open.round}'s page may still be open, but ${await pn.unseen(session(open))}`, code: 1 };
       fs.rmSync(openFile, { force: true }); // its session ended without a decision, a reboot for one
     }
 
@@ -149,7 +149,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
       }
     }
     if (decided) {
-      if (open) { await end(open); fs.rmSync(openFile, { force: true }); }
+      const left = open && !await end(open) && !await pn.over(session(open)); if (open) fs.rmSync(openFile, { force: true });
       const first = readHash(n);
       if (sameText && first !== String(fileHash())) {
         return { out: `decision: none (round ${n}): its decision was read before, and ${path.basename(file)} holds another text since: run start to show that one`, code: 0 };
@@ -160,11 +160,11 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
       const lines = [decided.decision === "approved" && !same
         ? `decision: changed (round ${n}): ${path.basename(file)} is not the text the page opened with (${shownOf(n)}), so nothing is approved`
         : `decision: ${decided.decision} (round ${n}${how})`];
-      return { out: [...lines, ...feedbackOf(n)].join("\n"), code: 0 };
+      return { out: [lines[0] + (left ? `; its page did not end: ask the developer to close ${open.url}` : ""), ...feedbackOf(n)].join("\n"), code: 0 };
     }
     // A page still open is left open: the developer may be writing notes in it. stop ends it.
     if (open && await isOpen(open)) return { out: `decision: pending (round ${n}): the page is still open, with no decision yet`, code: 0 };
-    if (open && await unsure(open)) return { out: `decision: pending (round ${n}): the page's process still runs, but this command cannot reach it: run it again outside the sandbox`, code: 0 };
+    if (open && await unsure(open)) return { out: `decision: pending (round ${n}): the page's process still runs, but ${await pn.unseen(session(open))}`, code: 0 };
     fs.rmSync(openFile, { force: true });
     return { out: `decision: none (round ${n}): the session ended without a decision. Its log ends: ${pn.tail(logOf(n))}`, code: 0 };
   }
@@ -176,11 +176,11 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
     if (decisionOf(open.round)) return decidedLine(open.round);
     const ended = await end(open);
     if (theirs(decisionOf(open.round))) return decidedLine(open.round);
-    if (!ended && await unsure(open)) return { out: `still open: round ${open.round}'s process runs, but this command cannot reach it: run it again outside the sandbox`, code: 0 };
+    if (!ended && await unsure(open)) return { out: `still open: round ${open.round}'s process runs, but ${await pn.unseen(session(open))}`, code: 0 };
     const still = !ended && await isOpen(open);
     fs.rmSync(openFile, { force: true });
     if (ended) return { out: `stopped: round ${open.round}`, code: 0 };
-    if (still) return { out: `nothing open: round ${open.round} is still open and did not end when asked; it ends 30 s after its tab is closed`, code: 0 };
+    if (still) return { out: `nothing open: round ${open.round} is still open and did not end when asked: ask the developer to close ${open.url}; it ends 30 s after that`, code: 0 };
     return { out: `nothing open: round ${open.round} had already ended`, code: 0 };
   }
 
@@ -192,7 +192,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
     fs.writeFileSync(readOf(n), "void");
     const left = open && !await end(open) && (await isOpen(open) || await unsure(open));
     fs.rmSync(openFile, { force: true });
-    return { out: [`voided: round ${n}: read gives no decision until start shows the text again${left ? "; its page did not end: ask the developer to close that tab, since Approve in it does nothing now" : ""}`, ...feedbackOf(n)].join("\n"), code: 0 };
+    return { out: [`voided: round ${n}: read gives no decision until start shows the text again${left ? `; its page did not end: ask the developer to close that tab, ${open.url}, since Approve in it does nothing now` : ""}`, ...feedbackOf(n)].join("\n"), code: 0 };
   }
 
   return { start, read, stop, drop, watch };

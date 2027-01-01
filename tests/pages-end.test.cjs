@@ -18,7 +18,7 @@ setTimeout(() => process.exit(0), 300000);
 let settled = false;
 const settle = (d, ms) => { if (settled) return; settled = true; setTimeout(() => { if (rf) try { fs.writeFileSync(rf, JSON.stringify(d)); } catch {} console.log(JSON.stringify(d)); process.exit(0); }, ms); };
 setInterval(() => { if (fs.existsSync(top + "/decide." + process.pid)) { settle({ decision: "approved" }, 500); fs.writeFileSync(top + "/taken." + process.pid, ""); } }, 20);
-const srv = require("http").createServer((q, r) => { if (q.url === "/api/exit") settle({ decision: "dismissed" }, 20); r.end(JSON.stringify(q.url === "/api/diff" ? { serverSession: "s" + process.pid } : { filePath: a[1] })); });
+const srv = require("http").createServer((q, r) => { if (q.url === "/api/exit") process.env.PN_STAYS ? (r.setHeader("connection", "close"), srv.close()) : settle({ decision: "dismissed" }, 20); r.end(JSON.stringify(q.url === "/api/diff" ? { serverSession: "s" + process.pid } : { filePath: a[1] })); });
 if (!process.env.PN_SILENT) srv.listen(0, "127.0.0.1", () => fs.writeFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url: "http://localhost:" + srv.address().port }) + "\\n"));
 `;
 const SESSION = `const fs = require("fs"), [to, ...line] = process.argv.slice(1); fs.writeFileSync(to + ".tmp", require("child_process").execFileSync(process.execPath, line)); fs.renameSync(to + ".tmp", to); setTimeout(() => process.exit(0), 300000);`;
@@ -40,20 +40,19 @@ const gone = (pid, what) => until(`${what} to end`, () => !alive(pid));
 const both = (name, fn) => { for (const [channel, root] of [["Stable", ""], ["Canary", "canary/"]]) test(`${channel}: ${name}`, { timeout: 120000 }, t => fn(t, lab(t, path.join(ROOT, root, "skills/hub"), root ? "_hub-canary" : "_hub"))); };
 
 function lab(t, skill, hubs) {
-  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pages-end-"))), bin = path.join(top, "bin"), mine = [];
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pages-end-"))), bin = path.join(top, "bin");
   fs.mkdirSync(bin);
   for (const [name, text] of [["plannotator", PN], ["orca", "#!/bin/sh\necho '{}'\n"]]) fs.writeFileSync(path.join(bin, name), text, { mode: 0o755 });
   const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, PN_TOP: top, VERA_PAGE_LOOK_MS: "100", VERA_OWNER_MS: "100", VERA_LOST_MS: String(LIMIT), VERA_SILENT_MS: String(LIMIT), VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0", VERA_CACHE_DIR: top, VERA_TRANSCRIPTS: top, ...WAITS(60000) };
   const pages = () => { try { return fs.readFileSync(path.join(top, "pages"), "utf8").trim().split("\n").map(l => JSON.parse(l)); } catch { return []; } };
   const json = file => JSON.parse(fs.readFileSync(file, "utf8"));
   const run = (...args) => execFileSync(process.execPath, args, { env, encoding: "utf8" }).trim();
-  atEnd(t, async () => {
-    const all = [...mine, ...pages().map(p => p.pid)].filter(pid => pid > 1);
-    for (const pid of all) try { process.kill(pid, "SIGKILL"); } catch {}
-    await until("all of it to exit before cleanup", () => !all.some(alive));
+  const listed = (...dirs) => execFileSync("/bin/ps", ["-ww", "-A", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n").filter(l => dirs.some(d => l.includes(d + "/") || l.includes(d + " ") || l.endsWith(d)));
+  atEnd(t, async () => { // by what ps shows now, and never by an id kept from before: on a busy computer that is another program's within a minute
+    await until("all of it to exit before cleanup", () => { const left = listed(top).map(l => parseInt(l)); for (const pid of left) try { process.kill(pid, "SIGKILL"); } catch {} return !left.length; });
     fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
-  const start = (...args) => { const kid = spawn(process.execPath, args, { env, stdio: "ignore" }); mine.push(kid.pid); return kid; };
+  const start = (...args) => spawn(process.execPath, args, { env, stdio: "ignore" });
   fs.writeFileSync(path.join(top, "killer.cjs"), KILLER);
   // A hub beside the others, for a page of this script, and the worktree of a change.
   const hub = (name, script) => {
@@ -76,14 +75,13 @@ function lab(t, skill, hubs) {
   const session = (h, script, name) => { const to = path.join(top, name + ".said"), kid = start("-e", SESSION, to, ...h.line); return { kid, said: async () => { await until("the page of " + name, () => fs.existsSync(to)); return fs.readFileSync(to, "utf8"); } }; };
   const pagesOf = h => pages().filter(p => p.args.some(a => a.startsWith(h.hub + path.sep) || a === h.wt));
   // Each process whose command line names the hub or its worktree: whoever keeps a page, and the page.
-  const named = h => execFileSync("/bin/ps", ["-ww", "-A", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n").filter(l => [h.hub, h.wt].some(d => l.includes(d + "/") || l.includes(d + " ") || l.endsWith(d)));
+  const named = h => listed(h.hub, h.wt);
   const keeps = h => { try { return alive(json(h.watch).pid); } catch { return false; } }; // not yet: the file is not there, or the keeper has not signed it
   const open = async (name, script, more = {}) => {
     const h = hub(name, script), s = withEnv(more, () => session(h, script, name)), said = await s.said();
     assert.match(said, /^open: /);
     const keeper = fs.existsSync(h.watch) ? json(h.watch).pid : 0, page = pagesOf(h)[0].pid;
-    mine.push(...keeper ? [keeper] : [], page);
-    return Object.assign(h, { said, page, keeper, session: s.kid, decide: async () => { fs.writeFileSync(path.join(top, "decide." + page), ""); await until("the page to hear the decision", () => fs.existsSync(path.join(top, "taken." + page))); }, kill: async pid => { assert.ok(pid > 1, "there is none to kill"); process.kill(pid, "SIGKILL"); await gone(pid, "what was killed"); } });
+    return Object.assign(h, { said, page, keeper, session: s.kid, decide: async () => { fs.writeFileSync(path.join(top, "decide." + page), ""); await until("the page to hear the decision", () => fs.existsSync(path.join(top, "taken." + page))); }, kill: async pid => { assert.ok(named(h).some(l => parseInt(l) === pid), "there is none to kill"); process.kill(pid, "SIGKILL"); await gone(pid, "what was killed"); } });
   };
   return { top, hub, open, start, start2, withEnv, begun, session, keeps, pagesOf, named, json, run, skill, killer: path.join(top, "killer.cjs") };
 }
@@ -176,10 +174,10 @@ both("a page that gives no address ends too when its keeper is killed while it w
   const env = { PN_SILENT: "1", ...WAITS(6000) };
   await Promise.all(Object.keys(KINDS).flatMap(script => ["start", "read", "stop"].map(async asks => {
     const h = l.hub(asks + script, script), out = l.begun(h, script, env), at = () => { try { return l.json(h.watch); } catch { return {}; } };
-    await until("the shell to become the page that gives no address", () => { const pid = at().page?.pid; return pid && l.named(h).some(x => parseInt(x) === pid && !x.includes(" vera-page ")); });
-    if (asks !== "start") for (const line of l.named(h).filter(x => x.includes(" start "))) process.kill(parseInt(line), "SIGKILL");
+    const now = await until("the shell to become the page that gives no address", () => { const pid = at().page?.pid, now = pid ? l.named(h) : []; return now.some(x => parseInt(x) === pid && !x.includes(" vera-page ")) && now; });
+    if (asks !== "start") for (const line of now.filter(x => x.includes(" start "))) process.kill(parseInt(line), "SIGKILL");
     const { pid, page, argv } = at();
-    process.kill(pid, "SIGKILL");
+    assert.ok(now.some(x => parseInt(x) === pid), "its keeper waits for the address"); process.kill(pid, "SIGKILL");
     if (asks === "start") { // two keepers follow, and the one that the other passed leaves at once, before it could end the page
       const first = await until("a keeper to follow", () => ![pid, undefined].includes(at().pid) && at().pid); l.withEnv(env, () => l.start(...argv));
       await gone(first, "the keeper that another one passed");
@@ -221,6 +219,19 @@ for (const script of Object.keys(KINDS)) both(`the next start of ${script} ends 
   if (script === "specreview.cjs") await sleep(5000); // a page that does not end when it is asked gets a signal after 4 s
   assert.ok(alive(twin.pid), "a program that got the pid of a page lives on");
   assert.ok(alive(doubt.page), "a page whose start time nobody recorded, and that does not say that it is this page, is left alone");
+});
+
+// An older version recorded no start time. Such a page is asked at its own address; a program that has its id and its words by now lives on, and so does a page that only stops to answer when it is asked. The address on record is another page's by then, which is not asked.
+both("no command of the hub ends a process by its id and its words alone: without a start time it asks the page, and says which one it leaves", async (t, l) => {
+  const asks = { "approval.cjs": ["stop", "read", "start", "void"], "specreview.cjs": ["stop", "read", "start"], "codereview.cjs": ["stop", "read", "approve", "start", "void"] }; fs.writeFileSync(path.join(l.top, "bin", "ps"), '#!/bin/sh\n[ "$END" = "$3" ] && /bin/ps -ww -p "$3" -o command= | grep -q "$PN_TOP/" && kill -9 "$3" && sleep 0.2\nexec /bin/ps "$@"\n', { mode: 0o755 }); // END: a page that ends in the moment ps is asked about it
+  await Promise.all(Object.keys(asks).map(async script => {
+    const [h, stays] = await Promise.all([{}, { PN_STAYS: "1" }].map((more, k) => l.open(script + k, script, more))), at = x => path.dirname(x.watch), review = script === "codereview.cjs", file = review ? "record.json" : "open.json"; for (const x of [h, stays]) { await x.kill(x.keeper); x.was = fs.readFileSync(path.join(at(x), file), "utf8"); } const { url } = [JSON.parse(stays.was)].map(o => (review ? o.units[0] : o))[0];
+    const ask = async (x, what, more, decision) => { const o = JSON.parse(x.was); Object.assign(review ? o.units[0] : o, { born: undefined, ...more }); for (const f of fs.readdirSync(at(x))) if (/^[ru]1\.(json|read|out|ended|watch|owner)$/.test(f)) fs.rmSync(path.join(at(x), f)); // on the record as an older version left it, without what a command added since
+      fs.writeFileSync(path.join(at(x), file), JSON.stringify(o)); if (decision) fs.writeFileSync(path.join(at(x), "r1.json"), JSON.stringify({ decision })); return l.begun(x, script, {}, what === "start" ? x.line : x.args(what)); };
+    assert.match(await ask(h, "stop"), /^stopped: /); await gone(h.page, "the page that was asked"); const twin = l.start("-e", "setTimeout(() => process.exit(0), 300000)", "plannotator", review ? h.wt : path.join(at(h), "r1.json")); for (const f of [path.join(h.wt, "a"), path.join(h.hub, "spec.md"), path.join(h.hub, "approvals/PLAN.md")]) fs.writeFileSync(f, "another text\n"); // start ends a page that shows an older one, and read one that was decided
+    for (const what of asks[script]) for (const decision of what === "read" && !review ? ["", "approved"] : [""]) { const out = await ask(h, what, { pid: twin.pid, url }, decision);
+      assert.ok(alive(twin.pid), `${script} ${what}: the other program lives on`); assert.ok(out.includes(what === "void" ? `close that tab, ${url},` : `close ${url}`), `${script} ${what}: ${out}`); }
+    assert.ok(await fetch(url), "the page at that address was not asked to end"); const out = await ask(stays, "stop"); assert.ok(out.startsWith("still open: ") && out.includes(`close ${url}`), out); assert.ok(alive(stays.page), "a page that stays when it is asked"); assert.match(await l.begun(stays, script, { END: String(stays.page) }, stays.args("stop")), /^(stopped|nothing open): /, "a page that ends in the moment ps is asked"); }));
 });
 
 both("without ps the page ends with its hub all the same, and its keeper with it, and so does one that gives no address", async (t, l) => {

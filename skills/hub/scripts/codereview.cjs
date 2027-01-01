@@ -214,8 +214,8 @@ async function taken(hub, item) {
   return s;
 }
 const isOpen = async (s, u) => !!u.pid && pn.isOpen(session(s, u));
-const unsure = async (s, u) => !!u.pid && await pn.whose(session(s, u)) === "unsure"; // still there, and not to be seen from here
-const OUTSIDE = "page may still be open, but this command cannot reach it: run it again outside the sandbox";
+const unsure = async (s, u) => !!u.pid && ["unsure", "doubt"].includes(await pn.whose(session(s, u))); // still there, and not to be seen from here
+const unseen = async (s, u) => `page may still be open, but ${await pn.unseen(session(s, u))}`;
 
 // Ends a unit's page. The .ended file tells the page's keeper that the hub did it and needs no message.
 async function endPage(s, u) {
@@ -272,7 +272,7 @@ async function start(hub, item, wtArg, opt) {
       return [`open: ${last.url} (unit ${last.n})`, ...filesOf(wt, last)];
     }
     if (last.state === "shown") {
-      if (await unsure(s, last)) refuse(`unit ${last.n}'s ${OUTSIDE}`);
+      if (await unsure(s, last)) refuse(`unit ${last.n}'s ${await unseen(s, last)}`);
       if (!await endPage(s, last)) refuse(`unit ${last.n}'s page did not end when asked: ask the developer to close it, then run start again`);
       if (!settle(s, last)) { last.state = "closed"; s.save(); }
     }
@@ -338,11 +338,11 @@ async function read(hub, item) {
   let open = true;
   while (!settle(s, u)) {
     if (!open || Date.now() >= until) {
-      if (!open && await unsure(s, u)) return [`pending: unit ${u.n}, its ${OUTSIDE}`];
+      if (await unsure(s, u)) return [`pending: unit ${u.n}, its ${await unseen(s, u)}`];
       if (!open) { u.state = "closed"; s.save(); }
       break;
     }
-    open = await isOpen(s, u);
+    open = !!u.pid && !await pn.over(session(s, u)); // one that is ending says nothing any more, and its decision is on its way
     await pn.sleep(100);
   }
   return said(u);
@@ -352,7 +352,7 @@ async function approve(hub, item) {
   const s = await taken(hub, item), u = s.last;
   if (!u) refuse(`no change of ${item} was shown yet`);
   if (u.state === "shown") {
-    if (await unsure(s, u)) refuse(`unit ${u.n}'s ${OUTSIDE}`);
+    if (await unsure(s, u)) refuse(`unit ${u.n}'s ${await unseen(s, u)}`);
     const ended = await endPage(s, u);
     const d = decisionOf(s, u.n);
     if (d && d.decision !== "dismissed") { settle(s, u); return said(u); }
@@ -383,7 +383,7 @@ async function setAside(hub, item) {
   if (u.state === "annotated") return said(u);
   u.state = "held";
   s.save();
-  return [...said(u), ...(ended ? [] : ["its page did not end: ask the developer to close that tab, since Approve in it does nothing now"])];
+  return [...said(u), ...(ended ? [] : [`its page did not end: ask the developer to close that tab, ${u.url}, since Approve in it does nothing now`])];
 }
 
 async function stop(hub, item) {
@@ -394,12 +394,12 @@ async function stop(hub, item) {
     const line = await locked(hub, id, async () => {
       const s = await taken(hub, id), u = s.last;
       if (!u || u.state !== "shown" || !u.url) return null;
-      if (await unsure(s, u)) return `still open: ${id} unit ${u.n}'s ${OUTSIDE}`;
+      if (await unsure(s, u)) return `still open: ${id} unit ${u.n}'s ${await unseen(s, u)}`;
       if (!await isOpen(s, u)) return null;
       const ended = await endPage(s, u);
       const d = decisionOf(s, u.n);
       if (d && d.decision !== "dismissed") return `decided: ${id} unit ${u.n} has a decision; run read`;
-      if (!ended) return `still open: ${id} unit ${u.n} did not end when asked`;
+      if (!ended) return `still open: ${id} unit ${u.n} did not end when asked: ask the developer to close ${u.url}`;
       u.state = "closed";
       s.save();
       return `stopped: ${id} unit ${u.n}`;

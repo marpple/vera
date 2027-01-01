@@ -2,7 +2,8 @@
 // The keeper of a page of Plannotator: filereview.cjs and codereview.cjs start it, detached, and it starts the page as its own child. So from its first moment a page has
 // somebody beside its hub who knows it for certain, whatever files are there and whoever was ended meanwhile. Required by the scripts, never run by the hub.
 // It ends the page once its hub is gone, or the hub's record of the page is, and itself once the page is over. What the developer wrote in a page and has not sent is theirs,
-// so a page whose hub lives never ends for its age. Beside the page's log, with the same name before the dot:
+// so a page whose session is known and lives never ends for its age. One without a known session (ps gave start no answer, or an older version opened it) ends where no sync
+// runs, also while a session lives: 6 hours (VERA_SILENT_MS) after its keeper began or state.js was last written. Beside the page's log, with the same name before the dot:
 //   .watch  { pid, born, argv, page }: the keeper, how to start it again, and the page. The keeper writes it, and it is there as long as the keeper has something to do.
 //           A keeper somebody killed leaves it: the command that waits for the page (opened), the next start of any page (again), and the sync of its hub as it ends
 //           (watchAgain in templates/sync.cjs) start a new one, which goes on with that page. None of them ends a process. A keeper that finds another one's id there leaves.
@@ -40,14 +41,6 @@ function lost(hub, file, seen) {
   return long || live.ended && Date.parse(live.ended.at) > seen.since && (live.ended.why === "gone" || !seen.lives) ? "its session is gone" : "";
 }
 
-// Ends a page that another keeper started: only where ps shows the start time and the command that were recorded. Without ps, or without a recorded start, it is only asked at
-// its own address, once it said there that it is this page. Any doubt leaves it alone until the next look.
-async function endKnown(s) {
-  const w = await pn.whose(s);
-  if (w === "ours" && s.born) await pn.end(s);
-  else if (w === "page" || w === "ours" && await s.shows()) await pn.ask(s.url, "/api/exit", "POST");
-}
-
 // The keeper's own run, for the page that `launch` ({ bin, args, cwd, mark, out }) starts, or for the one a keeper before it started.
 //   shows(url): whether the page there is this one. mine(): whether the hub's record still names it. decided(): whether its decision is there.
 //   done(why): called once the page is over, with why this keeper ended it, or "": then wake(wanted), when given, tells the hub, as long as wanted() holds.
@@ -82,8 +75,8 @@ async function keep({ hub, file, argv, launch, waitMs, shows, mine, decided, don
     if (Date.now() < next && lacking < 2 && fs.existsSync(hub) && !(late && Date.now() - late > 5000)) continue;
     next = Date.now() + LOOK_MS;
     why = mute || lost(hub, file, seen) || (lacking > 1 ? "its record is gone" : "");
-    if (!child && ["gone", "other"].includes(await pn.whose(s))) break; // the id is another program's by now
-    if (why || late && Date.now() - late > 5000) await (child ? pn.end(s) : endKnown(s));
+    if (!child && await pn.over(s)) break; // the id is another program's by now
+    if (why || late && Date.now() - late > 5000) await pn.end(s); // a page that another keeper started only as far as pn.whose knows it; any doubt leaves it alone until the next look
   }
   if (!page.url) { // nobody ever saw it: whoever waits for it reads why, and takes the file away
     page = { failed: `plannotator gave no page address: ${why || (child ? `it exited (${child.signalCode || child.exitCode})` : "it ended")}. Its log ends: ${pn.tail(beside(file, "log"))}` };
@@ -127,7 +120,7 @@ async function adopt(hub, dir, script) {
   const o = json(path.join(dir, "open.json")), u = [].concat((json(path.join(dir, "record.json")) || {}).units || []).pop();
   const [name, page] = o ? [`r${o.round}`, o] : u && u.state === "shown" ? [`u${u.n}`, u] : ["", {}], file = path.join(dir, `${name}.watch`);
   const known = { pid: page.pid, born: page.born, mark: page.mark || page.token || path.join(dir, `${name}.json`), url: page.url };
-  if (!page.url || !(page.pid > 1) || fs.existsSync(file) || await pn.whose({ ...known, shows: async () => null }) !== "ours") return;
+  if (!page.url || !(page.pid > 1) || fs.existsSync(file) || !["ours", "doubt"].includes(await pn.whose({ ...known, shows: async () => null }))) return;
   put(file, { argv: [path.join(__dirname, script), "watch", hub, script === "specreview.cjs" ? "-" : path.basename(dir), name.slice(1), "-"], page: known });
 }
 // Starts a keeper for each page that has none, since its own was killed or an older version opened it, of this hub and of those beside it. One whose page is gone by now leaves at once.
