@@ -198,26 +198,24 @@ function shared(S) {
   return [...used].filter(([, n]) => n > 1);
 }
 
-// What ends a shared id, for the hub that does just that. Which CUT-<k> keeps the number is found by trying: the limit goes by the
-// numbers, so each record in turn keeps it while the others go above the highest, with their own limit or else with the one in force,
-// and the first edit that this script's own checks of the limit pass is the one named. `copy` is the saved copy and its file, or nothing.
+// What ends a shared id, for the hub that does just that. The limit goes by the numbers of the CUT-<k>, so the edit for them is one
+// for the whole file, and it is named only when this script's own checks of the limit pass it on a copy of S: each later record with
+// its own limit, or else with the one in force. `copy` is the saved copy and its file, or nothing.
 function apart(S, A, dir, copy, id) {
   const fixed = id === "PLAN" ? "plan" : id.startsWith("CODE-") ? "change that waits for its commit" : "", rows = list(S.decisions);
   if (!CUT.test(id)) return `an answer to one of them on the page counts for the first: ${fixed ? `keep the current one open, and set each other one to answered, with an answer that says it was replaced: ${id} is a fixed name, and under another id it is no ${fixed} to the pages` : "give each an id of its own"}`;
-  const all = plan.records(S, A), since = all.filter(r => r.k > Number(id.slice(4)) && r.status === "answered" && plan.whole(r.limit)).pop();
-  const force = S.planLimit ?? (copy && copy[0].planLimit) ?? (since && since.limit), at = rows.flatMap((d, n) => isObj(d) && d.id === id ? [n] : []);
-  const limited = n => rows[n].status === "answered" && rows[n].limit !== undefined, passes = (own, keeps) => {
+  const all = plan.records(S, A), limited = d => d.status === "answered" && d.limit !== undefined, last = all.filter(limited).pop();
+  const planLimit = S.planLimit ?? (copy && copy[0].planLimit), force = planLimit ?? (last && last.limit);
+  const later = new Set(rows.filter((d, n) => isObj(d) && CUT.test(d.id) && rows.findIndex(o => isObj(o) && o.id === d.id) < n));
+  const passes = own => {
     let k = all[all.length - 1].k;
-    const T = { ...S, planLimit: force, decisions: rows.map((d, n) => !at.includes(n) || n === keeps ? d : { ...d, id: `CUT-${++k}`, ...(own || !limited(n) ? {} : { limit: force }) }) }, before = problems.length;
+    const T = { ...S, planLimit, decisions: rows.map(d => later.has(d) ? { ...d, id: `CUT-${++k}`, ...(own || !limited(d) ? {} : { limit: force }) } : d) }, L = plan.limit(T, A, dir), before = problems.length;
     if (copy) kept(T, ...copy, A);
-    return !problems.splice(before).length && !plan.limit(T, A, dir).problems.length;
+    return !problems.splice(before).length && !L.problems.length && (force === undefined || L.limit === force);
   };
-  // A limit over the one in force is a decision that planLimit never got: no edit named here may take it out of the record.
-  const over = at.some(n => limited(n) && rows[n].limit > force), tries = at.flatMap(n => [[true, n], [false, n]]);
-  const found = passes(true, at[0]) ? tries[0] : over ? undefined : tries.find(t => passes(...t));
-  if (!found) return `the last one hides the others: no numbering of them passes with planLimit at ${show(force)}: ask the developer which one holds, and change no record and no limit before they answer ${READ}`;
-  const [own, n] = found, r = rows[n], what = [VERDICT.includes(r.verdict) ? r.verdict : "no verdict", ...(r.by === "hub" ? ["by the hub"] : []), ...(plan.whole(r.limit) ? [`limit ${r.limit}`] : [])].join(", ");
-  return `the last one hides the others: decisions[${n}] (${what}) keeps its number, and each other one, in the order they stand, gets a number of its own, above the highest that state.js and archive.js hold${own ? "" : `, and ${force} in place of a limit it has, so that planLimit stays`} ${READ}`;
+  // A limit over the one in force is one that planLimit never got: no line may take it out of its record.
+  const own = passes(true), safe = own || (![...later].some(d => limited(d) && d.limit > force) && passes(false));
+  return `the last one hides the others: ${safe ? `of each such number the first record in decisions keeps it, and every later one, in the order they stand, gets a number of its own, above the highest that state.js and archive.js hold${own ? "" : `, and ${force} in place of a limit it has, so that planLimit stays`}` : "following a rule is not safe here: change no record and no limit, and ask the developer which record holds"} ${READ}`;
 }
 
 // The plan against the saved copy P, the newest that runs, of whatever run: a planLimit that went, an answered CUT-<k> that
