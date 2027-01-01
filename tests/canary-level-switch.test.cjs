@@ -203,7 +203,7 @@ test("the header names the level on a button, and a press on it opens who does w
   assert.match(p.button(), /aria-expanded="true" aria-controls="lv-pop">/);
   assert.match(p.lv(), /<span class="lv-pop" id="lv-pop" role="group" aria-label="AUTONOMY LEVEL"><h4><span>AUTONOMY LEVEL<\/span><span>now <b>low<\/b><\/span><\/h4>/);
   assert.deepStrictEqual(heads(p.lv()), [["button", "", "very-low", "very low", ""], ["span", "c-cur", "", "low", "now"], ["button", "", "medium", "medium", ""], ["button", "", "high", "high", ""]], "the level that holds is no button");
-  // Each row: how many levels ask the developer, from the lowest, and how many leave it to the hub. The last row is the stop list.
+  // Each row: how many levels ask the developer, from the lowest, and how many leave it to the agent. The last row is the stop list.
   assert.deepStrictEqual(bars(p.lv()), [["Commits", 1, 3], ["PR plan", 2, 2], ["Opening a PR", 2, 2], ["Feature decisions", 3, 1], ["Merging a PR", 3, 1], ["Deploy steps", 3, 1], ["Steps nobody can undo", 4, 0]]);
   assert.match(p.lv(), /aria-label="You: very low, low">.*?aria-label="Agent: medium, high">/, "a bar says in words which levels it covers");
   assert.match(p.lv(), /<span class="lv-k lv-pm"[^>]*>Worker permission prompts<\/span><span class="lv-pm"[^>]*>rm only<\/span><span class="lv-pm"[^>]*>rm only<\/span><span class="lv-pm"[^>]*>some allowed<\/span><span class="lv-pm"[^>]*>all allowed<\/span>/);
@@ -239,7 +239,7 @@ test("the header names the level on a button, and a press on it opens who does w
   assert.match(ko.lv(), /aria-label="나: 매우 낮음">/);
 });
 
-// The words of the start page for who does what, in the order of the window's rows, and the words the window had before.
+// The words the start page will use for who does what, in the order of the window's rows, and the words the window had before.
 const WORDS = {
   ko: { rows: ["커밋", "PR 계획", "PR 열기", "기능 결정", "PR 병합", "배포 단계", "되돌릴 수 없는 작업"], me: "나", agent: "에이전트", head: "자율 수준", old: /커밋 승인|작업 계획|제품 결정|워크스루|나에게 묻기|허브가 (?:진행|스스로)|단계/,
     medium: "에이전트로 넘어가는 일: <b>PR 계획, PR 열기</b> · 워커 권한 <b>일부 허용</b>", high: "에이전트로 넘어가는 일: <b>PR 계획, PR 열기, 기능 결정, PR 병합, 배포 단계</b> · 워커 권한 <b>전부 허용</b>", "very-low": "나에게 돌아오는 일: <b>커밋</b>" },
