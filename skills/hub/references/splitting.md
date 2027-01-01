@@ -81,7 +81,7 @@ Speed comes first: run as many workers as there are items that can go in paralle
 
 - A **lane** is a dependency chain: the dashboard draws an arrow between consecutive items, so each item in a lane waits for the one before it. Independent work goes in separate lanes.
 - When one item feeds several, put it at the end of its own lane and list it in the dependent items' `after` (`after: ["N3"]`): the page links each dependent card to it.
-- Each item: `id` (ASCII letters, digits, `-`, `_`: the walkthrough link and file names need it), `title` (the outcome sentence), `base`, `risk` (the risky area in the developer's words), `ext` (what it waits for, as one short sentence: [dashboard.md](dashboard.md)).
+- Each item: `id` (ASCII letters, digits, `-`, `_`: the walkthrough link and file names need it), `title` (the outcome sentence), `base`, `risk` (a list, also for one: the risky area in the developer's words, `["migration"]`), `ext` (what it waits for, as one short sentence: [dashboard.md](dashboard.md)).
 - Each item names the `spec.md` lines it implements (completion criteria, test scenarios). Every completion criterion belongs to some item; one that belongs to none is a missing item.
 - `flowSummary`: the lanes in the order they unblock each other, for example "Earlier merges → Base lane → UI lane". The page shows it after the Work flow heading.
 - Before you add an item to a plan that runs, by a split, a missing step or new work, read [staging.md](staging.md), "Stage review".

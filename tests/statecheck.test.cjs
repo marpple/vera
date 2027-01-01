@@ -81,6 +81,14 @@ test("a state.js that node --check accepts is refused when a status is mistyped,
   assert.deepStrictEqual(all.slice(2).sort(), [...SLIPS.map(s => s[1]), SAMPLE[1]].sort());
 });
 
+test("an item's risk is a list of texts or not set: any other value is refused, a single text too", () => {
+  const says = risk => checks(state({ ...plan(), lanes: [{ name: "Base", items: [{ id: "A1", status: "todo", ...(risk === undefined ? {} : { risk }) }] }] })), OK = [0, "ok: 1 item in 1 lane, 1 worker row, 0 decisions"];
+  for (const risk of [undefined, null, "", [], ["migration"], ["migration", "auth"]]) assert.deepStrictEqual(says(risk), OK, JSON.stringify(risk));
+  for (const risk of ["migration", { a: 1 }, 5, true, [null], ["auth", ""], [["auth"]]]) {
+    assert.deepStrictEqual(says(risk), [2, "refused: 1 problem in state.js", `problem: A1: risk is ${JSON.stringify(risk)}, not a list of texts, such as ["migration"]`]);
+  }
+});
+
 test("each problem is one line that names the item and the field", () => {
   const S = small();
   Object.assign(S, { runtime: "codex", log: "11:50 · started", closed: 0 });
