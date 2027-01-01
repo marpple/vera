@@ -133,7 +133,7 @@ const WIDTHS = [
   ["data[0].safe", 140, (d, t) => { d.data = [{ stores: "s", safe: t }]; }],
   ["tests[0].asserts", 140, (d, t) => { d.tests = [{ spec: "C1", test: "adds", file: "app.js", line: 1, asserts: t }]; }],
   ["injections[0].broke", 140, (d, t) => { d.tests = [{ spec: "C1", test: "adds", file: "app.js", line: 1, asserts: "two" }]; d.injections = [{ broke: t, red: ["adds"] }]; }],
-  ["verify.summary", 140, (d, t) => { d.verify = { command: "c", summary: t }; }],
+  ["verify.summary", 140, (d, t) => { d.verify = { command: "c", at: d.head, summary: t }; }],
   ["risks[0].guard", 140, (d, t) => { d.risks = [{ area: "money", guard: t }]; }],
   ["unverified[0]", 140, (d, t) => { d.unverified = [t]; }],
   ["unverified[0].what", 140, (d, t) => { d.unverified = [{ what: t }]; }],
@@ -215,7 +215,7 @@ test("a code that terms explains counts with its name, as the page draws it, and
   // What the page draws without a name: a spec line's id, a term's name, its meaning (in a tooltip), and the result's first sentence.
   assert.equal(role("C1 " + a(47), d => { d.terms.C1 = { name: a(40), means: "m" }; }), "ok\n");
   assert.equal(check(d => { d.terms.D5 = { name: "D4 " + a(47), means: "m" }; }).out, "ok\n");
-  for (const put of [(d, t) => { d.terms.D5 = { name: "bb", means: t }; }, (d, t) => { d.verify = { summary: t }; }]) {
+  for (const put of [(d, t) => { d.terms.D5 = { name: "bb", means: t }; }, (d, t) => { d.verify = { at: d.head, summary: t }; }]) {
     assert.equal(check(d => put(d, "D4 " + a(137))).out, "ok\n");
     assert.match(check(d => put(d, "D4 " + a(138))).out, /: 141 wide, at most 140 \(a Hangul, kana or Han character counts 2, any other 1, a name or path in backticks none\): say less/, "its own letters alone");
   }
@@ -249,7 +249,7 @@ test("a Hangul, kana or Han character is 2 wide however it is written, any other
 
 test("what is quoted or run, and what the hub writes, has no number", () => {
   const long = "a ".repeat(200);
-  assert.equal(check(d => { d.purpose.spec[0].text = "C1: " + long; d.verify = { command: long, summary: "ok" }; d.tests = [{ spec: "C1", test: long, file: "app.js", line: 1, asserts: "two", red: long }];
+  assert.equal(check(d => { d.purpose.spec[0].text = "C1: " + long; d.verify = { command: long, at: d.head, summary: "ok" }; d.tests = [{ spec: "C1", test: long, file: "app.js", line: 1, asserts: "two", red: long }];
     d.qa = [{ q: long, a: long }]; d.review = [{ round: 1, verdict: "PASS", head: d.head, findings: [{ level: "non-blocking", file: "app.js", line: 1, what: long, fix: long }] }]; }).out, "ok\n");
 });
 
