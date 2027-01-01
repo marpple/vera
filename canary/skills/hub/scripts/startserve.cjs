@@ -18,9 +18,10 @@
 //     name          what the question is about, in one or two short words: it stands beside the number
 //     ask, text     the question, and what it is about in a sentence or two
 //     cells         [{ name, text, mark }], the small texts they judge by, or none. mark, where there is one: "seen" reproduced, "calc" calculated, "none" not confirmed, "fact" a fact
-//     options       the answers to choose from, each with a name of its own and, in text, what it leads to
+//     options       the answers to choose from, each with a name of its own and, in text, what it leads to. Those of "level" are the four levels, each once, as { level, name } and nothing else: level is "very-low",
+//                   "low", "medium" or "high", name what LEVELS below calls it in the language of the page, which says by itself what each leads to
 //     recommend     the name of the option the hub recommends, and in `why` the reason
-//     words         true when words of the developer's own may stand with the answer
+//     words         true when words of the developer's own may stand with the answer. Never true for "level"
 //     bulk          true when one press on several questions may answer it, by the recommendation. Never true for "level" and "merge"
 //   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
 //   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
@@ -30,11 +31,11 @@
 //   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
 //
 // What the page sends, all at once: POST /answer { token, asked, answers }, with each question once, and no content type of its own (a file: page would have to ask first).
-//   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. text: their words, or ""
+//   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. "level" is answered by "self" alone. text: their words, or ""
 //   { id, open: true, text }   nobody answered it: it is no yes, whatever the words say
 // It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 //   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
-// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
+// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. The one to "level" also holds the level, as its option does, for a script that reads no language. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
 // What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
 //   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody".
 //
@@ -51,6 +52,8 @@ const { writeTemp, rename } = require("./statefile.cjs");
 const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
 const CYCLE = Number(process.env.VERA_CYCLE_MS) || 5000, NOBODY = Number(process.env.VERA_START_NOBODY_MS) || 72 * 3600000; // the two are for the tests, as VERA_PORT is
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
+// The autonomy levels, as the dashboard names them in each language.
+const LEVELS = { ko: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, en: { "very-low": "Very low", low: "Low", medium: "Medium", high: "High" } };
 const said = v => typeof v === "string" && v.trim() !== "", isObj = v => v !== null && typeof v === "object" && !Array.isArray(v), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
 const say = (line, code = 0) => { console.log(line); process.exitCode = code; }, sleep = ms => new Promise(done => setTimeout(done, ms));
 const [dir, command, ...rest] = process.argv.slice(2);
@@ -81,6 +84,11 @@ function shows(data) {
   }
   return wrong;
 }
+// What is wrong with the options of the level, or "". Each has to be one of the four, once: what an answer allows hangs on the level, so neither a name of another level nor a text that the page does not show may stand there.
+function unlike(options, names) {
+  const all = Object.entries(names), is = ([level, name]) => options.filter(o => isObj(o) && o.level === level && o.name === name && Object.keys(o).length === 2).length === 1, each = all.map(([level, name]) => `"${name}" (${level})`);
+  return options.length === all.length && all.every(is) ? "" : `its options are not ${each.slice(0, -1).join(", ")} and ${each.at(-1)}, each once and with nothing but its name and its level`;
+}
 // What does not fit the form, a sentence for each. The id of a question is named only where it is one, so that no text begins a line of its own.
 function check(data) {
   if (!isObj(data)) return ["start-page.json holds no object"];
@@ -102,11 +110,14 @@ function check(data) {
     const names = Array.isArray(q.options) ? q.options.map(o => isObj(o) && o.name) : [];
     if (!names.length || !names.every(said)) no("options holds no option, or one without a name");
     else if (new Set(names).size < names.length) no("two of its options have one name");
-    if (names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
+    const wanted = q.id === "level" && LEVELS[data.lang], other = wanted && names.length && unlike(q.options, wanted);
+    if (other) no(other);
+    if (q.id !== "level" && names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
     if (!said(q.recommend) || !names.includes(q.recommend)) no("recommend names none of its options");
     if (!said(q.why)) no("why says nothing");
     for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
     if (ALONE.includes(q.id) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
+    if (q.id === "level" && q.words === true) no("words has to be false: a level takes no words");
   });
   return wrong;
 }
@@ -167,8 +178,9 @@ function held(questions, given) {
     const left = open === true;
     if (left ? option !== undefined || by !== undefined : !options.some(o => o.name === option) || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
     if (by === "bulk" && !bulk) return { why: "bulk", id };
+    if (id === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
     if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
-    answers.push(left ? { id, open, text } : { id, option, by, text });
+    answers.push(left ? { id, open, text } : { id, option, by, text, ...(id === "level" && { level: options.find(o => o.name === option).level }) });
   }
   return { answers };
 }
@@ -219,6 +231,7 @@ function serve() {
     if (!["127.0.0.1", "localhost"].includes(String(req.headers.host || "").replace(/:\d+$/, ""))) return end(403, { why: "host" });
     let name;
     try { name = decodeURIComponent(new URL(`http://x${req.url}`).pathname).slice(1); } catch { return end(400, { why: "request" }); }
+    if (name === "favicon.ico") return res.writeHead(204).end(); // a browser asks for it by itself, and notes a 404 as an error
     return name === "answer" ? take(req, end, token) : page(req, res, name);
   });
   const leave = ended => {
