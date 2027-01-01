@@ -26,7 +26,8 @@ const story = (id, o = {}) => ({ id: String(id), title: `Story ${id}`, url: `htt
 const NEWS = { at: "2026-12-24T09:00:00.000Z", from: "hn", lists: { top: [1, 2, 3, 4, 5, 6].map(n => story(n)), new: [story(7, { at: "2026-12-22T07:00:00.000Z" })], best: [story(8)] } };
 const GEEK = { at: "2026-12-24T09:00:00.000Z", from: "geeknews", lists: { new: [1, 2, 3, 4, 5, 6].map(n => ({ id: String(n), title: `소식 ${n}`, at: "2026-12-24T07:00:00.000Z" })),
   top: [{ id: "11", title: "인기 11", at: "2026-12-24T09:35:00.000Z", points: 6, comments: 3 }, { id: "12", title: "인기 12", at: "2026-12-20T07:00:00.000Z", points: 0, comments: 0 }] } };
-const RUNS = { en: "The hub is working on its own.", ko: "허브가 스스로 진행하고 있습니다." }, PLAIN = { en: "Take it easy for now", ko: "지금은 편히 계셔도 됩니다" }, ON = { en: "The hub carries on.", ko: "허브가 이어서 진행합니다." };
+const RUNS = { en: "The hub is working on its own.", ko: "허브가 스스로 진행하고 있습니다." }, PLAIN = { en: "Take it easy for now", ko: "지금은 편히 계셔도 됩니다" }, ON = { en: "The hub carries on.", ko: "허브가 이어서 진행합니다." },
+  UNSURE = { en: ["Nothing to answer right now", "A decision or an approval the hub needs from you shows here."], ko: ["지금 답하실 것은 없습니다", "결정이나 승인이 필요해지면 여기에 나타납니다."] };
 
 // A page that is open over the files `f` holds: undefined is a file that is not there. `click` presses what the selector map names.
 // The list of articles starts folded on every page, so a page of these tests has it unfolded by a press unless the test says `folded`.
@@ -69,7 +70,7 @@ test("the empty ticket draws one of nine wordings when the to-dos run out, and k
     assert.strictEqual(all[0], PLAIN[lang]);
     assert.deepStrictEqual(shut, [...all.slice(0, 8), all[0]], `${lang}: a hub that is closed has nothing to leave it to`);
     assert.strictEqual(await at(0.99, {}, undefined), all[8]);
-    assert.strictEqual(title(await open({ state: state({ lang }) }, { hub, random: () => 0.99 })), all[0], `${lang}: no sync, so the page does not know that the hub works on`);
+    assert.strictEqual(title(await open({ state: state({ lang }) }, { hub, random: () => 0.99 })), UNSURE[lang][0], `${lang}: no sync, so the page does not know that the hub works on`);
     // Each number is used once: a redraw that drew again would change the wording.
     let n = 0; const f = { state: state({ lang }), live: {} }, page = await open(f, { hub, random: () => (n++ % 9 + 0.5) / 9 }), first = title(page);
     f.state = state({ lang, updatedAt: "2026-12-24 10:01" }); await page.poll();
@@ -87,9 +88,10 @@ test("the empty ticket is one card in every state, and says that the hub works o
     const lanes = o => ({ lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Item N1", status: "active", phases: 2, base: "main", ...o }] }] });
     assert.strictEqual(await says({}), RUNS[lang]);
     assert.strictEqual(await says(lanes({ status: "review" })), RUNS[lang]);
-    for (const [why, s, live] of [["nothing started", lanes({ status: "todo", phases: 0 })], ["on hold", lanes({ hold: "until Monday" })], ["no sync", {}, null],
-      ["a late hub", {}, { hubSession: { state: "late", since: "2026-12-24T09:50:00Z", say: "x", wakes: { count: 1, at: null } } }]])
+    for (const [why, s, live] of [["nothing started", lanes({ status: "todo", phases: 0 })], ["on hold", lanes({ hold: "until Monday" })]])
       assert.strictEqual(await says(s, live), ON[lang], `${lang}: ${why}`);
+    for (const [why, live] of [["no sync", null], ["a late hub", { hubSession: { state: "late", since: "2026-12-24T09:50:00Z", say: "x", wakes: { count: 1, at: null } } }]])
+      assert.strictEqual(await says({}, live), UNSURE[lang][1], `${lang}: ${why}`);
     assert.strictEqual(await says({ closed: true }), PLAIN[lang], `${lang}: closed, the title alone`);
     assert.doesNotMatch((await open({ state: state({ lang }), live: { at: "2026-12-24T09:50:00Z" } })).box(), /class="rn"/, `${lang}: a sync that stopped is a to-do, so there is no empty ticket`);
     // The same card with the check mark on its green stub, and never the plain ticket with a cup that stood here before.

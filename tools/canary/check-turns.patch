@@ -30,9 +30,11 @@ diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboar
 index 724721c..fdbd1c5 100644
 --- a/skills/hub/references/dashboard.md
 +++ b/skills/hub/references/dashboard.md
-@@ -44,6 +44,8 @@ When the sync stops, the page keeps what `live.js` last said, a worker's words a
+@@ -44,8 +44,10 @@ When the sync stops, the page keeps what `live.js` last said, a worker's words a
  - Waiting for a result (yellow on a line, a slow ping): an open ask, or CI that runs, also while the worker watches for it inside a command; else `waiting`, a review, `walk`, `pr`, `ready`, a background command, or a message other than a status that you have not read.
  - Not moving (grey on a line, no ping on a card): on hold, blocked, or stopped with none of the above. A stopped one says **Check session**: at once when Orca says its turn ended or cannot read its prompt, else after 5 minutes. While the sync is stopped only `state.js` counts; where it says nothing, **Activity unknown**.
+ 
+ Nothing moves at all on a page at rest, from a minute after the last input or change until the next, or on that of a closed hub.
  
 +A worker whose full check waits for its turn on this machine, behind the checks of any hub, waits as well and never reads as slow or stopped: its line and its card say since when and behind how many, from `turns` in `live.js`, which the sync reads from the user's list of turns. In review the check may be the reviewer's. You write nothing for it.
 +
@@ -230,7 +232,7 @@ index eb05568..fda7bbb 100644
 @@ -1277,6 +1277,7 @@ const L10N = {
      activity: { check: "세션 확인", unknown: "활동 미확인", idle: "유휴", wait: "대기 중" },
      counts: (run, wait, check, unknown) => [`${run}명 작업 중`, wait && `${wait}명 대기`, check && `${check}명 확인 필요`, unknown && `${unknown}명 미확인`].filter(Boolean).join(" · "),
-     cut: { error: "오류로 멈췄습니다", limit: "사용 한도로 멈췄습니다" }, stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
+     cut: { error: "오류로 멈췄습니다", limit: "사용 한도로 멈췄습니다" }, cutUntil: at => ` · 풀리는 시각 ${at}`, cutLast: say => `마지막으로 읽은 상태: ${say}`, stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
 +    turn: (at, n) => `${at}부터 전체 검사 차례를 기다리는 중 · 앞에 ${n}건`,
      ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
      pushedAfter: "승인 뒤 커밋 추가됨", ciNone: "CI 결과 아직 없음", mergePushed: "승인한 뒤에 커밋이 더 올라왔습니다. 허브가 그 커밋을 아직 확인하지 않았습니다.", mergeRunning: "CI가 아직 끝나지 않았습니다.",
@@ -238,7 +240,7 @@ index eb05568..fda7bbb 100644
 @@ -1369,6 +1370,7 @@ const L10N = {
      activity: { check: "Check session", unknown: "Activity unknown", idle: "Idle", wait: "Waiting" },
      counts: (run, wait, check, unknown) => [`${run} working`, wait && `${wait} waiting`, check && `${check} to check`, unknown && `${unknown} unknown`].filter(Boolean).join(" · "),
-     cut: { error: "Stopped by an error", limit: "Stopped by a usage limit" }, stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
+     cut: { error: "Stopped by an error", limit: "Stopped by a usage limit" }, cutUntil: at => ` · limit until ${at}`, cutLast: say => `At the last reading: ${say}`, stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
 +    turn: (at, n) => `Full check waiting for its turn since ${at}, behind ${n} ${n === 1 ? "other" : "others"}`,
      ciPass: "CI passed", ciFail: n => `CI failed: ${n}`, ciPending: (p, t) => `CI running ${p}/${t}`, ciRead: (ci, a) => `${ci} · read ${a}`,
      pushedAfter: "Commits after the approval", ciNone: "No CI result yet", mergePushed: "Commits were pushed after the approval: the hub has not checked them yet.", mergeRunning: "CI has not finished yet.",
@@ -282,8 +284,8 @@ index eb05568..fda7bbb 100644
    // A worker's own words show only while it is at work: its turn runs, by the sync's `state`, and it waits for nothing in it ("run" above).
    const wordsOf = id => activityOf(String(id)) === "run" && agentOf(String(id)).w.say || "";
    // After that the hub's sentence stands. A turn that an error or a usage limit ended (`stop`, sync.cjs) says so in the page's words: nothing else tells why that worker stands still.
--  const stopOf = (w, id) => w && w.stop && activityOf(String(id)) !== "run" && T.cut[w.stop] || "";
-+  const stopOf = (w, id) => w && w.stop && !turnOf(String(id)) && activityOf(String(id)) !== "run" && T.cut[w.stop] || "";
+-  const stopOf = (w, id) => w && w.stop && activityOf(String(id)) !== "run" && cutOf(w) || "";
++  const stopOf = (w, id) => w && w.stop && !turnOf(String(id)) && activityOf(String(id)) !== "run" && cutOf(w) || "";
    const paceOf = id => {
      const state = activityOf(id);
      return state === "run" || state === "wait" ? state : state === "prompt" ? "" : "rest";
@@ -299,7 +301,7 @@ index eb05568..fda7bbb 100644
 +    const age = sig && sig[0] === "watch" ? sig[1] : w && !turn ? ago(w.at) : "";
      return rowOf(id, sw, tone, rowText(id, detail, tone), age);
    }).sort((a, b) => rank(a) - rank(b));
-   // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
+   // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent, or an error stopped it, which its item's card says too. One that is cleaned up is not listed.
 @@ -2371,7 +2382,8 @@ function render(still = false) { // still: nothing slides to its new place
    });
    const listed = [...nowRows, ...restRows];

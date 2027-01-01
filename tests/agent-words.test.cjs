@@ -112,6 +112,17 @@ for (const channel of [".", "canary"]) {
     assert.deepStrictEqual(app.map((_, i) => a.workers["N" + i].stop), app.map(([, stop]) => stop), "on the Claude app");
   });
 
+  // The end counts from the turn that the limit ended, not from the last thing the worktree did.
+  test(`${channel}: live.js says when a worker's usage limit ends, where Orca or the error names the time, and for no other stop`, t => {
+    const RESET = "You've hit your limit · resets 11am (UTC)", ends = Date.UTC(2026, 11, 24, 11), failed = (failure, o) => ({ ...agent("t", "", "done"), updatedAt: at + 5 * 3600000, mainAgent: { state: "done", stateStartedAt: at, outcome: "failure", failure }, ...o });
+    const rows = [[failed({ error: "rate_limit", message: RESET }), ends], [failed({ error: "usage_limit_exceeded", message: "You've hit your usage limit.", resetsAt: at + 60000 }), at + 60000], [{ ...agent("t", RESET), updatedAt: at + 5 * 3600000 }, ends],
+      [failed({ error: "rate_limit", message: LIMIT }), null], [failed({ error: "usage_limit_exceeded", message: LIMIT, resetsAt: at / 1000 }), null], [failed({ error: "server_error", message: "529, resets 11am (UTC)" }), null]];
+    const until = (l, n) => workers.slice(0, n).map(w => l.workers[w.item].until ?? null), iso = rows => rows.map(([, ms]) => ms && new Date(ms).toISOString());
+    assert.deepStrictEqual(until(live(t, { workers: workers.slice(0, rows.length) }, { ps: { result: { worktrees: rows.map(([a], i) => ({ path: "/w/" + i, agents: [a] })) } } }), rows.length), iso(rows));
+    const line = (text, error) => [{ type: "assistant", timestamp: new Date(at).toISOString(), isApiErrorMessage: true, error, message: { stop_reason: "stop_sequence", content: [{ type: "text", text }] } }], app = [[line(RESET, "rate_limit"), ends], [line(LIMIT, "rate_limit"), null], [line("API Error: 529", "server_error"), null]];
+    assert.deepStrictEqual(until(live(t, { runtime: "claude-app", workers: workers.slice(0, app.length) }, {}, Object.fromEntries(app.map(([lines], i) => ["/w/" + i, lines]))), app.length), iso(app), "on the Claude app");
+  });
+
   test(`${channel}: the HUB card gets the first line of the hub's last message as plain text`, t => {
     for (const [text, plain] of [...WORDS.slice(0, 5), ["\n## Summary of the run\n\n**N1** is merged.", "Summary of the run"], ["```\nnode --test\n```\nIt passed.", "node --test"]]) {
       const l = live(t, { runId: "run_1", workers: [] }, { "run-show": { result: { run: { id: "run_1", coordinator_handle: "term_hub" } } }, ps: { result: { worktrees: [{ path: "/w/hub", agents: [agent("term_hub", text)] }] } } });

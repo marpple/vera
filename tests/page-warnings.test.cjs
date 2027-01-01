@@ -90,7 +90,7 @@ each("the empty to-do card promises nothing while messages lie past the limit, w
     const under = empty(await show({}, { ...live, ...LAG(2) }));
     assert.ok(under[0] === T.calm && T.goes.test(under[1]), `${why}: under, ${under}`);
   }
-  // A turn that has said nothing yet handles the messages, as the card says; and a usage limit is a reason of its own, whose end the page knows.
+  // A turn that has said nothing yet handles the messages, as the card says; and a usage limit is a reason of its own: the card says that the hub waits for it, also where the page does not know its end, as here.
   assert.match(empty(await show({}, { ...session("working", { say: null }), ...LAG(31) }))[1], T.goes);
   const limit = empty(await show({}, { ...session("waiting", { cause: "limit" }), ...LAG(31) }));
   assert.ok(limit[0] === T.calm && T.limit.test(limit[1]), String(limit));
