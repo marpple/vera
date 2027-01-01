@@ -66,7 +66,7 @@ index 671391d..c42df72 100644
 +
 +After an update this session never takes the hub itself, also when a launch failed and the developer asks for it: it holds the old text, and in Codex its folder is gone. Say so, and give them the line for a new session instead.
 +
-+In Codex the new session asks for the developer's trust in Vera's compaction hook again (`Hooks need review`): say so, and leave it to them.
++In Codex the new session asks for the developer's trust in Vera's compaction hook again (`Hooks need review`). Say so, say what the trust is for, and leave it to them: without it a hub may go on without its rules after a compaction, those on approvals included, and nothing says so.
 +
 +**When the update failed**, no hub starts: write no `spec.md`, create no Run, start no worker and launch nothing. Tell the developer in their terms what went wrong, by that line and by what the commands printed, that nothing was started, and that what they prepared is kept. Then ask whether to try again. On their yes run `updatefirst.cjs` with `--again` after the folder; when this skill's folder is gone, another try is a new session with the same line.
 +

@@ -97,5 +97,33 @@ test("the README sets Codex up for the prompt and the hook", () => {
   assert.match(readme, /codex plugin add vera@mco\ncodex features enable default_mode_request_user_input\n```/);
   assert.match(readme, /trust Vera's hook when Codex asks to review hooks \(or run `\/hooks`\)/);
   assert.match(readme, /The plugin also runs a hook after every compaction, in Claude Code and in Codex:/);
-  assert.match(section("After a compaction"), /do those steps after every compaction, with or without the reminder/);
+});
+
+// Seen on Codex 0.180.0 (#1022): a compaction drops the texts of the skill, and without the reminder of the trusted hook a hub did none of its
+// steps, or a part of them. So no text promises them without it, and each place that speaks of the trust says what is lost without it.
+const LOST = /without its rules after a compaction, (those|the ones) on (your )?approvals included/;
+for (const [channel, dir] of [["Stable", ""], ["the preview", "canary/"]]) {
+  test(`${channel}: codex.md orders the steps after every compaction, and promises them only with the trusted hook`, () => {
+    const part = read(`${dir}skills/hub/references/codex.md`).split("\n## After a compaction\n")[1];
+    assert.doesNotMatch(part, /with or without the reminder/);
+    assert.match(part, /Do the steps of "After a compaction" .* after every compaction/);
+    assert.match(part, /A compaction in Codex drops the text of SKILL\.md and of this file, so this order may not reach you then\. The reminder of the plugin's hook does\./);
+    assert.match(part, /only once the developer has trusted it, and again after each update/);
+    assert.match(part, /never give it for them or get round it/);
+  });
+
+  test(`${channel}: update.md says what the trust is for wherever the new session asks for it, and leaves it to the developer`, () => {
+    const asks = read(`${dir}skills/hub/references/update.md`).split("\n").filter(l => /compaction hook again/.test(l));
+    assert.ok(asks.length, "no line speaks of the trust");
+    for (const l of asks) { assert.match(l, LOST); assert.match(l, /leave it to them/); }
+  });
+}
+
+test("the README says what the trust in Vera's hook is for, at the install and at the update", () => {
+  const readme = read("README.md"), line = start => readme.split("\n").find(l => l.startsWith(start)) || "";
+  assert.match(line("The last line lets the hub ask"), LOST);
+  assert.match(line("The last line lets the hub ask"), /Codex asks again after each update of Vera/);
+  assert.match(line("After an update, Codex asks"), LOST);
+  assert.match(line("The plugin also runs a hook after every compaction"), /In Codex it runs only once you have trusted it/);
+  assert.doesNotMatch(readme, /The hub reads its instructions again after every compaction/); // it has to, and in Codex may not
 });

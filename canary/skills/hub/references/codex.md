@@ -82,4 +82,6 @@ Codex runs only a few agents at once, you included. When it refuses another revi
 
 ## After a compaction
 
-The plugin's hook that reminds you of "After a compaction" ([SKILL.md](../SKILL.md)) runs in Codex only once the developer has trusted it, and has to be trusted again after an update of the plugin. So do those steps after every compaction, with or without the reminder.
+Do the steps of "After a compaction" ([SKILL.md](../SKILL.md)) after every compaction, also when nothing reminds you of them.
+
+A compaction in Codex drops the text of SKILL.md and of this file, so this order may not reach you then. The reminder of the plugin's hook does. In the few sessions tried without the reminder, a hub did none of the steps or only a part of them. Codex runs the hook only once the developer has trusted it, and again after each update of the plugin. That trust is theirs: never give it for them or get round it.
