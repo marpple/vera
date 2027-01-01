@@ -7,8 +7,10 @@
 // folder with it, since that is the only trace of it:
 // - a run is dead once no process has its id, or the one that has it began later: ids are used again;
 // - a process is of a run when it works in the folder or its command names it, it and its parents began after the run, and they
-//   lead to the run itself or to process 1 by a topmost one that works there or names it too. An app that is younger than the
-//   run, as each is after a reboot, does not, and what was opened in it is left. It is looked at again right before its signal;
+//   lead to the run itself or to process 1. It is looked at again right before its signal;
+// - one that leads to process 1 can be a terminal, an editor or a connection that someone opened in the folder. So the topmost of
+//   its parents has to be there too, to be the node of the tests or a script of the folder, and to have begun while the run can
+//   have lived. Of a run from before the computer's last boot nothing can be left;
 // - a folder stays while another process works in it or names it, and nothing outside vera-tests is looked at.
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -18,6 +20,7 @@ const path = require("node:path");
 const SLACK = 2000; // ps gives whole seconds
 const YOUNG = 600000; // a run that began since is taken to live while a process has its id: that asks no other program
 const PATIENCE = 10000; // for what was ended to be gone; the next run goes on after that
+const LONGEST = 3600000; // that a run can live: a file takes minutes, and CI ends a whole half of them after 30
 const ANSWER = 5000; // for ps and lsof: one that waits for a drive holds no test
 const env = { ...process.env, LC_ALL: "C.UTF-8", TZ: "UTC" }; // as it was before a test changed it
 const wait = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -41,6 +44,9 @@ function origin(all, pid, began, own) {
   for (let p; (p = all.get(pid)) && p.began >= began - SLACK; pid = p.parent) if (p.parent === own || p.parent === 1) return p.parent === own ? own : pid;
 }
 
+// When the computer started. NaN where it does not say: then no run counts as younger.
+const booted = () => { try { return Date.now() - os.uptime() * 1000; } catch { return NaN; } };
+
 // All processes, and where they work: for a run at its own end only those that can be of it, mostly none, so that lsof is not asked. Null: it could not look.
 function look(own, began) {
   const all = processes("-x"), ids = own && [...all.keys()].filter(pid => origin(all, pid, began, own)).join(",");
@@ -51,22 +57,26 @@ function look(own, began) {
 }
 
 // Who works in the folder of a run or names it: `of` the run, and how many others, a path that only ends like the folder among them.
-function around({ folder, began }, { all, cwds }, own) {
+function around({ folder, began }, { all, cwds }, own, boot) {
   const text = name => name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"), real = fs.realpathSync(folder), end = "(?![\\p{L}\\p{M}\\p{N}_.-])";
   const names = [folder, real, real.replace(/^\/private(?=\/(?:tmp|var)\/)/, "")].map(text).join("|"); // macOS has /tmp and /var as links into /private
-  const exact = new RegExp(`(?:^|file:\\/\\/|[^\\p{L}\\p{M}\\p{N}_./-])(?:${names})${end}`, "u"), alike = new RegExp(text(`/vera-tests/${path.basename(folder)}`) + end, "u");
+  const exact = new RegExp(`(?:^|file:\\/\\/|[^\\p{L}\\p{M}\\p{N}_./:-])(?:${names})${end}`, "u"), alike = new RegExp(text(`/vera-tests/${path.basename(folder)}`) + end, "u");
   const near = by => [...all].filter(([pid, p]) => pid !== process.pid && (by.test(p.command) || by.test(cwds.get(pid) || ""))).map(([pid]) => pid);
-  const sure = new Set(near(exact)), of = [...sure].filter(pid => { const from = origin(all, pid, began, own); return from && (from === own || sure.has(from)); });
+  // A script runs as "<program> <path> ...", and its own first line names the program: what someone typed in front of a file there does not count.
+  const script = new RegExp(`^(\\S+) ((?:${names})/\\S+)`, "u"), first = file => { try { return fs.statSync(file).isFile() ? fs.readFileSync(file, "utf8").split("\n", 1)[0] : ""; } catch { return ""; } };
+  const ours = command => { const [, program, file] = script.exec(command) || []; return `${command} `.startsWith(`${process.execPath} `) || (!!file && first(file).startsWith("#!") && path.basename(first(file).split(/[\s!]/).at(-1)) === path.basename(program)); };
+  const sure = new Set(near(exact)), left = pid => sure.has(pid) && began >= boot && all.get(pid).began <= began + LONGEST && ours(all.get(pid).command);
+  const of = [...sure].filter(pid => { const from = origin(all, pid, began, own); return from && (from === own || left(from)); });
   return { of, others: near(alike).length - of.length };
 }
 
 // Ends what is left of these runs and then takes their folders, with one look at a time for all of them. `own`: the run at its own end.
-function clear(runs, own) {
+function clear(runs, own, boot = booted()) {
   for (const end = Date.now() + PATIENCE; ; wait(25)) {
     const seen = runs.length && look(own, runs[0].began);
     runs = runs.filter(run => {
       try {
-        const { of, others } = seen ? around(run, seen, own) : { of: [], others: !own || fs.readdirSync(run.folder).length };
+        const { of, others } = seen ? around(run, seen, own, boot) : { of: [], others: !own || fs.readdirSync(run.folder).length };
         if (!of.length && !others) remove(run.folder);
         for (const pid of of) {
           const was = seen.all.get(pid), now = processes("-p", String(pid)).get(pid);
@@ -89,11 +99,11 @@ function remove(folder) {
   try { fs.rmdirSync(path.dirname(folder)); } catch { /* another run has its folder there */ }
 }
 
-function takeBack(root, now = Date.now()) {
+function takeBack(root, now = Date.now(), boot = booted()) {
   clear(fs.readdirSync(root, { withFileTypes: true }).flatMap(entry => {
     const [, pid, began] = (entry.isDirectory() && /^([1-9]\d*)-([0-9a-z]+)$/.exec(entry.name)) || [], run = { folder: path.join(root, entry.name), pid: Number(pid), began: parseInt(began, 36) };
     return pid && !lives(run, now) ? [run] : [];
-  }));
+  }), undefined, boot);
 }
 
 function begin() {

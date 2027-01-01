@@ -11,7 +11,7 @@ const path = require("node:path");
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { until, atEnd } = require("./helpers.cjs");
 
-const LIFE = path.join(__dirname, "longest-life.cjs"), HOUR = 3600000, WAITS = "setTimeout(() => {}, 300000)";
+const LIFE = path.join(__dirname, "longest-life.cjs"), HOUR = 3600000, AGO = HOUR / 3, WAITS = "setTimeout(() => {}, 300000)";
 // One that was ended and that its parent has not yet asked for (Z) still has its id.
 const lives = pid => /^[^Z\s]/.test(spawnSync("/bin/ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" }).stdout);
 const gone = () => spawnSync(process.execPath, ["-e", ""]).pid; // the id of a process that ended
@@ -61,17 +61,18 @@ function lab(t) {
     atEnd(t, () => kid.kill("SIGKILL"));
     return { kid, ended, says: () => until("the run to say what it has", () => fs.existsSync(said) && fs.readFileSync(said, "utf8")) };
   };
+  const ends = pid => atEnd(t, () => { try { if (lives(pid)) process.kill(pid, "SIGKILL"); } catch (e) { if (e.code !== "ESRCH") throw e; } }); // it can end between the two
   // A run that holds a sync, and the same ended by SIGKILL with all it started but that sync.
-  const held = async way => { const r = run(way), has = JSON.parse(await r.says()); atEnd(t, () => { if (lives(has.pid)) process.kill(has.pid, "SIGKILL"); }); return { ...r, ...has }; };
+  const held = async way => { const r = run(way), has = JSON.parse(await r.says()); ends(has.pid); return { ...r, ...has }; };
   const killed = async way => { const r = await held(way); r.kid.kill("SIGKILL"), await r.ended; assert.ok(lives(r.pid) && fs.existsSync(r.folder), "the sync and the folder outlive the run"); return r; };
   // A folder as a run leaves it, and a process that waits with no parent of this test, as what a dead run left has none.
   const folder = (pid, began) => { const dir = path.join(runs, `${pid}-${began.toString(36)}`); fs.mkdirSync(path.join(dir, "in"), { recursive: true }); return dir; };
-  const start = (code, cwd, ...args) => { const pid = Number(execFileSync("/bin/sh", ["-c", '"$@" >/dev/null 2>&1 & echo $!', "sh", process.execPath, "-e", code, ...args], { cwd, encoding: "utf8" })); ends(pid); return pid; };
-  const ends = pid => atEnd(t, () => { if (lives(pid)) process.kill(pid, "SIGKILL"); }), orphan = (...args) => start(WAITS, ...args);
-  const inApp = async (cwd, ...args) => { const file = path.join(top, `app-${n++}`); fs.writeFileSync(file, JSON.stringify({ cwd, args: ["-e", WAITS, ...args] })), start(APP, top, file); const pid = Number(await until("the app to open it", () => fs.existsSync(file + ".kid") && fs.readFileSync(file + ".kid", "utf8"))); ends(pid); return pid; };
-  // A ps that writes down each call, answers the list of all with what `list` says, where it is given, and does `all` at each.
-  const ps = (list, all) => { const bin = path.join(top, "bin"), log = path.join(top, "ps-log"); fs.mkdirSync(bin, { recursive: true }), fs.writeFileSync(log, ""); fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\necho "$*" >> "${log}"\n${list ? `[ "$1" = -p ] || { echo '${list}'; exit 0; }\n` : ""}${all || ""}\nexec /bin/ps "$@"\n`, { mode: 0o755 }); return { env: { PATH: `${bin}:${process.env.PATH}` }, calls: of => fs.readFileSync(log, "utf8").split("\n").filter(call => call.startsWith(of)) }; };
-  return { top, temp, runs, run, held, killed, folder, orphan, inApp, ps, left: () => fs.readdirSync(temp) };
+  const start = (cwd, ...command) => { const pid = Number(execFileSync("/bin/sh", ["-c", '"$@" >/dev/null 2>&1 & echo $!', "sh", ...command], { cwd, encoding: "utf8" })); ends(pid); return pid; };
+  const orphan = (cwd, ...args) => start(cwd, process.execPath, "-e", WAITS, ...args);
+  const inApp = async (cwd, ...args) => { const file = path.join(top, `app-${n++}`); fs.writeFileSync(file, JSON.stringify({ cwd, args: ["-e", WAITS, ...args] })), start(top, process.execPath, "-e", APP, file); const pid = Number(await until("the app to open it", () => fs.existsSync(file + ".kid") && fs.readFileSync(file + ".kid", "utf8"))); ends(pid); return pid; };
+  // A ps, or an lsof, that writes down each call, answers the list of all with what `list` says, where it is given, and does `all` at each.
+  const tool = (name, all, list) => { const bin = path.join(top, "bin"), log = path.join(top, "log"); fs.mkdirSync(bin, { recursive: true }), fs.writeFileSync(log, ""); fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$*" >> "${log}"\n${list ? `[ "$1" = -p ] || { echo '${list}'; exit 0; }\n` : ""}${all || ""}\nexec ${name === "ps" ? "/bin/ps" : "/usr/sbin/lsof"} "$@"\n`, { mode: 0o755 }); return { env: { PATH: `${bin}:${process.env.PATH}` }, calls: of => fs.readFileSync(log, "utf8").split("\n").filter(call => call.startsWith(of)) }; };
+  return { top, temp, runs, run, held, killed, folder, start, orphan, inApp, tool, left: () => fs.readdirSync(temp) };
 }
 
 for (const [way, what] of [["loop", "a sync.cjs"], ["--start", "a sync.cjs of --start"]]) test(`${what} that outlived its killed test is gone after the next run started, and so is the folder`, async t => {
@@ -105,22 +106,32 @@ test("a child of a test makes its folders inside the folder of the run, also one
 });
 
 test("of a dead run a process that works in its folder or names it ends, and no other one", t => {
-  const l = lab(t), { takeBack } = require("./run-folder.cjs"), dead = l.folder(gone(), Date.now() - HOUR), pid = l.orphan(l.top, "x"), again = l.folder(pid, Date.now() - HOUR), real = fs.realpathSync(dead);
-  const ends = [l.orphan(dead), ...[`--dir=${dead}/in`, real, real.replace(/^\/private(?=\/(?:tmp|var)\/)/, ""), `file://${dead}/in`].map(name => l.orphan(l.top, name))];
+  const l = lab(t), { takeBack } = require("./run-folder.cjs"), dead = l.folder(gone(), Date.now() - AGO), pid = l.orphan(l.top, "x"), again = l.folder(pid, Date.now() - HOUR), real = fs.realpathSync(dead);
+  const script = path.join(dead, "in/orca"); // as a stand-in that a sync.cjs started and left
+  fs.writeFileSync(script, "#!/bin/sh\nwhile :; do sleep 0.1; done\n", { mode: 0o755 });
+  const ends = [l.orphan(dead), l.start(l.top, script, "x"), ...[`--dir=${dead}/in`, real, real.replace(/^\/private(?=\/(?:tmp|var)\/)/, ""), `file://${dead}/in`].map(name => l.orphan(l.top, name))];
   const stay = [pid, l.orphan(l.top, `${dead}x/in`), l.orphan(l.top, path.dirname(dead))];
   takeBack(l.runs);
-  assert.deepEqual([ends.map(lives), stay.map(lives)], [[false, false, false, false, false], [true, true, true]]);
+  assert.deepEqual([ends.map(lives), stay.map(lives)], [[false, false, false, false, false, false], [true, true, true]]);
   assert.deepEqual([fs.existsSync(dead), fs.existsSync(again)], [false, false], "the second by the start of the process that has its id now");
 });
 
 test("what cannot be told to be of a dead run stays, and the folder it works in or names with it", async t => {
-  const l = lab(t), { takeBack } = require("./run-folder.cjs"), id = gone(), old = Date.now() - HOUR, kid = (...args) => { const k = spawn(process.execPath, ["-e", WAITS, ...args], { stdio: "ignore" }); atEnd(t, () => k.kill("SIGKILL")); return k.pid; };
+  const l = lab(t), { takeBack } = require("./run-folder.cjs"), id = gone(), old = Date.now() - AGO, kid = (...args) => { const k = spawn(process.execPath, ["-e", WAITS, ...args], { stdio: "ignore" }); atEnd(t, () => k.kill("SIGKILL")); return k.pid; };
   const of = { "a child of a process that lives": [old, kid], "one older than the run": [Date.now() + HOUR, l.orphan, ""], "a path that only ends like the folder": [old - 1, dir => l.orphan(l.top, `/elsewhere${dir}/in`)],
-    "a shell in an app that is younger than the run": [old - 2, l.inApp], "a command in such an app": [old - 3, dir => l.inApp(l.top, dir)], "the same after a reboot, when every process is younger": [1, l.inApp], "a child after a reboot": [2, kid] };
+    "a shell in an app that is younger than the run": [old - 2, l.inApp], "a command in such an app": [old - 3, dir => l.inApp(l.top, dir)], "the same after a reboot, when every process is younger": [1, l.inApp], "a child after a reboot": [2, kid], "a path on another computer": [old - 4, dir => l.orphan(l.top, `other:${dir}/in`)],
+    "a program that is not node, as screen": [old - 5, dir => l.start(dir, "/bin/sleep", "300")], "one that reads there": [old - 6, dir => l.start(l.top, "/usr/bin/tail", "-f", "/dev/null", dir + "/in")], "a shell that runs a file there": [old - 7, dir => { fs.writeFileSync(dir + "/run", "while :; do sleep 0.1; done\n"); return l.start(l.top, "/bin/sh", dir + "/run"); }],
+    "a node that began long after the run": [old - HOUR, l.orphan] };
   const all = {};
   for (const [what, [began, start]] of Object.entries(of)) { const dir = l.folder(id, began); all[what] = { dir, pid: await start(dir) }; }
   takeBack(l.runs);
   assert.deepEqual(Object.entries(all).filter(([, { dir, pid }]) => !lives(pid) || !fs.existsSync(dir)).map(([what]) => what), [], "these were ended, or lost their folder");
+  for (const [boot, what] of [[old + AGO / 2, "of a run before the last boot nothing can be left"], [NaN, "nobody knows when the computer started"]]) {
+    const dir = l.folder(id, old - 8), pid = l.orphan(dir);
+    takeBack(l.runs, Date.now(), boot);
+    assert.deepEqual([lives(pid), fs.existsSync(dir)], [true, true], what);
+    process.kill(pid, "SIGKILL");
+  }
 });
 
 test("nothing but the folders of runs is taken out of vera-tests, and a run does not start where that leads elsewhere", async t => {
@@ -137,7 +148,7 @@ test("nothing but the folders of runs is taken out of vera-tests, and a run does
 test("a process that only works in the folder of a run ends with it, also where nothing else is left there", async t => {
   for (const way of ["works", "holds"]) {
     // Only the run and its own children are listed: what else began on the computer meanwhile would hide how it takes the ones it has ended.
-    const l = lab(t), r = l.run(way, l.ps("", `[ "$1" = -p ] || { /bin/ps "$@" | /usr/bin/awk -v run=$PPID '$1 == run || $2 == run'; exit; }`).env), pids = JSON.parse(await r.says());
+    const l = lab(t), r = l.run(way, l.tool("ps", `[ "$1" = -p ] || { /bin/ps "$@" | /usr/bin/awk -v run=$PPID '$1 == run || $2 == run'; exit; }`).env), pids = JSON.parse(await r.says());
     assert.deepEqual([await r.ended, pids.map(lives), l.left()], [0, [false, false], []], way);
   }
 });
@@ -145,25 +156,34 @@ test("a process that only works in the folder of a run ends with it, also where 
 test("where ps does not answer, a run ends all the same and leaves a folder that holds something to the next one", async t => {
   const l = lab(t), held = () => fs.existsSync(l.runs) ? fs.readdirSync(l.runs).length : 0;
   for (const [k, all] of ["exit 1", "exec /bin/sleep 50"].entries()) {
-    const r = l.run("green", l.ps("", all).env);
+    const r = l.run("green", l.tool("ps", all).env);
     await until("the run to end", () => r.kid.exitCode !== null);
     assert.deepEqual([r.kid.exitCode, held()], [0, k + 1], all);
   }
-  assert.deepEqual([await l.run("clean", l.ps("", "exit 1").env).ended, held()], [0, 2], "an empty one goes");
+  assert.deepEqual([await l.run("clean", l.tool("ps", "exit 1").env).ended, held()], [0, 2], "an empty one goes");
   assert.deepEqual([await l.run("green").ended, l.left()], [0, []]);
 });
 
+test("where lsof does not answer, a process that only works in a folder and that folder stay for the next run", async t => {
+  const l = lab(t), { env } = l.tool("lsof", "exit 1"), r = l.run("holds", env), pids = JSON.parse(await r.says()), now = () => [pids.map(lives), l.left()];
+  assert.deepEqual([await r.ended, ...now()], [0, [true, true], ["vera-tests"]], "at the end of its run");
+  assert.deepEqual([await l.run("clean", env).ended, ...now()], [0, [true, true], ["vera-tests"]], "when another one starts");
+  assert.deepEqual([await l.run("clean").ended, ...now()], [0, [false, false], []]);
+});
+
 test("a process is looked at again right before its signal, and a run with nothing to take back asks for no process at its start", async t => {
-  const l = lab(t), a = await l.held("loop"), calm = l.ps();
+  const l = lab(t), a = await l.held("loop"), calm = l.tool("ps");
   assert.equal(await l.run("green", calm.env).ended, 0);
   assert.deepEqual([calm.calls("-x").length, calm.calls(`-p ${a.kid.pid} `)], [1, []], "the one look at its own end, and none at the run that lives");
   for (let k = 1; k < 4; k++) l.folder(gone(), Date.now() - k * HOUR);
   assert.deepEqual([await l.run("green", calm.env).ended, calm.calls("-x").length], [0, 3], "one more look takes three dead runs back");
-  const other = l.orphan(l.top, "x"), dead = l.folder(gone(), Date.now() - HOUR), said = l.ps(`${other} 1 S ${new Date().toUTCString().replace(/^(\w+), (\d+) (\w+) (\d+) (\S+) GMT$/, "$1 $3 $2 $5 $4")} node ${dead}/sync.cjs`);
-  const r = l.run("green", said.env);
-  await until("a second look at that process alone", () => said.calls(`-p ${other} `).length > 1);
-  r.kid.kill("SIGKILL"), await r.ended;
-  assert.deepEqual([lives(other), lives(a.pid)], [true, true]);
+  for (const same of ["start", "command"]) {
+    const l = lab(t), dead = l.folder(gone(), Date.now() - AGO), other = l.orphan(l.top, dead), [began, command] = ["lstart=", "command="].map(what => execFileSync("/bin/ps", ["-p", String(other), "-ww", "-o", what], { encoding: "utf8", env: { ...process.env, LC_ALL: "C.UTF-8", TZ: "UTC" } }).trim());
+    const said = l.tool("ps", "", `${other} 1 S ${same === "start" ? began : began.replace(/\d\d:\d\d:\d\d/, time => new Date(Date.parse(`1970-01-01T${time}Z`) - 60000).toISOString().slice(11, 19))} ${same === "command" ? command : `${command}2 ${dead}`}`), r = l.run("green", said.env);
+    await until("a second look at that process alone", () => said.calls(`-p ${other} `).length > 1);
+    r.kid.kill("SIGKILL"), await r.ended;
+    assert.ok(lives(other), `one with the same ${same} alone`);
+  }
 });
 
 test("longest-life.cjs ends the process that loads it, whatever that one waits for", () => {

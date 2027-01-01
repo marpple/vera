@@ -20,8 +20,8 @@ const text = (root, file) => fs.readFileSync(path.join(ROOT, root, "skills/hub",
 const rule5 = root => (text(root, "references/worker-spec.md").match(/^5\. VERIFICATION IS REQUIRED\..*(?:\n   .*)*/m) || [""])[0];
 const joined = root => (rule5(root).match(/`<turn line>(\W{1,4})<the full check>`/) || [])[1];
 const check = (name, s = 0.3) => `echo "begin ${name}" >> "$LOG"; sleep ${s}; echo "end ${name}" >> "$LOG"`;
-// A check that ends when the test opens it (lab's `open`): on a loaded machine no sleep is long enough to tell who ran beside whom.
-const gate = name => `echo "begin ${name}" >> "$LOG"; while [ ! -e "$LOG.${name}" ]; do sleep 0.05; done; echo "end ${name}" >> "$LOG"`;
+// A check that ends when the test opens it (lab's `open`), or after five minutes where a signal ended the test: on a loaded machine no sleep is long enough to tell who ran beside whom.
+const gate = name => `echo "begin ${name}" >> "$LOG"; n=0; while [ ! -e "$LOG.${name}" ] && [ $((n += 1)) -lt 6000 ]; do sleep 0.05; done; echo "end ${name}" >> "$LOG"`;
 
 // A cache folder, a log the checks write, and `line(check, o)`: the line of rule 5, whose result is `done`.
 function lab(t, root, env = {}) {

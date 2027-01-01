@@ -255,7 +255,8 @@ test("no test starts a sync.cjs with an environment that leaves VERA_TEST_PID ou
   assert.deepEqual(found, [], "start the environment with ...process.env, or give it VERA_TEST_PID: process.env.VERA_TEST_PID");
 });
 
-test("no test starts a process that waits without end and names no folder", () => {
-  const found = fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs") && /"-e", "setInterval\(\(\) => \{\}, \d+\)"(?:\]|, "(?!\/))/.test(fs.readFileSync(path.join(__dirname, name), "utf8")));
-  assert.deepEqual(found, [], "let it wait with setTimeout, or name a folder of the test in its command");
+// Two spellings are looked for, those that stood here: node with setInterval alone, and a shell that looks for a file.
+test("no test starts node -e \"setInterval(() => {}, n)\" without a folder in its command, or a shell loop that waits for a file without a limit", () => {
+  const endless = /"-e", "setInterval\(\(\) => \{\}, \d+\)"(?:\]|, "(?!\/))|`[^`#]*while \[ ! -e [^\]]*\]; do sleep/;
+  assert.deepEqual(fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs") && endless.test(fs.readFileSync(path.join(__dirname, name), "utf8"))), [], "let it wait with setTimeout or count its turns, or name a folder of the test in its command");
 });
