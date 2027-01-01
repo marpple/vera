@@ -235,7 +235,7 @@ index 50810e3c..0b645fc2 100644
 +  })));
 +  // All that a drawing shows. The signal's beat is none of it: it moves anew where it stands. Of the diagram it is the plan, and not the form it has in the room there is.
 +  const shows = MAP.key + html.replaceAll("radar beat", "radar ") + levelHtml() + JSON.stringify([L && L.talk, L && L.talkWeb, answerAt()]), news = steadyHtml(shows) !== steadyHtml(drawn);
-   if (quiet && shows === drawn) {
+   if (quiet && standsAlready(shows)) {
 @@ -2677,3 +2890,4 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    holdStill();
 -  app.innerHTML = unmarked(html);

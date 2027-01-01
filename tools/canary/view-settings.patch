@@ -34,12 +34,12 @@ index b9ecc4b..7570f60 100644
  // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
 @@ -1132,6 +1148,7 @@ function boardTurn() {
  // For who asked for less motion the line stands still, on the first unread title.
- // The title that stands there leaves first (.out), then the next one comes in its place (.in): a redraw in between shows the next one at once.
+ // A plain cut, as the list's: at the pictures of the page's clock a fade this short was cut off in its middle, and drawn by the browser it cost a fifth more than all that the clock moves.
  setInterval(() => {
 +  if (["mid", "off"].includes(chosen("motion"))) return; // nothing that only passes the time turns by itself
    boardTurn();
    if (resting || selected()) return;
-   const p = S && readShown && readHidden() && document.visibilityState === "visible" ? app.querySelector(".nw-p") : null;
+   const p = S && readShown && readHidden() && !away() ? app.querySelector(".nw-p") : null;
 @@ -1183,6 +1200,9 @@ const L10N = {
      lang: "ko", docTitle: t => `${t} 진행`,
      noState: "state.js를 읽지 못했습니다. 같은 폴더에 state.js가 있는지, 문법 오류가 없는지 확인하세요.",

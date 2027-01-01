@@ -472,7 +472,7 @@ both("the hub asks product decisions one way, as the last message of the turn", 
 async function drawPage(state, live, press = [], again = false, page = {}) {
   const clicks = [], ticks = [], panels = {}, app = { draws: 0, html: "", get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; this.draws++; }, querySelector: () => null, querySelectorAll: () => [] };
   const on = {}, bar = page.scroll;
-  const ctx = { console, queueMicrotask, setInterval: fn => ticks.push(fn), addEventListener: (type, fn) => { const was = on[type]; on[type] = e => { if (was) was(e); fn(e); }; }, matchMedia: () => ({ matches: true }), fetch: page.fetch };
+  const ctx = { console, queueMicrotask, setInterval: (fn, ms) => ms === 5000 && ticks.push(fn), addEventListener: (type, fn) => { const was = on[type]; on[type] = e => { if (was) was(e); fn(e); }; }, matchMedia: () => ({ matches: true }), fetch: page.fetch };
   if (bar) app.querySelector = sel => sel === ".top" ? { getBoundingClientRect: () => ({ bottom: bar.bottom }) } : sel === ".mini" ? { classList: { toggle: (_, v) => { bar.on = v; } } } : null;
   ctx.window = ctx;
   ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") clicks.push(fn); },

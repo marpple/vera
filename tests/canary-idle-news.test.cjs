@@ -146,10 +146,9 @@ test("the card names the first three items under way, each with its stage and wh
   assert.match(css, /\.rn-s \{[^}]*background: var\(--good\); color: var\(--on-solid\);/, "a green stub, and no green over the whole card");
   assert.match(css, /\.rn-f \{[^}]*border-top: 1px dashed var\(--perf\);/, "the items stand under a dashed line, as the HUB card's foot does");
   assert.match(css, /\.rn-n li \{ display: grid; grid-column: 1 \/ -1; grid-template-columns: subgrid;/, "the stages stand under each other");
-  // What moves: the list that leaves the card and the one that takes its place, and the title that takes the folded line. Each stands still for who asked for less motion.
+  // What moves: the title in the folded line, when a press folds the list or unfolds it, and not for who asked for less motion. What the page turns over by itself is a plain cut (dashboard-motion.test.cjs).
   assert.match(css, /\n@media \(prefers-reduced-motion: reduce\) \{ \.nw-p \{ animation: none; \} \}\n/);
-  assert.match(css, /\n@media \(prefers-reduced-motion: reduce\) \{ \.rn-p \{ animation: none; \} \}\n/);
-  assert.deepStrictEqual([...css.matchAll(/(\.[\w.-]+(?: \.\w+)?) \{ animation: ((?:rn|nw)-[a-z]+) /g)].map(m => m.slice(1).join(" ")), [".rn-p.out rn-out", ".rn-p.in rn-in", ".nw-p.out nw-out", ".nw-p.in nw-in"], "all that moves is of the board and of the folded line");
+  assert.deepStrictEqual([...css.matchAll(/(\.[\w.-]+(?: \.\w+)?) \{ animation: ((?:rn|nw)-[a-z]+) /g)].map(m => m.slice(1).join(" ")), [".nw-p.out nw-out", ".nw-p.in nw-in"], "all that moves is of the folded line");
 });
 
 // A worker's last message is written in its own session: on real hubs most of them held a commit or a command, cut at 200 characters.
@@ -206,26 +205,22 @@ test("the card holds a list for each kind of item there is, one showing, and the
   const css = file(CANARY, "dashboard.html");
   assert.match(css, /setInterval\(\(\) => \{\n(?:  if [^\n]*chosen\("motion"\)[^\n]*\n)?  boardTurn\(\);\n/); // the preview's display settings may hold both turns (canary-view-settings.test.cjs)
   assert.match(css, /if \(ps\.length < 2 \|\| w\.parentNode\.matches\(":hover, :focus-within"\) \|\| \(typeof matchMedia === "function" && matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\)\) return;/);
-  // The turn itself, over stand-ins for the card: the next list, the last one back to the first, and a redraw in between that left the list out.
+  // The turn itself, over stand-ins for the card: the next list, and the last one back to the first.
   const el = (list, on) => { const c = new Set(on ? ["on"] : []); return { dataset: { list, board: list }, pressed: "", classList: { contains: k => c.has(k), add: k => c.add(k), remove: (...k) => k.forEach(x => c.delete(x)), toggle: (k, v) => v ? c.add(k) : c.delete(k) }, setAttribute(k, v) { this.pressed = v; }, has: k => c.has(k) }; };
-  const turn = (ps, { hover = false, calm = false } = {}) => {
-    const later = [], card = { matches: () => hover }, w = { parentNode: card, querySelectorAll: () => ps.now }, bars = ps.now.map(p => el(p.dataset.list));
-    const ctx = { S: {}, READ_OUT_MS: 200, resting: false, selected: () => null, document: { visibilityState: "visible" }, matchMedia: () => ({ matches: calm }), setTimeout: fn => later.push(fn),
+  const turn = (ps, { hover = false, calm = false, away = false } = {}) => {
+    const card = { matches: () => hover }, w = { parentNode: card, querySelectorAll: () => ps.now }, bars = ps.now.map(p => el(p.dataset.list));
+    const ctx = { S: {}, resting: false, selected: () => null, away: () => away, matchMedia: () => ({ matches: calm }),
       app: { querySelector: () => w, querySelectorAll: q => q === ".rn-p" ? ps.now : bars } };
     vm.runInNewContext(css.match(/let boardAt = "";\n[\s\S]*?\nfunction boardTurn\(\) \{[\s\S]*?\n\}\n/)[0] + "\nboardTurn();", ctx);
-    return { later, bars, state: () => ps.now.map(p => [p.dataset.list, ["on", "out", "in"].filter(k => p.has(k)).join(" ")]) };
+    return { bars, state: () => ps.now.map(p => [p.dataset.list, ["on", "out", "in"].filter(k => p.has(k)).join(" ")]) };
   };
   let ps = { now: [el("under", true), el("next"), el("merged")] }, t = turn(ps);
-  assert.deepStrictEqual(t.state(), [["under", "on out"], ["next", ""], ["merged", ""]], "the one that shows leaves first");
-  t.later[0]();
-  assert.deepStrictEqual([t.state(), t.bars.map(b => b.pressed)], [[["under", ""], ["next", "on in"], ["merged", ""]], ["false", "true", "false"]], "then the next one comes in, and its bar says so");
-  ps = { now: [el("under"), el("next"), el("merged", true)] }; t = turn(ps); t.later[0]();
-  assert.deepStrictEqual(t.state(), [["under", "on in"], ["next", ""], ["merged", ""]], "after the last one, the first");
-  ps = { now: [el("under", true), el("next")] }; t = turn(ps); ps.now = [el("under", true), el("merged")]; t.later[0]();
-  assert.deepStrictEqual(ps.now.map(p => p.has("on")), [true, false], "a redraw that left the next list out keeps what it drew");
-  for (const [why, o, list] of [["under the pointer or with the focus", { hover: true }], ["less motion", { calm: true }], ["one list", {}, [el("under", true)]]]) {
+  assert.deepStrictEqual([t.state(), t.bars.map(b => b.pressed)], [[["under", ""], ["next", "on"], ["merged", ""]], ["false", "true", "false"]], "the next one stands in its place at once, and its bar says so");
+  ps = { now: [el("under"), el("next"), el("merged", true)] }; t = turn(ps);
+  assert.deepStrictEqual(t.state(), [["under", "on"], ["next", ""], ["merged", ""]], "after the last one, the first");
+  for (const [why, o, list] of [["under the pointer or with the focus", { hover: true }], ["less motion", { calm: true }], ["out of sight", { away: true }], ["one list", {}, [el("under", true)]]]) {
     ps = { now: list || [el("under", true), el("next")] }; t = turn(ps, o);
-    assert.deepStrictEqual([t.later.length, ps.now[0].has("on"), ps.now[0].has("out")], [0, true, false], why);
+    assert.deepStrictEqual(ps.now.map(p => p.has("on")), ps.now.map((p, k) => !k), why);
   }
   // A worker that started on an item state.js still has in todo: the item is under way, and not next.
   const early = (await open({ state: state({ lanes: [{ name: "One", countsAsPr: true, items: [item("N1", { status: "todo", phases: 0 }), item("N2", { status: "todo", phases: 0 })] }], workers: [{ lane: "One", item: "N1", worktree: "w", path: "/w", state: "", tone: "active" }] }), live: {} })).box();
@@ -354,8 +349,8 @@ test("the list starts folded on every page: one line is left through which the u
   // The next title takes the line by itself: in place, and never while the line is under the pointer or has the focus, nor for who asked for less motion.
   const css = file(CANARY, "dashboard.html");
   assert.match(css, /READ_PEEK_MS = 6000/);
-  assert.match(css, /const p = S && readShown && readHidden\(\) && document\.visibilityState === "visible" \? app\.querySelector\("\.nw-p"\) : null;\n  if \(!p \|\| p\.matches\(":hover, :focus"\) \|\| \(typeof matchMedia === "function" && matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\)\) return;\n  readPeek\+\+;\n  p\.classList\.add\("out"\);/, "the one that stands there leaves first");
-  assert.match(css, /if \(next\) \{ now\.outerHTML = next; app\.querySelector\("\.nw-p"\)\?\.classList\.add\("in"\); \}\n  \}, READ_OUT_MS\);/);
+  assert.match(css, /const p = S && readShown && readHidden\(\) && !away\(\) \? app\.querySelector\("\.nw-p"\) : null;\n  if \(!p \|\| p\.matches\(":hover, :focus"\) \|\| \(typeof matchMedia === "function" && matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\)\) return;\n  readPeek\+\+;\n/);
+  assert.match(css, /\n  const next = readPeekOf\(READ\[S\.lang\] \|\| READ\.ko\);\n  if \(next\) p\.outerHTML = next;\n\}, READ_PEEK_MS\);/, "the next one stands in its place at once");
   assert.match(css, /s = from\[readPeek % \(from\.length \|\| 1\)\];/);
 });
 

@@ -1366,7 +1366,7 @@ index 516ab64..f310b8f 100644
 +  if (waitsEnd || hand) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: endHead, text: hand ? endHead : T.close.text(endN), opts: L?.pages?.closing === false ? "" : `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: fell ? `${esc(S.closing.why)} ${T.close.word[endBy("handover", L?.failed)]}` : endHow || T.close.how[endBy("close", L?.asked)] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
    if (warns.length) todoN = todo.unshift(...warns);
 @@ -3159,2 +3204,18 @@ function clock() {
- setInterval(clock, 1000);
+ }
 +// A look at another page of the hub, or a reload, loses nothing that was typed or chosen here and not sent, and no list, talk or panel they opened: this tab of the browser keeps it from the moment the page is left until it is opened again, and once alone, so that nothing that was sent since comes back.
 +const keptAs = () => `vera-board-${location.pathname}`, LEFT = (() => { try { const was = JSON.parse(sessionStorage.getItem(keptAs())); sessionStorage.removeItem(keptAs()); return was || {}; } catch { return {}; } })();
 +for (const [all, was] of [[DRAFT, LEFT.draft], [WROTE, LEFT.wrote], [OLD, LEFT.old], [PICK, LEFT.pick], [OPEN, LEFT.open]]) Object.assign(all, was);

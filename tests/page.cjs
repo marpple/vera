@@ -12,6 +12,7 @@
 //   p.listener("click", 'on("summary.qa-q")')                        the one listener whose source holds the text
 //   p.set({ state, live }); await p.tick()                           other files, and the page's next reading
 //   p.tell("storage")             an event of the window or the document that carries nothing: another tab kept something, the page is shown
+//   p.intervals                   the timers that repeat and still run: { fn, ms }
 //   p.run("QA_OPEN")              a name of the page's script, which `const` keeps off the window
 //
 // What its sheets say is read apart: `cssRules(css)` gives a sheet's rules, `everyView(css)` leaves out those of a view, and `hidesAnswer(rule)` says
@@ -43,13 +44,13 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
   const el = () => ({ innerHTML: "", textContent: "", scrollTop: 0, querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {}, remove() {}, classList: { add() {}, remove() {}, toggle() {} } }), app = el(), ask = { matches: calm, addEventListener: (type, fn) => { ask[type] = fn; } };
   const at = { now: now === undefined ? null : +new Date(now) }, time = () => at.now === null ? Date.now() : at.now, iso = () => new Date(time()).toISOString();
   const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(time()); } static now() { return time(); } };
-  const given = { state, live }, posts = [], loads = [], listeners = [], heard = [], timers = [], intervals = [];
+  const given = { state, live }, posts = [], loads = [], listeners = [], heard = [], timers = [], intervals = []; let ids = 0;
   const files = { ...Object.fromEntries(Object.entries(more).map(([name, [global, value]]) => [name, [global, typeof value === "function" ? value : () => value]])),
     "state.js": ["HUB_STATE", () => given.state && { ...STATE, ...given.state }],
     "live.js": ["HUB_LIVE", () => given.live && { at: iso(), stateAt: iso(), prs: {}, workers: {}, discovered: {}, answers: [], focus: { port: 4321, token: TOKEN }, walk: { port: 4321, token: TOKEN }, ...given.live }] };
   const body = text => { try { return JSON.parse(text); } catch { return text; } };
   const ctx = { console, performance, AbortSignal, URL, URLSearchParams, queueMicrotask, Date: Clock, navigator: { platform: "" }, location: { protocol, pathname: "/" + path.basename(file), search, hash: "" }, innerHeight: height,
-    setTimeout: (fn, ms = 0) => timers.push({ fn, ms }), clearTimeout() {}, setInterval: (fn, ms) => intervals.push({ fn, ms }), clearInterval() {}, addEventListener: (type, fn) => heard.push({ type, fn }),
+    setTimeout: (fn, ms = 0) => timers.push({ fn, ms }), clearTimeout() {}, setInterval: (fn, ms) => intervals.push({ fn, ms, id: ++ids }) && ids, clearInterval: id => { const k = intervals.findIndex(i => i.id === id); if (k >= 0) intervals.splice(k, 1); }, addEventListener: (type, fn) => heard.push({ type, fn }),
     matchMedia: () => ask, localStorage: { getItem: k => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; }, removeItem: k => { delete stored[k]; } },
     fetch: (url, o = {}) => { posts.push({ url, method: o.method, body: body(o.body) }); return Promise.resolve(fetch ? fetch(url, o) : { ok: true, status: 202, json: async () => ({}) }); } };
   ctx.document = { title: "", activeElement: null, visibilityState: visible, documentElement: { style: {}, dataset: {}, lang: "en" }, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ remove() {} }),
@@ -82,7 +83,7 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
     if (found.length !== 1) throw Error(`tests/page.cjs: ${found.length} ${type} listeners of ${file} hold ${has}`);
     return found[0].fn;
   };
-  return { html: () => app.innerHTML, app, settings: set, ask, ctx, posts, loads, stored, listeners, press, listener, settle,
+  return { html: () => app.innerHTML, app, settings: set, ask, ctx, posts, loads, stored, listeners, intervals, press, listener, settle,
     tell: type => { for (const l of [...heard, ...listeners]) if (l.type === type) l.fn({ type }); },
     run: code => vm.runInContext(code, ctx),
     set: o => { Object.assign(given, o); },

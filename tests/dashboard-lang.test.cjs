@@ -25,7 +25,7 @@ const scriptOf = html => html.match(/<script>([\s\S]*?)<\/script>/)[1];
 async function render(html, { reads, states = reads.map(r => r.state), live, ticks = states.length, fetch = async () => { throw new TypeError("Failed to fetch"); } }) {
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] }, on = [];
   let tickFn = null, n = 0;
-  const ctx = { console, queueMicrotask, setInterval: fn => { tickFn = fn; }, addEventListener() {}, fetch };
+  const ctx = { console, queueMicrotask, setInterval: (fn, ms) => { if (ms === 5000) tickFn = fn; }, addEventListener() {}, fetch };
   ctx.window = ctx;
   ctx.document = {
     title: "", documentElement: { lang: "ko" }, getElementById: () => app, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") on.push(fn); },
@@ -1212,13 +1212,13 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
   });
 
   test(`${channel}: the lists and titles that show in turn stand still while text is selected`, async () => {
-    const p = await open(), panel = on => ({ dataset: { list: on ? "a" : "b" }, out: false, classList: { contains: () => on, add() { this.out = true; } } }), ps = [panel(true), panel(false)], title = { ...panel(true), matches: () => false };
+    const p = await open(), panel = on => ({ dataset: { list: on ? "a" : "b" }, classList: { contains: () => on } }), ps = [panel(true), panel(false)], title = { matches: () => false }, at = () => p.run("[boardAt, readPeek]").join();
     p.app.querySelector = q => q === ".rn-w" ? { querySelectorAll: () => ps, parentNode: { matches: () => false } } : q === ".nw-p" ? title : null;
-    p.run("readShown = true");
+    p.run("readShown = true"); const before = at();
     const turn = p.every.find(x => x.ms === 6000).fn;
     p.select("night hours"); turn();
-    assert.deepStrictEqual([ps[0].classList.out, title.classList.out], [undefined, undefined], "what holds the selection stays");
+    assert.strictEqual(at(), before, "what holds the selection stays");
     p.sel.removeAllRanges(); turn();
-    assert.deepStrictEqual([ps[0].classList.out, title.classList.out], [true, true], "without one the next ones come");
+    assert.strictEqual(at(), "b,1", "without one the next ones come");
   });
 }
