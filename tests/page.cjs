@@ -35,7 +35,7 @@ const STATE = { v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "e
   lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "N1", title: "Title N1", status: "active", phases: 2, base: "main" }] }] };
 
 // state, live: keys over the defaults, or null for a file that is not there; `more`: other files the page loads, by name
-// and global, such as { "reading.js": ["HUB_READING", value] }. now: the page's clock, which then stands still until
+// and global, such as { "reading.js": ["HUB_READING", value] }, or a function that gives the value anew at each reading. now: the page's clock, which then stands still until
 // tick(); random: its Math.random; calm: whether the reader asked for less motion; stored: what localStorage holds;
 // fetch(url, options): the reply to a request, in place of an empty 202; protocol: how the page was opened, "file:" or "http:". For the other two pages, which run the same way: search: the address
 // after the page's name; parts: the elements that stand beside #app, by id; early(html): a script of the head, run before the page's own.
@@ -44,13 +44,13 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
   const at = { now: now === undefined ? null : +new Date(now) }, time = () => at.now === null ? Date.now() : at.now, iso = () => new Date(time()).toISOString();
   const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(time()); } static now() { return time(); } };
   const given = { state, live }, posts = [], loads = [], listeners = [], heard = [], timers = [], intervals = [];
-  const files = { ...Object.fromEntries(Object.entries(more).map(([name, [global, value]]) => [name, [global, () => value]])),
+  const files = { ...Object.fromEntries(Object.entries(more).map(([name, [global, value]]) => [name, [global, typeof value === "function" ? value : () => value]])),
     "state.js": ["HUB_STATE", () => given.state && { ...STATE, ...given.state }],
     "live.js": ["HUB_LIVE", () => given.live && { at: iso(), stateAt: iso(), prs: {}, workers: {}, discovered: {}, answers: [], focus: { port: 4321, token: TOKEN }, walk: { port: 4321, token: TOKEN }, ...given.live }] };
   const body = text => { try { return JSON.parse(text); } catch { return text; } };
   const ctx = { console, performance, AbortSignal, URL, URLSearchParams, queueMicrotask, Date: Clock, navigator: { platform: "" }, location: { protocol, pathname: "/" + path.basename(file), search, hash: "" }, innerHeight: height,
     setTimeout: (fn, ms = 0) => timers.push({ fn, ms }), clearTimeout() {}, setInterval: (fn, ms) => intervals.push({ fn, ms }), clearInterval() {}, addEventListener: (type, fn) => heard.push({ type, fn }),
-    matchMedia: () => ask, localStorage: { getItem: k => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
+    matchMedia: () => ask, localStorage: { getItem: k => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; }, removeItem: k => { delete stored[k]; } },
     fetch: (url, o = {}) => { posts.push({ url, method: o.method, body: body(o.body) }); return Promise.resolve(fetch ? fetch(url, o) : { ok: true, status: 202, json: async () => ({}) }); } };
   ctx.document = { title: "", activeElement: null, visibilityState: visible, documentElement: { style: {}, dataset: {}, lang: "en" }, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ remove() {} }),
     getElementById: k => k === "app" ? app : parts[k] ?? null, addEventListener: (type, fn, capture) => listeners.push({ type, fn, capture: capture === true }),

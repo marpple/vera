@@ -15,6 +15,8 @@
 .vfs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); } .vf { min-width: 0; padding: 9px var(--in) 10px; background: var(--card); } .vf > * { display: block; overflow-wrap: anywhere; } .vf small, .vf span { color: var(--text-3); font: 400 var(--f13, 13px)/1.45 var(--sans); } .vf small { font-weight: 600; }
 .vf b { margin: 1px 0; font: 800 var(--f17, 17px)/1.35 var(--sans); letter-spacing: -.02em; } .vf-m b { font-family: var(--mono); letter-spacing: 0; } .vf-w b { color: var(--watch); } .vf-ask { box-shadow: inset 4px 0 0 var(--check); } .vf-ask b { color: var(--check); }
 html[data-view="s"] .vf { padding-block: 5px 6px; } html[data-view="l"] .vf { padding-block: 14px 15px; } @media (max-width: 560px) { .vfs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vf:last-child { grid-column: 1 / -1; } .vf { padding-inline: 10px; } }
+/* the page's own button while a question is open: it leads there, and is not yet the one that starts. And the answers in the window, by their question */
+.big.seek { background: var(--idle-bg); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--ph); } #end li b { color: var(--text); } @media (max-width: 600px) { html:root:root:has(.dock) { --foot: 190px; } }
 </style>
 </head>
 <body>
@@ -25,20 +27,34 @@ html[data-view="s"] .vf { padding-block: 5px 6px; } html[data-view="l"] .vf { pa
 <dialog id="end" aria-labelledby="end-t"></dialog>
 <main id="app"></main>
 <script>
-// The page of a hub's start: what it starts from, what it makes and what is to be decided, drawn from start-page.json, whose form is in the head of startserve.cjs. TAKES is the one switch between a page that takes the answers and one
-// that is to read, which it also is once the start was sent: then it shows what was answered, by start-page.js. It is off: nothing here answers or sends, and the page has no button of its own.
-const TAKES = false, { lang, asked, dashboard, start: P } = JSON.parse(document.getElementById("start").textContent);
+// The page of a hub's start: what it starts from, what it makes and what is to be decided, drawn from start-page.json, whose form is in the head of startserve.cjs. While that script's server takes the answers to these very questions the
+// developer decides here (ticket.js): what they chose is a draft in this browser until the button of the window at the end sends all of it at once. In every other case the page is to read and says why, and once the start was sent it shows what was answered, by start-page.js.
+const { lang, asked, dashboard, start: P } = JSON.parse(document.getElementById("start").textContent);
 const T = {
-  ko: { secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: "모두 정하셨습니다.", soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
-    lines: { read: "이 화면은 읽기만 합니다. 답은 허브 채팅에서 번호로 해 주세요.", sent: "정하신 답을 허브가 받았습니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", old: "이 화면을 연 뒤에 질문이 바뀌었습니다. 허브가 드린 화면을 다시 열어 주세요." },
+  ko: { secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 시작합니다."], soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
+    lines: { take: "하나씩 정하시거나, 허브의 추천대로 한 건, 한 묶음 또는 남은 것 모두에 답하실 수 있습니다. 맨 아래 단추는 무엇으로 시작하는지 먼저 보여 드리고, 거기서 누르시기 전에는 아무것도 보내지 않습니다.", read: "이 화면은 읽기만 합니다. 답은 허브 채팅에서 번호로 해 주세요.", sent: "정하신 답을 허브가 받았습니다. 이제 허브의 세션에서 이어집니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.",
+      old: "이 화면을 연 뒤에 질문이 바뀌었습니다. 허브가 드린 화면을 다시 열어 주세요.", form: "허브가 질문을 쓰고 있어 잠시 답을 받지 않습니다. 다 쓰면 어떻게 이어 가실지 여기에 나옵니다.", file: "파일로 연 화면이어서 여기서는 답을 받지 않습니다. 허브가 드린 링크로 여시거나 허브 채팅에서 번호로 답해 주세요.",
+      started: "허브가 이미 시작했습니다. 이 화면은 읽기만 합니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", stopped: "허브가 여기서 답을 받는 일을 끝냈습니다. 허브 채팅에서 번호로 답해 주세요.", nobody: "사흘 동안 답이 없어 여기서 답을 받는 일을 끝냈습니다. 출발 정보도 오래되었으니 허브 채팅에서 새 화면을 달라고 하시거나 번호로 답해 주세요." }, unsent: "여기서 고르신 답은 보내지 않았습니다.",
+    fails: { changed: "답이 닿기 전에 질문이 바뀌어 저장하지 않았습니다. 허브가 드린 화면을 다시 열어 주세요.", sent: "이 질문들의 답이 이미 허브에 있어 다시 저장하지 않았습니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", started: "허브가 이미 시작해서 답을 저장하지 않았습니다. 바꾸실 것은 허브 채팅에서 말씀해 주세요.", form: "허브가 질문을 쓰고 있어 답을 저장하지 않았습니다. 잠시 뒤에 다시 눌러 주세요.",
+      missing: "답과 허브의 질문이 서로 맞지 않아 저장하지 않았습니다. 화면을 새로 고치고 다시 보내 주세요.", option: "허브의 질문에 없는 답이 있어 저장하지 않았습니다. 화면을 새로 고치고 다시 보내 주세요.", bulk: "하나씩 정하셔야 하는 질문에 한꺼번에 누른 답이 있어 저장하지 않았습니다. 화면을 새로 고치고 그 질문에 직접 답해 주세요.", words: "덧붙이신 말이 너무 길거나 받지 않는 질문에 있어 저장하지 않았습니다. 질문마다 2,000자까지 적으실 수 있으니 줄여서 다시 보내 주세요.",
+      host: "이 주소에서 온 답은 받지 않아 저장하지 않았습니다. 허브가 드린 링크로 화면을 다시 열어 주세요.", token: "답을 받는 서버가 다시 시작되어 저장하지 않았습니다. 한 번 더 눌러 주세요.", request: "보낸 내용을 서버가 읽지 못해 저장하지 않았습니다. 화면을 새로 고치고 다시 보내 주세요.", size: "보내신 내용이 모두 합쳐 너무 길어 저장하지 않았습니다. 덧붙이신 말을 줄여서 다시 보내 주세요.",
+      save: "서버가 답을 파일로 저장하지 못했습니다. 디스크에 자리가 있는지 보시고 다시 누르시거나 허브 채팅에서 답해 주세요.", net: "보내지 못했습니다. 답은 이 화면에 남아 있으니 다시 누르시거나 허브 채팅에서 답해 주세요.", lost: "허브가 답을 받았는지 확인하지 못했습니다. 허브 채팅에서 확인해 주세요." },
+    go: "이대로 시작", end: { head: "이 답으로 허브를 시작합니다", says: "허브가 아래 답 그대로 시작합니다. 보내신 뒤에는 이 화면에서 바꾸실 수 없고, 바꾸실 것은 허브 채팅에서 말씀해 주세요.", level: name => `자율 수준은 <b>${name}</b>입니다.`, took: (n, all) => n ? `${all}건 가운데 ${n}건은 추천대로 답하셨습니다.` : "모든 답을 직접 고르셨습니다.", list: "보내는 답", stay: "돌아가기", send: "시작" },
     env: ["지금 이 상태에서 시작합니다", at => `${at}에 확인했습니다`], set: ["허브를 시작할 때마다 정하는 것", ""], made: "다 만들면 이렇게 됩니다", notMade: "이번에는 하지 않는 것", yours: ["직접 판단하실 것", "제품이 어떻게 동작할지 정합니다"], rest: ["추천대로 해도 되는 것", ""], touch: ["개발에 영향을 주는 사실", "저장소를 읽고 찾은 것입니다"],
     names: ["자율 수준", "GitHub 계정", "작업자 에이전트", "시작 브랜치", "HEAD", "내 작업 폴더", "CI", "열려 있는 PR", "Vera"], unread: "확인하지 못했습니다", ask: "정해 주세요", where: n => `아래 ${n}번 질문입니다`, chosen: n => `${n}번에서 정하셨습니다`, noLevel: "이 페이지에 자율 수준을 묻는 질문이 없습니다.",
     right: { admin: "관리자 권한이 있습니다", write: "쓰기 권한이 있습니다", read: "읽기 권한만 있습니다", none: "이 저장소에 권한이 없습니다" }, noAgent: "쓸 수 있는 에이전트가 없습니다", agent: ["설치되어 있지 않습니다", "로그인이 필요합니다", "설치되어 있습니다"],
     into: "병합도 이 브랜치로 합니다", noBranch: "GitHub에 없는 브랜치입니다", noCommit: "커밋이 없습니다", ago: (n, unit) => `${n}${["분", "시간", "일"][unit]} 전`, bare: "작업 폴더가 없는 저장소입니다", dirty: n => `커밋하지 않은 파일 ${n}개`, clean: "모두 커밋했습니다", out: "이번 작업에는 들어가지 않습니다", unpushed: n => `푸시하지 않은 커밋 ${n}개`, on: b => `브랜치 ${b}`, loose: "브랜치 없이 커밋에 있습니다",
     runs: "PR에서 실행되도록 설정되어 있습니다", noCi: "PR에서 실행되는 CI가 없습니다", must: all => `통과해야 병합: ${all}`, free: "꼭 통과해야 하는 검사는 없습니다", last: (how, name) => `마지막 실행: ${how} (${name})`, how: { success: "성공", failure: "실패", cancelled: "취소됨", skipped: "건너뜀", neutral: "통과도 실패도 아님", timed_out: "시간 초과", startup_failure: "시작하지 못함", action_required: "누군가의 확인을 기다림", stale: "끝나지 않아 GitHub가 정리함" }, unknown: "이 페이지가 모르는 결과", noRun: "끝난 실행이 없습니다",
     prs: n => n ? `${n}건` : "없습니다", overlap: "파일이 겹치는지는 계획을 세울 때 확인합니다", newest: "최신 버전입니다", newer: v => `새 버전이 나와 있습니다: ${v}` },
-  en: { secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" }, left: "To decide", next: "To decide before the start ↘", ready: "All decided.", soon: ["", "opens after the start", "opens once all is merged"],
-    lines: { read: "This page is to read only. Answer by number in the hub chat.", sent: "The hub has your answers. To change one, say so in the hub chat.", old: "The questions changed after this page was opened. Open the page the hub gave you again." },
+  en: { secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" }, left: "To decide", next: "To decide before the start ↘", ready: ["All decided.", "All decided. The button at the foot starts the hub."], soon: ["", "opens after the start", "opens once all is merged"],
+    lines: { take: "Decide them one at a time, or take the hub's recommendation for one, a group or all that is left. The button at the foot of the page first shows what the hub starts with, and nothing is sent before you press there.", read: "This page is to read only. Answer by number in the hub chat.", sent: "The hub has your answers and goes on in its own session. To change one, say so in the hub chat.",
+      old: "The questions changed after this page was opened. Open the page the hub gave you again.", form: "The hub is writing the questions, so this page takes no answer for a moment. How to go on stands here once it is done.", file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat.",
+      started: "The hub has started already, and this page is to read only. To change something, say so in the hub chat.", stopped: "The hub takes no answers here any more. Answer by number in the hub chat.", nobody: "Nothing was answered for three days, so this page takes no answers any more. What the hub starts from is old by now too: ask for a new page in the hub chat, or answer there by number." }, unsent: "What you chose here was not sent.",
+    fails: { changed: "The questions changed before your answers arrived, so nothing was saved. Open the page the hub gave you again.", sent: "The hub already has answers to these, so nothing was saved again. To change one, say so in the hub chat.", started: "The hub has started already, so nothing was saved. Say what you want to change in the hub chat.", form: "The hub is writing the questions, so nothing was saved. Press again in a moment.",
+      missing: "Your answers and the hub's questions do not match, so nothing was saved. Load this page again and send them again.", option: "One answer is no option of the hub's question, so nothing was saved. Load this page again and send them again.", bulk: "A press on several answered a question that has to be decided by itself, so nothing was saved. Load this page again and answer that one yourself.", words: "Your words are too long, or stand where none are taken, so nothing was saved. 2,000 characters fit with each question: shorten them and send again.",
+      host: "No answer is taken from this address, so nothing was saved. Open the page again by the hub's link.", token: "The server that takes the answers was started again, so nothing was saved. Press the button once more.", request: "The server could not read what was sent, so nothing was saved. Load this page again and send them again.", size: "All of it together is too long, so nothing was saved. Shorten your own words and send again.",
+      save: "The server could not save your answers as a file. See that the disk has room and press again, or answer in the hub chat.", net: "Could not send them. Your answers are still on this page: press again, or answer in the hub chat.", lost: "The hub did not confirm that it has your answers. Ask in the hub chat whether it does." },
+    go: "Start with these", end: { head: "The hub starts with these answers", says: "The hub starts with exactly the answers below. Once they are sent they cannot be changed on this page: say what you want to change in the hub chat.", level: name => `The autonomy level is <b>${name}</b>.`, took: (n, all) => n ? `${n} of the ${all} ${n === 1 ? "was" : "were"} taken by the recommendation.` : "You chose every answer yourself.", list: "What is sent", stay: "Go back", send: "Start" },
     env: ["The hub starts from this", at => `Read at ${at}`], set: ["What every start settles", ""], made: "Once it is done", notMade: "Not this time", yours: ["Yours to judge", "They decide how the product works"], rest: ["Fine as recommended", ""], touch: ["Facts that touch the development", "Found by reading the repo"],
     names: ["Autonomy level", "GitHub account", "Worker agents", "Start branch", "HEAD", "Your own folder", "CI", "Open pull requests", "Vera"], unread: "Could not be read", ask: "To decide", where: n => `Question ${n} below`, chosen: n => `Decided in question ${n}`, noLevel: "No question on this page asks for the autonomy level.",
     right: { admin: "Is an admin of the repo", write: "May write to the repo", read: "May only read the repo", none: "Has no right on this repo" }, noAgent: "No agent can be used", agent: ["not installed", "not signed in", "installed"],
@@ -47,16 +63,19 @@ const T = {
     prs: n => n ? String(n) : "None", overlap: "The plan checks whether they change the same files", newest: "The newest version", newer: v => `Version ${v} is out` },
 }[lang];
 // What start-page.js says now, and the answer these questions have. What answers others is none to these.
-let live = null, heard = false; // heard: it was read, or is not there. Nothing is drawn before, so that no answered question is drawn as open first
+let live = null, kept = null, old = false, heard = false; // kept: what was sent from here, until start-page.js says it. old: the server said that the questions changed. heard: it was read, or is not there. Nothing is drawn before, so that no answered question is drawn as open first
 const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
-const read = async () => { live = await load("start-page.js", "START_PAGE") || live; heard = true; }, sent = () => live?.answer?.asked === asked ? live.answer : null;
+const read = async () => { live = await load("start-page.js", "START_PAGE") || live; heard = true; if (live?.answer?.asked === asked) drop(); }, sent = () => live?.answer?.asked === asked ? live.answer : kept;
+// Whether the page takes the answers ("take"), or why not. A server that ended without a word leaves its port behind: one that wrote nothing for two minutes is none.
+const mode = () => old || live?.asked && live.asked !== asked ? "old" : sent() ? "sent" : live?.ended || (!live ? "read" : !live.asked ? "form" : P.runtime === "claude-app" && location.protocol === "file:" ? "file" : live.port && Date.now() - live.at < 120000 ? "take" : "read");
 // The questions as ticket.js takes them, in the order of the file, which is the order of the page. The name of a setting stands over its question, that of a decision under its number.
 const ORDER = ["settings", "made", "yours", "rest"], over = q => q.group === "settings" || q.group === "made", all = P.questions.map((q, i) => ({ ...q, n: i + 1, title: q.ask, name: over(q) && q.name, kd: over(q) ? "" : q.name, ask: q.group !== "rest" }));
 const PAGE = {
   lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2" },
-  groups: ORDER.map(g => all.filter(q => q.group === g)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: () => "", draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => TAKES,
-  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by === "self" ? "self" : "recommended", note: a.text } : null; },
-  ready: () => heard, sees: () => [sent()?.id, line()], draw: () => page(), line: ".how", acts: {},
+  groups: ORDER.map(g => all.filter(q => q.group === g)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: () => "", draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
+  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : null; },
+  ready: () => heard, sees: () => [mode(), sent()?.id], draw: () => page(), alert: () => fail, line: ".how",
+  door: () => live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send() },
 };
 <!--TICKET_SCRIPT-->
 
@@ -77,16 +96,30 @@ const FACTS = [
 ];
 const facts = () => `<div class="vfs">${FACTS.map((of, i) => { const [value, notes, look] = of(P.facts); return `<div class="vf${look && ` ${look}`}"><small>${T.names[i]}</small><b>${esc(value)}</b>${notes.filter(Boolean).map(n => `<span>${esc(n)}</span>`).join("")}</div>`; }).join("")}</div>`;
 
-const line = () => T.lines[live?.asked && live.asked !== asked ? "old" : sent() ? "sent" : "read"], entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
+const line = (m = mode()) => T.lines[m] + (fail || ["take", "sent", "read", "file"].includes(m) || !asks.some(e => said[e.n]?.option && !said[e.n].open) ? "" : ` ${T.unsent}`), entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
 const waits = (...gs) => gs.flatMap(g => PAGE.groups[g]).filter(e => !answer(e)).length, count = (...gs) => { const n = waits(...gs); return [gs.some(g => PAGE.groups[g].length) ? n : "", n ? "" : ' class="all-in"']; };
+// What the window shows before the hub starts: what is sent, as it stands on the page.
+const ending = (W = T.end, level = asks.find(e => e.id === "level")) => `<b id="end-t" tabindex="-1">${W.head}</b><div><p>${W.says}</p><p>${level ? `${W.level(esc(answer(level).option))} ` : ""}${W.took(asks.filter(e => answer(e).by !== "self").length, asks.length)}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2><ol>${asks.map(e => `<li value="${e.n}">${esc(e.name || e.kd)}: <b>${esc(answer(e).option)}</b>${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol></section>
+<div class="pair"><button type="button" data-do="stay">${W.stay}</button><button type="button" class="big" data-do="send">${W.send}</button></div></div>`;
 // The page. A section, and a band in it, stands only where it holds something, and the line that says how to answer stands over the first question.
 function page() {
-  const n = left().length, c = `<b data-c="left">${n}</b>`, [set, made, yours, rest] = PAGE.groups, first = PAGE.groups.find(g => g.length), how = g => g === first ? `<p class="none how" tabindex="-1">${line()}</p>` : "", at = (id, gs, body, [k, look] = count(...gs)) => body && sec(id, k, body, look);
+  const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`, [set, made, yours, rest] = PAGE.groups, first = PAGE.groups.find(g => g.length), how = g => g === first ? `<p class="none how" tabindex="-1">${line()}</p>${told(take ? "" : fail, ' class="none"')}` : "", at = (id, gs, body, [k, look] = count(...gs)) => body && sec(id, k, body, look);
   return `<header class="top"><div class="ticket"><div class="figs"><b class="word">${WORDS.tabs[PAGE.stage]}</b><div><span>${T.left} ${c}</span></div></div>
-<div class="about"><div class="identity"><b>${esc(P.repo)}</b>${esc(P.title)}</div><p class="lead-s">${rich(P.lead)}</p>${n ? `<a class="next" href="#${{ settings: "set", made: "made" }[left()[0].group] || "dec"}"><span>${T.next}</span>${c}</a>` : `<span class="next"><span>${T.ready}</span></span>`}</div></div><div class="prog" aria-hidden="true"></div></header>
+<div class="about"><div class="identity"><b>${esc(P.repo)}</b>${esc(P.title)}</div><p class="lead-s">${rich(P.lead)}</p>${n ? `<a class="next" href="#${{ settings: "set", made: "made" }[left()[0].group] || "dec"}"><span>${T.next}</span>${c}</a>` : `<span class="next"><span>${T.ready[+take]}</span></span>`}</div></div><div class="prog" aria-hidden="true"></div></header>
 <div class="duo"><div class="L">${at("env", [], band(T.env[0], T.env[1](`<time>${day(P.facts.at)}</time>`)) + facts())}${at("set", [0], how(set) + list(0, T.set))}
 ${at("made", [1], (P.made.length ? band(T.made) + entries(P.made) : "") + (P.notMade.length ? band(T.notMade) + entries(P.notMade) : "") + (made.length ? `${how(made)}<ol class="todo todo">${made.map(ticket).join("")}</ol>` : ""))}</div>
-<div class="R">${at("dec", [2, 3], how(yours) + list(2, T.yours) + how(rest) + list(3, T.rest))}${at("touch", [], P.touches.length ? band(...T.touch) + entries(P.touches, "w") : "")}</div></div>`;
+<div class="R">${at("dec", [2, 3], how(yours) + list(2, T.yours) + how(rest) + list(3, T.rest))}${at("touch", [], P.touches.length ? band(...T.touch) + entries(P.touches, "w") : "")}</div></div>${take ? dock(n) : ""}`;
+}
+// Sends every answer once, as the window showed them. Another tab may have sent them already, or the questions changed: what start-page.js says now comes first.
+async function send() {
+  if (!stands()) return;
+  const answers = asks.map(e => { const { option, by, note = "" } = answer(e); return { id: e.id, option, by, text: note.trim() }; });
+  busy = true; draw(); await read(); busy = false;
+  if (mode() !== "take") return look();
+  const why = await post({ asked, answers }, () => mode() === "take", () => !!sent());
+  if (!why) { if (!sent()) kept = { asked, answers }; await read(); } // read before it is drawn: a second drawing would end the way to the top
+  old ||= why === "changed";
+  turn(() => { fail = why && (T.fails[{ origin: "host", method: "request" }[why] || why] || T.fails.net); }, () => mode() === "take" ? { focus: ".big" } : { to: ".top", focus: ".how" });
 }
 document.title = `${P.title} · ${WORDS.tabs[PAGE.stage]}`;
 read().then(() => { begin(); setInterval(() => read().then(look), 5000); });
