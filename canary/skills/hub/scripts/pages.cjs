@@ -13,7 +13,7 @@
 //   <!--NOTICE-->          pages/icons.txt: the licence of the icons, which goes wherever they go
 //   <!--ICONS-->           the svg si-set, the signs the dashboard draws with
 //   <!--MARK-->            the strip over the dashboard's header, where a preview says its name and its version
-//   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them
+//   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them. Its head says what it takes from the page
 //   <!--DATA <files>-->    one JSON object of what the page needs of the hub folder. The place names the files, or none, and the page gets of each:
 //                          state.js: lang and repo, the hub's language and its repo
 //                          report.json: asked and report, the hash of what the page asks (asked.cjs), and the whole of the file (report.cjs)

@@ -13,6 +13,7 @@ const PARTS = { TICKET_SHEET: "ticket.css", TICKET_SCRIPT: "ticket.js", NOTICE: 
 const count = (text, part) => text.split(part).length - 1, text = html => html.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 const REPORT = JSON.stringify({ feature: "F", lead: "L", span: { began: "", merged: null }, ...Object.fromEntries(["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k, []])) });
 
+const early = html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1]; // the display settings, as the head of a page sets them
 const question = (n, more) => ({ n, title: `Question <${n}>`, text: `text${n}`, why: `why${n}`, recommend: "This", options: [{ name: "This", text: `this${n}` }, { name: "That", text: `that${n}` }], ...more });
 // The small page: what it gives in PAGE is all that the shared script may know of it. `log` holds the presses that reached it. more: what a case gives in place of these.
 const small = ({ questions = [question(1, { ask: true }), question(2)], data = "", more = "" } = {}) => `<!doctype html>
@@ -39,7 +40,7 @@ const log = [], all = ${JSON.stringify(questions)};
 const PAGE = {
   lang: "en", stage: 0, leads: [], secs: { ask: "Questions" }, art: { ask: "M3 3h18v18H3z" }, groups: [all], asks: all, bulk: e => !e.alone,
   kind: e => e.ask ? "Mine" : "Theirs", cells: e => [["When", e.text, "calc", "a place"]], filed: () => "",
-  draft: { key: "small", of: "1" }, takes: () => true, given: e => e.answer, sees: () => 0, alert: () => fail, line: ".how", go: "Begin",
+  draft: { key: "small", of: "1" }, takes: () => true, given: e => e.answer, ready: () => true, sees: () => 0, alert: () => fail, line: ".how", go: "Begin",
   draw: () => sec("ask", left().length, list(0, ["Group", "small"])) + (PAGE.takes() ? dock(left().length) : ""),
   end: () => log.push("end"), acts: { other: k => log.push("other " + k) }, ${more}
 };
@@ -71,7 +72,7 @@ const HUB = { "state.js": 'window.HUB_STATE = { lang: "en", repo: "acme/app" };\
 async function open(t, root, o, { stored = {} } = {}) {
   const s = skill(t, root, { page: small(o) }), tabs = { innerHTML: "" };
   assert.deepEqual(s.run("small"), [0, "ok: small.html\n", ""]);
-  const p = await draw(s.file("small"), { calm: true, stored, parts: { tabs }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1] });
+  const p = await draw(s.file("small"), { calm: true, stored, parts: { tabs }, early });
   Object.assign(p.ctx, { scrollY: 0, scrollTo() {} });
   const li = n => p.html().split(/(?=<li class="tn-ask)/).find(x => x.includes(`data-n="${n}"`)), one = (html, re) => text((html.match(re) || ["", ""])[1]);
   return { p, li, tabs: () => tabs.innerHTML, log: () => p.run("log.join()"), gave: (...of) => of.map(n => one(li(n), /<div class="got">([\s\S]*?)<\/div>/).replace(/ Change the answer$/, "")), opened: () => [...p.html().matchAll(/<li class="[^"]*\bopen\b[^"]*" data-n="(\d+)"/g)].map(m => Number(m[1])),
@@ -184,6 +185,20 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([shut.gave(1, 2), shut.p.html().includes("data-do")], [["This as recommended", ""], false]);
   });
 
+  test(`${name}: what another tab decided is shown at once by a page that has read what it shows, as the closing page has once it read state.js, and else at its next reading`, async t => {
+    const q = question(1), entry = { ...q, options: q.options.map((o, k) => ({ ...o, does: ["work", "later"][k] })), of: [], group: "bug", when: "w", leave: "l", size: "s", evidence: "e", mark: "seen", undo: false }, s = skill(t, root, { files: { ...HUB, "report.json": JSON.stringify({ ...JSON.parse(REPORT), followUps: [entry] }) } });
+    assert.deepEqual(s.run("closing"), [0, "ok: closing.html\n", ""]);
+    const textContent = s.built("closing").match(/id="report">([\s\S]*?)<\/script>/)[1], { asked } = JSON.parse(textContent);
+    for (const state of [null, { closing: { left: 1 } }]) {
+      const kept = {}, p = await draw(s.file("closing"), { state, live: { asked }, calm: true, stored: kept, parts: { tabs: {}, report: { textContent } }, early }), shows = () => p.html().includes('class="got"');
+      Object.assign(p.ctx, { scrollY: 0, scrollTo() {} });
+      kept["vera-close-/closing.html"] = JSON.stringify({ asked, said: { 1: { option: "That", by: "self" } } }); p.tell("storage");
+      assert.equal(shows(), !!state, `state.js was read: ${!!state}`);
+      await p.tick();
+      assert.equal(shows(), true, "its next reading shows it in any case");
+    }
+  });
+
   test(`${name}: the tabs of the three stages mark the page's own and lead where the page says, in both languages`, async t => {
     for (const [lang, said] of [["en", ["Start", "Development a walkthrough for each PR", "Close"]], ["ko", ["시작", "개발 PR마다 워크스루", "마무리"]]]) for (const [stage, leads] of [[0, []], [1, ["start.html"]], [2, ["", "dashboard.html"]]]) {
       const at = await open(t, root, { more: `lang: "${lang}", stage: ${stage}, leads: ${JSON.stringify(leads)}` }), tabs = at.tabs().split("</li>").slice(0, -1);
@@ -195,7 +210,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: the shared script names nothing that only the closing page has`, async t => {
-    const s = skill(t, root, { page: small(), files: HUB }), page = async (name, parts = {}) => { assert.equal(s.run(name)[0], 0); const p = await draw(s.file(name), { calm: true, parts: { tabs: { innerHTML: "" }, ...parts }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1] }); return word => { try { return p.run(`typeof ${word}`) !== "undefined"; } catch { return false; } }; }; // a keyword is no name
+    const s = skill(t, root, { page: small(), files: HUB }), page = async (name, parts = {}) => { assert.equal(s.run(name)[0], 0); const p = await draw(s.file(name), { calm: true, parts: { tabs: { innerHTML: "" }, ...parts }, early }); return word => { try { return p.run(`typeof ${word}`) !== "undefined"; } catch { return false; } }; }; // a keyword is no name
     s.run("closing");
     const inSmall = await page("small"), inClosing = await page("closing", { report: { textContent: s.built("closing").match(/id="report">([\s\S]*?)<\/script>/)[1] } }), used = names(fs.readFileSync(s.at("ticket.js"), "utf8"));
     assert.ok(used.length > 40 && ["PAGE", "turn", "VIEW"].every(w => used.includes(w) || inSmall(w)), `its names were found: ${used.length}`);

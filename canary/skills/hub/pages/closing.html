@@ -82,7 +82,7 @@ const PAGE = {
   kind: e => T.kinds[e.group === "bug" && e.mark === "seen" ? "seen" : e.group], filed: e => e.issue ? `<p class="filed">${T.filed} ${link(e.issue, e.issue)}</p>` : "",
   cells: e => { const places = [...new Set((e.of || []).map(id => record(id)?.place).filter(Boolean))].map(p => `<code>${esc(p)}</code>`), where = [...items(e).map(esc), ...places].join(" · "); return [e.when, e.leave, e.size, e.evidence].map((text, i) => [T.cells[i], text, ...(i === 3 ? [e.mark, where] : [])]); },
   draft: { key: `vera-close-${location.pathname}`, of: asked }, takes: () => mode() === "take", given: e => became(e) ? became(e).answer : (out()?.answers || []).find(a => a.n === e.n) || e.answer,
-  sees: () => [mode(), out(), away(), L?.became, S?.closing, canSay() && L.failed, word()], draw: () => page(), alert: () => alarm(), line: "#dec .how", grows: ".nv-w", anew: () => { slip = ""; },
+  sees: () => [mode(), out(), away(), L?.became, S?.closing, canSay() && L.failed, word()], ready: () => !!S, draw: () => page(), alert: () => alarm(), line: "#dec .how", grows: ".nv-w", anew: () => { slip = ""; },
   go: T.go, end: () => show(ending()), acts: { load: () => location.reload(), send: then => win.open && send(then), again: () => say("again"), close: () => say("close") },
 };
 <!--TICKET_SCRIPT-->

@@ -1,6 +1,6 @@
 diff --git a/skills/hub/pages/closing.html b/skills/hub/pages/closing.html
 new file mode 100644
-index 0000000..ef0fe2b
+index 0000000..134da6a
 --- /dev/null
 +++ b/skills/hub/pages/closing.html
 @@ -0,0 +1,182 @@
@@ -88,7 +88,7 @@ index 0000000..ef0fe2b
 +  kind: e => T.kinds[e.group === "bug" && e.mark === "seen" ? "seen" : e.group], filed: e => e.issue ? `<p class="filed">${T.filed} ${link(e.issue, e.issue)}</p>` : "",
 +  cells: e => { const places = [...new Set((e.of || []).map(id => record(id)?.place).filter(Boolean))].map(p => `<code>${esc(p)}</code>`), where = [...items(e).map(esc), ...places].join(" · "); return [e.when, e.leave, e.size, e.evidence].map((text, i) => [T.cells[i], text, ...(i === 3 ? [e.mark, where] : [])]); },
 +  draft: { key: `vera-close-${location.pathname}`, of: asked }, takes: () => mode() === "take", given: e => became(e) ? became(e).answer : (out()?.answers || []).find(a => a.n === e.n) || e.answer,
-+  sees: () => [mode(), out(), away(), L?.became, S?.closing, canSay() && L.failed, word()], draw: () => page(), alert: () => alarm(), line: "#dec .how", grows: ".nv-w", anew: () => { slip = ""; },
++  sees: () => [mode(), out(), away(), L?.became, S?.closing, canSay() && L.failed, word()], ready: () => !!S, draw: () => page(), alert: () => alarm(), line: "#dec .how", grows: ".nv-w", anew: () => { slip = ""; },
 +  go: T.go, end: () => show(ending()), acts: { load: () => location.reload(), send: then => win.open && send(then), again: () => say("again"), close: () => say("close") },
 +};
 +<!--TICKET_SCRIPT-->
@@ -271,10 +271,10 @@ index 0000000..88f65ab
 +.ghost.ghost.ghost { position: absolute; z-index: 1; inset: 0 0 auto; display: block; margin: 0; padding: 0; pointer-events: none; } .ghost.ghost.ghost > .dz.dz, .ghost.ghost.ghost > .dz.dz > * { background: none !important; } .ghost .stub, .ghost .request-body > .q { visibility: hidden; } .ghost.ghost.ghost.dock { position: fixed; z-index: 6; inset: auto 0 0; }
 diff --git a/skills/hub/pages/ticket.js b/skills/hub/pages/ticket.js
 new file mode 100644
-index 0000000..e26b077
+index 0000000..83d6a79
 --- /dev/null
 +++ b/skills/hub/pages/ticket.js
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,210 @@
 +// The questions of a page and what answers them: the ticket, the hub's recommendation for one, a group or all that is left, the way back, the draft in this browser, and how all of it is drawn, moves and takes a press.
 +// pages.cjs puts it into the page's own script. It knows its page by PAGE alone, which the page declares before it:
 +//   lang, stage, leads   "ko" or "en"; which of the three tabs is this page, from 0; where each tab leads, "" or nothing for nowhere
@@ -286,11 +286,13 @@ index 0000000..e26b077
 +//   filed(e)             the line of a question that was settled elsewhere and takes no answer, else ""
 +//   draft                { key, of }: where this browser keeps the draft, and the questions it is about. One that is about others is not taken
 +//   takes(), given(e)    whether the page takes an answer now; what stands as the answer of a question while it takes none
++//   ready()              whether the page has read what it shows. Before that, what another tab decided does not draw it again at once
 +//   sees()               what else the page is drawn by: once it is other than it was, look() draws the page again
 +//   draw(), alert()      the page as HTML; what it says beside its own button when something failed
 +//   go, end()            the name of the page's own button, and what a press on it does once every question is decided. No other press of these here sends anything
 +//   acts                 what a press on each other button of the page's own does, by its data-do
 +//   line, grows, anew()  a selector: where the keyboard goes on when what it was on is gone. Where there is one: a selector of a part over the questions that changes its height, and what the page forgets once look() draws it again
++// Of the document it takes the elements #app, for what draw() gives, #tabs, for the tabs, and #end, a <dialog> for the window, and it takes VIEW, the display settings, from the part SETTINGS: a page holds all four before this script.
 +// The page calls begin() once it knows what it shows, and look() whenever that may have changed. While a request of its own is out it sets `busy`, and after one that failed `fail`.
 +const app = document.getElementById("app"), root = document.documentElement, { asks } = PAGE;
 +const WORDS = {
@@ -476,7 +478,7 @@ index 0000000..e26b077
 +  for (const own of app.querySelectorAll("[data-own]")) { const note = said[own.closest(".dz").dataset.n]?.note || ""; if (own.value !== note) own.value = note; } // typed in another tab
 +}
 +// A choice of view and motion made on a dashboard in another tab holds here too, and so does what another tab of this page decided.
-+for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, () => { if (VIEW.take()) VIEW.put(); if (seen) look(); });
++for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, () => { if (VIEW.take()) VIEW.put(); if (PAGE.ready()) look(); });
 +VIEW.less.addEventListener("change", VIEW.put);
 +// The page as it opens, by the dashboard's own sheet: the header comes down and the sections rise in turn.
 +function begin() {
@@ -659,7 +661,7 @@ index 54bb220..dbb003c 100644
      else if (age >= opt.days) say("warn", dir, `the hub is open, state.js was last written ${count(age, "day")} ago, and no sync runs: resume it to go on, or to park what is left and close it`);
 diff --git a/skills/hub/scripts/pages.cjs b/skills/hub/scripts/pages.cjs
 new file mode 100644
-index 0000000..109dfe5
+index 0000000..af6dded
 --- /dev/null
 +++ b/skills/hub/scripts/pages.cjs
 @@ -0,0 +1,100 @@
@@ -678,7 +680,7 @@ index 0000000..109dfe5
 +//   <!--NOTICE-->          pages/icons.txt: the licence of the icons, which goes wherever they go
 +//   <!--ICONS-->           the svg si-set, the signs the dashboard draws with
 +//   <!--MARK-->            the strip over the dashboard's header, where a preview says its name and its version
-+//   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them
++//   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them. Its head says what it takes from the page
 +//   <!--DATA <files>-->    one JSON object of what the page needs of the hub folder. The place names the files, or none, and the page gets of each:
 +//                          state.js: lang and repo, the hub's language and its repo
 +//                          report.json: asked and report, the hash of what the page asks (asked.cjs), and the whole of the file (report.cjs)

@@ -9,11 +9,13 @@
 //   filed(e)             the line of a question that was settled elsewhere and takes no answer, else ""
 //   draft                { key, of }: where this browser keeps the draft, and the questions it is about. One that is about others is not taken
 //   takes(), given(e)    whether the page takes an answer now; what stands as the answer of a question while it takes none
+//   ready()              whether the page has read what it shows. Before that, what another tab decided does not draw it again at once
 //   sees()               what else the page is drawn by: once it is other than it was, look() draws the page again
 //   draw(), alert()      the page as HTML; what it says beside its own button when something failed
 //   go, end()            the name of the page's own button, and what a press on it does once every question is decided. No other press of these here sends anything
 //   acts                 what a press on each other button of the page's own does, by its data-do
 //   line, grows, anew()  a selector: where the keyboard goes on when what it was on is gone. Where there is one: a selector of a part over the questions that changes its height, and what the page forgets once look() draws it again
+// Of the document it takes the elements #app, for what draw() gives, #tabs, for the tabs, and #end, a <dialog> for the window, and it takes VIEW, the display settings, from the part SETTINGS: a page holds all four before this script.
 // The page calls begin() once it knows what it shows, and look() whenever that may have changed. While a request of its own is out it sets `busy`, and after one that failed `fail`.
 const app = document.getElementById("app"), root = document.documentElement, { asks } = PAGE;
 const WORDS = {
@@ -199,7 +201,7 @@ function look() {
   for (const own of app.querySelectorAll("[data-own]")) { const note = said[own.closest(".dz").dataset.n]?.note || ""; if (own.value !== note) own.value = note; } // typed in another tab
 }
 // A choice of view and motion made on a dashboard in another tab holds here too, and so does what another tab of this page decided.
-for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, () => { if (VIEW.take()) VIEW.put(); if (seen) look(); });
+for (const type of ["storage", "focus", "pageshow"]) addEventListener(type, () => { if (VIEW.take()) VIEW.put(); if (PAGE.ready()) look(); });
 VIEW.less.addEventListener("change", VIEW.put);
 // The page as it opens, by the dashboard's own sheet: the header comes down and the sections rise in turn.
 function begin() {
