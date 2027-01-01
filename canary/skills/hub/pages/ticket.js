@@ -4,8 +4,9 @@
 //   soon                 where there is one: what each tab that leads nowhere says of when its stage opens
 //   secs, art            the name and the drawing of each section, by its id, in their order
 //   groups               the questions in the order they are asked, a list for each group: { n, title, text, why, recommend, options: [{ name, text }], ask, answer, name }. n: its number. name: where there is one, what stands over the question, folded too. ask: it is the developer's own to judge. answer: what was
-//                        decided before the page was built, { option, by, note }
-//   asks, bulk(e)        the questions this page asks, while the others are to read; whether a press on a group or on all may answer one
+//                        decided before the page was built, { option, by, note }. words: false where none of their own may stand
+//   asks, bulk(e)        the questions this page asks, while the others are to read; whether a press on a group or on all may answer one. The foot of the page names the ones it may not
+//   many, seeks          where there are any: how an answer of such a press is named in `by`, which is "recommended" else; whether the page's own button leads to the first question that waits, in place of being dead
 //   kind(e), cells(e)    what the stub says under the number; the cells of the brief, each [name, text, a key of MARK, what stands small after the text], the last two where there are any
 //   filed(e)             the line of a question that was settled elsewhere and takes no answer, else ""
 //   draft                { key, of }: where this browser keeps the draft, and the questions it is about. One that is about others is not taken
@@ -13,19 +14,20 @@
 //   ready()              whether the page has read what it shows. Before that, what another tab decided does not draw it again at once
 //   sees()               what else the page is drawn by: once it is other than it was, look() draws the page again
 //   draw(), alert()      the page as HTML; what it says beside its own button when something failed
+//   door(), read()       where a request goes, { port, token }, and the page's own reading of what the hub says now, which gives both anew
 //   go, end()            the name of the page's own button, and what a press on it does once every question is decided. No other press of these here sends anything
 //   acts                 what a press on each other button of the page's own does, by its data-do
 //   line, grows, anew()  a selector: where the keyboard goes on when what it was on is gone. Where there is one: a selector of a part over the questions that changes its height, and what the page forgets once look() draws it again
 // Of the document it takes the elements #app, for what draw() gives, #tabs, for the tabs, and #end, a <dialog> for the window, and it takes VIEW, the display settings, from the part SETTINGS: a page holds all four before this script.
-// The page calls begin() once it knows what it shows, and look() whenever that may have changed. While a request of its own is out it sets `busy`, and after one that failed `fail`.
+// The page calls begin() once it knows what it shows, and look() whenever that may have changed. A press in its window sends by stands() and post(), and after a request that failed it sets `fail`.
 const app = document.getElementById("app"), root = document.documentElement, { asks } = PAGE;
 const WORDS = {
   ko: { tabs: ["시작", "개발", "마무리"], loop: "PR마다 워크스루",
-    opts: "선택지", own: "덧붙일 말이 있으면 여기에 적고 위의 답을 눌러 주세요", ownName: "덧붙일 말", redo: "답 바꾸기", took: "추천대로", same: "추천과 같음", one: "추천대로", group: "모두 추천대로", every: n => n === 1 ? "남은 1건 추천대로" : `남은 ${n}건 모두 추천대로`, back: "추천대로 답한 것 되돌리기", yours: n => `말씀만 적으신 ${n}건은 직접 정해 주세요`,
+    opts: "선택지", own: "덧붙일 말이 있으면 여기에 적고 위의 답을 눌러 주세요", ownName: "덧붙일 말", redo: "답 바꾸기", took: "추천대로", same: "추천과 같음", one: "추천대로", group: "모두 추천대로", every: n => n === 1 ? "남은 1건 추천대로" : `남은 ${n}건 모두 추천대로`, back: "추천대로 답한 것 되돌리기", yours: n => `말씀만 적으신 ${n}건은 직접 정해 주세요`, alone: list => `하나씩 정하실 것: ${list}`, other: n => `그 밖의 ${n}건 추천대로`, first: n => `남은 ${n}건 먼저 정하기`,
     but: name => `추천은 ${name}`, have: (n, all) => `결정 ${n} / ${all}`, wait: n => `정하실 것이 ${n}건 남았습니다`, going: "보내는 중입니다",
     marks: { seen: "재현함", calc: "계산한 값", none: "확인 못 함", fact: "확인한 사실" }, sug: "추천:", why: "추천 이유", tag: "허브 권장" },
   en: { tabs: ["Start", "Development", "Close"], loop: "a walkthrough for each PR",
-    opts: "Options", own: "Anything to add? Write it here, then press an answer above", ownName: "Your own words", redo: "Change the answer", took: "as recommended", same: "same as recommended", one: "As recommended", group: "All as recommended", every: n => n === 1 ? "The last one as recommended" : `All ${n} left as recommended`, back: "Take back the answers as recommended", yours: n => `${n} with your own words ${n === 1 ? "is" : "are"} yours to decide`,
+    opts: "Options", own: "Anything to add? Write it here, then press an answer above", ownName: "Your own words", redo: "Change the answer", took: "as recommended", same: "same as recommended", one: "As recommended", group: "All as recommended", every: n => n === 1 ? "The last one as recommended" : `All ${n} left as recommended`, back: "Take back the answers as recommended", yours: n => `${n} with your own words ${n === 1 ? "is" : "are"} yours to decide`, alone: list => `To decide one by one: ${list}`, other: n => n === 1 ? "The other one as recommended" : `The other ${n} as recommended`, first: n => n === 1 ? "Decide the one left first" : `Decide the ${n} left first`,
     but: name => `recommended: ${name}`, have: (n, all) => `Decided ${n} / ${all}`, wait: n => `${n} decision${n === 1 ? " is" : "s are"} left`, going: "Sending",
     marks: { seen: "Reproduced", calc: "Calculated", none: "Not confirmed", fact: "Fact" }, sug: "Recommended:", why: "Why", tag: "Recommended" },
 }[PAGE.lang], MARK = { seen: "g", calc: "w", none: "b", fact: "g" };
@@ -44,21 +46,22 @@ let now = 0, busy = false, held = false, fail = "";
 // or on all answered it, and this is how it stood before. The other tabs of the page write the same draft: meet() takes what they decided meanwhile, before every press, so that none goes over it. A browser that keeps nothing has this tab alone.
 let said = {}, draft = () => { try { const kept = JSON.parse(localStorage.getItem(PAGE.draft.key)); return kept.asked === PAGE.draft.of && kept.said || {}; } catch { return {}; } };
 const meet = () => { said = { ...said, ...draft() }; }, keep = more => { said = { ...said, ...more }; try { localStorage.setItem(PAGE.draft.key, JSON.stringify({ asked: PAGE.draft.of, said })); } catch { draft = () => ({}); } }; meet();
+const drop = () => { said = {}; try { if (Object.keys(draft()).length) localStorage.removeItem(PAGE.draft.key); } catch {} }; // once the answers are saved
 const answer = e => !PAGE.takes() ? PAGE.given(e) : !said[e.n]?.option ? e.answer : said[e.n].open ? null : said[e.n], left = () => asks.filter(e => !answer(e));
-const noted = e => !!said[e.n]?.note?.trim(), worded = () => left().filter(noted).length; // words without an answer are the developer's own, and may say the opposite of the recommendation
+const noted = e => !!said[e.n]?.note?.trim(), worded = () => left().filter(e => PAGE.bulk(e) && noted(e)).length; // words without an answer are the developer's own, and may say the opposite of the recommendation
 const free = of => of.filter(e => PAGE.bulk(e) && !answer(e) && !noted(e)), lately = () => asks.filter(e => said[e.n]?.last); // what a press on several would answer, and what the last one did
 
 // A question, as a ticket. Its number is the one the hub's question in the chat goes by.
 const cell = ([name, text, mark, small]) => `<div><dt>${name}${mark ? ` <span class="cf ${MARK[mark]}">${WORDS.marks[mark]}</span>` : ""}</dt><dd>${rich(text)}${small ? ` <small>${small}</small>` : ""}</dd></div>`;
 const ticket = e => { const open = e.n === now, a = answer(e), filed = PAGE.filed(e), take = !a && !filed && PAGE.takes(), { option, note = "" } = said[e.n] || {};
-  return `<li class="tn-ask dz${e.ask ? "" : " t2"}${a ? " ans" : ""}${open ? " open" : ""}" data-n="${e.n}"><span class="stub"><b>${e.n}</b><small class="kd">${PAGE.kind(e)}</small></span><div class="request-body"><div class="q"><button type="button" class="ask-q" aria-expanded="${open}">${e.name ? `<b class="nm">${esc(e.name)}</b>` : ""}${rich(e.title)}</button></div>${a ? `<div class="got"><span>${rich(a.option)} <small>${a.by === "recommended" ? WORDS.took : a.option === e.recommend ? WORDS.same : rich(WORDS.but(e.recommend))}</small>${a.note ? `<q>${esc(a.note)}</q>` : ""}</span>${PAGE.takes() ? `<button type="button" class="redo" data-do="redo">${WORDS.redo}</button>` : ""}</div>` : `<div class="sug">${WORDS.sug} <b>${rich(e.recommend)}</b></div>${take && !open ? `<button type="button" class="rec-b" data-do="rec">${WORDS.one}</button>` : ""}`}${filed}<p class="what">${rich(e.text)}</p>
+  return `<li class="tn-ask dz${e.ask ? "" : " t2"}${a ? " ans" : ""}${open ? " open" : ""}" data-n="${e.n}"><span class="stub"><b>${e.n}</b><small class="kd">${PAGE.kind(e)}</small></span><div class="request-body"><div class="q"><button type="button" class="ask-q" aria-expanded="${open}">${e.name ? `<b class="nm">${esc(e.name)}</b>` : ""}${rich(e.title)}</button></div>${a ? `<div class="got"><span>${rich(a.option)} <small>${a.by !== "self" ? WORDS.took : a.option === e.recommend ? WORDS.same : rich(WORDS.but(e.recommend))}</small>${a.note ? `<q>${esc(a.note)}</q>` : ""}</span>${PAGE.takes() ? `<button type="button" class="redo" data-do="redo">${WORDS.redo}</button>` : ""}</div>` : `<div class="sug">${WORDS.sug} <b>${rich(e.recommend)}</b></div>${take && !open ? `<button type="button" class="rec-b" data-do="rec">${WORDS.one}</button>` : ""}`}${filed}<p class="what">${rich(e.text)}</p>
 <dl class="brief">${PAGE.cells(e).map(cell).join("")}</dl><div class="why"><b>${WORDS.why}</b> <span>${rich(e.why)}</span></div>
 ${take ? `<div class="opts" role="group" aria-label="${WORDS.opts}">${e.options.map((o, k) => `<button type="button" class="opt${o.name === e.recommend ? " rec" : ""}" data-do="pick" data-k="${k}" aria-pressed="${o.name === option}"><span><span class="on-l">${rich(o.name)}${o.name === e.recommend ? `<i class="tag">${WORDS.tag}</i>` : ""}</span><span class="eff">${rich(o.text)}</span></span></button>`).join("")}</div>
-<textarea class="own" data-own rows="1" maxlength="2000" aria-label="${WORDS.ownName}" placeholder="${WORDS.own}">${esc(note)}</textarea></div></li>` : `<div class="ways" role="list">${e.options.map(o => `<div class="way" role="listitem"><b>${rich(o.name)}</b>${o.name === e.recommend ? ` <i class="way-r">${WORDS.tag}</i>` : ""} <span>${rich(o.text)}</span></div>`).join("")}</div></div></li>`}`; };
+${e.words === false ? "" : `<textarea class="own" data-own rows="1" maxlength="2000" aria-label="${WORDS.ownName}" placeholder="${WORDS.own}">${esc(note)}</textarea>`}</div></li>` : `<div class="ways" role="list">${e.options.map(o => `<div class="way" role="listitem"><b>${rich(o.name)}</b>${o.name === e.recommend ? ` <i class="way-r">${WORDS.tag}</i>` : ""} <span>${rich(o.text)}</span></div>`).join("")}</div></div></li>`}`; };
 // The first question that waits, and a group under its band, whose button takes the recommendation for all of it.
 const next = () => PAGE.groups.flat().find(e => left().includes(e))?.n || 0, list = (k, [name, small], all = PAGE.groups[k]) => all.length ? `${band(name, small, "", PAGE.takes() ? `<button type="button" class="rec-b" data-do="group" data-k="${k}"${free(all.filter(e => asks.includes(e))).length ? "" : " disabled"}>${WORDS.group}</button>` : "")}<ol class="todo todo">${all.map(ticket).join("")}</ol>` : "";
 // The page's own button, at its foot. The place of the button for all is always there too, so that the page's own never comes to stand on it.
-const dock = (n, some = free(asks).length, mine = worded(), does = some ? "all" : !n && lately().length ? "back" : "") => `<footer class="dock"><div><p tabindex="-1">${WORDS.have(`<b data-c="have">${asks.length - n}</b>`, `<b>${asks.length}</b>`)}${mine ? `<small>${WORDS.yours(mine)}</small>` : ""}</p>${told(PAGE.alert())}<span class="rec-w">${does ? `<button type="button" class="rec-b" data-do="${does}"${busy ? " disabled" : ""}>${does === "all" ? WORDS.every(some) : WORDS.back}</button>` : ""}</span><button type="button" class="big" data-do="end"${n || busy ? " disabled" : ""}>${busy ? WORDS.going : n ? WORDS.wait(n) : PAGE.go}</button></div></footer>`;
+const dock = (n, some = free(asks).length, mine = worded(), alone = left().filter(e => !PAGE.bulk(e)), does = some ? "all" : alone.length === n && lately().length ? "back" : "") => `<footer class="dock"><div><p tabindex="-1">${WORDS.have(`<b data-c="have">${asks.length - n}</b>`, `<b>${asks.length}</b>`)}${mine ? `<small>${WORDS.yours(mine)}</small>` : ""}${alone.length ? `<small>${WORDS.alone(alone.map(e => `${e.n} ${e.name ? esc(e.name) : PAGE.kind(e)}`).join(", "))}</small>` : ""}</p>${told(PAGE.alert())}<span class="rec-w">${does ? `<button type="button" class="rec-b" data-do="${does}"${busy ? " disabled" : ""}>${does === "all" ? alone.length ? WORDS.other(some) : WORDS.every(some) : WORDS.back}</button>` : ""}</span><button type="button" class="big${n && PAGE.seeks ? " seek" : ""}" data-do="end"${n && !PAGE.seeks || busy ? " disabled" : ""}>${busy ? WORDS.going : n ? PAGE.seeks ? WORDS.first(n) : WORDS.wait(n) : PAGE.go}</button></div></footer>`;
 
 // Motion goes by the dashboard's curve, lengths and setting: "None", or a system that asks for less, moves nothing, and "Some" moves what was pressed, without a glide of the page or a count that runs.
 const EASE = "cubic-bezier(.2, .7, .2, 1)", motion = () => VIEW.of("motion"), high = e => e.getBoundingClientRect().height, size = e => parseFloat(getComputedStyle(e.querySelector(".q")).fontSize);
@@ -75,16 +78,37 @@ for (const type of ["pointerdown", "pointercancel", "contextmenu", "keydown", "k
 }, true);
 // The window is over the page, so a press that began before it opened or shut counts on neither.
 document.addEventListener("close", () => { quiet = performance.now() + 800; }, true);
-// The page's own button: nothing before every question is decided.
+// The page's own button: before every question is decided it does nothing, or leads to the first that is not.
 function ask() {
-  if (!PAGE.takes() || busy || held || left().length) return;
+  if (!PAGE.takes() || busy || held || left().length && !PAGE.seeks) return;
   meet(); if (seen !== sees()) return look(); // another tab changed an answer, which is to be read here first
+  if (left().length) return turn(() => { now = next(); }, onward);
   PAGE.end();
 }
 // The window over the page. What it holds starts with its name in a <b>, where the keyboard goes.
 function show(html) {
   app.querySelector(".big")?.focus({ preventScroll: true }); // where the keyboard goes on once the window is shut, also in a browser that gives a pressed button no focus
   win.innerHTML = html; win.showModal(); win.querySelector("b").focus(); quiet = performance.now() + 800;
+}
+// What the window showed is what is sent, or nothing: whether it still stands. Else the page shows what changed. The window shuts.
+function stands() {
+  meet(); const same = seen === sees(); win.close();
+  if (same && PAGE.takes() && !busy && !left().length) return true;
+  look(); return false;
+}
+// One request of the page. "": it was saved, else why not, "net" where nothing came back. can: whether the page could send it again, and has: whether it is saved all the same.
+async function post(body, can, has) {
+  const { port, token } = PAGE.door();
+  let why = "net";
+  busy = true; fail = ""; draw();
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000), body: JSON.stringify({ token, ...body }) });
+    const reason = (await r.json().catch(() => ({}))).why;
+    why = r.status === 201 ? "" : r.status === 403 && !["host", "origin"].includes(reason) ? "token" : reason || "net";
+  } catch {}
+  try { if (why) await PAGE.read(); } finally { busy = false; }
+  if (why === "token" && PAGE.door()?.token === token) why = "net"; // it is the server's own, so another press would be refused as well
+  return ["net", "token"].includes(why) && !can() ? has() ? "" : "lost" : why; // no button is left to press again: it arrived and the reply did not, or nobody can tell
 }
 // Draws the page as it is now, and anew only what is other than it was: all else stays the same element, with its place, the focus, the words in its field and a motion that runs. was() gets each ticket that changes, as it stood.
 function draw(was = () => {}) {
@@ -171,7 +195,7 @@ function act(b, n) {
   if (what === "back") return several(Object.fromEntries(lately().map(e => [e.n, { ...said[e.n].last, note: said[e.n].note }])));
   if (what === "all" || what === "group") {
     const all = what === "all" ? asks : PAGE.groups[b.dataset.k], on = free(asks.filter(e => all.includes(e)));
-    return several(Object.fromEntries([...lately().map(e => [e.n, { ...said[e.n], last: undefined }]), ...on.map(e => [e.n, { note: "", ...said[e.n], ...rec, option: e.recommend, last: { ...said[e.n], last: undefined } }])]), what === "group" && all[0].n);
+    return several(Object.fromEntries([...lately().map(e => [e.n, { ...said[e.n], last: undefined }]), ...on.map(e => [e.n, { note: "", ...said[e.n], ...rec, by: PAGE.many || rec.by, option: e.recommend, last: { ...said[e.n], last: undefined } }])]), what === "group" && all[0].n);
   }
   if (!e) return;
   if (what === "rec") return several(own({ ...rec, option: e.recommend }), n);

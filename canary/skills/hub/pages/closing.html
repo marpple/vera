@@ -83,7 +83,7 @@ const PAGE = {
   cells: e => { const places = [...new Set((e.of || []).map(id => record(id)?.place).filter(Boolean))].map(p => `<code>${esc(p)}</code>`), where = [...items(e).map(esc), ...places].join(" · "); return [e.when, e.leave, e.size, e.evidence].map((text, i) => [T.cells[i], text, ...(i === 3 ? [e.mark, where] : [])]); },
   draft: { key: `vera-close-${location.pathname}`, of: asked }, takes: () => mode() === "take", given: e => became(e) ? became(e).answer : (out()?.answers || []).find(a => a.n === e.n) || e.answer,
   sees: () => [mode(), out(), away(), L?.became, S?.closing, canSay() && L.failed, word()], ready: () => !!S, draw: () => page(), alert: () => alarm(), line: "#dec .how", grows: ".nv-w", anew: () => { slip = ""; },
-  go: T.go, end: () => show(ending()), acts: { load: () => location.reload(), send: then => win.open && send(then), again: () => say("again"), close: () => say("close") },
+  door: () => L?.walk, read: () => read(), go: T.go, end: () => show(ending()), acts: { load: () => location.reload(), send: then => win.open && send(then), again: () => say("again"), close: () => say("close") },
 };
 <!--TICKET_SCRIPT-->
 
@@ -144,24 +144,11 @@ ${side}</div></div>${take && asks.length ? dock(n) : ""}`; };
 
 document.title = `${R.feature} · ${WORDS.tabs[PAGE.stage]}`;
 
-// One request of this page. "": the hub's sync saved it. `can`: whether the page could send it again, and `has`: whether the hub has it all the same.
-async function post(kind, more, can, has) {
-  const { port, token } = L.walk;
-  let why = "net";
-  busy = true; fail = slip = ""; draw();
-  try {
-    const r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(12000), body: JSON.stringify({ token, kind, ref: kind, ...more }) });
-    why = r.status === 201 ? "" : r.status === 403 ? "token" : (await r.json()).why || "net";
-  } catch {}
-  try { if (why) await read(); } finally { busy = false; }
-  if (why === "token" && L?.walk?.token === token) why = "net"; // it is the sync's own, so another press would be refused as well
-  return ["net", "token"].includes(why) && !can() ? has() ? "" : "lost" : why; // no button is left to press again: it arrived and the reply did not, or nobody can tell
-}
 async function send(then) {
-  meet(); const over = seen !== sees(); win.close(); // what the window showed is what is sent, or nothing
-  if (over || mode() !== "take" || busy || left().length) return look();
+  if (!stands()) return;
+  slip = "";
   const answers = asks.map(e => { const { option, by, note = "" } = answer(e); return { n: e.n, option, by, note: note.trim() }; });
-  const why = await post("close", { then, shownHash: asked, answers }, () => mode() === "take", () => ["sent", "done"].includes(mode()));
+  const why = await post({ kind: "close", ref: "close", then, shownHash: asked, answers }, () => mode() === "take", () => ["sent", "done"].includes(mode()));
   if (!why && !out()) sent = { answers, then };
   old = ["changed", "old"].includes(why);
   turn(() => { fail = why && (T.fails[why] || T.fails.net); }, () => mode() === "take" ? { focus: ".big" } : { to: ".top", focus: "#dec .how" }); // the band comes under the title
@@ -169,7 +156,8 @@ async function send(then) {
 async function say(option) {
   if (!canSay() || busy || word()) return;
   if (seen !== sees()) return look();
-  const { line, why: reason } = S.closing, of = L.failed, why = await post("handover", { option, shownHash: JSON.stringify([of, line, reason]) }, canSay, () => word() || !fell());
+  slip = "";
+  const { line, why: reason } = S.closing, of = L.failed, why = await post({ kind: "handover", ref: "handover", option, shownHash: JSON.stringify([of, line, reason]) }, canSay, () => word() || !fell());
   if (!why) spoke = { of, option };
   const key = { gone: "changed", closed: "changed", old: "changed" }[why] || why, again = canSay() && !word(); // without its buttons the band alone says what stands now
   turn(() => { slip = key && (again || key !== "changed") ? T.hand.fails[key] || T.fails[key] || T.hand.fails.net : ""; }, () => ({ focus: key && again ? `[data-do="${option}"]` : ".nv-t" }));

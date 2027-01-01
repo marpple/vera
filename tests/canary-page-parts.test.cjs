@@ -164,16 +164,16 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([at.gave(2), at.log(), at.p.posts], [["This as recommended"], "end,other x", []], "the page says what its own buttons do, and the shared script sends nothing");
   });
 
-  test(`${name}: a press on several leaves open what the page keeps out of it and what has words of the developer's own, and only the second is said to have some`, async t => {
+  test(`${name}: a press on several leaves open what the page keeps out of it and what has words of the developer's own, and the foot names the first and says of the second that it has some`, async t => {
     const at = await open(t, root, { questions: [question(1, { ask: true, alone: true }), question(2)] });
     at.type(2, "Mind"); await at.press(0, "all");
-    assert.deepEqual([at.gave(1, 2), at.rest(), at.dock()], [["", ""], "", "Decided 0 / 2 1 with your own words is yours to decide"]);
+    assert.deepEqual([at.gave(1, 2), at.rest(), at.dock()], [["", ""], "", "Decided 0 / 2 1 with your own words is yours to decide To decide one by one: 1 Mine"]);
     at.type(2, "");
-    assert.equal(at.rest(), "The last one as recommended");
+    assert.equal(at.rest(), "The other one as recommended");
     await at.press(0, "all");
-    assert.deepEqual([at.gave(1, 2), at.opened(), at.button(), at.rest(), at.dock()], [["", "This as recommended"], [1], ["1 decision is left", false], "", "Decided 1 / 2"]);
+    assert.deepEqual([at.gave(1, 2), at.opened(), at.button(), at.rest(), at.dock()], [["", "This as recommended"], [1], ["1 decision is left", false], "Take back the answers as recommended", "Decided 1 / 2 To decide one by one: 1 Mine"]);
     at.type(1, "Why");
-    assert.equal(at.dock(), "Decided 1 / 2 1 with your own words is yours to decide");
+    assert.equal(at.dock(), "Decided 1 / 2 To decide one by one: 1 Mine", "named once, also with words of its own");
     await at.press(1, "pick", 0);
     assert.deepEqual([at.gave(1), at.button()], [["This same as recommended Why"], ["Begin", true]]);
   });

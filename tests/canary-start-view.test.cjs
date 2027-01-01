@@ -1,6 +1,6 @@
 "use strict";
-// start-page: what the start page shows of start-page.json, to read only. Each case writes that file into a hub folder that holds nothing else of a hub, has the copy's own `pages.cjs` build the
-// page, and draws it with `page.cjs`, without a browser. How it looks and moves is seen in one. What the page's server takes is in canary-start-page.test.cjs.
+// start-page: what the start page shows of start-page.json, and that it is to read where no server takes an answer. Each case writes that file into a hub folder that holds nothing else of a hub, has the copy's own `pages.cjs` build the
+// page, and draws it with `page.cjs`, without a browser. How it looks and moves is seen in one. How it takes the answers is in canary-start-answer.test.cjs, what its server takes in canary-start-page.test.cjs.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -104,8 +104,8 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     assert.deepEqual(S.bands.map(b => text(half.html).includes(b)), [true, false, false, true], "nor is the band of an empty group");
   });
 
-  it("each question stands with its options, the mark right after the recommended one, its reason and its small texts, and nothing on the page answers or sends", async t => {
-    const { html, p, files, built } = await open(t), all = tickets(html), { questions } = form();
+  it("each question stands with its options, the mark right after the recommended one, its reason and its small texts, and where no server runs nothing on the page answers or sends", async t => {
+    const { html, p, files } = await open(t), all = tickets(html), { questions } = form();
     assert.deepEqual(all.map(d => [d.ask.replace(`${d.name} `, ""), d.why, d.ways]), questions.map(q => [q.ask, `${S.why} ${q.why}`, [`This ${q.id} this-${q.id}`, `That ${q.id} ${S.tag} that-${q.id}`]]));
     assert.deepEqual(all.map(d => d.cells.length), [2, 2, 2, 2, 0]);
     for (const q of questions) assert.ok(text(html).includes(q.text) && q.cells.every(c => text(html).includes(c.text)), q.id);
@@ -115,7 +115,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     Object.assign(p.ctx, { scrollY: 0, scrollTo() {} });
     p.press({ ".dz": { dataset: { n: "4" } }, ".ask-q": {} }); p.press({ "[data-do]": { dataset: { do: "rec" }, classList: { add() {} } }, ".dz": { dataset: { n: "4" } } }); await p.tick();
     assert.deepEqual([tickets(p.html()).map(d => d.look.includes("open")), p.posts, tickets(p.html()).some(d => d.got), p.stored], [[false, false, false, true, false], [], false, {}], "a press opens another one, and nothing is sent or kept");
-    assert.ok(files.every(f => /^start-page\.(html|json)$/.test(f)) && !/\bfetch\(/.test(built.split("<script>").pop()), "the page knows no way to send");
+    assert.deepEqual(files, ["start-page.html", "start-page.json"]);
   });
 
   it("it says how many decisions wait, and shows what was answered once an answer is saved", async t => {
