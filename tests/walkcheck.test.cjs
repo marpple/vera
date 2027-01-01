@@ -562,6 +562,9 @@ const NAMES = [
   ["test.each", "a.test.js", "test.each([[1, 2]])(\"adds %i to $b\", () => {});\nit.each`a\n${1}`('takes $a', () => {});", ["adds 1 to 2", "takes 1"], "gives 1"],
   ["a helper that adds the channel", "a.test.js", `both("reads the whole folder", () => {});\ntest("adds", () => {});`, ["Canary: reads the whole folder"], "Canary: reads half a folder"],
   ["a short title in a long name", "a.test.js", "test(\"adds\", () => {});\nboth(`counts ${n}`, run);", ["adds", "adds on Canary", "Canary: counts the files of a very long list"], "adds one line more than the folder held before"],
+  ["titles of one or two letters, or of none", "a.test.js", "test(\"other one\", () => {});\ntest(\"ok\", run);\ntest(\"\ud569\uacc4\", run);\ntest(\"<=\", run);\ndescribe(\"\uacc4\uc0b0\uae30\", () => { it(\"\ub367\uc148\", run); });", ["ok", "\ud569\uacc4", "<=", "\uacc4\uc0b0\uae30 > \ub367\uc148"], "ko"],
+  ["a long describe that only a space parts from its test", "a.test.js", "describe(\"a cart that holds two items\", () => { it(\"adds the tax of each item\", run); });", ["a cart that holds two items adds the tax of each item"], "a cart that holds two items adds the tax of no item"],
+  ["a title that holds the sign of a group", "a.test.js", "describe(\"a hub that resumes after a compaction\", () => { test(\"maps a > b to c\", run); });", ["a hub that resumes after a compaction > maps a > b to c"], "a hub that resumes after a compaction > maps a > c to b"],
   ["a test that is commented out", "a.test.js", `test("adds", () => {});\n  // test("takes away", () => {});`, ["adds", "adds (in both channels)"], "takes away"],
   ["a helper that takes the title second", "a.test.js", `whileExperiment("x", "adds its files", () => {});\ntest("other one", () => {});`, ["adds its files"], "adds its folders"],
   ["a describe for each channel", "a.test.js", `describe(channel, () => { it("adds", () => {}); });`, ["adds", "Stable adds"], "Stable takes away"],
@@ -581,7 +584,7 @@ const NAMES = [
   ["Python", "test_a.py", "def test_adds():\n    it(\"x\", 1)\n", ["test_adds", "test_a.py::test_adds[1]", "test_takes"], null],
   ["Ruby", "a_spec.rb", "describe Sum do\n  it(\"adds #{n}\", :fast) { }\nend\n", ["Sum adds 1", "takes"], null],
 ];
-const DO = " Write the name as that file has it, or give the file that holds the test. Leave it when code makes that name.\n";
+const DO = " Look for the test in that file: leave the row when it is there, and when it is not, write its name as the file has it or give the file that holds it.\n";
 for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
   const setupTests = (t, files) => {
     const s = { ...setup(t), script };

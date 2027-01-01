@@ -136,16 +136,19 @@ arr(D.injections).forEach((e, i) => {
   if (!Array.isArray(e.red)) problems.push(`injections[${i}].red: not a list`);
   else for (const r of e.red) if (!isTest(r)) problems.push(`injections[${i}]: red ${JSON.stringify(r)} is no test of this round: write the name as it stands in tests, whole or cut before a space, or add that test to tests`);
 });
-// A row of tests whose name no text of its file accounts for gets a note under "ok" (#950), and is no problem: code makes names in more ways than can
-// be read here. So the check does not ask who makes a test of a text. What code fills in (a template literal, "+", %i, an escape) is a GAP in it,
-// and a text accounts for a name when
-// - a part between its gaps is half of the letters of the name: rows often leave out a channel or a case that the code puts in;
-// - or its parts stand in the name in their order, with at most FEW words before them and FEW behind them, or any number behind a
-//   text that ends in a GAP. Only the words after the last " > " count, since the ones before it name a group.
+// A row of tests whose name no text of its file accounts for gets a note under "ok" (#950), and is no problem: code makes names in more ways than
+// can be read here. So the check does not ask who makes a test of a text. What code fills in (a template literal, "+", %i, an escape) is a GAP in a
+// text, and the texts account for a name when
+// - it is a text as it stands, or is made of such texts one after the other, with a space or " > " between them: a describe and its test;
+// - or a part between the gaps of a text is half of its letters: rows often leave out a channel or a case that the code puts in;
+// - or the parts of a text, one of them of three letters, stand in it in their order, with at most FEW words before them and FEW behind them, or
+//   any number behind a text that ends in a GAP. Only the words after the last " > " count, since the ones before it name a group.
 // So a right name gets a note when its text is in another file or is made by code, as of describe(Service.name), when code adds more words than
 // that, or when the row leaves out the channel of a short title.
-// A wrong name gets none when it is a right one with a few words more. Only JavaScript and TypeScript are read, no file without a
-// call of test(), it() or specify(), whose row is no automatic test, and no mechanical round, whose rows are a suite. An error in here ends in silence: it must not stop a worker.
+// A wrong name gets none when it holds any text of the file, a test's or not, with at most FEW words on each side, or with any number behind a
+// text that ends in a GAP: "reads the path of a file" passes beside require("path").
+// The check looks only at JavaScript and TypeScript, at a file that calls test(), it() or specify() (a row of another file is no automatic test),
+// and at no mechanical round, whose rows are a suite. An error in here ends in silence: it must not stop a worker.
 const GAP = "\0", GROUP = / [>\u203a] /, TEST = /(?<![\w$.])(?:test|it|specify)\s*[.(<`]/, FEW = 5, missing = [], filesRead = new Map();
 const flat = s => s.replace(/\s+/g, " ").trim(), bare = s => s.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 const wordsOf = s => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), size = s => wordsOf(s).join("").length;
@@ -164,7 +167,7 @@ const readText = (s, i) => {
   }
   return null;
 };
-// The texts of a file with a part of three letters, each with what "+" puts behind it. A line that is commented out holds none.
+// The texts of a file, each with what "+" puts behind it. A line that is commented out holds none.
 const readFile = L => {
   const src = L.map(l => /^\s*\/\//.test(l) ? "" : l).join("\n"), texts = new Map();
   for (const { index: at } of src.matchAll(/["'`]/g)) {
@@ -172,11 +175,21 @@ const readFile = L => {
     for (let plus; t && t.end < at + 2000 && (plus = src.slice(t.end, t.end + 200).match(/^\s*\+\s*/)); title += t?.text ?? GAP) t = /["'`]/.test(src[t.end + plus[0].length]) ? readText(src, t.end + plus[0].length) : null;
     title = flat(title);
     const parts = title.split(/\0|%[\w#$%]|\$[\w#.]+/).map(p => p.trim()); // %i and $name stand for a case of test.each
-    if (!texts.has(title) && parts.some(p => size(p) > 2)) texts.set(title, { title, at, parts, words: new Set(wordsOf(title)) });
+    if (title && !texts.has(title)) texts.set(title, { title, at, parts, words: new Set(wordsOf(title)), long: parts.some(p => size(p) > 2) });
   }
   return { src, texts: [...texts.values()] };
 };
-const accounts = (parts, name) => {
+const made = (texts, name) => {
+  const starts = new Set([0]); // it grows while it is read: each place where the next text may begin
+  for (const i of starts) for (const { title } of texts) if (!title.includes(GAP) && name.startsWith(title, i)) {
+    const k = i + title.length, between = name.slice(k).match(/^ (?:[>\u203a] )?/);
+    if (k === name.length) return true;
+    if (between) starts.add(k + between[0].length);
+  }
+  return false;
+};
+const accounts = ({ parts, long }, name) => {
+  if (!long) return false;
   const few = s => wordsOf(s).length <= FEW;
   if (parts.length > 1 && parts.some(p => 2 * size(p) >= size(name) && name.includes(bare(p)))) return true;
   let from = -1, k = 0;
@@ -193,11 +206,11 @@ if (D.kind !== "mechanical") arr(D.tests).forEach((t, i) => {
   try {
     if (!filesRead.has(t.file)) filesRead.set(t.file, readFile(fileLines(t.file)));
     const { src, texts } = filesRead.get(t.file), name = flat(t.test), last = name.split(GROUP).at(-1);
-    if (!TEST.test(src) || texts.some(x => accounts(x.parts, last) || GROUP.test(x.title) && accounts(x.parts, name))) return;
+    if (!TEST.test(src) || made(texts, name) || texts.some(x => accounts(x, last) || GROUP.test(x.title) && accounts(x, name))) return;
     // The closest is the one that shares most words with the name, and none when that is under a third of them.
     const mine = new Set(wordsOf(name)), near = x => 2 * [...x.words].filter(w => mine.has(w)).length / (x.words.size + mine.size);
     const best = texts.reduce((a, b) => a && near(a) >= near(b) ? a : b, null);
-    missing.push(`note: tests[${i}]: ${JSON.stringify(t.test)} is not in ${t.file} at the head${best && near(best) >= 1 / 3 ? `; the closest there is ${JSON.stringify(best.title.replaceAll(GAP, "…"))} (line ${src.slice(0, best.at).split("\n").length})` : ""}. Write the name as that file has it, or give the file that holds the test. Leave it when code makes that name.`);
+    missing.push(`note: tests[${i}]: ${JSON.stringify(t.test)} is not in ${t.file} at the head${best && near(best) >= 1 / 3 ? `; the closest there is ${JSON.stringify(best.title.replaceAll(GAP, "…"))} (line ${src.slice(0, best.at).split("\n").length})` : ""}. Look for the test in that file: leave the row when it is there, and when it is not, write its name as the file has it or give the file that holds it.`);
   } catch { /* silence, as said above */ }
 });
 // Two steps of the flow with one name at one line are one step written twice.
