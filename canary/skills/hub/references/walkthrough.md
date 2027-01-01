@@ -78,7 +78,7 @@ window.HUB_WALK = {
   // red: only on a test that failed before the code. A test that passed before too, because it guards behaviour that was already there,
   // has no red, and the page says so: never write there why it did not fail. What an injection showed goes in injections.
   injections: [ { broke: "<what was broken on purpose>", red: ["<test names that went red, each written as in tests>"] } ],
-  verify: { command: "<exact commands>", at: "<the commit the full check ran on>", summary: "<empty until the full check has passed at head (rule 5, ONCE); then its result, in one sentence that gives the runner's counts>" },
+  verify: { command: "<exact commands>", at: "<the commit the full check ran on>", summary: "<its result, in one sentence that gives the runner's counts>" }, // empty until the full check has ended (rule 5, ONCE). When it failed, failed: "<the lines that failed>" in place of summary
   risks: [ { area: "<money | migration | permissions | personal data | concurrency | irreversible send>", guard: "<what guards it>" } ],
   unverified: [ // only what this PR promises or touches and could not verify. What the task leaves to others goes in purpose.notHere,
     // and [] is a good answer: the developer reads every entry before approving.
@@ -92,7 +92,7 @@ window.HUB_WALK = {
 };
 /* Kind mechanical: flow is [] (the page says "No change in behaviour") and map may be {}; design says what moved where and how to check nothing
    else changed (`git diff -M --stat`); tests is the suite before and after. Kind schema: flow is what each new table or
-   column stores and who will write it. Kind docs: purpose and files only. Kinds behaviour and schema need map.nodes and guide;
+   column stores and who will write it. Kind docs: purpose, files and verify only. Kinds behaviour and schema need map.nodes and guide;
    the guide holds the line of every flow step, and it may leave out files that need no explaining: the page lists those.
    Do not say in the guide what the flow already says: the flow says what happens, the guide how the code does it and why.
    A code such as C03 that is neither a spec id of this round nor an item id needs an entry in terms; a name from the code goes in backticks. */
@@ -105,6 +105,7 @@ Store the ask's message id as `askId`; the worker waits for the answer and needs
 - `git -C <path> fetch origin`, then `node <this skill's folder>/templates/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base>` prints `ok` (this skill's copy, as for the hash: review.md). It checks that the file is plain JSON data in which every list of records holds only objects, the worktree is clean and at the walkthrough's `head`, every `file:line` exists at that head, every `code` excerpt equals the file line by line, the `map` names real files, layers, and nodes, and `files` equals `git diff --numstat --no-renames --diff-algorithm=myers --ignore-submodules=none origin/<base>...HEAD` path by path (`origin/<base>`, never a local branch that may be behind; while the item holds a `pendingRebase`, the SHA in it: [review.md](review.md), "Changed-lines hash"). Each problem it prints names the field and the `file:line`. On `ok` it writes the diff file the page shows. A line `cannot check: <reason>` (exit 2) is about the run, not the walkthrough: never send it as `FIX-DOC`. Fix how you ran it (`git fetch origin`, the path, the base) and run it again.
   It also checks what explains the code: the `guide` covers real lines and every flow step, each spec line has a `title`, every code in the texts is explained in `terms`, a test's `spec` is one id or a list of ids, no flow step is written twice, and no text is wider than the template's number for it.
 - A line about uncommitted changes names the files. You alone decide whether one marked `(untracked)` passes: with `--left <path>`, one for each, only for what a refused line left over, as your log or its worker says ([allow-list.md](allow-list.md), "Without the line"), or what the developer answered stays (below). Any other one the worker may have forgotten to commit: that line goes back.
+- While the worker's full check still runs (`verify` is empty), an untracked file may be the check's own: start the review, and run walkcheck again once the check has ended.
 - Tell the worker each path you pass, for its own run: in the reply of "Without the line" that leaves the line undone, else in your next reply to it, whatever that one says. Send no message for it alone.
 - A worker's word that such a file is not its own is no reason to pass it. Look where the file comes from. One that the worker wrote, or a command it ran, goes back with what you found: the worker commits it when the pull request needs it, else deletes it.
 - One that came from elsewhere (the developer, a tool the worker did not run), or where you cannot tell, is the developer's to answer at every level, `high` included: an `open` decision that names the file and says what you found.
@@ -115,7 +116,7 @@ Store the ask's message id as `askId`; the worker waits for the answer and needs
 
 Anything off: reply `FIX-DOC: <walkcheck's lines and what to fix>`, with the SHA when you ran walkcheck with one. Every reply in this file is `orca orchestration reply --id <askId> --body "<reply>"`; clear `askId` after each one (the worker's next ask brings a new id).
 
-Clean: start the independent review ([review.md](review.md)), unless its "When" sends you to finish a walkthrough correction. The developer sees the walkthrough only after the review passes, so the item's `walkthrough` (the dashboard's link) is set then, not now.
+Clean: start the independent review ([review.md](review.md)), unless its "When" sends you to finish a walkthrough correction. The developer sees the walkthrough only after the review and the full check have passed, so the item's `walkthrough` (the dashboard's link) is set then, not now.
 
 ## Show it to the developer
 

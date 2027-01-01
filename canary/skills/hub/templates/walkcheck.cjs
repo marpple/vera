@@ -92,9 +92,10 @@ if (dirty.length) {
   problems.push(`the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again: ${names}${dirty.length > 10 ? `, and ${dirty.length - 10} more` : ""}${dirty.some(e => e.untracked) ? ". A worker commits an untracked file, deletes a scratch file of its own that no refused rm left over, or tells the hub, and passes none on its own: the hub alone names one (--left <path>), if a refused rm left it over or the developer said that it stays" : ""}`);
 }
 const head = git("rev-parse", "HEAD").trim();
-// The full check runs beside the review, so its result is written later than the rest: one that names another commit is an earlier round's.
-if (isObj(D.verify) && said(D.verify.summary) && D.verify.at !== undefined && !(/^[0-9a-f]{7,40}$/.test(String(D.verify.at)) && head.startsWith(String(D.verify.at))))
-  problems.push(`verify.at ${JSON.stringify(D.verify.at)} is not the worktree's head ${head.slice(0, 7)}: that result is of another commit. Empty verify.summary until the full check has passed at this one`);
+// The full check runs beside the review, so its result is written later than the rest. One that does not name this commit may be an earlier round's.
+if (isObj(D.verify) && (said(D.verify.summary) || said(D.verify.failed)) && !(/^[0-9a-f]{7,40}$/.test(String(D.verify.at)) && head.startsWith(String(D.verify.at))))
+  problems.push(`verify.at ${D.verify.at === undefined ? "is missing" : JSON.stringify(D.verify.at) + " is another commit"}: the worktree's head is ${head.slice(0, 7)}. Empty verify until the full check has ended at this commit, then write its result with the commit in at`);
+if (isObj(D.verify) && said(D.verify.summary) && said(D.verify.failed)) problems.push("verify: it holds both summary and failed: keep the one the last full check gave");
 if (!/^[0-9a-f]{7,40}$/.test(String(D.head || "")) || !head.startsWith(String(D.head))) problems.push(`head ${D.head} is not the worktree's head ${head.slice(0, 7)}`);
 
 // 4. Every file:line exists at the head, and every code excerpt equals the file from that line.
