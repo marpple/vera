@@ -259,7 +259,7 @@ index 0000000..88f65ab
 +.ghost.ghost.ghost { position: absolute; z-index: 1; inset: 0 0 auto; display: block; margin: 0; padding: 0; pointer-events: none; } .ghost.ghost.ghost > .dz.dz, .ghost.ghost.ghost > .dz.dz > * { background: none !important; } .ghost .stub, .ghost .request-body > .q { visibility: hidden; } .ghost.ghost.ghost.dock { position: fixed; z-index: 6; inset: auto 0 0; }
 diff --git a/skills/hub/pages/ticket.js b/skills/hub/pages/ticket.js
 new file mode 100644
-index 0000000..9a6d24c
+index 0000000..80cb834
 --- /dev/null
 +++ b/skills/hub/pages/ticket.js
 @@ -0,0 +1,237 @@
@@ -335,11 +335,11 @@ index 0000000..9a6d24c
 +const win = document.getElementById("end"), sees = () => JSON.stringify([PAGE.sees(), PAGE.takes() ? said : 0]);
 +// A press counts only for what the developer could read as it began: for a moment after the page was drawn, by them or by the hub, none does, as on the dashboard after a fold. Else the second click of a double click, or a second
 +// Enter, would answer the next decision or send. A key that is held presses once. quiet: until when; down and key: when the press of a pointer or of a key that is under way began. A click is judged by its own alone: a pointer's has a `detail`, a key's comes before the key is up
-+// again, and one of assistive technology has neither. A press that gives no click, such as the right button or a finger that scrolls, leaves nothing behind. It stands before every other listener.
++// again, and one of assistive technology has neither. A press that gives no click, such as the right button or a finger that scrolls, leaves nothing behind. A tab answers nothing, so it always counts. It stands before every other listener.
 +for (const type of ["pointerdown", "pointercancel", "contextmenu", "keydown", "keyup", "click"]) document.addEventListener(type, e => {
 +  if (type.startsWith("key")) { if (!["Enter", " "].includes(e.key)) return; if (type === "keyup") setTimeout(() => { key = null; }); else if (e.target.closest("button, a")) { if (e.repeat) e.preventDefault(); else key = e.timeStamp; } return; }
 +  if (type !== "click") { down = type === "pointerdown" ? e.timeStamp : null; return; }
-+  if (((e.detail > 0 ? down : key) ?? e.timeStamp) < quiet) { e.preventDefault(); e.stopImmediatePropagation(); }
++  if (((e.detail > 0 ? down : key) ?? e.timeStamp) < quiet && !e.target.closest("#tabs a")) { e.preventDefault(); e.stopImmediatePropagation(); }
 +  down = key = null;
 +}, true);
 +// The window is over the page, so a press that began before it opened or shut counts on neither.
@@ -1303,7 +1303,7 @@ index 1fca24f..b53e4ad 100644
 +  else if ("closing" in S && handOver(S.closing, S.closed === true, dir) && S.closed !== true) for (const i of list(S.lanes).filter(l => isObj(l) && l.countsAsPr).flatMap(l => list(l.items)).filter(i => isObj(i) && i.status !== "merged")) problem(name(i.id), "status", i.status, '"merged" while closing stands: take closing out before work goes on');
  
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 516ab64..87f5a21 100644
+index 516ab64..f310b8f 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -1027,2 +1027,25 @@ ol.todo .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 4px; } ol.todo
@@ -1365,21 +1365,23 @@ index 516ab64..87f5a21 100644
 +  const endBy = (kind, takes) => !stale && list(L?.answers).some(a => a && a.kind === kind) ? "sent" : stale || !answerAt() || !takes ? "chat" : "page", [endHead, endHow] = hand ? T.close.hand[hand] : [T.close.next];
 +  if (waitsEnd || hand) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: endHead, text: hand ? endHead : T.close.text(endN), opts: L?.pages?.closing === false ? "" : `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: fell ? `${esc(S.closing.why)} ${T.close.word[endBy("handover", L?.failed)]}` : endHow || T.close.how[endBy("close", L?.asked)] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
    if (warns.length) todoN = todo.unshift(...warns);
-@@ -3159,2 +3204,16 @@ function clock() {
+@@ -3159,2 +3204,18 @@ function clock() {
  setInterval(clock, 1000);
 +// A look at another page of the hub, or a reload, loses nothing that was typed or chosen here and not sent, and no list, talk or panel they opened: this tab of the browser keeps it from the moment the page is left until it is opened again, and once alone, so that nothing that was sent since comes back.
 +const keptAs = () => `vera-board-${location.pathname}`, LEFT = (() => { try { const was = JSON.parse(sessionStorage.getItem(keptAs())); sessionStorage.removeItem(keptAs()); return was || {}; } catch { return {}; } })();
-+for (const [all, was] of [[DRAFT, LEFT.draft], [WROTE, LEFT.wrote], [OLD, LEFT.old], [PICK, LEFT.pick], [OPEN, LEFT.open], [SUM, LEFT.sum]]) Object.assign(all, was);
++for (const [all, was] of [[DRAFT, LEFT.draft], [WROTE, LEFT.wrote], [OLD, LEFT.old], [PICK, LEFT.pick], [OPEN, LEFT.open]]) Object.assign(all, was);
++const viewed = () => document.documentElement?.dataset?.view;
++if (LEFT.view === viewed() || ![LEFT.view, viewed()].includes("s")) Object.assign(SUM, LEFT.sum); // else the lanes start as the view shows them, as on a page that was open when it changed
 +for (const [key, reason] of Object.entries(LEFT.why || {})) promptStatus(key).reason = reason;
 +if (LEFT.bulk) BULK = { ...LEFT.bulk, busy: null }; // the open list, with the rows they left out of it
-+[lvOpen, lvSel] = LEFT.level || [false, ""]; // never the second press that Very high asks for
-+let level = null; // as it stood at a press on a tab, which shuts its panel like any press beside it
-+document.addEventListener("click", e => { if (e.target?.closest?.("#tabs a")) { level = [lvOpen, lvSel]; setTimeout(() => { level = null; }, 1000); } }, true);
++[lvOpen, lvSel] = LEFT.level || [false, ""]; // never the second press that high asks for
++let level = null; // as it stood at a press on a tab, which shuts its panel like any press beside it: until the next press or key elsewhere, since the next page can be slow to answer
++for (const type of ["pointerdown", "keydown", "click"]) document.addEventListener(type, e => { if (!e.target?.closest?.("#tabs a")) level = null; else if (type === "click") level ||= [lvOpen, lvSel]; }, true);
 +window.addEventListener("pagehide", () => {
 +  const qa = { ...LEFT.qa }, why = {};
 +  for (const [id, el] of QA_BOX) { const text = el.querySelector("textarea").value; if (text.trim()) qa[id] = text; }
 +  for (const [key, { reason }] of waitUI) if (reason) why[key] = reason;
-+  try { sessionStorage.setItem(keptAs(), JSON.stringify({ draft: DRAFT, wrote: WROTE, old: OLD, pick: PICK, bulk: BULK, level: level || [lvOpen, lvSel], why, qa, talks: [...QA_OPEN], open: OPEN, sum: SUM })); } catch {} // a browser that keeps nothing
++  try { sessionStorage.setItem(keptAs(), JSON.stringify({ draft: DRAFT, wrote: WROTE, old: OLD, pick: PICK, bulk: BULK, level: level || [lvOpen, lvSel], why, qa, talks: [...QA_OPEN], open: OPEN, sum: SUM, view: viewed() })); } catch {} // a browser that keeps nothing
 +});
  tick();
 @@ -3467,3 +3526,3 @@ const qaWeb = id => { const t = QA[id]; return t && t.web != null ? t.web === tr

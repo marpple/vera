@@ -16,9 +16,12 @@ const js = (name, value) => `window.${name} = ${JSON.stringify(value)};\n`, put 
 // A tab's own storage, as it is while one page of the hub after another stands in it.
 const shelf = (kept = {}) => ({ kept, before: `{ const kept = ${JSON.stringify(kept)}; window.sessionStorage = { kept, getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: k => { delete kept[k]; } }; }\n` }), leave = p => { p.tell("pagehide"); return shelf(JSON.parse(JSON.stringify(p.ctx.sessionStorage.kept))); };
 
+// What stands before every other listener hears of a press or a key on `q` that began before the page was drawn: whether it was stopped.
+const hear = (p, q, ...types) => { let no = false; for (const type of types) for (const l of p.listeners.filter(l => l.type === type && l.capture)) l.fn({ type, detail: 1, timeStamp: 0, preventDefault() { no = true; }, stopImmediatePropagation() {}, target: { closest: s => s === q ? {} : null } }); return no; };
+
 for (const { name, root } of copies("start-page")) for (const [lang, S] of Object.entries(SAID)) {
   const it = (title, fn) => test(`${name}, ${lang}: ${title}`, fn), board = async (state, live, o) => { const tabs = strip(), p = await draw(root + DASHBOARD, { state: { lang, ...state }, live, parts: { tabs }, ...o }); return { p, tabs, row: () => stages(tabs.innerHTML) }; };
-  const closing = async (h, state, live) => { assert.equal(h.run("pages.cjs", "closing"), "ok: closing.html"); const tabs = strip(); await draw(path.relative(ROOT, h.at(CLOSE)), { state: { lang, ...state }, live, parts: { tabs, report: { textContent: fs.readFileSync(h.at(CLOSE), "utf8").match(/id="report">([\s\S]*?)<\/script>/)[1] } }, early }); return stages(tabs.innerHTML); };
+  const closing = async (h, state, live) => { assert.equal(h.run("pages.cjs", "closing"), "ok: closing.html"); const tabs = strip(); closing.p = await draw(path.relative(ROOT, h.at(CLOSE)), { state: { lang, ...state }, live, parts: { tabs, report: { textContent: fs.readFileSync(h.at(CLOSE), "utf8").match(/id="report">([\s\S]*?)<\/script>/)[1] } }, early }); return stages(tabs.innerHTML); };
 
   it("the dashboard leads to the start page where the folder holds one, and to the closing page once it is there, also in a hub that is closed, and says why where it does not", async () => {
     const at = async (state, live) => (await board(state, live)).row(), dev = ["", S.loop], left = { closing: { left: 2 } };
@@ -82,6 +85,11 @@ for (const { name, root } of copies("start-page")) for (const [lang, S] of Objec
     }
   });
 
+  it("a press on a tab counts from the first moment, while one on a button that answers does not yet", async t => {
+    const h = folder(t, root, { lang, serve: false }); put(h, HOME); const start = await open(h), end = folder(t, root, { lang, serve: false }); put(end, HOME, START, "report.json", "state.js"); await closing(end, { closing: { left: 2 } }, {});
+    for (const p of [start.p, closing.p]) assert.deepEqual([hear(p, "#tabs a", "pointerdown", "click"), hear(p, "button, a", "pointerdown", "click")], [false, true]);
+  });
+
   it("what was typed or chosen and not sent is there again after a look at another page, on the dashboard and on the start page", async t => {
     const first = await board(ASKS.state, ASKS.live, { early: () => shelf().before }), form = (p, n) => p.run(`ACTS.findIndex(a => a.key === ${JSON.stringify(n)})`), key = first.p.html().match(/data-reason="(.*?)"/)[1];
     first.p.run(`DRAFT["decision:K1"] = WROTE.x = "half a <b>sentence"; WROTE["decision:K1"] = JSON.stringify(ACTS[${form(first.p, "decision:K1")}].extra); PICK["decision:K1"] = { k: 1, of: WROTE["decision:K1"] }; promptStatus(${JSON.stringify(key)}).reason = "because";`);
@@ -99,8 +107,10 @@ for (const { name, root } of copies("start-page")) for (const [lang, S] of Objec
     const list = await board(all, {}, { early: () => shelf().before }); press(list.p, "[data-bk]", { dataset: { bk: "apply" } }); list.p.run("BULK.off[bulkOf()[1].a.key] = true; lvOpen = true; lvSel = 'medium'; OPEN.log = true; SUM.Lane = true; QA_OPEN.add('K1');");
     const rows = p => p.run("[bulkOf().map(x => [pickOf(x.a), !!BULK?.off[x.a.key]]), lvOpen, lvSel, lvConfirm, OPEN.log, SUM.Lane, QA_OPEN.has('K1')]"), had = JSON.stringify(rows(list.p)), went = await board(all, {}, { early: () => leave(list.p).before });
     assert.equal(had, JSON.stringify([[[1, false], [1, true], [1, false]], true, "medium", false, true, true, true])); assert.equal(JSON.stringify(rows(went.p)), had); assert.equal((went.p.run("bulkHtml()").match(/type="checkbox"[^>]*checked/g) || []).length, 2, "the list is open, with the row left out");
-    for (const l of went.p.listeners.filter(l => l.type === "click" && l.capture)) l.fn({ target: { closest: q => q === "#tabs a" ? {} : null } });
-    went.p.run("lvClose()"); assert.equal(JSON.stringify(rows((await board(all, {}, { early: () => leave(went.p).before })).p)), had, "the press on the tab itself, which shuts the panel of the level as any press beside it does, loses no level");
+    went.p.ctx.setTimeout = fn => fn(); hear(went.p, "#tabs a", "pointerdown", "click"); went.p.run("lvClose()"); hear(went.p, "#tabs a", "pointerdown", "click"); const next = async more => rows((await board(all, {}, { early: () => leave(went.p).before + (more || "") })).p);
+    assert.equal(JSON.stringify(await next()), had, "the press on the tab itself, which shuts the panel of the level as any press beside it does, loses no level, however slow the next page is and however often they press");
+    for (const view of ["s", "m"]) assert.equal((await next(`document.documentElement.dataset.view = "${view}"; Object.assign(document.getElementById("app"), { children: [], style: { setProperty() {} } });`))[5], view === "s" ? undefined : true, `the lanes start as the view shows them where it was changed to or from "at a glance" meanwhile: ${view}`);
+    hear(went.p, "", "pointerdown"); assert.deepEqual([...await next()].slice(1, 3), [false, ""], "after a press elsewhere the panel is as that press left it");
     const h = folder(t, root, { lang, serve: false }), of = { state: { lang, autonomy: "low", decisions: [{ ...PLAN, status: "open", items: ["N1"] }] }, live: {} }; put(h, HOME); const plan = await open(h, { of, before: shelf().before });
     for (const l of plan.p.listeners.filter(l => l.type === "input")) l.fn({ target: { value: "N1 <last>", closest: q => q === "[data-plan]" ? {} : null } });
     assert.match((await open(h, { of, before: leave(plan.p).before })).p.html(), /<textarea class="own" data-plan[^>]*>N1 &lt;last&gt;<\/textarea>/);

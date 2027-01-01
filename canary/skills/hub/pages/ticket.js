@@ -70,11 +70,11 @@ let end = null, seen = "", quiet = 0, down = null, key = null;
 const win = document.getElementById("end"), sees = () => JSON.stringify([PAGE.sees(), PAGE.takes() ? said : 0]);
 // A press counts only for what the developer could read as it began: for a moment after the page was drawn, by them or by the hub, none does, as on the dashboard after a fold. Else the second click of a double click, or a second
 // Enter, would answer the next decision or send. A key that is held presses once. quiet: until when; down and key: when the press of a pointer or of a key that is under way began. A click is judged by its own alone: a pointer's has a `detail`, a key's comes before the key is up
-// again, and one of assistive technology has neither. A press that gives no click, such as the right button or a finger that scrolls, leaves nothing behind. It stands before every other listener.
+// again, and one of assistive technology has neither. A press that gives no click, such as the right button or a finger that scrolls, leaves nothing behind. A tab answers nothing, so it always counts. It stands before every other listener.
 for (const type of ["pointerdown", "pointercancel", "contextmenu", "keydown", "keyup", "click"]) document.addEventListener(type, e => {
   if (type.startsWith("key")) { if (!["Enter", " "].includes(e.key)) return; if (type === "keyup") setTimeout(() => { key = null; }); else if (e.target.closest("button, a")) { if (e.repeat) e.preventDefault(); else key = e.timeStamp; } return; }
   if (type !== "click") { down = type === "pointerdown" ? e.timeStamp : null; return; }
-  if (((e.detail > 0 ? down : key) ?? e.timeStamp) < quiet) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (((e.detail > 0 ? down : key) ?? e.timeStamp) < quiet && !e.target.closest("#tabs a")) { e.preventDefault(); e.stopImmediatePropagation(); }
   down = key = null;
 }, true);
 // The window is over the page, so a press that began before it opened or shut counts on neither.
