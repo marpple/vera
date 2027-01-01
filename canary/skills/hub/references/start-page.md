@@ -100,12 +100,13 @@ At `very-low` and `low` the start page shows the work plan while the decision `P
 
 Do this each time you show the plan, with `PLAN` in `state.js` and `sync.cjs` running. A session that took the hub over does the same: nothing it needs is outside the hub folder.
 
-1. Build the page: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. On `cannot build:` leave out step 2 and the page in step 3: the message alone asks.
-2. Bring it to the front, once for each plan you show:
-   - In Orca, look for a tab whose `url` is this page with `orca tab list --worktree all --json`. When there is one, run `orca tab switch --page <browserPageId> --focus`: the open page shows the plan within seconds by itself, so do not load it again. Otherwise run `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`.
+1. Say in `state.js` which items start at once. An item that starts with the approval has an empty `ext`, and no more of them than `workerCap`. Every other item says in its `ext` what it waits for; where that is another item, name that one in its `after` too. Then run `statecheck.cjs`: it names each item that still needs an `ext`. Your message, the page and the dashboard then say the same.
+2. Build the page: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. On `cannot build:` leave out step 3 and the page in step 4: the message alone asks.
+3. Bring it to the front, once for each plan you show:
+   - In Orca, look for a tab whose `url` is this page with `orca tab list --worktree all --json`. When there is one, run `orca tab switch --page <browserPageId> --focus`: the open page shows the plan within seconds by itself. Only when `<hub>/start-page.js` does not say `"dashboard":true`, load it again with `orca reload --page <browserPageId>`. When no tab has it, run `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`.
    - On the Claude app, open `http://127.0.0.1:<port>/start-page.html`, with the port of `sync.cjs` ([claude-app.md](claude-app.md), "Pages").
    - When the tab does not open, go on: the message asks all the same.
-3. End your turn with the plan message of [start.md](start.md), "The work plan". It still holds the whole plan. Add one sentence: the plan waits on the start page, and "start" in the chat does the same as its button.
+4. End your turn with the plan message of [start.md](start.md), "The work plan". It still holds the whole plan. Add one sentence: the plan waits on the start page, and "start" in the chat does the same as its button.
 
 The answer comes as every answer from the dashboard does ([dashboard.md](dashboard.md), "When an answer arrives"), with the `ref` `PLAN`:
 

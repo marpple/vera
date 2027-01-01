@@ -1218,7 +1218,7 @@ test("statecheck.cjs names an item that a free place could take and that has no 
   for (const [why, state, expected] of [["empty", plan({}, { ext: "" }), [N2]], ["missing", plan({}, { ext: undefined }), [N2]], ["spaces", plan({}, { ext: " " }), [N2]], ["a reason", plan(), []],
     ["no place is free", plan({}, { ext: "" }, { workerCap: 1 }), []], ["no cap", plan({}, { ext: "" }, { workerCap: undefined }), []], ["closed", plan({}, { ext: "" }, { closed: true }), []], ["no lanes", plan({}, {}, { lanes: [] }), []],
     ["behind another item in todo", plan({ status: "todo", ext: "Now" }, { ext: "" }, { workers: [] }), []],
-    ["the plan is open", plan({ status: "review" }, { ext: "" }, { workers: [], ...open({ id: "PLAN" }) }), [WAITS]], ["an open decision names it", plan({}, { ext: "" }, open({ id: "Q1", items: ["N2"] })), [WAITS]]]) assert.deepStrictEqual(warns(state, why), expected, why); // each a run of its own, which no saved copy is compared with
+    ["the plan is open", plan({ status: "review" }, { ext: "" }, { workers: [], ...open({ id: "PLAN" }) }), require("../tools/canary/profile.json").features.includes("start-page") ? [] : [WAITS]], ["an open decision names it", plan({}, { ext: "" }, open({ id: "Q1", items: ["N2"] })), [WAITS]]]) assert.deepStrictEqual(warns(state, why), expected, why); // each a run of its own, which no saved copy is compared with
 });
 
 test("the instructions tell the hub what to do with the wake, when to write lookAgain, and what hubSession says", () => {

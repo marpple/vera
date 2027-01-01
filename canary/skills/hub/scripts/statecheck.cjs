@@ -332,8 +332,12 @@ function standing(S, src, A, dir) {
   const held = id => objs(S.decisions).some(d => d.status === "open" && (d.id === "PLAN" || [].concat(d.items ?? []).map(String).includes(id))); // it cannot start yet
   // The plan: what stageplan.cjs counts. At the limit a free place starts nothing more, and an item that a record moves away never starts here.
   const V = plan.review(S, A, dir), away = plan.leaving(S, A), passed = plan.counts(S, A).passed, full = V.limit !== null && V.passed >= V.limit;
+  // While the plan waits, as many items as there are places start with its approval: an empty ext says so, and any other item says what it waits for.
+  const open = objs(S.decisions).filter(d => d.status === "open"), other = open.filter(d => d.id !== "PLAN").flatMap(d => d.items ?? []).map(String);
+  let starts = open.some(d => d.id === "PLAN") ? free : 0;
   for (const { id } of free ? next.filter(i => named(i.id) && !String(i.ext || "").trim()) : []) {
     const waits = held(id) || away.has(id);
+    if (starts > 0 && !other.includes(id) && !away.has(id) && !(full && !passed.has(id))) { starts--; continue; }
     out.push(`warn: ${id}: it is in todo with an empty ext while a place under workerCap is free: ${!waits && full && !passed.has(id) ? `write what it waits for: the plan's limit of ${V.limit} is reached, so it starts only after a stage review ${READ}` : `${waits ? "" : "start it, or "}write what it waits for`}`);
   }
   for (const [c, ids] of S.closed === true ? [] : V.half) out.push(`warn: ${c.id}: ${ids.join(", ")} ${ids.length > 1 ? "are" : "is"} in its moved and still in state.js: go on from step 2 of the move, and decide nothing again ${READ}`);
