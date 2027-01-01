@@ -136,19 +136,27 @@ arr(D.injections).forEach((e, i) => {
   if (!Array.isArray(e.red)) problems.push(`injections[${i}].red: not a list`);
   else for (const r of e.red) if (!isTest(r)) problems.push(`injections[${i}]: red ${JSON.stringify(r)} is no test of this round: write the name as it stands in tests, whole or cut before a space, or add that test to tests`);
 });
-// Each row of tests names a test that its file holds (#950). Where the file leaves a doubt the check says nothing: a right name that is stopped costs
-// a worker more than a wrong one that is missed. The doubts:
-// - A file that is not JavaScript or TypeScript, or that calls no test by name: how another language or runner builds a name is not read here.
-// - A title that code fills in (a template literal, "+", test.each, an escape such as \n): its fixed parts have to fit, and anything fits the
-//   rest. A title with no fixed part (a loop over cases, test(title, ...), an object) fits every name of its file, and so does one not read to its end.
-// - Words before a title, as of the describe it stands under. A row may also leave out the built part at either end of a title.
-// - A helper that makes a test of its texts: a text given to a call that takes a function too may stand anywhere in the name, and every other
-//   text of the file may be its end, before a bracket too.
-// - A mechanical round: its rows are the suite before and after, and a suite is no one test.
-const HOLE = "\0", LETTER = /[\p{L}\p{N}]/u, LETTERS = /[\p{L}\p{N}]{3}/u, flat = s => s.replace(/\s+/g, " ").trim();
+// Each row of tests names a test that its file holds (#950). A right name that is stopped costs a worker more than a wrong one that is missed, and
+// helpers, wrappers and runners differ, so the check does not ask who makes a test of a text. A name is a problem only when no text of its file
+// accounts for it. What code fills in (a template literal, "+", %i, an escape) is a gap in a text. A text accounts for a name that holds its fixed
+// parts in their order, as whole words,
+// - at the end of the name, after any words, such as a describe or a channel;
+// - at its start, before at most FEW words, or any number where the text ends in a gap;
+// - or anywhere, when they are a third of its letters or more: a helper adds a channel or a case, and that is seldom twice as long as the title.
+// Past a " > " a test of a group stands, which the text of the group does not account for. A text that begins or ends in a gap needs a part of three
+// letters, and at most FEW words in front. The first argument of test() is a title as it stands: it takes words in front, a bracket behind, and any
+// number of words in its gaps. A row may also leave out the gaps at the ends of a text.
+// The check says nothing about a file that is not JavaScript or TypeScript, one that calls no test, one that calls a test whose title is a gap
+// alone (a variable, a function), nor about a mechanical round, whose rows are a suite. It also says nothing when it fails itself, or needs
+// more than STEPS to read a file: texts that nothing closes, one in the other, double the work each time.
+const GAP = "\0", LETTER = /[\p{L}\p{N}]/u, LETTERS = /[\p{L}\p{N}]{3}/u, FEW = 5, STEPS = 3e7, flat = s => s.replace(/\s+/g, " ").trim();
+const wordsOf = s => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+let steps = 0;
+const count = () => { if (++steps > STEPS) throw Error("too long to read"); };
 // The place of the first of `stops` from i on that stands in no text and in no bracket, or -1.
 const until = (s, i, stops) => {
   for (let deep = 0; i < s.length; i++) {
+    count();
     if (!deep && stops.includes(s[i])) return i;
     const t = /["'`]/.test(s[i]) && readText(s, i);
     if (t) i = t.end - 1;
@@ -157,107 +165,115 @@ const until = (s, i, stops) => {
   }
   return -1;
 };
-// The text whose opening quote stands at i, with a HOLE for what code fills in, or null when nothing closes it.
+// The text whose opening quote stands at i, with a GAP for what code fills in, or null when nothing closes it.
 const readText = (s, i) => {
   for (let text = "", q = s[i], k = i + 1; k < s.length && (q === "`" || s[k] !== "\n"); k++) {
+    count();
     if (s[k] === q) return { text, end: k + 1 };
     if (s[k] === "\\") {
       const own = s.slice(k + 1, k + 10).match(/^(?:u\{\w+\}|u\w{4}|x\w\w|[^])/)?.[0] ?? "";
-      text += /["'`$]/.test(own) ? own : HOLE; k += own.length;
+      text += /["'`$]/.test(own) ? own : GAP; k += own.length;
     }
-    else if (q === "`" && s.startsWith("${", k)) { k = until(s, k + 2, "}"); text += HOLE; if (k < 0) return null; }
+    else if (q === "`" && s.startsWith("${", k)) { k = until(s, k + 2, "}"); text += GAP; if (k < 0) return null; }
     else text += s[k];
   }
   return null;
 };
-// Reads one argument of a call, from i on: an operand of "+" that is a text stands as it is, and any other is a HOLE. `next` is where the one after
-// it begins, or 0 after the last.
-const readArg = (s, i) => {
-  for (let title = ""; ;) {
-    const end = until(s, i, "+,)"), own = s.slice(i, end).trim(), t = /^["'`]/.test(own) && readText(own, 0);
-    if (end < 0) return { title: HOLE, next: 0 };
-    title += t && t.end === own.length ? t.text : HOLE;
-    if (s[end] !== "+") return { title: flat(title), next: s[end] === "," ? end + 1 : 0 };
-    i = end + 1;
+// The same with what "+" puts before it and behind it. `end` is where it stops, or 0 where something else than a text follows a "+".
+const readSum = (s, i) => {
+  let t = readText(s, i), text = (/\+\s*$/.test(s.slice(Math.max(0, i - 40), i)) ? GAP : "") + (t?.text ?? "");
+  let end = t?.end;
+  while (t) {
+    const plus = s.slice(t.end, t.end + 200).match(/^\s*\+\s*/);
+    if (!plus) break;
+    const k = t.end + plus[0].length;
+    t = /["'`]/.test(s[k]) ? readText(s, k) : null;
+    text += t ? t.text : GAP;
+    end = t ? t.end : 0;
   }
+  return { title: flat(text), end };
 };
-// The place after white space and the type arguments of TypeScript, or -1 when those do not end.
-const skip = (s, i) => {
-  for (let deep = 0; deep || s[i] === "<"; i++) {
-    if (i >= s.length) return -1;
-    if (s[i] === "<") deep++; else if (s[i] === ">" && s[i - 1] !== "=") deep--;
-  }
-  while (/\s/.test(s[i] ?? "")) i++;
-  return i;
-};
-// The fixed parts of a title: %i and $name stand for a case of test.each.
+// The fixed parts of a title, between its gaps: %i and $name stand for a case of test.each.
 const partsOf = title => title.split(/\0|%[\w#$%]|\$[\w#.]+/).map(p => p.trim());
-const CALL = /(?:(?<![\w$])(\.?)([\w$]+(?:\s*\.\w+)*)|\))(?=[(`<]|\s+[(`])/g, FUNCTION = /^\s*(?:async\b|function\b|\(|[\w$]+\s*=>)/;
-const TEST = /^((?:[\w$]+\.)*)(test|it|specify|describe|context|suite)((?:\.(?:only|skip|todo|concurrent|sequential|serial|parallel|fails|failing|fixme|step|each|for|if|skipIf|runIf))*)$/;
-const readTitles = L => {
-  const src = L.map(l => /^\s*\/\//.test(l) ? "" : l).join("\n"), titles = []; // a test that is commented out is none
+// A call of test(), with a dot before it in $1. After a space it is one only where a statement begins: "without it (the page)" is prose.
+const CALL = /(?:(\.)|(?<![\w$.])(?:Deno\.)?)(?:test|it|specify)(?:\s*\.\s*(?!before|after|use\b|extend\b|configure\b|describe\b|setTimeout\b|mock\b)\w+)*(?:(?=[(`<])|(?<=(?:^|[;{}()>]|\b(?:await|return|else))[ \t]*[\w.]+)\s+(?=\())/gm;
+const readFile = L => {
+  const src = L.map(l => /^\s*\/\//.test(l) ? "" : l).join("\n"), tests = []; // a test that is commented out is none
+  // The place after the type arguments of TypeScript and white space.
+  const skip = i => {
+    for (let deep = 0; i < src.length && (deep || src[i] === "<"); i++) if (src[i] === "<") deep++; else if (src[i] === ">" && src[i - 1] !== "=") deep--;
+    while (/\s/.test(src[i] ?? "")) i++;
+    return i;
+  };
   for (const m of src.matchAll(CALL)) {
-    const t = (m[2] ?? "").replace(/\s/g, "").match(TEST), at = m.index, kind = !t ? "call" : ["describe", "context", "suite"].includes(t[2]) ? "group" : "test";
-    let i = skip(src, at + m[0].length);
-    if (t && /\.(?:each|for|if|skipIf|runIf)$/.test(t[3])) { // its cases or its condition come first, then the title
-      const end = i < 0 ? 0 : src[i] === "`" ? readText(src, i)?.end : until(src, i + 1, ")") + 1;
-      i = end ? skip(src, end) : -1;
-      if (src[i] !== "(") i = -1;
+    let i = skip(m.index + m[0].length);
+    if (/\.\s*(?:each|for|\w*[iI]f)\s*$/.test(m[0])) { // its cases or its condition come first, then the title
+      const end = src[i] === "`" ? readText(src, i)?.end : until(src, i + 1, ")") + 1;
+      i = end ? skip(end) : src.length;
+      if (src[i] !== "(") { tests.push({ title: GAP, at: m.index }); continue; }
     }
-    if (t && /\s/.test(src[at + m[0].length]) && !/^\(\s*["'`]/.test(src.slice(i, i + 200)) && /[^\s;{}()>]\s$/.test(src.slice(at - 2, at)) && !/\b(?:await|return|else)\s$/.test(src.slice(at - 7, at))) continue; // "without it (the page)" is prose
-    if (i < 0 && t) titles.push({ title: HOLE, kind, at });
     if (src[i] !== "(") continue;
-    const args = [];
-    let takes = false;
-    for (let k = i + 1; k && !takes;) { takes = FUNCTION.test(src.slice(k, k + 200)); if (!takes || !args.length) { const a = readArg(src, k); args.push(a.title); k = a.next; } }
-    const pattern = (m[1] || t?.[1]) && args.length === 1 && !takes && !/^\(\s*\{/.test(src.slice(i, i + 200)); // /x/.test(text) is no test
-    if (t && !pattern) titles.push({ title: args[0], kind, at });
-    if (takes) for (const title of t ? args.slice(1) : args) if (LETTER.test(title)) titles.push({ title, kind: "call", at });
+    const end = until(src, i + 1, ",)"), arg = src.slice(i + 1, end), q = arg.search(/["'`]/);
+    if (m[1] && src[end] === ")" && !/^\s*(?:\{|async\b|function\b)|=>/.test(arg)) continue; // /x/.test(text) is a pattern
+    const sum = readSum(src, i + 1 + q), plus = until(src, i + 1, "+,)");
+    // A title that begins with no text and no "+", or goes on after its text, is made by code that is not read here.
+    const read = q >= 0 && (!arg.slice(0, q).trim() || plus < i + 1 + q) && (!sum.end || !src.slice(sum.end, end).trim());
+    tests.push({ title: end < 0 || !read ? GAP : sum.title, at: m.index, text: i + 1 + q });
   }
-  for (const m of src.matchAll(/["'`]/g)) {
-    const title = flat(readText(src, m.index)?.text ?? ""), parts = partsOf(title);
-    if (LETTER.test(parts.at(-1)) && (parts.length === 1 || LETTERS.test(parts[0]))) titles.push({ title, kind: "text" });
-  }
-  return { src, titles, tests: titles.filter(x => x.kind === "test") };
+  const direct = new Set(tests.map(x => x.text)), others = [...src.matchAll(/["'`]/g)].filter(m => !direct.has(m.index));
+  return { src, tests, texts: [...new Set(others.map(m => readSum(src, m.index).title))].map(partsOf).filter(p => p.some(x => LETTER.test(x))) };
 };
-// Whether the fixed parts of a title stand in the name in their order, the first at its start and the last at its end. With `before` other words may
-// stand in front of them, and with `after` behind them. A plain search and no regular expression, which takes minutes over a title of many built parts.
-// The spaces beside a built part may be missing, since what code fills in can be empty.
-const fits = (parts, name, before, after) => {
-  const free = k => !/[\p{L}\p{N}]/u.test(name[k] ?? "");
-  let k = 0;
-  return parts.every((p, i, own) => {
-    if (!p) return own.length > 1;
+// Where the fixed parts stand in the name in their order, as what is before and behind them, or null. With `last` they end the name.
+const find = (parts, name, last) => {
+  const own = parts.filter(Boolean), free = k => !LETTER.test(name[k] ?? "");
+  let k = 0, from = -1;
+  return own.every((p, i) => {
     for (let at = name.indexOf(p, k); at >= 0; at = name.indexOf(p, at + 1)) {
-      k = at + p.length;
-      if ((i || !at || before && free(at - 1)) && (i < own.length - 1 || k === name.length || after && free(k))) return true;
+      const end = at + p.length, edge = i === own.length - 1;
+      if ((i || !parts[0] || free(at - 1)) && (!edge || (last ? end === name.length : !parts.at(-1) || free(end)))) { k = end; if (!i) from = at; return true; }
     }
     return false;
-  });
+  }) ? [name.slice(0, from), name.slice(k)] : null;
 };
-const holds = ({ title, kind }, name) => {
-  const parts = partsOf(title), bare = x => x.replace(/^[^\p{L}\p{N}\0]+|[^\p{L}\p{N}\0]+$/gu, "");
-  if (kind === "group") { // describe(channel, ...) says nothing of the tests in it, and a built end is one word: more words name a test
-    const last = parts.findLast(p => p);
-    if (!LETTERS.test(title) || !parts.at(-1) && /\s/.test(name.slice(name.lastIndexOf(last) + last.length).trim())) return false;
+const size = s => s.replace(/[^\p{L}\p{N}]/gu, "").length, few = s => wordsOf(s).length <= FEW;
+const accounts = (parts, name, test) => {
+  const at = find(parts, name), [first, last] = [parts[0], parts.at(-1)];
+  if (!at || !test && !(first && last) && !parts.some(p => LETTERS.test(p))) return false;
+  const [front, behind] = at;
+  if (test && !last || find(parts, name, true) && (first || test || few(front))) return true;
+  if (test) return /^\s*[(\[].*[)\]]$/.test(behind);
+  if (/[>\u203a]/.test(behind)) return false;
+  return 3 * size(parts.join("")) >= size(name) || !LETTER.test(front) && few(behind) || !last && few(front);
+};
+const trim = (p, side) => p.replace(side ? /[^\p{L}\p{N}]+$/u : /^[^\p{L}\p{N}]+/u, "");
+// Whether the name is the title without what stands outside one of its gaps, at one end or at both.
+const shortened = (parts, name) => {
+  const own = trim(trim(name), 1), n = parts.length - 1;
+  for (let i = 0; i <= n; i++) {
+    const from = trim(parts[i]);
+    if (i && !from || !own.startsWith(trim(from, 1))) continue;
+    for (let j = n; j >= i; j--) {
+      const cut = parts.slice(i, j + 1), to = trim(parts[j], 1);
+      if (!i && j === n || j < n && !to) continue;
+      cut[0] = from; cut[j - i] = i === j ? trim(from, 1) : to;
+      const at = LETTERS.test(cut.join(" ")) && find(cut, own, !!cut.at(-1));
+      if (at && !at[0] && (!cut.at(-1) || !at[1])) return true;
+    }
   }
-  if (fits(parts, name, true, kind === "call")) return true;
-  if (kind === "text") return fits(parts, name.replace(/\s*[(\[][^()[\]]*[)\]]$/, ""), true); // a helper may add a bracket
-  return parts.some((_, i) => parts.some((_, j) => { // without the built parts at its ends
-    const own = bare(parts.slice(i, j + 1).join(HOLE));
-    return j >= i && j - i < parts.length - 1 && LETTERS.test(own) && fits(partsOf(own), bare(name));
-  }));
+  return false;
 };
-const wordsOf = s => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)), titlesOf = new Map();
+const filesRead = new Map();
 if (D.kind !== "mechanical") arr(D.tests).forEach((t, i) => {
   if (!isObj(t) || !said(t.test) || !/\.[cm]?[jt]sx?$/.test(t.file || "") || !fileLines(t.file)) return;
-  if (!titlesOf.has(t.file)) titlesOf.set(t.file, readTitles(fileLines(t.file)));
-  const { src, titles, tests } = titlesOf.get(t.file), name = flat(t.test);
-  if (!tests.length || titles.some(x => holds(x, name))) return;
-  // The closest is the one that shares most words with the name, and none when that is under a third of them.
-  const mine = wordsOf(name), near = x => { const w = wordsOf(x.title); return 2 * [...w].filter(y => mine.has(y)).length / (w.size + mine.size || 1); };
-  const best = tests.reduce((a, b) => near(b) > near(a) ? b : a), closest = `; the closest there is ${JSON.stringify(best.title.replaceAll(HOLE, "…"))} (line ${src.slice(0, best.at).split("\n").length})`;
-  problems.push(`tests[${i}]: ${JSON.stringify(t.test)} is no test of ${t.file} at the head${near(best) < 1 / 3 ? "" : closest}. Write the name as that file has it, or give the file that holds the test`);
+  try {
+    if (!filesRead.has(t.file)) { steps = 0; filesRead.set(t.file, null).set(t.file, readFile(fileLines(t.file))); } // null, and so silent, when reading fails
+    const { src, tests, texts } = filesRead.get(t.file), titles = tests.map(x => partsOf(x.title)), name = flat(t.test);
+    if (!tests.length || titles.some(p => accounts(p, name, true) || shortened(p, name)) || texts.some(p => accounts(p, name) || shortened(p, name))) return;
+    // The closest is the one that shares most words with the name, and none when that is under a third of them.
+    const mine = new Set(wordsOf(name)), near = x => { const w = new Set(wordsOf(x.title)); return 2 * [...w].filter(y => mine.has(y)).length / (w.size + mine.size || 1); };
+    const best = tests.reduce((a, b) => near(b) > near(a) ? b : a), closest = `; the closest there is ${JSON.stringify(best.title.replaceAll(GAP, "…"))} (line ${src.slice(0, best.at).split("\n").length})`;
+    problems.push(`tests[${i}]: ${JSON.stringify(t.test)} is no test of ${t.file} at the head${near(best) < 1 / 3 ? "" : closest}. Write the name as that file has it, or give the file that holds the test`);
+  } catch { /* a fault of this check stops nobody */ }
 });
 // Two steps of the flow with one name at one line are one step written twice.
 arr(D.flow).forEach((f, i) => { const j = arr(D.flow).findIndex(g => isObj(f) && isObj(g) && f.title && f.file && g.title === f.title && g.file === f.file && Number(g.line) === Number(f.line)); if (j >= 0 && j < i) problems.push(`flow[${i}]: the same title at the same line as flow[${j}] (${f.file}:${f.line}): leave one out, or say what differs`); });
