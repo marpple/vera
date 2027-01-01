@@ -14,6 +14,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 const { sleep, until, atEnd, unchannel, asPreview } = require("./helpers.cjs");
+const { settings } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -228,14 +229,14 @@ test("an update answer that waits outlives a sync that starts again, and a newer
   assert.ok(fs.existsSync(path.join(h.dir, "answers", `${answer.id}.gone.json`)));
 });
 
-test("the packaging writes the preview's version into its sync and a place for the notice into its dashboard, over the code that Stable holds too", () => {
+test("the packaging writes the preview's version into its sync and its strip, and no place for the notice there, over the code that Stable holds too", () => {
   const sync = preview("templates", "sync.cjs"), page = preview("templates", "dashboard.html");
   assert.strictEqual(sync.split(`const OWN_VERSION = "${OWN}";`).length, 2, "the packaged sync knows the version in VERSION");
   assert.match(sync, /const LATEST_URL = process\.env\.VERA_CANARY_LATEST_URL \|\| "https:\/\/raw\.githubusercontent\.com\/marpple\/vera\/main\/canary\/\.claude-plugin\/plugin\.json";/, "the file latest.cjs reads");
   assert.match(sync, /const KINDS = \["decision", "walk", "merge", "need", "blocked", "update"\];/);
   assert.match(sync, /if \(kind === "update"\) return newerThanOwn\(ref\) \? \{\} : null;/);
   assert.match(sync, /if \(b\.ref !== latest\) return end\(409, \{ why: "gone" \}\);/);
-  assert.match(page, /<span>VERA CANARY<\/span><span id="vera-update"><\/span><a href="/, "beside the version, in the header");
+  assert.match(page, /<span>VERA CANARY<\/span><a href="[^"]*" [^>]*><span>PREVIEW [\d.]+<\/span>/, "the strip keeps the channel and the version, and nothing of an update");
   assert.strictEqual(page.split('id="vera-update"').length, 2);
   assert.doesNotMatch(preview("templates", "walkthrough.html"), /vera-update/, "only the dashboard has the notice");
   // The root names no channel: the packaging writes the preview's names, and its version into the line it finds there.
@@ -245,7 +246,7 @@ test("the packaging writes the preview's version into its sync and a place for t
   assert.strictEqual(page0.split('id="vera-update"').length, 2);
   // Between the body tag and the signs stand the sheets that came with a promoted experiment, each a sheet of its own.
   assert.match(page0, /\n<body>\n(?:<style>\n(?:(?!<\/style>)[\s\S])*<\/style>\n)*<!-- .*-->\n<svg id="si-set".*<\/svg>\n<style>#vs\{.*\n<div id="vs"><span id="vera-update"><\/span><\/div>\n/, "in the root's own place, under the body tag, the sheets and the signs");
-  assert.doesNotMatch(page, /<style>#vs\{|id="vs"/, "the preview's strip holds the notice instead");
+  assert.doesNotMatch(page, /<style>#vs\{|id="vs"/, "the preview's panel of the display settings holds the notice instead");
   assert.match(sync0, /const LATEST_URL = process\.env\.VERA_LATEST_URL \|\| "https:\/\/raw\.githubusercontent\.com\/marpple\/vera\/main\/\.claude-plugin\/plugin\.json";/, "Stable's own file");
   assert.match(page0, /const UP = document\.getElementById\("vera-update"\)/);
   assert.match(stable("references", "update.md"), /^## An update asked for on the dashboard$/m);
@@ -255,17 +256,16 @@ test("the packaging writes the preview's version into its sync and a place for t
   assert.ok(unchannel(sync) === unchannel(asPreview("templates/sync.cjs")), "and the syncs by its names, its version and the preview's experiments");
 });
 
-// The packaged dashboard's own script on a stand-in document, with the header's place for the notice. state.js and live.js
-// come from memory, a POST /answer goes to `answer`, and what the script writes into the place is `mount.innerHTML`.
+// The packaged dashboard's own script on a stand-in document, with the display settings that hold the notice. state.js and live.js
+// come from memory, a POST /answer goes to `answer`, and `mount.innerHTML` is the mark on the settings button and the note in the open panel, as page.cjs gives them.
 async function page(s, live, o = {}) {
   const on = {}, ticks = [], posts = [], files = { "state.js": ["HUB_STATE", s], "live.js": ["HUB_LIVE", live] };
   const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const focused = [];
-  const mount = o.place === false ? null : { innerHTML: "", contains: e => !!(e && e.inside),
-    querySelector: q => q === "[data-up=open]" && mount.innerHTML ? { focus: how => { assert.strictEqual(how && how.preventScroll, true, "the page stays where the developer scrolled it"); focused.push(mark(mount.innerHTML)[1]); } } : null };
+  const mount = { get innerHTML() { return set.notice(); } };
   const ctx = { console, performance, setTimeout, AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "" }, location: { search: "", hash: "" }, addEventListener() {},
-    setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }),
+    setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true, addEventListener() {} }),
     fetch: async (url, init) => {
       posts.push({ url, method: init.method, body: JSON.parse(init.body) });
       if (o.answer === "offline") throw new Error("offline");
@@ -273,18 +273,20 @@ async function page(s, live, o = {}) {
       return { status: r.status, json: async () => r.body || {} };
     } };
   const document = { title: "", activeElement: null, documentElement: { style: {} }, querySelector: q => q === "#vc a span" ? { textContent: "PREVIEW " + (o.pageVersion || OWN) } : null, createElement: () => ({ remove() {} }),
-    getElementById: id => id === "app" ? app : id === "vera-update" ? mount : null, addEventListener: (type, fn) => (on[type] ||= []).push(fn),
+    getElementById: id => id === "app" ? app : id === "vera-update" && o.place === false ? null : set.parts[id] || null, addEventListener: (type, fn) => (on[type] ||= []).push(fn),
     head: { appendChild(el) {
       const [global, v] = files[el.src.split("?")[0]] || [];
       queueMicrotask(() => { if (v === undefined || v === null) return el.onerror(); ctx[global] = structuredClone(v); el.onload(); });
     } } };
   Object.assign(ctx, { window: ctx, document });
   vm.createContext(ctx);
-  vm.runInContext((o.edit || (x => x))(preview("templates", "dashboard.html").match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
+  const html = preview("templates", "dashboard.html"), set = settings(html, app, ctx, { focus: (what, how) => { assert.strictEqual(how && how.preventScroll, true, "the page stays where the developer scrolled it"); focused.push(mark(mount.innerHTML)[1]); } });
+  vm.runInContext((o.edit || (x => x))(html.match(/<script>([\s\S]*?)<\/script>/)[1]), ctx);
   await settle();
+  set.start();
   const fire = (type, e) => { for (const fn of on[type] || []) fn({ type, preventDefault() {}, ...e }); return settle(); };
   return { app, mount, posts, settle, focused, document,
-    press: up => fire("click", { target: { inside: true, closest: q => q === "[data-up]" ? { dataset: { up } } : null } }),
+    press: up => { set.press(up, on.click); return settle(); },
     elsewhere: () => fire("click", { target: { closest: () => null } }),
     key: key => fire("keydown", { key, target: { closest: () => null, matches: () => false } }),
     cycle: (nextLive, nextState) => { if (nextLive !== undefined) files["live.js"][1] = nextLive; if (nextState) files["state.js"][1] = nextState; for (const fn of ticks) fn(); return settle(); } };
@@ -303,7 +305,7 @@ test("the dashboard shows a newer version beside its own, in both locales, and n
     assert.strictEqual((await page(state(), live)).mount.innerHTML, "", JSON.stringify(live.update));
   assert.strictEqual((await page(state({ closed: true }), liveWith())).mount.innerHTML, "", "a closed hub updates nothing");
   assert.strictEqual((await page(state(), null)).mount.innerHTML, "", "nor a page whose sync wrote nothing");
-  // A copy without the header's place draws its page as before.
+  // A copy without the notice's place draws its page as before.
   const bare = await page(state(), liveWith(), { place: false });
   assert.match(bare.app.innerHTML, /Item N1/);
   await bare.press("open");
@@ -459,7 +461,7 @@ test("the instructions say in which order the hub acts on an update answer", () 
   assert.match(preview("references", "claude-app.md"), /^## Handing the hub over$/m);
   for (const l of update.split("\n")) assert.ok(l.length <= 1500, `a line of update.md is over 1,500 characters: ${l.slice(0, 60)}`);
   assert.match(walk, /^\| `update` \| They ask for the update to version `ref`[^\n]*\| \[update\.md\]\(update\.md\), "An update asked for on the dashboard", which also says when to mark it \|$/m);
-  assert.match(dash, /^\| A newer version of this skill, as a mark beside the page's own version[^\n]*\| `update` in `live\.js`[^\n]*once an hour[^\n]*\| nothing: the button is an `update` answer /m);
+  assert.match(dash, /^\| The hub's version at the top of the panel of the display settings, and a newer one as a mark on the button of that panel[^\n]*\| `update` in `live\.js`[^\n]*once an hour[^\n]*\| nothing: the button is an `update` answer /m);
 });
 
 // The line of facts under the title: MM/DD HH:MM from the time the sync read, in the reader's own zone.
