@@ -277,14 +277,14 @@ function texts(code) {
   return out.map(text => text.replaceAll("\\n", "\n"));
 }
 
-// What keeps a program running: a repeated timer, a server, an input it reads or is given for good, and a loop that sleeps. A node ends with
-// a timer that exits, a shell loop with a count. Each other one is named here with what ends it, also when the test was ended by SIGKILL. These names are no stand-ins.
+// What keeps a program running, in the spellings listed in HOLDS: this check knows only those. A node ends with a timer that exits, a shell loop
+// with a count. Each other one is named here with what ends it, also when the test was ended by SIGKILL. These names are no stand-ins.
 const SCRIPT = "a script of the folder that its #! line starts: the next run ends it (run-folder.cjs)", HOLDS = [
-  [/\bsetInterval\(|\.listen\(|process\.stdin|Atomics\.wait\(/g, /setTimeout\(\(\) => process\.exit\(\d\), \d+\)/], [/\b(?:while|until) [^;]*; do (?:\/bin\/)?sleep|\btail -f|\bsleep infinity|<>/g, / -lt \d+ /]];
+  [/\bsetInterval\(|\.listen\(|process\.stdin|Atomics\.wait\(|\b(?:while|for) ?\(.*\b(?:setTimeout|sleep)\(/g, /setTimeout\(\(\) => process\.exit\(\d\), \d+\)/], [/\b(?:while|until) [^;]*; do (?:\/bin\/)?sleep|\btail -f|\bsleep infinity|<>/g, / -lt \d+ /]];
 const NAMED = {
   'answers.test.cjs: while [ -f "$" ]; do sleep': SCRIPT, "canary-update-first.test.cjs: Atomics.wait(": SCRIPT, "codereview.test.cjs: Atomics.wait(": SCRIPT, "startfacts.test.cjs: until [ -s '$' ]; do /bin/sleep": SCRIPT, 'sync-loop.test.cjs: while [ -d "$BIN" ] && [ ! -f "$BIN/go-$n" ]; do sleep': SCRIPT,
   "run-folder.test.cjs: <>": "a node that gets it has longest-life.cjs", "statusline.test.cjs: process.stdin": "its input closes with the process that started it", "sync-ends.test.cjs: setInterval(": "GUARD: it ends once its test is gone and its folder is empty" };
-test("no stand-in of a test waits without an end, but those named here with what ends them", () => {
+test("no stand-in of a test waits in a listed spelling without an end, but those named here with what ends them", () => {
   const found = fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs")).flatMap(name => texts(fs.readFileSync(path.join(__dirname, name), "utf8")).flatMap(text => HOLDS.flatMap(([waits, ends]) => ends.test(text) || /^.[\w.-]+\.cjs: /.test(text) ? [] : [...text.matchAll(waits)].map(([wait]) => `${name}: ${wait}`))));
   assert.deepEqual(found.sort(), Object.keys(NAMED).sort(), "give it an end of its own, or name it here with what ends it");
 });
