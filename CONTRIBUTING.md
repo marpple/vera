@@ -10,7 +10,7 @@ Write issues, pull requests, commits, and review comments in English.
 |---|---|---|
 | 1. Issue | Open an [issue](https://github.com/marpple/vera/issues/new/choose) for the problem or the proposal | Every required field of the form is filled |
 | 2. Branch | Branch from `origin/main`, or from your fork | One concern per pull request, or [several small fixes of one area](#4-open-the-pull-request) |
-| 3. Change and test | Make the change and run `node tools/test-changed.cjs` | Every test it picks passes |
+| 3. Change and test | Make the change and run the tests it concerns; run `node tools/test-changed.cjs` once, right before the push | Every test it picks passes |
 | 4. Pull request | Open it with the template filled | The `test` and `sandbox` checks pass |
 | 5. Review | Ask for one when the change is risky or you want a second reader | Every review conversation is resolved |
 | 6. Merge | A maintainer squash-merges it | The checks are green and the conversations resolved |
@@ -41,7 +41,8 @@ Before editing, use [Maintaining Stable and Canary](docs/maintaining-channels.md
 node tools/test-changed.cjs
 ```
 
-- That runs the test files your change can break: the ones that changed, the ones that name a file you changed, the ones that list a folder you changed a file in, and the ones that read the repo as a whole. The whole suite, `node --test`, is CI's to run; on a machine that runs other things it takes many minutes and can fail in tests you did not touch.
+- That is the full check, and it runs once, right before a push. While you build and in every review round, run only the tests your change concerns: [The full check runs once](AGENTS.md#the-full-check-runs-once).
+- It runs the test files your change can break: the ones that changed, the ones that name a file you changed, the ones that list a folder you changed a file in, and the ones that read the repo as a whole. The whole suite, `node --test`, is CI's to run; on a machine that runs other things it takes many minutes and can fail in tests you did not touch.
 - There is no build step. CI runs `node --test` on macOS with Node 26 alone, in two halves at the same time, and the required check `test` passes when both passed. No test runs on Linux. CI does not run Node 22, the oldest version Vera supports: a fault that only an older Node shows is found by a report, and it is still a bug to fix.
 - Many tests read the instruction text itself. When you reword a sentence a test quotes, change the test in the same pull request.
 - A change to a file under `skills/` or `hooks/` also needs a run of a real hub in the sandbox repo. A release, a promotion, and a change to one of the five points in [AGENTS.md](AGENTS.md#check) run before they merge, written up under `### Sandbox run` in the pull request; the `sandbox` check waits for that part where the change is a release, a promotion, or touches a file on its list. A run before the merge starts as soon as the review passed, if you asked for one, without waiting for CI. One run may stand for several pull requests the hub ran together: each names the commit that ran and, under it, the others with `Ran with: #<number>, #<number>`. Any other change runs at the next release and needs nothing in the body, except for a new Canary experiment (below); the line `Run at release: <reason>` in that part may say what the release's run has to reach. A change the dashboard's script decides alone, with a test that draws the page on each side of it (`tests/page.cjs`), needs no run and no such line: the line `Page test: tests/<file>.test.cjs` in that part has the check hold it to that. The sandbox repo is private to the maintainers: without access, say so in that part, and a maintainer runs the hub and fills it in.
