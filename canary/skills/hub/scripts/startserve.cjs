@@ -14,7 +14,7 @@
 //   lang, runtime   "ko" or "en"; "orca" or "claude-app", as in state.js
 //   questions       [{ id, group, name, ask, text, cells, options: [{ name, text }], recommend, why, words, bulk }], in the order they are asked, which is the order of their groups
 //     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two. An id with a number behind it, as "merge-2", is asked once more and follows every rule of its first form
-//     group         "settings" what every start settles, "made" whether what is made is right, "yours" a decision the developer judges themselves, "rest" one where the recommendation will do
+//     group         "settings" what every start settles, "made" whether what is made is right, "left" what the last close handed over, "yours" a decision the developer judges themselves, "rest" one where the recommendation will do
 //     name          what the question is about, in one or two short words: it stands beside the number
 //     ask, text     the question, and what it is about in a sentence or two
 //     cells         [{ name, text, mark }], the small texts they judge by, or none. mark, where there is one: "seen" reproduced, "calc" calculated, "none" not confirmed, "fact" a fact
@@ -26,16 +26,20 @@
 //     recommend     the name of the option the hub recommends, and in `why` the reason. "" for "worker-agent" alone, where no agent can work: then nothing answers it, and bulk is false
 //     words         true when words of the developer's own may stand with the answer. Never true for "level"
 //     bulk          true when one press on several questions may answer it, by the recommendation. Never true for "level" and "merge"
+//     of, given     of a question of "left" alone, which startleft.cjs writes and nobody else: where it is from, and { option, note }, what the close decided. One with `given` is shown with that answer, `bulk` is false, and the
+//                   page opens it for another answer only by a press of its own
 //   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
 //   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
 //   facts                      what startfacts.cjs printed, as it is, also where a fact was not read
 //   settled                    [{ id, name, option, text }], where something was settled before the page: what was answered already, each with the id its question would have. It is shown and not asked
+//   handed                     [{ hub, name, filed }], the hubs that handed something over, by startleft.cjs: what stands there has its issue or asks for one, and is not asked
 //   Whatever else a later page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
 //   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
 //   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
 //
 // What the page sends, all at once: POST /answer { token, asked, answers }, with each question once, and no content type of its own (a file: page would have to ask first).
 //   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. "level" is answered by "self" alone. text: their words, or ""
+//                              by "close" they left what the last close decided as it was: option is the one of `given`, text is "", and the saved answer gets the words of `given`. A question with `given` is never sent as open
 //   { id, open: true, text }   nobody answered it: it is no yes, whatever the words say
 // It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 //   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
@@ -56,7 +60,7 @@ const { writeTemp, rename } = require("./statefile.cjs");
 
 const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
 const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
-const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
+const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk", "close"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
 const CYCLE = Number(process.env.VERA_CYCLE_MS) || 5000, NOBODY = Number(process.env.VERA_START_NOBODY_MS) || 72 * 3600000; // the two are for the tests, as VERA_PORT is
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
 // The autonomy levels, as the dashboard names them in each language.
@@ -79,7 +83,7 @@ const FACTS = {
   account: { login: said, right: one("admin", "write", "read", "none") }, agents: { claude: agent, codex: agent }, startBranch: { name: said, exists: flag }, head: { sha: none(said), short: none(said), subject: none(said), at: none(time) }, folder: { branch: none(said), tracked: count, untracked: count, unpushed: count },
   ci: { required: list(said), workflows: list(said), lastRun: none(v => isObj(v) && said(v.name) && said(v.conclusion)) }, pullRequests: { count }, vera: { version: said, channel: said, newer: none(said) },
 };
-const GROUPS = ["settings", "made", "yours", "rest"], MARKS = [undefined, "seen", "calc", "none", "fact"], entry = (...keys) => e => isObj(e) && keys.every(k => said(e[k]));
+const GROUPS = ["settings", "made", "left", "yours", "rest"], MARKS = [undefined, "seen", "calc", "none", "fact"], entry = (...keys) => e => isObj(e) && keys.every(k => said(e[k]));
 // What does not fit of what the page shows beside the questions.
 function shows(data) {
   const wrong = ["repo", "title", "lead"].filter(k => !said(data[k])).map(k => `${k} says nothing`), facts = data.facts;
@@ -94,6 +98,7 @@ function shows(data) {
     else if (!f.ok && !said(f.why)) wrong.push(`facts.${key} does not say why it was not read`);
     else if (key !== "folder" || f.bare !== true) for (const [k, kind] of Object.entries(kinds)) if (k in f ? !kind(f[k]) : f.ok) wrong.push(`facts.${key}.${k} is missing or of another kind`);
   }
+  if (data.handed !== undefined && !list(h => entry("hub", "name")(h) && list(f => said(f.title) && ["option", "note", "url"].every(k => typeof f[k] === "string"))(h.filed))(data.handed)) wrong.push("handed is not what startleft.cjs writes");
   const asked = new Set((Array.isArray(data.questions) ? data.questions : []).map(q => q?.id));
   if (data.settled !== undefined && !Array.isArray(data.settled)) wrong.push("settled is no list");
   else (data.settled || []).forEach((e, i) => { if (!entry("id", "name", "option", "text")(e)) wrong.push(`settled ${i + 1} lacks its id, its name, its option or its text`); else if (asked.has(e.id)) wrong.push(`settled ${i + 1} is asked as well (${e.id})`); });
@@ -150,6 +155,7 @@ function check(data) {
     if (!said(q.why)) no("why says nothing");
     for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
     if ((ALONE.includes(kind) || idle) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
+    if (q.group === "left" ? !(isObj(q.of) && said(q.of.hub) && Number.isInteger(q.of.n) && typeof q.of.about === "string") || q.given !== undefined && !(isObj(q.given) && names.includes(q.given.option) && typeof q.given.note === "string" && q.bulk === false) : q.given !== undefined || q.of !== undefined) no("of and given are not what startleft.cjs writes");
     if (kind === "level" && q.words === true) no("words has to be false: a level takes no words");
   });
   return wrong;
@@ -207,13 +213,13 @@ function held(questions, given) {
   const of = questions.map(q => [q, ...(Array.isArray(given) ? given : []).filter(a => isObj(a) && a.id === q.id)]);
   if (!Array.isArray(given) || given.length !== questions.length || of.some(x => x.length !== 2)) return { why: "missing" };
   const answers = [];
-  for (const [{ id, options, recommend, words, bulk }, { open, option, by, text }] of of) {
+  for (const [{ id, options, recommend, words, bulk, given: was }, { open, option, by, text }] of of) {
     const left = open === true, at = options.find(o => o.name === option && !(first(id) === "worker-agent" && SHUT.includes(o.state))), value = keyOf(id);
-    if (left ? option !== undefined || by !== undefined : !at || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
+    if (left ? option !== undefined || by !== undefined || was : !at || !BY.includes(by) || (by === "close" ? option !== was?.option : by !== "self" && option !== recommend)) return { why: "option", id };
     if (by === "bulk" && !bulk) return { why: "bulk", id };
     if (first(id) === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
-    if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
-    answers.push(left ? { id, open, text } : { id, option, by, text, ...(value && { [value]: at[value] }) });
+    if (typeof text !== "string" || text.length > WORDS || text && (!words || by === "close")) return { why: "words", id };
+    answers.push(left ? { id, open, text } : { id, option, by, text: by === "close" ? was.note : text, ...(value && { [value]: at[value] }) });
   }
   return { answers };
 }

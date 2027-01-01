@@ -352,7 +352,7 @@ test("Stable has none of it before a promotion", () => {
 whileExperiment(NAME, "the patch applies to Stable alone, adds the script and the page and names their files to the cleanup, and the preview's guide says when a hub opens it", () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, "tools/package-canary.cjs"), "--promotion", NAME], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["SKILL.md", "pages/start-page.html", "references/handover.md", "references/start-page.md", "references/start.md", "scripts/prune.cjs", "scripts/startcrew.cjs", "scripts/startserve.cjs", "scripts/startsteps.cjs", "scripts/statecheck.cjs", "templates/dashboard.html"]);
+  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["SKILL.md", "pages/start-page.html", "references/handover.md", "references/start-page.md", "references/start.md", "scripts/prune.cjs", "scripts/startcrew.cjs", "scripts/startleft.cjs", "scripts/startserve.cjs", "scripts/startsteps.cjs", "scripts/statecheck.cjs", "templates/dashboard.html"]);
   assert.match(fs.readFileSync(path.join(ROOT, "canary/README.md"), "utf8"), /^`start-page` .*A new hub opens it where it would ask in the terminal.*The script that builds the page and the question ticket belong to `closing-page`/m);
   const { features } = require("../tools/canary/profile.json");
   if (features.includes("closing-page")) assert.ok(features.indexOf("closing-page") < features.indexOf(NAME), "the script and the ticket that the page takes are a part of closing-page");
