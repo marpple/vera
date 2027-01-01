@@ -271,15 +271,16 @@ index 0000000..88f65ab
 +.ghost.ghost.ghost { position: absolute; z-index: 1; inset: 0 0 auto; display: block; margin: 0; padding: 0; pointer-events: none; } .ghost.ghost.ghost > .dz.dz, .ghost.ghost.ghost > .dz.dz > * { background: none !important; } .ghost .stub, .ghost .request-body > .q { visibility: hidden; } .ghost.ghost.ghost.dock { position: fixed; z-index: 6; inset: auto 0 0; }
 diff --git a/skills/hub/pages/ticket.js b/skills/hub/pages/ticket.js
 new file mode 100644
-index 0000000..83d6a79
+index 0000000..5898367
 --- /dev/null
 +++ b/skills/hub/pages/ticket.js
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,211 @@
 +// The questions of a page and what answers them: the ticket, the hub's recommendation for one, a group or all that is left, the way back, the draft in this browser, and how all of it is drawn, moves and takes a press.
 +// pages.cjs puts it into the page's own script. It knows its page by PAGE alone, which the page declares before it:
 +//   lang, stage, leads   "ko" or "en"; which of the three tabs is this page, from 0; where each tab leads, "" or nothing for nowhere
++//   soon                 where there is one: what each tab that leads nowhere says of when its stage opens
 +//   secs, art            the name and the drawing of each section, by its id, in their order
-+//   groups               the questions in the order they are asked, a list for each group: { n, title, text, why, recommend, options: [{ name, text }], ask, answer }. n: its number. ask: it is the developer's own to judge. answer: what was
++//   groups               the questions in the order they are asked, a list for each group: { n, title, text, why, recommend, options: [{ name, text }], ask, answer, name }. n: its number. name: where there is one, what stands over the question, folded too. ask: it is the developer's own to judge. answer: what was
 +//                        decided before the page was built, { option, by, note }
 +//   asks, bulk(e)        the questions this page asks, while the others are to read; whether a press on a group or on all may answer one
 +//   kind(e), cells(e)    what the stub says under the number; the cells of the brief, each [name, text, a key of MARK, what stands small after the text], the last two where there are any
@@ -311,7 +312,7 @@ index 0000000..83d6a79
 +const band = (name, small, right, act = "") => `<div class="lane-t gb"><b>${name}${small ? `<small>${small}</small>` : ""}</b>${right ? `<span>${right}</span>` : ""}${act}</div>`;
 +const rows = (list, look = "") => list.map(([s, t, p = [], more = ""]) => `<div class="rw ${look}"><span class="s">${s}</span><div>${t && `<b class="t">${t}</b>`}${p.filter(Boolean).map(x => `<p>${x}</p>`).join("")}${more}</div></div>`).join("");
 +const told = (text, look = "") => `<p${look} role="alert"${text ? "" : " hidden"}>${text}</p>`; // its place is always there, so that what stands after it is never drawn anew
-+document.getElementById("tabs").innerHTML = WORDS.tabs.map((name, i) => { const text = `${name}${i === 1 ? `<small>${WORDS.loop}</small>` : ""}`, to = PAGE.leads[i]; return `<li${i === PAGE.stage ? ' class="on" aria-current="step"' : ""}>${to ? `<a href="${to}">${text}</a>` : `<span>${text}</span>`}</li>`; }).join("");
++document.getElementById("tabs").innerHTML = WORDS.tabs.map((name, i) => { const to = PAGE.leads[i], small = !to && PAGE.soon?.[i] || (i === 1 ? WORDS.loop : ""), text = `${name}${small ? `<small>${small}</small>` : ""}`; return `<li${i === PAGE.stage ? ' class="on" aria-current="step"' : ""}>${to ? `<a href="${to}">${text}</a>` : `<span>${text}</span>`}</li>`; }).join("");
 +root.lang = PAGE.lang;
 +
 +// now: the question that is open. busy: a request of the page is out. held: a press that will turn the ticket in a moment. fail: what went wrong with the last request.
@@ -327,7 +328,7 @@ index 0000000..83d6a79
 +// A question, as a ticket. Its number is the one the hub's question in the chat goes by.
 +const cell = ([name, text, mark, small]) => `<div><dt>${name}${mark ? ` <span class="cf ${MARK[mark]}">${WORDS.marks[mark]}</span>` : ""}</dt><dd>${rich(text)}${small ? ` <small>${small}</small>` : ""}</dd></div>`;
 +const ticket = e => { const open = e.n === now, a = answer(e), filed = PAGE.filed(e), take = !a && !filed && PAGE.takes(), { option, note = "" } = said[e.n] || {};
-+  return `<li class="tn-ask dz${e.ask ? "" : " t2"}${a ? " ans" : ""}${open ? " open" : ""}" data-n="${e.n}"><span class="stub"><b>${e.n}</b><small class="kd">${PAGE.kind(e)}</small></span><div class="request-body"><div class="q"><button type="button" class="ask-q" aria-expanded="${open}">${rich(e.title)}</button></div>${a ? `<div class="got"><span>${rich(a.option)} <small>${a.by === "recommended" ? WORDS.took : a.option === e.recommend ? WORDS.same : rich(WORDS.but(e.recommend))}</small>${a.note ? `<q>${esc(a.note)}</q>` : ""}</span>${PAGE.takes() ? `<button type="button" class="redo" data-do="redo">${WORDS.redo}</button>` : ""}</div>` : `<div class="sug">${WORDS.sug} <b>${rich(e.recommend)}</b></div>${take && !open ? `<button type="button" class="rec-b" data-do="rec">${WORDS.one}</button>` : ""}`}${filed}<p class="what">${rich(e.text)}</p>
++  return `<li class="tn-ask dz${e.ask ? "" : " t2"}${a ? " ans" : ""}${open ? " open" : ""}" data-n="${e.n}"><span class="stub"><b>${e.n}</b><small class="kd">${PAGE.kind(e)}</small></span><div class="request-body"><div class="q"><button type="button" class="ask-q" aria-expanded="${open}">${e.name ? `<b class="nm">${esc(e.name)}</b>` : ""}${rich(e.title)}</button></div>${a ? `<div class="got"><span>${rich(a.option)} <small>${a.by === "recommended" ? WORDS.took : a.option === e.recommend ? WORDS.same : rich(WORDS.but(e.recommend))}</small>${a.note ? `<q>${esc(a.note)}</q>` : ""}</span>${PAGE.takes() ? `<button type="button" class="redo" data-do="redo">${WORDS.redo}</button>` : ""}</div>` : `<div class="sug">${WORDS.sug} <b>${rich(e.recommend)}</b></div>${take && !open ? `<button type="button" class="rec-b" data-do="rec">${WORDS.one}</button>` : ""}`}${filed}<p class="what">${rich(e.text)}</p>
 +<dl class="brief">${PAGE.cells(e).map(cell).join("")}</dl><div class="why"><b>${WORDS.why}</b> <span>${rich(e.why)}</span></div>
 +${take ? `<div class="opts" role="group" aria-label="${WORDS.opts}">${e.options.map((o, k) => `<button type="button" class="opt${o.name === e.recommend ? " rec" : ""}" data-do="pick" data-k="${k}" aria-pressed="${o.name === option}"><span><span class="on-l">${rich(o.name)}${o.name === e.recommend ? `<i class="tag">${WORDS.tag}</i>` : ""}</span><span class="eff">${rich(o.text)}</span></span></button>`).join("")}</div>
 +<textarea class="own" data-own rows="1" maxlength="2000" aria-label="${WORDS.ownName}" placeholder="${WORDS.own}">${esc(note)}</textarea></div></li>` : `<div class="ways" role="list">${e.options.map(o => `<div class="way" role="listitem"><b>${rich(o.name)}</b>${o.name === e.recommend ? ` <i class="way-r">${WORDS.tag}</i>` : ""} <span>${rich(o.text)}</span></div>`).join("")}</div></div></li>`}`; };
@@ -661,10 +662,10 @@ index 54bb220..dbb003c 100644
      else if (age >= opt.days) say("warn", dir, `the hub is open, state.js was last written ${count(age, "day")} ago, and no sync runs: resume it to go on, or to park what is left and close it`);
 diff --git a/skills/hub/scripts/pages.cjs b/skills/hub/scripts/pages.cjs
 new file mode 100644
-index 0000000..af6dded
+index 0000000..77a4721
 --- /dev/null
 +++ b/skills/hub/scripts/pages.cjs
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,107 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Puts a page of the hub folder together from a small template of its own, the parts of the dashboard it looks like, and the parts that several
@@ -683,6 +684,7 @@ index 0000000..af6dded
 +//   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them. Its head says what it takes from the page
 +//   <!--DATA <files>-->    one JSON object of what the page needs of the hub folder. The place names the files, or none, and the page gets of each:
 +//                          state.js: lang and repo, the hub's language and its repo
++//                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), and dashboard, whether the folder holds one
 +//                          report.json: asked and report, the hash of what the page asks (asked.cjs), and the whole of the file (report.cjs)
 +// Exit 0: "ok: <page>.html".
 +// Exit 2: "cannot build: <reason>"; no file changed. Each part that is missing, or there more often than it should be, is named, and so is a place,
@@ -705,7 +707,7 @@ index 0000000..af6dded
 +// A place, with the files it names.
 +const PLACE = /<!--(\w+)((?: [\w.-]+)*)-->/g;
 +// The files of the hub folder a page may need, and what is said where one is not there.
-+const NEEDS = { "state.js": hub => `${hub} holds no state.js: give the folder of one hub`, "report.json": () => "report.json is not there: run report.cjs first" };
++const NEEDS = { "state.js": hub => `${hub} holds no state.js: give the folder of one hub`, "report.json": () => "report.json is not there: run report.cjs first", "start-page.json": () => "start-page.json is not there: write what is asked into it first" };
 +// What report.cjs asks the hub for, and so what a finished report.json holds: the lead, the time of the run, these lists, and in each entry these fields.
 +const said = v => typeof v === "string" && v.trim() !== "", words = (...of) => Object.fromEntries(of.map(k => [k, said])), one = (...of) => v => of.includes(v);
 +const LISTS = {
@@ -722,8 +724,14 @@ index 0000000..af6dded
 +// The data as the page reads it, of the files it needs. No "<" is left in it, so that no text of the hub ends the script it stands in or begins a tag.
 +function data(hub, needs) {
 +  const { lang, repo, project } = needs.includes("state.js") ? run(fs.readFileSync(path.join(hub, "state.js"), "utf8")).HUB_STATE || {} : {};
-+  const all = { ...(needs.includes("state.js") && { lang: lang === "en" ? "en" : "ko", repo: repo || "" }), ...(needs.includes("report.json") && reported(hub, project)) };
++  const all = { ...(needs.includes("state.js") && { lang: lang === "en" ? "en" : "ko", repo: repo || "" }), ...(needs.includes("report.json") && reported(hub, project)), ...(needs.includes("start-page.json") && starting(hub)) };
 +  return JSON.stringify(all).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
++}
++// What a start asks and shows, as its own script reads it. That script is there only with the page that needs it.
++function starting(hub) {
++  const { data: start, wrong, asked } = require("./startserve.cjs").load(path.join(hub, "start-page.json"));
++  if (wrong.length) cannot(`start-page.json does not fit: ${wrong.join("; ")}`);
++  return { lang: start.lang, asked, start, dashboard: fs.existsSync(path.join(hub, "dashboard.html")) };
 +}
 +// A finished report. project: the hub is a stage of one, and its report says what comes next.
 +function reported(hub, project) {

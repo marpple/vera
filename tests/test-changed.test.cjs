@@ -52,7 +52,7 @@ test("it picks a test that lists a folder when a file of that folder changed or 
     ["hooks/hooks.json", ...packaged, "skill-text"], ["hooks/new.json", ...packaged, "skill-text"], ["canary/hooks/new.json", ...packaged, "skill-text"],
     ["canary/new.md", ...packaged], ["canary/.claude-plugin/new.json", ...packaged], [".claude-plugin/new.json", ...packaged],
     ["canary/skills/hub/scripts/new.cjs", ...shared, "canary-page-parts", "manifests", "prune", "skill-text"],
-    ["canary/skills/hub/pages/new.html", ...shared, "canary-closing-page", "canary-closing-view", "canary-closing-wait", "canary-page-parts", "prune"],
+    ["canary/skills/hub/pages/new.html", ...shared, "canary-closing-page", "canary-closing-view", "canary-closing-wait", "canary-page-parts", "canary-start-view", "prune"],
     ["canary/skills/hub/references/new.md", ...shared, "allow", "canary-stage-review", "canary-talk-web", "no-ci", "prune", "skill-text"],
     ["canary/skills/hub/templates/new.html", ...shared, "canary-closing-wait", "canary-doc-page", "skill-text", "walkthrough-canary"],
     ["tools/sandbox-seeds/new/state.js", "sandbox-run"], ["tests/new.test.cjs", "channel", "git-env", "sync-ends", "test-changed"],

@@ -12,13 +12,20 @@
 //
 // What is asked, <hub>/start-page.json. The hub writes it, and nobody else changes it.
 //   lang, runtime   "ko" or "en"; "orca" or "claude-app", as in state.js
-//   questions       [{ id, ask, options: [{ name }], recommend, why, words, bulk }], in the order they are asked
+//   questions       [{ id, group, name, ask, text, cells, options: [{ name, text }], recommend, why, words, bulk }], in the order they are asked, which is the order of their groups
 //     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two
-//     ask, options  the question, and the answers to choose from, each with a name of its own
+//     group         "settings" what every start settles, "made" whether what is made is right, "yours" a decision the developer judges themselves, "rest" one where the recommendation will do
+//     name          what the question is about, in one or two short words: it stands beside the number
+//     ask, text     the question, and what it is about in a sentence or two
+//     cells         [{ name, text, mark }], the small texts they judge by, or none. mark, where there is one: "seen" reproduced, "calc" calculated, "none" not confirmed, "fact" a fact
+//     options       the answers to choose from, each with a name of its own and, in text, what it leads to
 //     recommend     the name of the option the hub recommends, and in `why` the reason
 //     words         true when words of the developer's own may stand with the answer
 //     bulk          true when one press on several questions may answer it, by the recommendation. Never true for "level" and "merge"
-//   Whatever else the page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
+//   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
+//   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
+//   facts                      what startfacts.cjs printed, as it is, also where a fact was not read
+//   Whatever else a later page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
 //   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
 //   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
 //
@@ -51,12 +58,36 @@ let hub = "";
 try { hub = fs.statSync(dir).isDirectory() ? fs.realpathSync.native(dir) : ""; } catch {} // none: the usage. native: the name as the disk holds it, since macOS reaches one folder in any letter case
 const ASKED = path.join(hub, "start-page.json"), LIVE = path.join(hub, "start-page.js"), PID = path.join(hub, "start-page.pid"), ANSWERS = path.join(hub, "answers"), STATE = path.join(hub, "state.js");
 
+// What the page shows of a fact, and the kind of each: startfacts.cjs says what they are. A fact that was read has all of them, and one that was not has some or none.
+const list = of => v => Array.isArray(v) && v.every(of), one = (...of) => v => of.includes(v), flag = one(true, false), none = of => v => v === null || of(v), count = v => Number.isInteger(v) && v >= 0, time = v => said(v) && !Number.isNaN(Date.parse(v)), agent = v => isObj(v) && flag(v.installed) && (v.signedIn === undefined || flag(v.signedIn));
+const FACTS = {
+  account: { login: said, right: one("admin", "write", "read", "none") }, agents: { claude: agent, codex: agent }, startBranch: { name: said, exists: flag }, head: { sha: none(said), short: none(said), subject: none(said), at: none(time) }, folder: { branch: none(said), tracked: count, untracked: count, unpushed: count },
+  ci: { required: list(said), workflows: list(said), lastRun: none(v => isObj(v) && said(v.name) && said(v.conclusion)) }, pullRequests: { count }, vera: { version: said, channel: said, newer: none(said) },
+};
+const GROUPS = ["settings", "made", "yours", "rest"], MARKS = [undefined, "seen", "calc", "none", "fact"], entry = (...keys) => e => isObj(e) && keys.every(k => said(e[k]));
+// What does not fit of what the page shows beside the questions.
+function shows(data) {
+  const wrong = ["repo", "title", "lead"].filter(k => !said(data[k])).map(k => `${k} says nothing`), facts = data.facts;
+  for (const key of ["made", "notMade", "touches"]) {
+    if (!Array.isArray(data[key])) wrong.push(`${key} is no list`);
+    else data[key].forEach((e, i) => { if (!entry("title", "text")(e)) wrong.push(`${key} ${i + 1} lacks its title or its text`); });
+  }
+  if (!isObj(facts) || facts.form !== 1 || !time(facts.at)) return [...wrong, "facts is not what startfacts.cjs prints"];
+  for (const [key, kinds] of Object.entries(FACTS)) {
+    const f = facts[key];
+    if (!isObj(f) || !flag(f.ok)) wrong.push(`facts.${key} is no fact`);
+    else if (!f.ok && !said(f.why)) wrong.push(`facts.${key} does not say why it was not read`);
+    else if (key !== "folder" || f.bare !== true) for (const [k, kind] of Object.entries(kinds)) if (k in f ? !kind(f[k]) : f.ok) wrong.push(`facts.${key}.${k} is missing or of another kind`);
+  }
+  return wrong;
+}
 // What does not fit the form, a sentence for each. The id of a question is named only where it is one, so that no text begins a line of its own.
 function check(data) {
   if (!isObj(data)) return ["start-page.json holds no object"];
   const wrong = [], ids = new Set();
   if (!["ko", "en"].includes(data.lang)) wrong.push('lang is neither "ko" nor "en"');
   if (!["orca", "claude-app"].includes(data.runtime)) wrong.push('runtime is neither "orca" nor "claude-app"');
+  wrong.push(...shows(data));
   if (!Array.isArray(data.questions) || !data.questions.length) return [...wrong, "questions holds no question"];
   data.questions.forEach((q, i) => {
     const named = isObj(q) && typeof q.id === "string" && /^[a-z0-9-]{1,40}$/.test(q.id), no = why => wrong.push(`question ${i + 1}${named ? ` (${q.id})` : ""}: ${why}`);
@@ -64,10 +95,14 @@ function check(data) {
     if (!named) no("id is not made of small letters, digits and hyphens");
     else if (ids.has(q.id)) no("another question has its id");
     ids.add(q.id);
-    if (!said(q.ask)) no("ask says nothing");
+    if (!GROUPS.includes(q.group)) no(`group is none of ${GROUPS.join(", ")}`);
+    else if (GROUPS.indexOf(q.group) < GROUPS.indexOf(data.questions[i - 1]?.group)) no("its group stands over the one before it on the page");
+    for (const key of ["name", "ask", "text"]) if (!said(q[key])) no(`${key} says nothing`);
+    if (!list(c => entry("name", "text")(c) && MARKS.includes(c.mark))(q.cells)) no("cells is no list of names with a text");
     const names = Array.isArray(q.options) ? q.options.map(o => isObj(o) && o.name) : [];
     if (!names.length || !names.every(said)) no("options holds no option, or one without a name");
     else if (new Set(names).size < names.length) no("two of its options have one name");
+    if (names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
     if (!said(q.recommend) || !names.includes(q.recommend)) no("recommend names none of its options");
     if (!said(q.why)) no("why says nothing");
     for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
@@ -76,9 +111,9 @@ function check(data) {
   return wrong;
 }
 // What is asked now: { data, wrong, asked }, where asked is the hash of the questions, and none while the form does not fit.
-function load() {
+function load(file = ASKED) {
   let data;
-  try { data = JSON.parse(fs.readFileSync(ASKED, "utf8")); } catch (e) { return { wrong: [e.code === "ENOENT" ? "start-page.json is not there" : `start-page.json cannot be read: ${flat(e)}`] }; }
+  try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { return { wrong: [e.code === "ENOENT" ? "start-page.json is not there" : `start-page.json cannot be read: ${flat(e)}`] }; }
   const wrong = check(data);
   return { data, wrong, ...(wrong.length ? {} : { asked: crypto.createHash("sha256").update(JSON.stringify(data.questions)).digest("hex").slice(0, 32) }) };
 }
@@ -251,5 +286,6 @@ function answered(ids) {
 }
 
 const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
+if (require.main !== module) module.exports = { load }; // for pages.cjs, which draws only what fits
+else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
