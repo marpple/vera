@@ -164,6 +164,10 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     assert.match(m.all, /<\/div><div class="lane-h"><span>First<\/span> <span><i>→<\/i>Then<\/span><\/div><div class="fm-b/);
     assert.equal((m.all.match(/lane-h/g) || []).length, 1);
     assert.doesNotMatch((await open()).m.all, /lane-h/);
+    // Quiet in every view: of all rules for that line the diagram's own is the strongest, and it starts where the head does.
+    const rules = [...read(root + DASHBOARD).matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].flatMap(s => cssRules(s[1])), weight = s => (s.match(/[.[]/g) || []).length * 10 + (s.match(/(?:^|[\s>])[a-z]/g) || []).length, line = rules.filter(r => /\.lane-h$/.test(r.selector)).sort((x, y) => weight(y.selector) - weight(x.selector));
+    assert.ok(weight(line[0].selector) > weight(line[1].selector) && /\.fm\b/.test(line[0].selector), `${line[0].selector} over ${line[1].selector}`); assert.match(line[0].body, /font-size: \.875rem/);
+    const left = s => rules.find(r => r.selector === s).body.match(/(?:^|\s)padding: (?:\S+ ){3}([^;]+)/)?.[1]; assert.equal(left(line[0].selector), left(".fm-h"));
   });
 
   t("each state has the sign and the colour of its own card", async () => {
