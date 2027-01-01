@@ -128,14 +128,14 @@ for (const { name, root } of copies(NAME)) {
     const text = file => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8"), close = text("references/cleanup.md").split("\n## Closing the hub\n")[1], wait = close.indexOf("**A hub that waits.**");
     assert.ok(wait > close.indexOf("\n2. ") && wait < close.indexOf("\n3. "), "it stands before the step that closes");
     const rule = close.slice(wait, close.indexOf("\n3. "));
-    for (const part of ["write `closing: { left: <n> }` into `state.js`", "ask the question of step 5", "no entry in `decisions` and no row in `needs`", "end your turn", "`left: 0`", "Only then go on with step 3", // the order
-      "Nothing to decide", "while another stage of its project is neither closed nor dropped", "with `closing: { left: 0 }` in the edit that sets `closed: true`", // what does not wait
+    for (const part of ["write `closing: { left: <n> }` into `state.js`", "ask the question of step 5", "no entry in `decisions` and no row in `needs`", "end your turn", "`closing: { left: 0, then: ", "only then go on with step 3", // the order
+      "Nothing to decide", "with `closing: { left: 0 }` in the edit that sets `closed: true`", // what does not wait
       "`cannot build:`", "write no `closing`", // no page
       "After a compaction or a resume", "build nothing again", "ask nothing again and go on waiting", "neither the chat nor `log` shows that the question was asked", "a `log` line that says you ask"]) assert.ok(rule.includes(part), part);
     // A hub whose spec.md held the choice "every question goes through the dashboard's to-dos" wrote a decision and no `closing`: the step itself says that this choice is met.
     for (const part of ["whatever a standing choice in `spec.md` or an answered decision says about where questions are asked", "beside `closing` or in its place", "one that sends every question to the dashboard's to-dos is met by this to-do", "its answer is given on that page or in this chat, with the same effect", "ask the question of step 5 in a plain message, as every product decision"]) assert.ok(rule.split("\n")[0].includes(part), part);
     assert.ok(!rule.includes("question menu"), "the plain message is no matter of a choice");
-    assert.match(text("references/staging.md").split("\n## Closing a stage\n")[1].split("\n")[1], /while `closing` still waits/);
+    assert.match(text("references/staging.md").split("\n## Closing a stage\n")[1].split("\n")[1], /as every hub does.*while `closing` still waits/);
     assert.match(text("references/claude-app.md"), /While `closing` holds the hub open, link the closing page and the walkthroughs through the server/);
     assert.match(text("templates/state.js"), /^ {2}\/\/ closing: \{ left: 3 \}: /m);
   });
@@ -143,12 +143,12 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: the hub's steps ask by the options of the report, write the answer down with the script before it sets anything off, and start no work`, () => {
     const text = file => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8"), close = text("references/cleanup.md").split("\n## Closing the hub\n")[1], [report, ask] = [close.slice(close.indexOf("\n4. "), close.indexOf("\n5. ")), close.slice(close.indexOf("\n5. "), close.indexOf("\n6. "))];
     const has = (where, ...parts) => { for (const part of parts) assert.ok(where.includes(part), part); };
-    has(close.match(/\n   - \*\*When the answer comes\*\*.*/)[0], "One given on the page wakes you as every page answer does", "with the script, as step 5 says", "Then write it into `log` and set `left: 0` in one edit", "mark a page's answer");
+    has(close.match(/\n   - \*\*When the answer comes\*\*.*/)[0], "One given on the page wakes you as every page answer does", "with the script, as step 5 says", "Then write it into `log` and set `closing: { left: 0, then: ", "mark a page's answer");
     has(close.match(/\n   - \*\*After a compaction or a resume\*\* with `closing`.*/)[0], "an answer of the page that `--feedback` lists");
     has(report, "While the hub waits, the developer answers on it what step 5 asks, one follow-up at a time or as recommended for one, a group or all that is left", "in every other case it is to read, and says why");
     assert.doesNotMatch(close, /The page is to read only|takes none yet/, "no step says that the page takes no answer");
     has(report, "A hub that waited gave it with its question", "The question of step 5 goes by them");
-    has(ask, "what becomes of each", '"as recommended" is an answer too', "by the `recommend` of its entry and by nothing else", "report.cjs <hub> --answers - <<'EOF'\n", "copied from their message, never reworded", "`title` and `option` are the words of the report", "`--answers <id>`", "stays unanswered, which is never a yes", "Read each `note` before you act", "handled as the same words in the chat", "File an issue for each answer that asks for one", "Every other answer starts nothing at this close", "Say so in one sentence", "file nothing");
+    has(ask, "what becomes of each", '"as recommended" is an answer too', "by the `recommend` of its entry and by nothing else", "report.cjs <hub> --answers - <<'EOF'\n", "copied from their message, never reworded", "`title` and `option` are the words of the report", "`--answers <id>`", "stays unanswered, which is never a yes", "Read each `note` before you go on", "handled as the same words in the chat", "Say so in one sentence", "file nothing");
     assert.doesNotMatch(ask, /'\\''/, "no quoting of the shell to go round");
     assert.doesNotMatch(report + ask, /do not put them to the developer|first two groups, by their numbers|which of them to file/, "one question, and one recommendation");
     const row = text("references/walkthrough.md").split("\n").find(l => l.startsWith("| `close` |"));

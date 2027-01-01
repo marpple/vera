@@ -1346,6 +1346,20 @@ test("a hub that waits for the developer's decisions at its close is neither wok
   assert.deepStrictEqual([await cut.see(10), cut.wakes().length], [late(1, 10, UNCLOSED), 1]);
 });
 
+test("a hub whose new session did not take its hand-over waits for the developer, and is woken to close 3 minutes after that session took it all the same", { timeout: 180000 }, async t => {
+  const failed = { closing: { left: 0, then: "go-on", session: "failed", line: "/vera-canary:hub f-next", why: "It stands at a sign-in." }, needs: [{ text: "Start the new session" }] }, h = await undone(t, IDLE, closing(failed)), mark = path.join(h.dir, "handover.taken");
+  await h.see(0);
+  assert.deepStrictEqual([(await h.see(60)).state, h.wakes().length], ["waiting", 0], "nobody took it");
+  fs.writeFileSync(mark, "{}\n");
+  fs.utimesSync(mark, at(60) / 1000, at(60) / 1000);
+  assert.deepStrictEqual([(await h.see(62, 59)).state, h.wakes().length], ["waiting", 0]);
+  assert.deepStrictEqual([await h.see(63), h.wakes().length], [late(1, 63, { ...UNCLOSED, since: isoAt(60) }), 1]);
+  assert.match(names(h), /^the hand-over of this hub, which a new session took \(close as references\/cleanup\.md, "It did not take it", says\),/);
+  const left = await undone(t, OTHER, closing(failed)); // nobody is there to take the developer's word on it
+  await left.see(0);
+  assert.deepStrictEqual(await left.see(3), late(0, 0, { ...GONE, ...UNCLOSED, since: isoAt(0) }));
+});
+
 // Nobody else would take the answer the developer gives then. It counts from the time the session went, and no wake can reach it.
 test("a hub that waits at its close and whose session is gone is late and then stalled for that, and for nothing once the session is there again", { timeout: 180000 }, async t => {
   const waits = closing({ closing: { left: 3 } }), h = await undone(t, IDLE, waits), gone = since => ({ ...GONE, say: "The close is not finished", since: isoAt(since) });

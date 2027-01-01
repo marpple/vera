@@ -475,7 +475,10 @@ test("each place where a hub changes the table, starts from it or closes by it n
   assert.ok(close.includes("Write each verdict as a bullet of its own that starts with the criterion's id: `- C4: met`, `- C7: left out: <the developer's words>`, `- C9: moved to stage 4`."));
   assert.ok(close.includes("A criterion that moved stands in the Criteria of the row it moved to and no longer in this row's, so the check asks for no bullet of it."));
   assert.ok(close.includes(`${RUN.slice(0, -1)} --close <n>\` with this stage's number, and set \`closed: true\` only after its \`ok:\`, whose \`next:\` part names the stages that can start then: on a \`problem:\`, fix the project file and run it again.`.replace(/^/, "Then run ")));
-  assert.strictEqual(staging.split("stagecheck.cjs").length - 1, 5, "five places, each once");
+  // The hand-over between two stages: what can start, and what is left, before the question of the close.
+  const next = close.findIndex(l => l.startsWith("**Going on with the next stage.**") && l.includes("run `stagecheck.cjs <project file> --close <n>` before the question of the close"));
+  assert.ok(next > 0 && next < close.findIndex(l => l.startsWith("Then run ")), "before the check of the close");
+  assert.strictEqual(staging.split("stagecheck.cjs").length - 1, 6, "six places, each once");
 });
 
 test("the forms the text gives are the ones the script reads", t => {

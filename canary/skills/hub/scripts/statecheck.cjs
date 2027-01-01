@@ -54,7 +54,7 @@
 //     `walkApproved` that is not "<the item's id>-w<n>";
 //   - a worker row's `tone` outside the three, a decision's `status` outside the three, a `closed` that is not true or
 //     false, and a `runtime` that is not "orca" or "claude-app";
-//   - a `closing` that is not { left: <a whole number from 0> }, and in an open hub an item of a lane with countsAsPr beside it that is not merged;
+//   - a `closing` that is not { left: <a whole number from 0> } with what handOver() below takes beside it, and in an open hub an item of a lane with countsAsPr beside it that is not merged;
 //   - an item past todo in state.good.js that is now in neither state.js nor archive.js, unless --gone names it: an item
 //     the developer cut. Only a copy of the same run counts (its runId, or its hubSession on the Claude app), so a copy
 //     of the template's sample, saved before start.md step 5 filled it, refuses nothing.
@@ -363,6 +363,21 @@ function save(dir, buffer, saved, resume) {
   }
 }
 
+// What `closing` holds beside `left` (references/dashboard.md, "The close in state.js"): how the close goes on, and where its hand-over stands.
+function handOver(c, closed, dir) {
+  const on = c.then === "go-on", said = k => typeof c[k] === "string" && c[k].trim() !== "", bad = (k, want) => problem("closing", `"${k}"`, c[k], want);
+  const odd = Object.keys(c).find(k => !["left", "then", "session", "line", "why"].includes(k));
+  if (odd !== undefined) return bad(odd, "a field of closing: it holds left, then, session, line and why");
+  if (c.left > 0) return !["then", "session", "line", "why"].some(k => k in c) || bad("left", "0, which it is once an answer says how the close goes on");
+  if ("then" in c && !on && c.then !== "close") return bad("then", '"go-on" or "close"');
+  if ("session" in c && !(on && ["opening", "taken", "failed"].includes(c.session))) return bad("session", 'one of "opening", "taken" and "failed", with then "go-on"');
+  if ("line" in c && !("then" in c)) return bad("line", 'absent, which it is until "then" says how the close goes on');
+  if (("session" in c || "line" in c) && !said("line")) return bad("line", "the line that starts a session with the document");
+  if (("why" in c) !== (c.session === "failed") || "why" in c && !said("why")) return bad("why", 'a sentence beside session "failed", and absent beside anything else');
+  if (closed && on && c.session !== "taken") return bad("session", '"taken", which it is before the hub closes');
+  return c.session !== "taken" || fs.existsSync(path.join(dir, "handover.taken")) || bad("session", '"opening" or "failed" while no handover.taken is in this folder: nobody took the document');
+}
+
 function main() {
   const args = process.argv.slice(2), gone = new Set(), moved = new Set();
   let dir, resume = false;
@@ -380,7 +395,7 @@ function main() {
   if ("closed" in S && typeof S.closed !== "boolean") problem("closed", "it", S.closed, "true or false");
   if ("runtime" in S) oneOf("runtime", "it", S.runtime, RUNTIME);
   if ("closing" in S && !(isObj(S.closing) && Number.isInteger(S.closing.left) && S.closing.left >= 0)) problem("closing", "it", S.closing, "{ left: <how many decisions wait for the developer> }");
-  else if ("closing" in S && S.closed !== true) for (const i of list(S.lanes).filter(l => isObj(l) && l.countsAsPr).flatMap(l => list(l.items)).filter(i => isObj(i) && i.status !== "merged")) problem(name(i.id), "status", i.status, '"merged" while closing stands: take closing out before work goes on');
+  else if ("closing" in S && handOver(S.closing, S.closed === true, dir) && S.closed !== true) for (const i of list(S.lanes).filter(l => isObj(l) && l.countsAsPr).flatMap(l => list(l.items)).filter(i => isObj(i) && i.status !== "merged")) problem(name(i.id), "status", i.status, '"merged" while closing stands: take closing out before work goes on');
 
   const used = new Map();
   let items = 0;
