@@ -46,7 +46,7 @@ index 4acc1d2..6af8e6f 100644
  Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 diff --git a/skills/hub/scripts/takeover.cjs b/skills/hub/scripts/takeover.cjs
 new file mode 100644
-index 0000000..0bfa984
+index 0000000..5db8f07
 --- /dev/null
 +++ b/skills/hub/scripts/takeover.cjs
 @@ -0,0 +1,125 @@
@@ -55,10 +55,10 @@ index 0000000..0bfa984
 +// Finds the document a closing hub handed over for a new session, and takes it for that session (handover.md, "Taking over from a closed hub").
 +//   node <this skill's folder>/scripts/takeover.cjs <hub root> <slug> [--project <project file>] [--take]
 +// <hub root> holds the hub folders. <slug> is the name the session was started with, so of the hub that takes over. It looks for that name as
-+// `begin.slug` in the handover.json of each folder (handover.cjs writes it). A stage's document names no slug while another stage follows, so no slug
-+// finds it. With --project it looks in the folders of that project's stages instead, in the order of its table, for each document nobody took whose hub
-+// hands over to <slug> by the line in its state.js (`closing.line`) or is closed: a stage that closed with no session after it leaves its document to
-+// the stage that starts next. So it can find several, and each gets its own three lines. What <slug> took before is said as taken, and what another stage took is not said.
++// `begin.slug` in the handover.json of each folder (handover.cjs writes it). A stage that starts has a slug of its own. With
++// --project it looks in the folders of that project's other stages instead, in the order of its table, for each document nobody took whose hub hands
++// over to <slug> by the line in its state.js (`closing.line`) or is closed: a stage that closed alone leaves its document to the stage that starts next,
++// or to a session started with the document's own slug. So it can find several, and each gets its own three lines. What <slug> took before is said as taken, and what another stage took is not said.
 +// Without --take it writes nothing. With it, it writes <folder>/handover.taken, { at, slug, id }, and no other file, for one session only.
 +//   found: <folder>                         it is there, and nobody took it
 +//   took: <folder>                          this run took it
@@ -176,7 +176,7 @@ index 0000000..0bfa984
 +  console.log(out.join("\n"));
 +}
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index e4dd384..a111730 100644
+index e4dd384..9ec40e5 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
 @@ -97,2 +97,9 @@ A stage can start when every stage it needs is closed and its hub folder does no
@@ -197,4 +197,4 @@ index e4dd384..a111730 100644
 @@ -283 +290,3 @@ When the developer drops a stage, first write "Dropped: <reason>" under its subh
  Dropping a stage also takes its number out of `Order:`, in the edit that writes "Dropped:".
 +
-+**A document that no stage will take.** When a drop or another change of the table leaves no stage that is `not started`, or the project is dropped, look for what closed stages left: `node <this skill's folder>/scripts/takeover.cjs <root>/_hub/ <project-slug> --project <project file>`. For each `found:`, write `""` as `next` into the `report.json` of that folder, run `handover.cjs <that folder>`, and give the developer the line to type that its `handover.md` names then. When the dropped stage took a document itself, write what it did not do of it, with what the developer decided, under its subheading in "Carried forward".
++**A dropped stage that took a document.** What it did not do of it goes into the follow-ups of its own report before its hub closes: its close asks about it and hands it over like everything else. When it had no hub yet, give the developer the line of that document, which its `handover.md` names: a session started with it says who took it, and goes on from it once the developer says so.

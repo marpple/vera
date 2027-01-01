@@ -87,12 +87,14 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: a stage asks at its close, hands over to a stage that can start, as every hub does after the last one, and only closes while none of those left can`, () => {
     const stage = text("references/staging.md").split("\n## Closing a stage\n")[1].split("\n## ")[0], on = stage.split("\n").find(l => l.startsWith("**Going on with the next stage.**")) || "";
     has(stage, "as every hub does", "while `closing` still waits", "**Going on with the next stage.**");
-    has(on, "`stagecheck.cjs <project file> --close <n>`", "before the question", "again when the session it opened did not take the document");
+    has(on, "`stagecheck.cjs <project file> --close <n>`", "before the question");
     const case_ = lead => stage.split("\n").find(l => l.startsWith(`- **${lead}`)) || "";
-    has(case_("`next:` names stages."), "`go-on` hands over to the first of them", "the developer names", "`/vera-canary:hub <project-slug>-s<n>-<stage-slug>`", "as `line`", "is the developer's word to open it");
-    has(case_("No other stage is `not started`"), "whatever still runs", "the project is dropped", "as in every hub", "`go-on` included", '`""` as `next` into `report.json`', "it then has a line of its own");
-    has(case_("Stages are `not started`"), "none can start yet", "offer only `close`", "what they wait for", "no `line`", "counts as `close`", "takes the document when it starts");
+    has(case_("`next:` names stages."), "`go-on` hands over to the first of them", "the developer names", "`/vera-canary:hub <project-slug>-s<n>-<stage-slug>`", "as `line`", "is the developer's word to open it", "started or was dropped while the question waited", "the document's own line");
+    has(case_("No other stage is `not started`"), "whatever still runs", "the project is dropped", "as in every hub", "`go-on` included");
+    has(case_("Stages are `not started`"), "none can start yet", "offer only `close`", "what they wait for", "counts as `close`");
+    has(case_("With `close`"), "the document's own line", "after a `go-on` that failed", "in one sentence", "a stage that starts later takes the document by itself", "without one");
     has(case_("The answer comes after the close"), "the page could not be built", "another stage started meanwhile", "asked these itself", "write no document", "say it there");
+    assert.doesNotMatch(stage, /`""` as `next`|no `line`/);
     assert.doesNotMatch(on, /only `close`/, "no rule for every close of a stage");
   });
 

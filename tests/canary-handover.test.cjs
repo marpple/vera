@@ -96,11 +96,12 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(begin(["night-next", "night-next-2"]).slug, "night-next-3");
   });
 
-  test(`${name}: a stage hub leads to the next stage and gives no name of its own, and the last one gives a name as every hub does`, t => {
-    for (const [lang, next, words, slug] of [["en", "Stage 2 can start now.", "Stage 2 can start now.", ""], ["en", "", "No stage follows.", "night-next"], ["ko", " ", "이어지는 단계가 없습니다.", "night-next"]]) {
-      const h = hub(t, root, { lang, next, spec: "Project: night.project.md · stage 1 of 2\n", entries: [entry(1, 0)] }), { data, head } = h.written(), line = slug && ` ${slug}`;
-      assert.deepEqual([data.begin, data.work], [{ slug, claude: `/vera-canary:hub${line}`, codex: `$vera-canary:hub${line}`, next: next.trim() }, 1]);
-      assert.ok(head.includes(words) && head.includes(`\`/vera-canary:hub${line}\``), head);
+  test(`${name}: the document of a stage has a line of its own, as every hub's, whatever it says of the stages that can start`, t => {
+    for (const [lang, next, ...words] of [["en", "Stage 2 can start now.", "Stage 2 can start now.", "a stage that starts takes this by itself"], ["en", "", "No stage follows."], ["ko", " ", "이어지는 단계가 없습니다."], ["ko", "2단계", "2단계", "단계를 시작하면 그 세션이 이 문서를 이어받습니다."]]) {
+      const h = hub(t, root, { lang, next, spec: "Project: night.project.md · stage 1 of 2\n", entries: [entry(1, 0)] }), { data, head } = h.written();
+      assert.deepEqual([data.begin, data.work], [{ slug: "night-next", claude: "/vera-canary:hub night-next", codex: "$vera-canary:hub night-next", next: next.trim() }, 1]);
+      for (const w of [...words, "`/vera-canary:hub night-next`"]) assert.ok(head.includes(w), `${w}: ${head}`);
+      assert.equal(/takes this by itself|이어받습니다/.test(head), words.length > 1, head);
     }
     const h = hub(t, root, { spec: "Project: night.project.md · stage 1 of 2\n" });
     assert.match(h.run().said, /^cannot hand over: report\.json does not say which stages can start next\n$/);

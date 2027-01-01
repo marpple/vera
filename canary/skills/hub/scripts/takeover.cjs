@@ -3,10 +3,10 @@
 // Finds the document a closing hub handed over for a new session, and takes it for that session (handover.md, "Taking over from a closed hub").
 //   node <this skill's folder>/scripts/takeover.cjs <hub root> <slug> [--project <project file>] [--take]
 // <hub root> holds the hub folders. <slug> is the name the session was started with, so of the hub that takes over. It looks for that name as
-// `begin.slug` in the handover.json of each folder (handover.cjs writes it). A stage's document names no slug while another stage follows, so no slug
-// finds it. With --project it looks in the folders of that project's stages instead, in the order of its table, for each document nobody took whose hub
-// hands over to <slug> by the line in its state.js (`closing.line`) or is closed: a stage that closed with no session after it leaves its document to
-// the stage that starts next. So it can find several, and each gets its own three lines. What <slug> took before is said as taken, and what another stage took is not said.
+// `begin.slug` in the handover.json of each folder (handover.cjs writes it). A stage that starts has a slug of its own. With
+// --project it looks in the folders of that project's other stages instead, in the order of its table, for each document nobody took whose hub hands
+// over to <slug> by the line in its state.js (`closing.line`) or is closed: a stage that closed alone leaves its document to the stage that starts next,
+// or to a session started with the document's own slug. So it can find several, and each gets its own three lines. What <slug> took before is said as taken, and what another stage took is not said.
 // Without --take it writes nothing. With it, it writes <folder>/handover.taken, { at, slug, id }, and no other file, for one session only.
 //   found: <folder>                         it is there, and nobody took it
 //   took: <folder>                          this run took it
