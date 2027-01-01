@@ -19,6 +19,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { EventEmitter } = require("node:events");
 const { execFile, spawn } = require("node:child_process");
 const { until, publishDecision, FAKE_PLANNOTATOR: FAKE } = require("./helpers.cjs");
 
@@ -69,6 +70,8 @@ const result = (ctx, n) => fs.existsSync(path.join(ctx.hub, "spec-review", `r${n
 const sha1 = f => require("node:crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex");
 // What read prints for an approval of a text that spec.md no longer holds.
 const changed = (ctx, n) => `decision: changed (round ${n}): spec.md is not the text the page opened with (${path.join(ctx.hub, "spec-review", `r${n}.md`)}), so nothing is approved`;
+// The address in a round's log. The page writes it after its ready file, so a start that has returned may be ahead of it.
+const logged = (ctx, n) => until("the address in the log", () => (/session ready: (\S+)\n/.exec(fs.readFileSync(path.join(ctx.hub, "spec-review", `r${n}.log`), "utf8")) || [])[1]);
 const openJson = ctx => JSON.parse(fs.readFileSync(path.join(ctx.hub, "spec-review", "open.json"), "utf8"));
 
 // Every session a test starts is ended by the test, or here: each by its own pid, whether start printed its address or
@@ -129,7 +132,7 @@ test("start runs plannotator annotate on spec.md, gated, as JSON, into r1.json, 
   assert.deepStrictEqual(s.args, ["annotate", path.join(ctx.hub, "spec.md"), "--gate", "--json", "--title", "Tags: spec", "--result-file", result]);
   assert.strictEqual(s.browser, "none", "the hub opens the page itself");
   assert.strictEqual(s.ready, path.join(ctx.hub, "spec-review", "r1.ready"));
-  assert.notStrictEqual(o.url, "http://localhost:1", "the address comes from the ready file before the log");
+  assert.strictEqual(await logged(ctx, 1), o.url, "the fake's log names the address of its ready file, as Plannotator's does: start may see either first");
   assert.ok(!fs.existsSync(s.ready), "the ready file is gone once read");
   assert.strictEqual(s.cwd, ctx.hub);
   assert.deepStrictEqual(openJson(ctx), { pid: s.pid, round: 1, url: o.url, spec: sha1(path.join(ctx.hub, "spec.md")) });
@@ -142,6 +145,15 @@ test("start runs plannotator annotate on spec.md, gated, as JSON, into r1.json, 
   assert.strictEqual(st.out, "stopped: round 1");
   await until("the stopped page to end", () => !alive(s.pid)); // stop returns once the page no longer answers; its process leaves a moment later
   assert.strictEqual((await run(ctx, ["stop", ctx.hub])).out, "nothing open: no spec review page is open");
+});
+
+// Both are there before the look, so which one counts hangs on no moment.
+test("the address in the ready file counts before the one in the log", async () => {
+  const dir = tmp("specreview-ready-"), ready = path.join(dir, "r1.ready"), log = path.join(dir, "r1.log");
+  fs.writeFileSync(ready, `${JSON.stringify({ url: "http://localhost:2" })}\n`);
+  fs.writeFileSync(log, "\n  Plannotator session ready: http://localhost:1\n");
+  const child = Object.assign(new EventEmitter(), { unref() {} });
+  assert.deepStrictEqual(await require("../skills/hub/scripts/plannotator.cjs").opened(child, ready, log, 3000), { url: "http://localhost:2" });
 });
 
 test("read gives approved, annotated, and dismissed with the developer's words, and the next start is the next round", async () => {
@@ -304,7 +316,7 @@ test("a page that does not answer its exit is ended with a signal", async () => 
 test("a Plannotator with no ready file is found by the address line in its log", async () => {
   const ctx = setup();
   const o = await opened(ctx, [], { FAKE_PN_NOREADY: "1" });
-  assert.notStrictEqual(o.url, "http://localhost:1");
+  assert.strictEqual(o.url, await logged(ctx, 1));
   await run(ctx, ["stop", ctx.hub]);
   await until("the stopped page to end", () => !alive(o.pid));
 });
@@ -312,6 +324,7 @@ test("a Plannotator with no ready file is found by the address line in its log",
 test("read after a session that ended without a decision says none and quotes its log", async () => {
   const ctx = setup();
   const o = await opened(ctx);
+  await logged(ctx, 1);
   process.kill(o.pid, "SIGKILL");
   await until("the killed session to end", () => !alive(o.pid));
   const r = await run(ctx, ["read", ctx.hub]);
