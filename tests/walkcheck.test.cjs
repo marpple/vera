@@ -607,6 +607,12 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
     assert.deepStrictEqual(says(row("Stable: writes the report")), [0, `ok\nnote: tests[0]: "Stable: writes the report" is not in a.test.js at the head; the closest there is "…: writes the report whole" (line 2).${DO}`]);
   });
 
+  test(`${channel}: walkcheck gives a text of one or two letters as the closest only where the file has no longer one`, t => {
+    const says = setupTests(t, { "a.test.js": `const KEYS = ["a", "b"];\ntest("lists each folder of the repo", run);\ntest("writes", run);`, "b.test.js": `test("a", run);` });
+    assert.deepStrictEqual(says(row("reads a folder")), [0, `ok\nnote: tests[0]: "reads a folder" is not in a.test.js at the head.${DO}`]);
+    assert.deepStrictEqual(says(row("reads a folder", "b.test.js")), [0, `ok\nnote: tests[0]: "reads a folder" is not in b.test.js at the head; the closest there is "a" (line 1).${DO}`]);
+  });
+
   for (const [what, file, text, right, wrong] of NAMES) test(`${channel}: walkcheck says nothing of a right name and names a wrong one: ${what}`, t => {
     const says = setupTests(t, { [file]: text });
     assert.deepStrictEqual(says(...right.map(n => row(n, file))), [0, "ok\n"]);

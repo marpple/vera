@@ -144,7 +144,7 @@ arr(D.injections).forEach((e, i) => {
 // - or the parts of a text, one of them of three letters, stand in it in their order, with at most FEW words before them and FEW behind them, or
 //   any number behind a text that ends in a GAP. Only the words after the last " > " count, since the ones before it name a group.
 // So a right name gets a note when its text is in another file or is made by code, as of describe(Service.name), when code adds more words than
-// that, or when the row leaves out the channel of a short title.
+// that or anything to a title of one or two letters, or when the row leaves out the channel of a short title.
 // A wrong name gets none when it holds any text of the file, a test's or not, with at most FEW words on each side, or with any number behind a
 // text that ends in a GAP: "reads the path of a file" passes beside require("path").
 // The check looks only at JavaScript and TypeScript, at a file that calls test(), it() or specify() (a row of another file is no automatic test),
@@ -207,9 +207,10 @@ if (D.kind !== "mechanical") arr(D.tests).forEach((t, i) => {
     if (!filesRead.has(t.file)) filesRead.set(t.file, readFile(fileLines(t.file)));
     const { src, texts } = filesRead.get(t.file), name = flat(t.test), last = name.split(GROUP).at(-1);
     if (!TEST.test(src) || made(texts, name) || texts.some(x => accounts(x, last) || GROUP.test(x.title) && accounts(x, name))) return;
-    // The closest is the one that shares most words with the name, and none when that is under a third of them.
+    // The closest is the one that shares most words with the name, and none when that is under a third of them. "a" shares its one word with many
+    // names, so a text with no part of three letters is taken only where the file has no other.
     const mine = new Set(wordsOf(name)), near = x => 2 * [...x.words].filter(w => mine.has(w)).length / (x.words.size + mine.size);
-    const best = texts.reduce((a, b) => a && near(a) >= near(b) ? a : b, null);
+    const long = texts.filter(x => x.long), best = (long.length ? long : texts).reduce((a, b) => a && near(a) >= near(b) ? a : b, null);
     missing.push(`note: tests[${i}]: ${JSON.stringify(t.test)} is not in ${t.file} at the head${best && near(best) >= 1 / 3 ? `; the closest there is ${JSON.stringify(best.title.replaceAll(GAP, "…"))} (line ${src.slice(0, best.at).split("\n").length})` : ""}. Look for the test in that file: leave the row when it is there, and when it is not, write its name as the file has it or give the file that holds it.`);
   } catch { /* silence, as said above */ }
 });
