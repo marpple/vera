@@ -28,7 +28,7 @@ function main(args) {
     const lower = text.toLowerCase();
     return terms.some(term => lower.includes(term))
       || /\b[\w-]+\.slack\.com\/archives\//.test(lower)
-      || /github\.com[/:]marpple\/(?!vera(?:\.git)?(?:$|[/?#\s)>`]))[\w.-]+/m.test(lower);
+      || /github\.com[/:]marpple\/(?!vera(?:\.git)?(?:$|[/?#\s)>`"']))[\w.-]+/m.test(lower);
   }
   const checked = new Set();
   function stop(reason, commit) {
