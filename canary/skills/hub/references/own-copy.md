@@ -30,11 +30,11 @@ Say nothing to the developer about a copy that was made.
 
 ## When an update was installed
 
-[update.md](update.md) sends you here once you verified the new version, for a hub whose `state.js` has a `skill`. Do it before a new session, or this one after `/reload-plugins`, goes on with the hub: that session would be led back to the old copy, and the update would never end. The new version's folder is the one in your client's plugin folder that is named `hub` and whose `VERSION` is the new one.
+Only for a hub that moves to a new session, because [change-over.md](change-over.md) printed `tab:`. [update.md](update.md) sends you here once you verified the new version. Do it before the new session goes on with the hub: that session would be led back to the old copy, and the update would never end. The new version's folder is the one in your client's plugin folder that is named `hub` and whose `VERSION` is the new one.
 
 1. Run `node <the new version's folder>/scripts/owncopy.cjs "<the new version's folder>"`.
 2. In one edit of `state.js`, write the old value of `skill` into the log line of the update, unless one is logged there already, and change `skill`. On `copy:` it is the folder after that word: then run `node <that folder>/scripts/owncopy.cjs --named <hub>`. On `client:` take it out: the hub goes on without a copy of its own, and you say so in one sentence.
 
-The old copy stays until the hub is closed, but its scripts print `wrong folder:` from now on. When no new session takes the hub and you go on with it, you run the new version: read its `SKILL.md` whole, and copy the templates as "Resume" there does.
+The old copy stays until the hub is closed, but its scripts print `wrong folder:` from now on.
 
 Never delete a copy yourself, and never change one: another hub may run from it.

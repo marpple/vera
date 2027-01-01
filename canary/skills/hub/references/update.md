@@ -38,6 +38,8 @@ When `needs` in `state.js` already holds an `update:` entry, replace it with thi
 
 ## After the update
 
+**When `state.js` has a `skill`**, end the resume first, and then do [change-over.md](change-over.md): the hub goes on in this session. What follows is for a hub without one, and for one that is sent here by `tab:`.
+
 A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, do [own-copy.md](own-copy.md), "When an update was installed", when `state.js` has a `skill`, and then ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do. Say what the trust is for, and leave it to them: without it a hub may go on without its rules after a compaction, those on approvals included, and nothing says so.
 
 An invocation after an update keeps this session's place in [handover.md](handover.md), "Who hands over". Invoked again, the hub starts or resumes on the new copy, and a resume carries it across the change (the templates, `protocolhash.cjs`).
@@ -49,6 +51,8 @@ On a no, or when the commands fail (relay what they printed), go on, and record 
 ## An update asked for on the dashboard
 
 A hub that runs for days hears of no release at its start. So the sync asks the repository once an hour, and the dashboard marks the button of its display settings for a newer version, with one button in the panel behind it. The click reaches you as an answer of the kind `update` ([walkthrough.md](walkthrough.md), "Answers from the pages"), whose `ref` is that version. It is the developer's yes to the question of "Asking", and their request to move this hub to a new session: ask neither again. When they ask for the update in the chat of a running hub, do the same.
+
+**When `state.js` has a `skill`**, do [change-over.md](change-over.md) and nothing of this part but what it names: the hub goes on in this session, and no new one is opened.
 
 An update can take this skill's folder away while you still run from it: Codex removes the old copy at once. So read this part to its end before step 1, and do the steps in order. What needs the folder comes before the commands, and nothing after them does.
 

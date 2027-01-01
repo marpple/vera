@@ -297,6 +297,14 @@ test("the wake says what is overdue, since when, and what to do, and counts as n
   assert.deepStrictEqual([(await h.see(20)).state, h.live().hub.count, h.wakes().length], ["waiting", 0, 1]);
 });
 
+test("a hub whose change-over to another version was cut off is woken for it, and one without a copy of its own is not", { timeout: 120000 }, async t => {
+  const h = await undone(t, IDLE, HANDLED), put = step => fs.writeFileSync(path.join(h.dir, "move.json"), JSON.stringify({ step, at: at(0), to: "/elsewhere; rm" }));
+  put("swap"), assert.strictEqual((await h.see(5)).wakes.count, 0, "no copy");
+  h.write({ ...HANDLED, skill: "/copies/0.1.0/hub" }), put("failed"), assert.strictEqual((await h.see(6)).wakes.count, 0, "it ended");
+  put("swapped"), assert.strictEqual((await h.see(7)).wakes.count, 1);
+  assert.ok(/the change-over of this hub to a newer version, which was cut off \(run scripts\/move\.cjs <hub> /.test(h.wakes()[0]) && !h.wakes()[0].includes("elsewhere"), h.wakes()[0]);
+});
+
 test("each notice names the folder a hub with a copy of its own runs from, or says that the copy is missing, and is as before for a hub without one", { timeout: 120000 }, async t => {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-hub-watch-copies-"))), was = process.env.VERA_SKILLS_DIR;
   t.after(() => fs.rmSync(top, { recursive: true, force: true }));

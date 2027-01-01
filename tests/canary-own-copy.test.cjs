@@ -187,7 +187,7 @@ for (const { name, root } of copies(FEATURE)) {
     // A session cut off in between leaves no record of an install whose hub still names the old copy.
     assert.match(update, /^2\. \*\*Update\.\*\* .*\n {3}\*\*Once it is verified, and before step 4 records it, when `state\.js` has a `skill`\*\*, .*gives the move up later, write the old one back, and copy the templates of that copy again, as Resume does\.\n3\. /m);
     const text = doc(root, "references/own-copy.md").split("\n## When an update was installed\n")[1];
-    assert.match(text, /^2\. In one edit of `state\.js`, write the old value of `skill` into the log line of the update, unless one is logged there already, and change `skill`/m), assert.match(text, /When no new session takes the hub and you go on with it, .*copy the templates as "Resume" .* does/);
+    assert.match(text, /^2\. In one edit of `state\.js`, write the old value of `skill` into the log line of the update, unless one is logged there already, and change `skill`/m), assert.match(text, /^Only for a hub that moves to a new session, because \[change-over\.md\]\(change-over\.md\) printed `tab:`\./m);
   });
 
   test(`${name}: a script of an older and of a newer version does nothing for the hub and prints the same command with the right folder`, async t => {
@@ -612,7 +612,7 @@ test("Stable has none of it before a promotion", () => {
 whileExperiment(FEATURE, "the patch applies to Stable alone, changes these files and no other, and the preview's guide says what it is", () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, "tools/package-canary.cjs"), "--promotion", FEATURE], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["SKILL.md", "references/allow-list.md", "references/cleanup.md", "references/handover.md", "references/own-copy.md", "references/start.md", "references/update.md", "scripts/archive.cjs", "scripts/compacted.cjs", "scripts/doctor.cjs", "scripts/hubcopy.cjs", "scripts/latest.cjs", "scripts/owncopy.cjs", "scripts/statecheck.cjs", "scripts/trimlog.cjs", "scripts/turnline.cjs", "templates/state.js", "templates/sync.cjs"]);
+  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["SKILL.md", "references/allow-list.md", "references/change-over.md", "references/cleanup.md", "references/handover.md", "references/own-copy.md", "references/start.md", "references/update.md", "scripts/archive.cjs", "scripts/compacted.cjs", "scripts/doctor.cjs", "scripts/hubcopy.cjs", "scripts/latest.cjs", "scripts/move.cjs", "scripts/owncopy.cjs", "scripts/prune.cjs", "scripts/statecheck.cjs", "scripts/trimlog.cjs", "scripts/turnline.cjs", "templates/dashboard.html", "templates/state.js", "templates/sync.cjs"]);
   const skill = r.stdout.split("\ndiff --git ")[0].split("\n@@").slice(1).join("\n").split("\n"), bytes = sign => skill.filter(l => l[0] === sign).reduce((n, l) => n + Buffer.byteLength(l), 0);
   assert.ok(bytes("+") <= bytes("-"), `SKILL.md pays for its pointer: ${bytes("+")} for ${bytes("-")}`);
   assert.match(fs.readFileSync(path.join(ROOT, "canary/README.md"), "utf8"), /^`own-copy` .*It helps when /m);

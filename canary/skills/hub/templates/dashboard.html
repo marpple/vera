@@ -1371,6 +1371,7 @@ const L10N = {
     upVer: "버전", upVerNone: "아직 모름", upVerTo: "새 버전",
     upNew: "업데이트", upAsked: "업데이트 요청됨", upHead: v => `${v} 버전이 나왔습니다`, upBody: "허브가 진행 중인 단계를 마친 뒤 업데이트하고, 새 세션에서 이어 갑니다. 작업자는 그대로 실행됩니다.", upGo: "지금 업데이트",
     upAskedNote: "허브가 진행 중인 단계를 먼저 마친 뒤 설치하고 새 세션을 엽니다.", upChat: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요.", upGone: "보내지 못했습니다. 동기화가 최신 버전을 다시 확인하고 있습니다. 잠시 후 다시 눌러 주세요.",
+    upHere: [["요청", "설치", "전환"], "허브가 진행 중인 단계를 마친 뒤 이 세션에서 새 버전으로 바꾸고 하던 일을 이어 갑니다. 작업자는 그대로 실행됩니다.", "허브가 진행 중인 단계를 먼저 마친 뒤 이 세션에서 새 버전으로 바꿉니다."], // a hub with a copy of its own
     startedL: "시작", elapsedL: "경과", levelL: "자율", branchL: "기준 브랜치", levelName: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
     ansSent: (a, t) => `허브에 보냄: ${a}${t ? ` · ${t}` : ""}`, ansWait: "허브가 이 답을 처리하고 있습니다. 바꾸려면 허브 대화에서 말합니다.", ansSaved: (a, t) => `저장함: ${a}${t ? ` · ${t}` : ""}`, ansLate: "저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", ansFail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", ansGone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", ansQuestions: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.", ansApproved: "이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다.", unit: n => `${n}번째 변경`,
     needHow: "끝나면 허브 대화에 알려 줍니다.", recommend: " · 허브 권장", recTag: "허브 권장", decHow: "허브 대화에서 답합니다.", decChat: "이 결정에는 버튼이 없습니다. 허브 대화에서 답해 주세요.", decWaits: ids => ` 이 답을 기다리는 작업: ${ids}`,
@@ -1468,6 +1469,7 @@ const L10N = {
     upVer: "Version", upVerNone: "not known yet", upVerTo: "newer version",
     upNew: "Update", upAsked: "Update requested", upHead: v => `Version ${v} is out`, upBody: "The hub finishes the step it is on, updates, and goes on in a new session. The workers keep running.", upGo: "Update now",
     upAskedNote: "The hub finishes the step it is on first, then installs and opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
+    upHere: [["Request", "Install", "Change over"], "The hub finishes the step it is on, then changes to the new version in its own session and goes on. The workers keep running.", "The hub finishes the step it is on first, then changes to the new version in its own session."],
     startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
     ansSent: (a, t) => `Sent to the hub: ${a}${t ? ` · ${t}` : ""}`, ansWait: "The hub is handling this answer. To change it, say so in the hub chat.", ansSaved: (a, t) => `Saved: ${a}${t ? ` · ${t}` : ""}`, ansLate: "Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", ansFail: "Could not send it. Answer in the hub chat.", ansGone: "This to-do just changed or was already handled. Check what the page shows now.", ansQuestions: "A question you sent from the walkthrough is still open. Approve after the hub answers it.", ansApproved: "This round was approved already. The hub is handling it.", unit: n => `Change ${n}`,
     needHow: "Tell the hub when it is done.", recommend: " · hub suggests", recTag: "hub suggests", decHow: "Answer in the hub chat.", decChat: "This one has no button. Answer it in the hub chat.", decWaits: ids => ` Waiting on this: ${ids}`,
@@ -3532,6 +3534,15 @@ const UP_LINE = /^[\/$](?:[A-Za-z0-9_-]{1,40}:)?hub [A-Za-z0-9][A-Za-z0-9._-]{0,
 // What a reader who does not see the mark hears when its state changes: one line, which stays here when the panel takes the notice in, since nothing in a shut panel is heard.
 const UP_SAY = UP && UP.after && document.createElement ? document.createElement("span") : null;
 if (UP_SAY && UP_SAY.setAttribute) { UP_SAY.setAttribute("role", "status"); UP_SAY.className = "up-sr"; UP.after(UP_SAY); }
+// The page of a hub with a copy of its own loads the new one by itself after a change-over (references/change-over.md): once for each, and never while it holds what
+// its developer began and did not send. Then, and where the browser keeps nothing for a tab, it offers the reload.
+const begun = () => !!sending || upBusy || [...Object.values(DRAFT), ...Object.values(OLD)].some(x => String(x || "").trim()) || Object.keys(PICK).length > 0 || Object.values(QA).some(t => t.busy)
+  || [...document.querySelectorAll("textarea, input[data-reason]")].some(e => String(e.value || "").trim());
+function loadNew() {
+  if (begun()) return;
+  try { if (sessionStorage.getItem("vera-page") === L.pageHash) return; sessionStorage.setItem("vera-page", L.pageHash); } catch { return; }
+  location.reload();
+}
 function drawUpdate() {
   if (!UP || !T) return;
   const now = Date.now(), newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
@@ -3576,6 +3587,10 @@ function drawUpdate() {
   // (sync.cjs --update-launch-failed). wait: on the Claude app the move waits for the developer's word in the chat.
   const app = S && S.runtime === "claude-app", lostAt = installed && up.taken !== true ? upTime(up.launchFailedAt) : 0;
   const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
+  if (S && S.skill && !installed) { // it changes over in its session, and its page goes along
+    [T.upSteps, T.upBody, T.upAskedNote] = T.upHere;
+    if (kind === "reload" && stale) loadNew();
+  }
   // The mark's look says who has to act: nobody (asked), the developer when they like (the offer, a reload), the developer now (warn, fail).
   const [look, word, head, body, at] = {
     "": ["", T.upNew, T.upHead(v), T.upBody, ["todo", "todo", "todo"]],
