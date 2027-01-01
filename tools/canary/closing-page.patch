@@ -342,7 +342,7 @@ index 1834f1c..6b9d327 100644
 +- **A hub that waits at its close.** While `closing` holds the hub open, link the closing page and the walkthroughs through the server, as in any open hub. The answer is given there as on the dashboard: opened as `file://`, it takes none. A `go-on` that came from the page starts no turn of the developer's, so the app refuses `start_session`: go by "It did not take it" in [cleanup.md](cleanup.md), and what they answer in the chat starts such a turn. The `file://` links of the next point are for the message that says the hub is closed.
  - **A closed hub.** The server ends about a minute after `closed: true`. So in "Closing the hub" ([cleanup.md](cleanup.md)), the final report, in the chat and in `<hub>/report.md`, links each walkthrough as `file://<hub>/walkthrough.html?w=<round>`, and so does every link you give after it: the static snapshot is right for a hub that no longer changes. A page left open says by itself that the hub closed.
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
-index eaae1cb..45a0ebc 100644
+index eaae1cb..b1606b0 100644
 --- a/skills/hub/references/cleanup.md
 +++ b/skills/hub/references/cleanup.md
 @@ -37,6 +37,21 @@ When the last item merged, or when the developer closes the hub early (park or d
@@ -357,7 +357,7 @@ index eaae1cb..45a0ebc 100644
 +   - **It did not take it.** The launch failed, or `handover.taken` is not there after the third time: the hub stays open. Look at what the new session shows, as "Launching the session" says. Write `session: "failed"` and, as `why`, one sentence in the developer's language into `closing`. Tell them in one sentence what went wrong and the line to type, and ask in a plain message, at every level, `high` too, whether to try again or to close only. The question gets a row in `needs` with `chat: true` until it is settled, and no entry in `decisions`: it is answered only in the chat, since no button but the one of the closing page may close the hub.
 +     - **Try again:** look for `<hub>/handover.taken` first. When the session you opened is still there, at a prompt for example, wait for it again and open no second one. When it is gone or never opened, write `session: "opening"` without `why` and launch again.
 +     - **Close only:** write `then: "close"`, take `session` and `why` out, and go on with step 3.
-+     - A session that takes it later still counts, whether they answered or not, and the sync wakes you for it: write `session: "taken"` without `why` and go on with step 3.
++     - A session that takes it later still counts, whether they answered or not, and the sync wakes you for it: with `then: "go-on"` write `session: "taken"` without `why`, with `"close"` change nothing in `closing`, and go on with step 3.
 +   - **What does not wait.** Nothing to decide: go on with step 3 at once, with `closing: { left: 0 }` in the edit that sets `closed: true`, and write no document. When `pages.cjs` printed `cannot build:`, write no `closing`: the hub closes by the steps as they stand, and asks after the close, without how it goes on. Put that answer into the report, run `handover.cjs`, and give the line to type.
 +   - **After a compaction or a resume** with `closing` in an open hub's `state.js`, the report and the page are there: build nothing again. Above 0, first handle what the developer answered meanwhile: an answer of the page that `--feedback` lists, and an `answer` in `report.json`, which came before you could set `left: 0`. When neither the chat nor `log` shows that the question was asked, the run was cut before it: ask it now, with the report. Else ask nothing again and go on waiting, and tell one who has just resumed the hub, in one line, what it waits for. At 0 the answer is in `log` and in the report, and you go on where the hand-over stands. Write nothing twice, and launch nothing that may be open already: first look for `<hub>/handover.taken`, and when it is there, go on with step 3, with `session: "taken"` without `why` where `then` is `"go-on"`.
 +     - No `then`: when neither the chat, `log` nor the page's answer says it, ask that alone.
@@ -451,17 +451,19 @@ index 79b385c..a50767b 100644
  ## 4. Ask about each hub that is the developer's call
  
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index e4dd384..72b0b85 100644
+index e4dd384..f0bec12 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
-@@ -264,2 +264,9 @@ That `base` is no raise: the one keep of your own is still yours after it.
+@@ -264,2 +264,11 @@ That `base` is no raise: the one keep of your own is still yours after it.
  
 +A stage waits for the developer before it closes, as every hub does ([cleanup.md](cleanup.md), "A hub that waits"). Leave `Status:` as it is while `closing` still waits: the project is closed when this hub is.
 +
-+**Going on with the next stage.** Write the verdicts below and run `stagecheck.cjs <project file> --close <n>` before the question of the close. `go-on` hands over to the first stage its `next:` part names, or to the one of them that the developer names. Its session starts with `/vera:hub <project-slug>-s<n>-<stage-slug>`: write that as `line` in place of the document's, since that stage finds the document by it. That answer is the developer's word to open it. When the part names no stage, it says why:
++**Going on with the next stage.** Write the verdicts below and run `stagecheck.cjs <project file> --close <n>` before the question of the close, and again when the session it opened did not take the document. Its `ok:` line names the state of each stage, and then what can start:
 +
-+- `none: no stage is left to start` after the last stage, or `none: the project is dropped`: ask and hand over as in every hub, `go-on` included. The document has a line of its own, for which `next` in `report.json` is `""`.
-+- `none` with stages left that cannot start yet: offer only `close`, say what they wait for, and write no `line`. A page's `go-on` then counts as `close`. Whichever stage starts next takes the document when it starts.
++- **`next:` names stages.** `go-on` hands over to the first of them, or to the one the developer names. Its session starts with `/vera:hub <project-slug>-s<n>-<stage-slug>`: write that as `line` in place of the document's, since that stage finds the document by it. That answer is the developer's word to open it.
++- **No other stage is `not started`**, whatever still runs, or the project is dropped: ask and hand over as in every hub, `go-on` included. Before the document is written, put `""` as `next` into `report.json`: it then has a line of its own.
++- **Stages are `not started`** and none can start yet: offer only `close`, say what they wait for, and write no `line`. A page's `go-on` then counts as `close`. Whichever stage starts next takes the document when it starts.
++- **The answer comes after the close** when the page could not be built. When another stage started meanwhile, it asked these itself: write no document, and tell the developer to say it there.
 +
  Before you set `closed: true` ([cleanup.md](cleanup.md), "Closing the hub", step 3), update the project file's "Carried forward", checking it against the amendments in `spec.md` and the answered decisions in `state.js`, `archive.js`, and `log.md`. It names every item of this stage that did not merge (parked, dropped), every criterion of its row that is not met, and the follow-ups the final report will list. When every other stage is closed or dropped, set `Status: closed` right before `closed: true`. Otherwise the final report names, before its last sentence, the stages that can start now (when none can, say what each remaining stage waits for) and: "open a new session and run this skill, or ask me to open it". Never start the next stage yourself, at any autonomy level: a new session starts with an empty context, and the developer must confirm the deploys the stage waits for before the items that need them start.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md

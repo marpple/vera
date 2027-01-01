@@ -23,10 +23,11 @@ const entry = (state, i, more = {}) => ({ n: i + 1, title: `Title ${i}`, text: `
 function lab(t, root) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-takeover-"))), at = (...names) => path.join(top, ...names);
   t.after(() => fs.rmSync(top, { recursive: true, force: true }));
-  const closed = (name, states = ["work"], more) => {
+  const closed = (name, states = ["work"], more, next) => {
     fs.mkdirSync(at(name));
+    if (next !== undefined) fs.writeFileSync(at(name, "spec.md"), "Project: app.project.md\n");
     fs.writeFileSync(at(name, "state.js"), `window.HUB_STATE = ${JSON.stringify({ title: "Night", repo: "acme/app", lang: "en" })};\n`);
-    fs.writeFileSync(at(name, "report.json"), JSON.stringify({ followUps: states.map((s, i) => entry(s, i, more)), records: {} }));
+    fs.writeFileSync(at(name, "report.json"), JSON.stringify({ followUps: states.map((s, i) => entry(s, i, more)), records: {}, next }));
     const r = spawnSync(process.execPath, [WRITER, at(name)], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     return at(name);
@@ -64,34 +65,80 @@ for (const { name, root } of copies(FEATURE)) {
     const l = lab(t, root), FOLDERS = ["app-s1-base", "app-s2-mail", "app-s3-pay", "app-s4-logs"], file = l.at("app.project.md");
     fs.writeFileSync(file, `Status: open\n\nOrder: ${order}\n\n## Stages\n\n| # | Outcome | Needs | Criteria | Folder |\n|---|---|---|---|---|\n${FOLDERS.map((f, i) => `| ${i + 1} | Part ${i + 1} | ${[1, 2].includes(i) ? "stage 1" : "nothing"} | C${i + 1} | ${f} |\n`).join("")}\n## Carried forward\n\n### 1\n- C1: met\n`);
     const state = (n, closing, closed) => (fs.writeFileSync(l.at(FOLDERS[n - 1], "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, title: "Base", repo: "acme/app", lang: "en", stage: n, stages: 4, lanes: [], workers: [], decisions: [], log: [], closing, closed })};\n`), l.at(FOLDERS[n - 1]));
-    const handed = (n, to, closed = false, then = closed ? "close" : "go-on") => { const doc = path.join(l.closed(FOLDERS[n - 1]), "handover.json"); fs.writeFileSync(doc, fs.readFileSync(doc, "utf8").replaceAll(`${FOLDERS[n - 1]}-next`, "")); return state(n, { left: 0, then, ...(then === "go-on" ? { session: "opening" } : {}), ...(to ? { line: `/vera-canary:hub ${FOLDERS[to - 1]}` } : {}) }, closed); };
-    return { ...l, file, state, handed, next: (n, ...args) => l.run(FOLDERS[n - 1], "--project", file, ...args) };
+    const handed = (n, to, closed = false, next = "2, 3") => { l.closed(FOLDERS[n - 1], ["work"], {}, next); return state(n, { left: 0, then: closed ? "close" : "go-on", ...(closed ? {} : { session: "opening" }), ...(to ? { line: `/vera-canary:hub ${FOLDERS[to - 1]}` } : {}) }, closed); };
+    const drop = n => fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("## Carried forward\n", `## Carried forward\n\n### ${n}\nDropped: not needed\n`).replace(new RegExp(`(Order: .*?)(?:${n} → | → ${n}$)`, "m"), "$1"));
+    const script_ = (name, ...args) => spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts", name), ...args], { encoding: "utf8" }).stdout;
+    return { ...l, file, state, handed, drop, script: script_, next: (n, ...args) => l.run(FOLDERS[n - 1], "--project", file, ...args) };
   };
   const got = (word, ...dirs) => dirs.map(d => `${word}: ${d}${word === "taken" ? ": at TIME by SLUG" : ""}\n${word === "found" ? "" : "id: ID\n"}${HOLDS}`).join(""), plain = ({ code, said }) => ({ code, said: said.replace(new RegExp(`at ${TIME} by app-s\\S+`, "g"), "at TIME by SLUG").replace(new RegExp(`^id: ${ID}$`, "gm"), "id: ID") });
+  // The lines under them: the stages whose document a session took, and whether the hubs that left these are closed.
+  const SETTLED = (...names) => `settled: ${names.join(", ")}\n`, READY = "ready: each hub that left one of these is closed\n", WAITS = (...names) => `waits for: ${names.join(", ")}\n`;
   const NONE = l => `none: no stage in ${l.file} handed anything over to `;
 
   test(`${name}: a stage finds the document of the stage that hands over to it, also where it is not the next one in the order`, t => {
     const l = project(t), one = l.handed(1, 3);
     assert.deepEqual(l.next(2, "--take"), { code: 0, said: `${NONE(l)}app-s2-mail\n` }, "the one that is next, and that nobody hands over to");
-    assert.deepEqual(l.next(3), { code: 0, said: got("found", one) });
-    assert.deepEqual(plain(l.next(3, "--take")), { code: 0, said: got("took", one) });
-    assert.deepEqual(plain(l.next(3, "--take")), { code: 1, said: got("taken", one) }, "the same stage again, after a compaction");
-    assert.deepEqual(l.next(2), { code: 0, said: `${NONE(l)}app-s2-mail\n` }, "what another stage took is its own");
+    assert.deepEqual(l.next(3), { code: 0, said: got("found", one) + WAITS("app-s1-base") });
+    assert.deepEqual(plain(l.next(3, "--take")), { code: 0, said: got("took", one) + SETTLED("app-s1-base") + WAITS("app-s1-base") });
+    assert.deepEqual(plain(l.next(3, "--take")), { code: 1, said: got("taken", one) + SETTLED("app-s1-base") + WAITS("app-s1-base") }, "the same stage again, after a compaction");
+    l.state(1, undefined, true);
+    assert.deepEqual(plain(l.next(3)), { code: 1, said: got("taken", one) + SETTLED("app-s1-base") + READY });
+  });
+
+  test(`${name}: a stage that starts after another one took the document is told whose decisions are settled`, t => {
+    const l = project(t, "1 → 3 → 2 → 4");
+    l.handed(1, 3), l.next(3, "--take"), l.state(1, undefined, true);
+    assert.deepEqual(l.next(2, "--take"), { code: 0, said: `${NONE(l)}app-s2-mail\n${SETTLED("app-s1-base")}` });
+    const three = l.handed(3, 2);
+    assert.deepEqual(plain(l.next(2, "--take")), { code: 0, said: got("took", three) + SETTLED("app-s1-base", "app-s3-pay") + WAITS("app-s3-pay") });
   });
 
   test(`${name}: of two documents that wait, each stage takes the one handed over to it`, t => {
     const l = project(t), one = l.handed(1, 3), four = l.handed(4, 2);
-    assert.deepEqual([plain(l.next(2, "--take")), plain(l.next(3, "--take"))], [{ code: 0, said: got("took", four) }, { code: 0, said: got("took", one) }]);
+    assert.deepEqual([plain(l.next(2, "--take")), plain(l.next(3, "--take"))], [{ code: 0, said: got("took", four) + SETTLED("app-s4-logs") + WAITS("app-s4-logs") }, { code: 0, said: got("took", one) + SETTLED("app-s1-base", "app-s4-logs") + WAITS("app-s1-base") }]);
   });
 
   test(`${name}: what a closed stage left and nobody took goes to the stage that starts next, beside what is handed over to it`, t => {
     const l = project(t), one = l.handed(1, 2, true), two = l.handed(2, 4);
-    assert.deepEqual(l.next(3), { code: 0, said: got("found", one) }, "closed with close only, whatever stage its line names");
-    assert.deepEqual(plain(l.next(4, "--take")), { code: 0, said: got("took", one, two) });
-    assert.deepEqual(l.next(3), { code: 0, said: `${NONE(l)}app-s3-pay\n` });
+    assert.deepEqual(l.next(3), { code: 0, said: got("found", one) + READY }, "closed with close only, whatever stage its line names");
+    assert.deepEqual(plain(l.next(4, "--take")), { code: 0, said: got("took", one, two) + SETTLED("app-s1-base", "app-s2-mail") + WAITS("app-s2-mail") });
+    assert.deepEqual(l.next(3), { code: 0, said: `${NONE(l)}app-s3-pay\n${SETTLED("app-s1-base", "app-s2-mail")}` });
     const old = project(t); // a hub that wrote its document after the close has no `closing`
     old.handed(1, 2, true), old.state(1, undefined, true);
-    assert.deepEqual(plain(old.next(2, "--take")), { code: 0, said: got("took", old.at("app-s1-base")) });
+    assert.deepEqual(plain(old.next(2, "--take")), { code: 0, said: got("took", old.at("app-s1-base")) + SETTLED("app-s1-base") + READY });
+  });
+
+  test(`${name}: each way a stage leaves, against each stage that may come next: its document is found once, the wait ends, and no other session is sent to ask it again`, t => {
+    for (const dropped of [false, true]) for (const close of [false, true]) for (const to of [2, 3, 0]) { // 0: no stage is left that has not started
+      const l = project(t), why = JSON.stringify({ dropped, close, to }), said = () => l.script("stagecheck.cjs", l.file, "--close", "1");
+      fs.writeFileSync(l.file, fs.readFileSync(l.file, "utf8").replaceAll("| stage 1 |", "| nothing |"));
+      fs.mkdirSync(l.at("app-s4-logs")), l.state(4, undefined, true);
+      if (!to) for (const n of [2, 3]) fs.mkdirSync(l.at(["app-s2-mail", "app-s3-pay"][n - 2])), l.state(n, undefined, n === 3); // stage 2 runs beside it
+      if (dropped) l.drop(1);
+      const one = l.handed(1, to, false, to ? "2, 3" : ""), first = said();
+      assert.match(first, to ? /; next: 2, 3/ : /; next: none while stage 2 runs/, why + first);
+      assert.equal(/: .*\bnot started\b/.test(first), to > 0, `${why}: what the close goes by`);
+      if (close) l.state(1, { left: 0, then: "close", ...(to ? { line: "/vera-canary:hub app-s2-mail" } : {}) }, true);
+      const slug = to ? ["app-s2-mail", "app-s3-pay"][to - 2] : "app-s1-base-next", over = (...more) => plain(to ? l.next(to, ...more) : l.run(slug, ...more));
+      assert.equal(over("--take").said.startsWith(got("took", one)), true, why);
+      if (to) assert.equal(/^ready: /m.test(over().said), close, `${why}: before that hub is closed`);
+      l.state(1, { left: 0, then: "go-on", session: "taken", line: `/vera-canary:hub ${slug}` }, true);
+      if (to) assert.match(over().said, /^ready: /m, `${why}: once it is closed`);
+      assert.ok(l.script("statecheck.cjs", one).startsWith("ok:"), why);
+      if (to) assert.deepEqual(l.next(5 - to, "--take"), { code: 0, said: `${NONE(l)}${["app-s2-mail", "app-s3-pay"][3 - to]}\n${SETTLED("app-s1-base")}` }, `${why}: the other one`);
+    }
+    const l = project(t); // one that still runs hands nothing over
+    fs.mkdirSync(l.at("app-s1-base")), l.state(1, undefined, false);
+    assert.deepEqual(l.next(2, "--take"), { code: 0, said: `${NONE(l)}app-s2-mail\n` });
+  });
+
+  test(`${name}: a document left to a stage that was dropped later gets a line of its own, and a session takes it by that`, t => {
+    const l = project(t), one = l.handed(1, 0, true, "none: 2 waits for 1"), report = path.join(one, "report.json");
+    assert.deepEqual(l.run("app", "--project", l.file), { code: 0, said: got("found", one) + READY }, "the project's own slug only looks");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(one, "handover.json"), "utf8")).begin.slug, "");
+    fs.writeFileSync(report, JSON.stringify({ ...JSON.parse(fs.readFileSync(report, "utf8")), next: "" }));
+    assert.match(l.script("handover.cjs", one), /^ok: /);
+    assert.equal(plain(l.run("app-s1-base-next", "--take")).said, got("took", one));
   });
 
   test(`${name}: a stage that nobody handed anything over to is told so, and what cannot be read is said beside what it took`, t => {
@@ -103,14 +150,21 @@ for (const { name, root } of copies(FEATURE)) {
     fs.writeFileSync(path.join(two, "handover.json"), "{"), fs.writeFileSync(l.at("app-s1-base", "state.js"), "window.HUB_STATE = {");
     const r = plain(l.next(4, "--take"));
     assert.deepEqual([r.code, r.said.startsWith(got("took", three)), ...[path.join(two, "handover.json"), l.at("app-s1-base", "state.js")].map(f => r.said.includes(`\ncannot read: ${f}: `))], [2, true, true, true], r.said);
-    const odd = project(t), into = text => fs.writeFileSync(odd.file, fs.readFileSync(odd.file, "utf8").replace("| 3 |", `| 5 | Odd | nothing | C5 | ${text} |\n| 3 |`)); // a cell that is no folder name leads nowhere else
-    fs.mkdirSync(odd.at("old")), odd.closed("old/app-s9-else"), fs.cpSync(odd.at("old/app-s9-else"), odd.top, { recursive: true });
-    for (const dir of [odd.top, odd.at("old/app-s9-else")]) fs.writeFileSync(path.join(dir, "state.js"), "window.HUB_STATE = { closed: true };\n");
-    into("old/app-s9-else"), into(""), into("old/../old/app-s9-else");
-    assert.deepEqual(odd.next(2, "--take"), { code: 0, said: `${NONE(odd)}app-s2-mail\n` });
+    fs.writeFileSync(path.join(three, "state.js"), "");
+    assert.match(l.next(4).said, new RegExp(`^taken: ${three}: [^]*\ncannot read: ${path.join(three, "state.js")}: [^]*\nwaits for: app-s3-pay\n$`), "a hub whose state cannot be read is not known to be closed");
     fs.writeFileSync(l.file, "no table\n");
     assert.match(l.next(4).said, new RegExp(`^cannot read: ${l.file}: it holds no table\n$`));
     for (const bad of [[], [""], ["--take"], [l.file, "more"], [l.file, "--take", "more"]]) { const b = l.run("app-s2-mail", "--project", ...bad); assert.deepEqual([b.code, b.said.startsWith("usage: ")], [2, true], bad.join()); }
+  });
+
+  test(`${name}: a row that names no hub folder, or no number, is said, and leads nowhere else`, t => {
+    const odd = project(t), into = row => fs.writeFileSync(odd.file, fs.readFileSync(odd.file, "utf8").replace("| 3 |", `${row}\n| 3 |`));
+    fs.mkdirSync(odd.at("old")), odd.closed("old/app-s9-else"), fs.cpSync(odd.at("old/app-s9-else"), odd.top, { recursive: true });
+    for (const dir of [odd.top, odd.at("old/app-s9-else")]) fs.writeFileSync(path.join(dir, "state.js"), "window.HUB_STATE = { closed: true };\n");
+    for (const cell of ["old/app-s9-else", "", ".."]) into(`| 5 | Odd | nothing | C5 | ${cell} |`);
+    into("| soon | Odd | nothing | C6 | app-s6-odd |");
+    const no = why => `cannot read: ${odd.file}: ${why}\n`;
+    assert.deepEqual(odd.next(2, "--take"), { code: 2, said: no("the row of app-s6-odd has no stage number") + no("the row of stage 5 names no hub folder").repeat(3) });
   });
 
   test(`${name}: two that name one slug are both named, and none is taken`, t => {
@@ -200,7 +254,7 @@ for (const { name, root } of copies(FEATURE)) {
   });
 
   test(`${name}: a stage and the one it hands over to, by the scripts alone: the first is not closed before the other holds its document, and the other can start only then`, t => {
-    const l = project(t, "4 → 1 → 2 → 3"), one = l.handed(1, 3), run = (script, ...args) => spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts", script), ...args], { encoding: "utf8" }).stdout, CLOSING = { left: 0, then: "go-on", line: "/vera-canary:hub app-s3-pay" };
+    const l = project(t, "4 → 1 → 2 → 3"), one = l.handed(1, 3), run = l.script, CLOSING = { left: 0, then: "go-on", line: "/vera-canary:hub app-s3-pay" };
     l.handed(4, 1, true), l.next(1, "--take");
     const state = (session, closed, more) => { l.state(1, { ...CLOSING, session, ...more }, closed); return [run("statecheck.cjs", one).split(":")[0], (/next: .*/.exec(run("stagecheck.cjs", l.file)) || [""])[0]]; };
     assert.match(run("stagecheck.cjs", l.file, "--close", "1"), /next: 2, 3, once/, "what the first may offer");
@@ -212,7 +266,11 @@ for (const { name, root } of copies(FEATURE)) {
   test(`${name}: a stage takes what the stages of its project handed over to it, waits until that hub is closed, and asks only what is open`, () => {
     const start = text(root, "references/staging.md").split("\n## Starting a stage\n")[1].split("\n## ")[0], lines = start.split("\n"), at = lines.findIndex(l => l.startsWith("**What was handed over to it.**")), said = lines.slice(at, lines.findIndex((l, i) => i > at && l === "" && !lines[i + 1].startsWith("- "))).join("\n");
     assert.ok(at > 0 && at < lines.findIndex(l => l.startsWith("Before you build a stage's folder, run")), "before the stage is held against \"can start\"");
-    for (const w of [/before you hold this stage against that/i, /takeover\.cjs <root>\/_hub(-canary)?\/ <this stage's folder name> --project <project file> --take`/, /not by `Order:`/, /hands over to this stage.*closed stage left and nobody took/, /more than one.*one after the other/, /`for i in \$\(seq 20\); do node <this skill's folder>\/scripts\/stagecheck\.cjs <project file> \| grep -q ' <n> closed' && break; sleep 5; done`/, /sleep 5; done`, .*up to three times.*not closed after that.*start nothing/, /[Ss]teps 3 and 6 there do not decide whether this stage is built/, /in place of the follow-ups of that stage's `report\.md`/, /only what was put off or not answered goes under open questions/, /did not merge is asked about as step 1 says/, /`none:`.*step 1 reads the `report\.md` it names/]) assert.match(said, w);
+    for (const w of [/before you hold this stage against that/i, /takeover\.cjs <root>\/_hub(-canary)?\/ <this stage's folder name> --project <project file> --take`/, /not by `Order:`/, /hands over to this stage.*closed stage left and nobody took/, /more than one.*one after the other/, /`for i in \$\(seq 20\); do node <this skill's folder>\/scripts\/takeover\.cjs <root>\/_hub(-canary)?\/ <this stage's folder name> --project <project file> \| grep '\^ready:' && break; sleep 5; done`.*up to three times.*also of one that was dropped.*start nothing/, /[Ss]teps 3 and 6 there do not decide whether this stage is built/,
+      /^- `settled:` .*you or another one.*not asked again.*Step 1 below leaves out the follow-ups of each.*`report\.md` and under "Carried forward"/m, /only what was put off or not answered goes under open questions/, /did not merge is asked about as step 1 says/, /^- `none:`.*step 1 reads the `report\.md` it names, but for a stage that `settled:` names/m, /^- \*\*Right before you build the folder\*\*, run it once more.*still runs beside this one.*closed before it had its answer/m]) assert.match(said, w);
+    assert.match(lines.find(l => l.startsWith("1. When the stage's folder already holds")), /`report\.md` when it exists \(a hub of an older version wrote none\), but never the follow-ups of a stage that `settled:` names above/);
+    const end = text(root, "references/staging.md").split("\n## Closing a stage\n")[1].split("\n").find(l => l.startsWith("**A document that no stage will take.**")) || "";
+    for (const w of [/a drop or another change of the table leaves no stage that is `not started`, or the project is dropped/, /takeover\.cjs <root>\/_hub(-canary)?\/ <project-slug> --project <project file>`/, /each `found:`/, /`""` as `next` into the `report\.json` of that folder/, /`handover\.cjs <that folder>`/, /the line to type/, /dropped stage took a document itself.*under its subheading in "Carried forward"/]) assert.match(end, w);
     assert.match(steps(root), /^\| `none:` \| .*stage of a project.*"Starting a stage", which looks at the other stages of its project/m);
   });
 

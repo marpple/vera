@@ -13,6 +13,9 @@
 //   taken: <folder>: at <time> by <slug>    a session took it before
 //   id: <8 hexadecimal characters>, or none    after took and taken: random, so it marks an issue of this hand-over and says nothing of the machine
 //   holds: <n> to do, <n> put off, <n> not answered, <n> done      last, after each of these three. What was decided against is not counted
+//   settled: <folder name>, ...            with --project: a session took the document of each of these stages, this one or another: what was decided there is not asked again
+//   waits for: <folder name>, ...          with --project, last: the hubs of the documents named above that are not closed, or
+//   ready: <what>                           when each of them is, a dropped stage's too
 //   none: <what>                            no document names the slug, or no stage left one for it
 //   several: <n> <what>: <folder>, ...      more than one names it, and none is taken
 //   cannot read: <file>: <why>              no document that can be read names it, so this one may. With --project also a state.js, and beside what was taken
@@ -75,19 +78,26 @@ function ofProject(root, slug, project, wants) {
   let table;
   try { table = sheet(fs.readFileSync(project, "utf8")); } catch (e) { table = { why: e.code || e.message }; }
   if (table.why) { say(`cannot read: ${project}: ${table.why}`); return 2; }
-  const mine = [], unread = [];
-  for (const dir of new Set(table.rows.map(r => r.folder).filter(f => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f) && f !== slug).map(f => path.join(root, f)))) {
-    const doc = documentOf(dir), mark = doc && takenBy(dir);
+  const rows = table.rows.map(r => ({ n: r.n, name: /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(r.folder) ? r.folder : "" })), at = (name, file) => path.join(root, name, file);
+  const names = [...new Set(rows.map(r => r.name))].filter(name => name && name !== slug), mine = [], open = [];
+  const unread = [...table.unnumbered.map(name => [project, `the row of ${name} has no stage number`]), ...rows.filter(r => !r.name).map(r => [project, `the row of stage ${r.n} names no hub folder`])];
+  for (const name of names) {
+    const doc = documentOf(path.join(root, name)), mark = doc && takenBy(path.join(root, name));
     if (!doc || mark && mark.by !== MUTE && mark.slug !== slug) continue;
-    try {
-      const { closing, closed } = mark ? { closed: true } : run(fs.readFileSync(path.join(dir, "state.js"), "utf8")).HUB_STATE;
-      if (closed !== true && !(isObj(closing) && typeof closing.line === "string" && closing.line.trim().split(/\s+/).at(-1) === slug)) continue;
-      if (doc.why) unread.push([path.join(dir, "handover.json"), doc.why]); else mine.push(doc);
-    } catch (e) { unread.push([path.join(dir, "state.js"), e.code || e.message]); }
+    let state = null;
+    try { state = run(fs.readFileSync(at(name, "state.js"), "utf8")).HUB_STATE; if (!isObj(state)) throw new Error("it sets no HUB_STATE"); }
+    catch (e) { state = null; unread.push([at(name, "state.js"), e.code || e.message]); }
+    const { closing, closed } = state || {}, left = closed === true || isObj(closing) && typeof closing.line === "string" && closing.line.trim().split(/\s+/).at(-1) === slug;
+    if (!mark && !left) continue;
+    if (doc.why) { unread.push([at(name, "handover.json"), doc.why]); continue; }
+    mine.push(doc);
+    if (closed !== true) open.push(name);
   }
-  const codes = mine.map(d => one(d, slug, wants));
+  const codes = mine.map(d => one(d, slug, wants)), settled = names.filter(name => takenBy(path.join(root, name)));
   for (const [file, why] of unread) say(`cannot read: ${file}: ${why}`);
   if (!out.length) say(`none: no stage in ${project} handed anything over to ${slug}`);
+  if (settled.length) say(`settled: ${settled.join(", ")}`);
+  if (mine.length) say(open.length ? `waits for: ${open.join(", ")}` : "ready: each hub that left one of these is closed");
   return Math.max(0, ...codes, unread.length ? 2 : 0);
 }
 

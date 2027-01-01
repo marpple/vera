@@ -60,7 +60,7 @@ for (const { name, root } of copies(NAME)) {
     const over = bullet("The hand-over.");
     has(over, "`--feedback`", "`node <skill folder>/scripts/handover.cjs <hub>`", "An answer they change before a session took it", "Never run it again once `<hub>/handover.taken` is there", "goes into the report", "the new session holds the document", "say it there", 'With `then: "close"`', "step 3", "in one sentence where `<hub>/handover.md` is and the line to type", 'With `then: "go-on"`', '`session: "opening"`', "in one edit before the launch", "open the session once", '"Launching the session"', "`for i in $(seq 20); do [ -e <hub>/handover.taken ] && break; sleep 5; done; ls <hub>`", "three times", '`session: "taken"`', "step 3");
     const not = bullet("It did not take it.");
-    has(not, "the hub stays open", '"Launching the session"', '`session: "failed"`', "`why`", "in one sentence what went wrong and the line to type", "`high` too", "try again or to close only", "a row in `needs`", "no entry in `decisions`", "only in the chat", "**Try again:**", "look for `<hub>/handover.taken` first", "open no second one", "**Close only:**", '`then: "close"`', "takes it later still counts", "`session: \"taken\"` without `why`", "step 3");
+    has(not, "the hub stays open", '"Launching the session"', '`session: "failed"`', "`why`", "in one sentence what went wrong and the line to type", "`high` too", "try again or to close only", "a row in `needs`", "no entry in `decisions`", "only in the chat", "**Try again:**", "look for `<hub>/handover.taken` first", "open no second one", "**Close only:**", '`then: "close"`', "takes it later still counts", "with `then: \"go-on\"`", "`session: \"taken\"` without `why`", "with `\"close\"` change nothing in `closing`", "step 3");
   });
 
   test(`${name}: a cut between any two of these steps opens no second session and writes no second document`, () => {
@@ -87,10 +87,12 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: a stage asks at its close, hands over to a stage that can start, as every hub does after the last one, and only closes while none of those left can`, () => {
     const stage = text("references/staging.md").split("\n## Closing a stage\n")[1].split("\n## ")[0], on = stage.split("\n").find(l => l.startsWith("**Going on with the next stage.**")) || "";
     has(stage, "as every hub does", "while `closing` still waits", "**Going on with the next stage.**");
-    has(on, "`stagecheck.cjs <project file> --close <n>`", "before the question", "the first stage its `next:` part names", "`/vera-canary:hub <project-slug>-s<n>-<stage-slug>`", "as `line`", "is the developer's word to open it");
-    const case_ = lead => stage.split("\n").find(l => l.startsWith(`- ${lead}`)) || "";
-    has(case_("`none: no stage is left to start`"), "the last stage", "as in every hub", "`go-on` included", "a line of its own");
-    has(case_("`none` with stages left"), "offer only `close`", "what they wait for", "no `line`", "counts as `close`", "takes the document when it starts");
+    has(on, "`stagecheck.cjs <project file> --close <n>`", "before the question", "again when the session it opened did not take the document");
+    const case_ = lead => stage.split("\n").find(l => l.startsWith(`- **${lead}`)) || "";
+    has(case_("`next:` names stages."), "`go-on` hands over to the first of them", "the developer names", "`/vera-canary:hub <project-slug>-s<n>-<stage-slug>`", "as `line`", "is the developer's word to open it");
+    has(case_("No other stage is `not started`"), "whatever still runs", "the project is dropped", "as in every hub", "`go-on` included", '`""` as `next` into `report.json`', "it then has a line of its own");
+    has(case_("Stages are `not started`"), "none can start yet", "offer only `close`", "what they wait for", "no `line`", "counts as `close`", "takes the document when it starts");
+    has(case_("The answer comes after the close"), "the page could not be built", "another stage started meanwhile", "asked these itself", "write no document", "say it there");
     assert.doesNotMatch(on, /only `close`/, "no rule for every close of a stage");
   });
 

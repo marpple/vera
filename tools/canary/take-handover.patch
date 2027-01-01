@@ -46,10 +46,10 @@ index 4acc1d2..6af8e6f 100644
  Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 diff --git a/skills/hub/scripts/takeover.cjs b/skills/hub/scripts/takeover.cjs
 new file mode 100644
-index 0000000..aa59bed
+index 0000000..0bfa984
 --- /dev/null
 +++ b/skills/hub/scripts/takeover.cjs
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,125 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Finds the document a closing hub handed over for a new session, and takes it for that session (handover.md, "Taking over from a closed hub").
@@ -65,6 +65,9 @@ index 0000000..aa59bed
 +//   taken: <folder>: at <time> by <slug>    a session took it before
 +//   id: <8 hexadecimal characters>, or none    after took and taken: random, so it marks an issue of this hand-over and says nothing of the machine
 +//   holds: <n> to do, <n> put off, <n> not answered, <n> done      last, after each of these three. What was decided against is not counted
++//   settled: <folder name>, ...            with --project: a session took the document of each of these stages, this one or another: what was decided there is not asked again
++//   waits for: <folder name>, ...          with --project, last: the hubs of the documents named above that are not closed, or
++//   ready: <what>                           when each of them is, a dropped stage's too
 +//   none: <what>                            no document names the slug, or no stage left one for it
 +//   several: <n> <what>: <folder>, ...      more than one names it, and none is taken
 +//   cannot read: <file>: <why>              no document that can be read names it, so this one may. With --project also a state.js, and beside what was taken
@@ -127,19 +130,26 @@ index 0000000..aa59bed
 +  let table;
 +  try { table = sheet(fs.readFileSync(project, "utf8")); } catch (e) { table = { why: e.code || e.message }; }
 +  if (table.why) { say(`cannot read: ${project}: ${table.why}`); return 2; }
-+  const mine = [], unread = [];
-+  for (const dir of new Set(table.rows.map(r => r.folder).filter(f => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f) && f !== slug).map(f => path.join(root, f)))) {
-+    const doc = documentOf(dir), mark = doc && takenBy(dir);
++  const rows = table.rows.map(r => ({ n: r.n, name: /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(r.folder) ? r.folder : "" })), at = (name, file) => path.join(root, name, file);
++  const names = [...new Set(rows.map(r => r.name))].filter(name => name && name !== slug), mine = [], open = [];
++  const unread = [...table.unnumbered.map(name => [project, `the row of ${name} has no stage number`]), ...rows.filter(r => !r.name).map(r => [project, `the row of stage ${r.n} names no hub folder`])];
++  for (const name of names) {
++    const doc = documentOf(path.join(root, name)), mark = doc && takenBy(path.join(root, name));
 +    if (!doc || mark && mark.by !== MUTE && mark.slug !== slug) continue;
-+    try {
-+      const { closing, closed } = mark ? { closed: true } : run(fs.readFileSync(path.join(dir, "state.js"), "utf8")).HUB_STATE;
-+      if (closed !== true && !(isObj(closing) && typeof closing.line === "string" && closing.line.trim().split(/\s+/).at(-1) === slug)) continue;
-+      if (doc.why) unread.push([path.join(dir, "handover.json"), doc.why]); else mine.push(doc);
-+    } catch (e) { unread.push([path.join(dir, "state.js"), e.code || e.message]); }
++    let state = null;
++    try { state = run(fs.readFileSync(at(name, "state.js"), "utf8")).HUB_STATE; if (!isObj(state)) throw new Error("it sets no HUB_STATE"); }
++    catch (e) { state = null; unread.push([at(name, "state.js"), e.code || e.message]); }
++    const { closing, closed } = state || {}, left = closed === true || isObj(closing) && typeof closing.line === "string" && closing.line.trim().split(/\s+/).at(-1) === slug;
++    if (!mark && !left) continue;
++    if (doc.why) { unread.push([at(name, "handover.json"), doc.why]); continue; }
++    mine.push(doc);
++    if (closed !== true) open.push(name);
 +  }
-+  const codes = mine.map(d => one(d, slug, wants));
++  const codes = mine.map(d => one(d, slug, wants)), settled = names.filter(name => takenBy(path.join(root, name)));
 +  for (const [file, why] of unread) say(`cannot read: ${file}: ${why}`);
 +  if (!out.length) say(`none: no stage in ${project} handed anything over to ${slug}`);
++  if (settled.length) say(`settled: ${settled.join(", ")}`);
++  if (mine.length) say(open.length ? `waits for: ${open.join(", ")}` : "ready: each hub that left one of these is closed");
 +  return Math.max(0, ...codes, unread.length ? 2 : 0);
 +}
 +
@@ -166,14 +176,25 @@ index 0000000..aa59bed
 +  console.log(out.join("\n"));
 +}
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index e4dd384..f846d83 100644
+index e4dd384..a111730 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
-@@ -97,2 +97,7 @@ A stage can start when every stage it needs is closed and its hub folder does no
+@@ -97,2 +97,9 @@ A stage can start when every stage it needs is closed and its hub folder does no
  
 +**What was handed over to it.** Before you hold this stage against that, take what other stages of the project left for it: `node <this skill's folder>/scripts/takeover.cjs <root>/_hub/ <this stage's folder name> --project <project file> --take`. It goes by what is in their folders and not by `Order:`: it takes the document of the hub that hands over to this stage, and each one that a closed stage left and nobody took. It can take more than one: act on the first word of each, one after the other, as [handover.md](handover.md), "Taking over from a closed hub", says, but for this:
-+- `took:`: a hub that is still open closes once it sees that you took its document. Wait for that before anything else: `for i in $(seq 20); do node <this skill's folder>/scripts/stagecheck.cjs <project file> | grep -q ' <n> closed' && break; sleep 5; done`, with the number of the stage that left the document as `<n>`, up to three times. When it is not closed after that, say so, name what that hub shows, and start nothing.
-+- The document stands in place of the follow-ups of that stage's `report.md` in step 1 below: what leads to work is a confirmed line of this stage, and only what was put off or not answered goes under open questions. An item that did not merge is asked about as step 1 says. The steps 3 and 6 there do not decide whether this stage is built: it is a hub by decision.
-+- `none:`: no stage left one for this stage, and step 1 reads the `report.md` it names.
++- `took:`: a hub that is still open closes once it sees that you took its document. Wait for that before anything else: `for i in $(seq 20); do node <this skill's folder>/scripts/takeover.cjs <root>/_hub/ <this stage's folder name> --project <project file> | grep '^ready:' && break; sleep 5; done`, up to three times. `ready:` says that each hub whose document you took is closed, also of one that was dropped. When it does not come, say so, name what the hub shows that the line `waits for:` names, and start nothing.
++- `settled:` names each stage whose document a session took, you or another one. What the developer decided there is not asked again, and what was left open there is asked by the session that took it. Step 1 below leaves out the follow-ups of each, in its `report.md` and under "Carried forward".
++- Of a document you took, what leads to work is a confirmed line of this stage, and only what was put off or not answered goes under open questions. An item that did not merge is asked about as step 1 says. The steps 3 and 6 there do not decide whether this stage is built: it is a hub by decision.
++- `none:`: no stage left one for this stage, and step 1 reads the `report.md` it names, but for a stage that `settled:` names.
++- **Right before you build the folder**, run it once more: a stage that still runs beside this one, or one that closed before it had its answer, can have left a document meanwhile.
 +
  Before you build a stage's folder, run `node <this skill's folder>/scripts/stagecheck.cjs <project file>`, and start only a stage that its `next:` part names: on a `problem:`, fix the project file first, and never start from a refused one.
+@@ -103,3 +110,3 @@ Do not apply the bullets of "Is a hub worth it here?" ([SKILL.md](../SKILL.md)):
+ 
+-1. When the stage's folder already holds a `spec.md`, do not write it again: it holds answers the project file lacks. Go on by [handover.md](handover.md), "A handover that was cut short", instead. Otherwise write its `spec.md` from the project file's lines for this stage, the previous stages' entries under "Carried forward", and the follow-ups in the latest closed stage's `report.md` when it exists (a hub of an older version wrote none). Put those follow-ups, and every item of that stage that did not merge, under open questions, for the developer to decide whether this stage takes them. Lines that carry no stage (goal G, who W, decided policies P, not in this feature N, constraints K) are copied whole; flows F, completion criteria C, test scenarios T, and open questions Q go by the stage's row. Notes for the plan H go by the stage's row too, and are copied whole when they name no stage; standing choices S are copied for stage 1 only: the developer gave those with the stages, and step 4 asks about them again for a later stage. The first line is `Project: <project-slug>.project.md · stage <n> of <total>`: the file's name only, so a documentation PR never holds a path on this computer.
++1. When the stage's folder already holds a `spec.md`, do not write it again: it holds answers the project file lacks. Go on by [handover.md](handover.md), "A handover that was cut short", instead. Otherwise write its `spec.md` from the project file's lines for this stage, the previous stages' entries under "Carried forward", and the follow-ups in the latest closed stage's `report.md` when it exists (a hub of an older version wrote none), but never the follow-ups of a stage that `settled:` names above. Put those follow-ups, and every item of that stage that did not merge, under open questions, for the developer to decide whether this stage takes them. Lines that carry no stage (goal G, who W, decided policies P, not in this feature N, constraints K) are copied whole; flows F, completion criteria C, test scenarios T, and open questions Q go by the stage's row. Notes for the plan H go by the stage's row too, and are copied whole when they name no stage; standing choices S are copied for stage 1 only: the developer gave those with the stages, and step 4 asks about them again for a later stage. The first line is `Project: <project-slug>.project.md · stage <n> of <total>`: the file's name only, so a documentation PR never holds a path on this computer.
+    Hold what step 1 put under open questions against this stage's row by "Stage review" before you plan.
+@@ -283 +290,3 @@ When the developer drops a stage, first write "Dropped: <reason>" under its subh
+ Dropping a stage also takes its number out of `Order:`, in the edit that writes "Dropped:".
++
++**A document that no stage will take.** When a drop or another change of the table leaves no stage that is `not started`, or the project is dropped, look for what closed stages left: `node <this skill's folder>/scripts/takeover.cjs <root>/_hub/ <project-slug> --project <project file>`. For each `found:`, write `""` as `next` into the `report.json` of that folder, run `handover.cjs <that folder>`, and give the developer the line to type that its `handover.md` names then. When the dropped stage took a document itself, write what it did not do of it, with what the developer decided, under its subheading in "Carried forward".
