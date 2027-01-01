@@ -1070,7 +1070,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: an approval refused on the ticke
   let status = 409;
   const p = await draw(path.relative(ROOT, path.join(HUB, "templates", "dashboard.html")), { ...at(), fetch: url => ({ ok: true, status: /\/answer$/.test(url) ? status : 202, json: async () => ({ why: "changed" }) }) }), list = {};
   const rows = () => (p.html().match(/<ol class="todo">([\s\S]*?)<\/ol>/) || ["", ""])[1].split("</li>").filter(Boolean), row = () => rows().find(x => x.includes("<b>N1</b>")) || "";
-  p.app.querySelectorAll = q => q === "ol.todo > li" ? list[p.html()] ??= rows().map(() => ({ dataset: {}, style: {}, classList: { add() {} }, closest: () => null, querySelector: () => null, getBoundingClientRect: () => ({ left: 0, top: 0 }) })) : [];
+  p.app.querySelectorAll = q => q === "ol.todo > li" ? list[p.html()] ??= rows().map(() => ({ dataset: {}, style: {}, classList: { add() {} }, closest: () => null, querySelector: () => null, getBoundingClientRect: () => ({ left: 0, top: 0 }) })) : []; p.run("render()"); // a reading that changes nothing draws nothing
   const sees = async o => { p.set(at(o)); await p.tick(); return { names: p.app.querySelectorAll("ol.todo > li").map(e => e.dataset.row), lost: row().startsWith('<li class="lost">'), button: row().includes(T.button), count: p.html().match(/id="requests"[^]*?<b>(\d+)<\/b><\/h2>/)[1] }; };
   const sends = async () => { const ans = row().match(/<form class="say" data-ans="(\d+)"/)[1]; p.run("movedAt = 0");
     p.press({ "button[data-ans][data-opt]": { dataset: { ans, opt: "0" }, closest: () => null } });

@@ -472,7 +472,7 @@ both("the hub asks product decisions one way, as the last message of the turn", 
 async function drawPage(state, live, press = [], again = false, page = {}) {
   const clicks = [], ticks = [], panels = {}, app = { draws: 0, html: "", get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; this.draws++; }, querySelector: () => null, querySelectorAll: () => [] };
   const on = {}, bar = page.scroll;
-  const ctx = { console, queueMicrotask, setInterval: fn => ticks.push(fn), addEventListener: (type, fn) => { on[type] = fn; }, matchMedia: () => ({ matches: true }), fetch: page.fetch };
+  const ctx = { console, queueMicrotask, setInterval: fn => ticks.push(fn), addEventListener: (type, fn) => { const was = on[type]; on[type] = e => { if (was) was(e); fn(e); }; }, matchMedia: () => ({ matches: true }), fetch: page.fetch };
   if (bar) app.querySelector = sel => sel === ".top" ? { getBoundingClientRect: () => ({ bottom: bar.bottom }) } : sel === ".mini" ? { classList: { toggle: (_, v) => { bar.on = v; } } } : null;
   ctx.window = ctx;
   ctx.document = { title: "", documentElement: { style: {} }, querySelector: () => null, createElement: () => ({ remove() {} }), addEventListener: (type, fn) => { if (type === "click") clicks.push(fn); },
@@ -799,7 +799,7 @@ both("the reached checkpoint of a card on the dashboard pings while the item mov
   assert.match(railOf(await drawCase(["merged", { status: "merged", phases: 7 }, works], "en")), /^(<i class="on"><\/i>){7}<i class="on fin"><svg [^>]*><path d="[^"]+"\/><\/svg><\/i>$/);
   const page = hub("templates/dashboard.html"), less = page.match(/@media \(prefers-reduced-motion: reduce\) \{ ([^{]*)\{ animation: none !important; \}/)[1].split(",").map(x => x.trim());
   // The checkpoint alone pings: a worker's dot is a sign now, and its motion is the sign's own.
-  assert.match(page, /\n\.rail i:is\(\.run, \.wait\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) infinite;/);
+  assert.match(page, /\n\.rail i:is\(\.run, \.wait\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) var\(--ever\);/);
   assert.match(page, /\n\.rail i\.wait::after \{ animation-duration: 3\.2s; \}/);
   assert.ok(less.includes(".rail i::after"), "the checkpoint stands still for who asked for less motion");
   assert.doesNotMatch(page, /\.wn-dot[^{,]*::after/, "and the dot has no ring of its own");

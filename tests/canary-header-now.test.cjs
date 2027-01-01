@@ -107,7 +107,7 @@ test("the line is as high as the one it stands in for, shortens before it wraps,
   assert.match(still, /\.hnow \.w \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(still, /@media \(max-width: 460px\) \{ \.hnow \.end, \.hnow \.w:not\(\.on\) \{ display: none; \} \}/);
   assert.doesNotMatch(still, /\.hnow[^{}]*\{[^}]*animation/);
-  assert.match(motion.split("\n}")[0], /\n  \.hnow \.dot:not\(\.rest\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) infinite; \}/);
+  assert.match(motion.split("\n}")[0], /\n  \.hnow \.dot:not\(\.rest\)::after \{[^}]*animation: wn-ping 1\.6s var\(--ease\) var\(--ever\); \}/);
 });
 
 test("Stable's header draws the same line", async () => {

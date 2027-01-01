@@ -208,7 +208,7 @@ test("the card holds a list for each kind of item there is, one showing, and the
   const el = (list, on) => { const c = new Set(on ? ["on"] : []); return { dataset: { list, board: list }, pressed: "", classList: { contains: k => c.has(k), add: k => c.add(k), remove: (...k) => k.forEach(x => c.delete(x)), toggle: (k, v) => v ? c.add(k) : c.delete(k) }, setAttribute(k, v) { this.pressed = v; }, has: k => c.has(k) }; };
   const turn = (ps, { hover = false, calm = false } = {}) => {
     const later = [], card = { matches: () => hover }, w = { parentNode: card, querySelectorAll: () => ps.now }, bars = ps.now.map(p => el(p.dataset.list));
-    const ctx = { S: {}, READ_OUT_MS: 200, selected: () => null, document: { visibilityState: "visible" }, matchMedia: () => ({ matches: calm }), setTimeout: fn => later.push(fn),
+    const ctx = { S: {}, READ_OUT_MS: 200, resting: false, selected: () => null, document: { visibilityState: "visible" }, matchMedia: () => ({ matches: calm }), setTimeout: fn => later.push(fn),
       app: { querySelector: () => w, querySelectorAll: q => q === ".rn-p" ? ps.now : bars } };
     vm.runInNewContext(css.match(/let boardAt = "";\n[\s\S]*?\nfunction boardTurn\(\) \{[\s\S]*?\n\}\n/)[0] + "\nboardTurn();", ctx);
     return { later, bars, state: () => ps.now.map(p => [p.dataset.list, ["on", "out", "in"].filter(k => p.has(k)).join(" ")]) };

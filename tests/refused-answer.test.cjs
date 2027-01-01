@@ -373,7 +373,7 @@ each("the row of an answer keeps its own place beside another to-do of the same 
   for (const [was, ids, is, live] of [[walk(1), ["N1"], next, {}], [walk(1), ["N1"], { lanes: lanes(item("N1", "active", 3)) }, prompt], [needs, ["01", "02"], {}, {}]]) {
     const a = await page(was, READY); a.reply = () => no("gone");
     for (const id of ids) { a.type(id, WORDS); await a.send(id); }
-    await a.read(is, live); stand(a.p, moves);
+    await a.read(is, live); stand(a.p, moves); a.p.run("render()");
     const lost = [...a.p.html().matchAll(/<li class="lost">[^]*?<div class="how">([^<]*)</g)].map(m => m[1]);
     assert.deepEqual(lost, ids.map(() => T.how));
     assert.equal(a.p.html().split(/<li class="(?:tn-|lost)/).length - 1, 2, "two rows of one name");
