@@ -16,7 +16,7 @@
 //                names; else failed:
 //   --started <version> <since>  waits VERA_UPDATE_STARTED_MS (100 s) for a session that runs this script after that moment: started: when it is on
 //                that version, failed: when it runs the old one, no sign: when none came
-// update.json beside that copy is the record, one for each install and repository: { version, root, cwd, codex, bare, run, installedAt, opened, by,
+// update.json beside that copy is the record, one for each install and repository: { version, root, cwd, codex, bare, hand, installedAt, opened, by,
 // seen }. `opened` is when `installed:` was said last and `by` the client it was said to; `seen` is when a new session last ran the script, on the
 // new version or a later one (`new`) and on the old one (`old`).
 // Exit 0; 1 with failed: and no sign:; 2 with the usage.
@@ -39,13 +39,13 @@ function checkouts(cwd) {
 // The folder that holds an install's versions has the same name before and after the update.
 const DIR = COPIED ? __dirname : path.join(caches, "vera-update", createHash("sha256").update(`${path.dirname(ROOT)}\n${checkouts(process.cwd())[0]}`).digest("hex").slice(0, 16));
 const RECORD = path.join(DIR, "update.json");
-const read = () => { try { const r = JSON.parse(fs.readFileSync(RECORD, "utf8")); return parse(r.version) && r.root && r.cwd && r.run ? r : null; } catch { return null; } };
+const read = () => { try { const r = JSON.parse(fs.readFileSync(RECORD, "utf8")); return parse(r.version) && r.root && r.cwd && r.hand ? r : null; } catch { return null; } };
 // In place whole: a check that waits reads it meanwhile.
 const write = record => { const t = `${RECORD}.${process.pid}`; fs.writeFileSync(t, JSON.stringify(record)); fs.renameSync(t, RECORD); };
 const say = (code, ...lines) => { console.log(lines.join("\n")); process.exitCode = code; };
 const quote = p => `'${p.replaceAll("'", "'\\''")}'`, check = flag => `then: node ${quote(path.join(DIR, "updatefirst.cjs"))} ${flag}`;
 const list = dir => { try { return fs.readdirSync(dir); } catch { return []; } };
-const failed = (why, run) => say(1, `failed: ${why}`, `by hand: ${run}`);
+const failed = (why, hand) => say(1, `failed: ${why}`, `by hand: ${hand}`);
 
 // The client this session runs in, { at, id }: when its process began, in whole seconds. null when nothing says it: ps gives no answer, no process
 // above this one is a client's, or it is a Codex server, which began before the sessions it serves.
@@ -61,8 +61,8 @@ function client() {
   return null;
 }
 
-// The installs that a session in this folder loads, [{ scope, dir, version }]: `dir` is the folder its update runs in when that is another one, and no
-// version says that its skill cannot be read. Both clients keep a version at <home>/plugins/cache/<marketplace>/<plugin>/<version>: Codex loads the
+// The installs that a session in this folder loads, [{ scope, dir, version }]: `dir` is the folder a project installed it for, and no version says that its
+// skill cannot be read. Both clients keep a version at <home>/plugins/cache/<marketplace>/<plugin>/<version>: Codex loads the
 // newest there, Claude Code what its record names for a scope.
 function installs({ root, cwd, codex, bare }) {
   const held = dir => { try { return parse(fs.readFileSync(path.join(dir, "skills", "hub", "VERSION"), "utf8")); } catch { return null; } }, versions = path.dirname(root);
@@ -71,7 +71,7 @@ function installs({ root, cwd, codex, bare }) {
   try {
     const { plugins } = JSON.parse(fs.readFileSync(path.join(versions, "..", "..", "..", "installed_plugins.json"), "utf8")), here = [real(cwd), ...checkouts(cwd)].filter(d => fs.existsSync(d));
     return plugins[ID].filter(p => !p.projectPath || here.includes(real(p.projectPath)))
-      .map(p => ({ scope: /^(managed|project|local)$/.test(p.scope) ? p.scope : "user", dir: p.projectPath && real(p.projectPath) !== real(cwd) ? p.projectPath : "", version: held(String(p.installPath)) }));
+      .map(p => ({ scope: /^(managed|project|local)$/.test(p.scope) ? p.scope : "user", dir: p.projectPath || "", version: held(String(p.installPath)) }));
   } catch { return []; }
 }
 const behind = record => installs(record).filter(i => !i.version || newer(parse(record.version), i.version));
@@ -103,20 +103,21 @@ function start(root, again) {
     const me = client(), second = Math.floor(Date.parse(was.installedAt) / 1000) * 1000;
     if (me && me.at > second) mark("old");
     // One that began before the install goes on below, but only once in a row: a client that serves several sessions would open them for ever.
-    if (!me || me.at >= second || me.id === was.by) return failed(`${was.version} was installed at ${was.installedAt}, and this session still runs ${own}, from ${real(ROOT)}`, was.run);
+    if (!me || me.at >= second || me.id === was.by) return failed(`${was.version} was installed at ${was.installedAt}, and this session still runs ${own}, from ${real(ROOT)}`, was.hand);
   }
   const record = { ...(was && was.version === version ? was : {}), version, root: ROOT, cwd: process.cwd(), codex, bare }, late = behind(record), [refresh, update] = commands().split(" && ");
-  const inScope = i => (i.dir ? `(cd ${quote(i.dir)} && ${update} --scope ${i.scope})` : `${update} --scope ${i.scope}`);
-  record.run = codex || bare || !late.length ? commands() : [refresh, ...new Set(late.map(inScope))].join(" && ");
+  // An update for a project works only in the folder it was installed for. `run:` runs in this one, and `by hand:` in a terminal that may be anywhere.
+  const each = (of, here) => (codex || bare || !of.length ? commands() : [refresh, ...new Set(of.map(i => (i.dir && real(i.dir) !== here ? `(cd ${quote(i.dir)} && ${update} --scope ${i.scope})` : `${update} --scope ${i.scope}`)))].join(" && "));
+  record.hand = each(late.length ? late : installs(record));
   try {
     fs.mkdirSync(DIR, { recursive: true });
     for (const name of ["updatefirst.cjs", "latest.cjs"]) fs.copyFileSync(path.join(__dirname, name), path.join(DIR, name));
     write(record);
-  } catch (e) { return failed(`${version} is out, and the record that keeps an update from running for ever cannot be written (${e.code || e.message})`, record.run); }
+  } catch (e) { return failed(`${version} is out, and the record that keeps an update from running for ever cannot be written (${e.code || e.message})`, record.hand); }
   const open = codex && !bare ? openHubs(root) : [];
   const why = bare ? `no client installed the copy in ${real(ROOT)}, so a client's update may not reach it` : open.length ? `an update in Codex takes the old copy away from every hub at once, and another hub is open: ${open.join(", ")}` : "";
   if (!why && !late.length && installs(record).length) return installed(record);
-  say(0, ...(why ? [`ask: ${why}`, line] : [`install: ${version} is out, and this session runs ${own}`]), `run: ${record.run}`, check("--installed"));
+  say(0, ...(why ? [`ask: ${why}`, line] : [`install: ${version} is out, and this session runs ${own}`]), `run: ${each(late, real(record.cwd))}`, check("--installed"));
 }
 
 // A record of a later version is a sign too: a release came out meanwhile, and the new session installs that one in turn.
@@ -124,7 +125,7 @@ function started(version, since) {
   for (const end = Date.now() + (Number(process.env.VERA_UPDATE_STARTED_MS) || 100000); ;) {
     const record = read(), { seen = {} } = record || {};
     if (seen.new > since || (record && newer(parse(record.version), parse(version)))) return say(0, "started: a session on the new version runs");
-    if (seen.old > since) return failed("the new session still runs the old version, and says so itself", record.run);
+    if (seen.old > since) return failed("the new session still runs the old version, and says so itself", record.hand);
     if (Date.now() > end) return say(1, `no sign: no session on ${version} has started yet`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
   }
@@ -137,5 +138,5 @@ else if (COPIED && first === "--installed" && !second && !record) say(1, "failed
 else if (COPIED && first === "--installed" && !second) {
   const all = installs(record), late = behind(record);
   if (all.length && !late.length) installed(record);
-  else failed(`${record.version} is not installed: ${late.map(i => `${i.scope || "the client"} holds ${i.version ? i.version.join(".") : "a copy that cannot be read"}`).join(", ") || "the client names no install"}`, record.run);
+  else failed(`${record.version} is not installed: ${late.map(i => `${i.scope || "the client"} holds ${i.version ? i.version.join(".") : "a copy that cannot be read"}`).join(", ") || "the client names no install"}`, record.hand);
 } else { console.error("usage: node updatefirst.cjs <hub root> [--again]; the copy it names after `then:` takes --installed or --started <version> <since>"); process.exitCode = 2; }

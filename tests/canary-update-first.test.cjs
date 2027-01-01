@@ -138,6 +138,17 @@ for (const { name, root } of copies(FEATURE)) {
     assert.equal((await l.start(OLD, [], AFTER, main)).word, "failed", "one record for the repository, in whichever checkout the new session starts");
   });
 
+  test(`${name}: what the developer runs by hand names the folder of each install, in whichever checkout it is read`, async t => {
+    const l = lab(t, root, "claude", repo => [{ scope: "user" }, { scope: "local", projectPath: path.join(repo, "main") }]), main = l.at("ws/app/main"), here = l.at("ws/app/linked");
+    for (const a of [["init"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-m", "first"], ["worktree", "add", here]]) execFileSync("git", a, { cwd: main, stdio: "ignore" });
+    const said = await l.start(OLD), [refresh, user, local] = update(l.id, "user", "local"), hand = [refresh, user, `(cd '${main}' && ${local})`].join(" && ");
+    assert.equal(said.run, [refresh, user, local].join(" && "), "the hub runs it in this folder");
+    assert.equal(l.shell(said.then)["by hand"], hand);
+    l.shell(said.run), l.shell(said.then);
+    assert.equal((await l.start(OLD, [], BEFORE, here)).word, "installed", "nothing is behind any more");
+    assert.equal((await l.start(OLD, [], AFTER, here))["by hand"], hand);
+  });
+
   test(`${name}: an update in one repository makes no start in another one a second try`, async t => {
     const l = lab(t, root, "claude", repo => [{ scope: "user" }, { scope: "local", projectPath: path.join(repo, "../other") }]), said = await l.start(OLD), other = l.at("ws/other");
     l.shell(said.run), l.shell(said.then), fs.mkdirSync(other);
