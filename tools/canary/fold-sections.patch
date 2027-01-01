@@ -201,7 +201,7 @@ index 7570f60..d649806 100644
 +    if (words && words.toString() && words.intersectsNode(line)) return; // the end of a drag that selected some of its words
 +    const on = b.getAttribute("aria-expanded") === "true", sec = b.closest(".sec");
 +    keyHeld = !e.detail;
-+    if (on && sec.getBoundingClientRect().top < 72) sec.scrollIntoView({ block: "start", behavior: "instant" }); // folding a long section would leave the window far below it
++    if (on && sec.getBoundingClientRect().top < barEnd()) sec.scrollIntoView({ block: "start", behavior: "instant" }); // folding a long section would leave the window far below it
 +    foldSec([b.dataset.fold], on);
 +    b.focus({ preventScroll: true });
 +    return;
@@ -239,12 +239,12 @@ index 7570f60..d649806 100644
 +// A list longer than the window follows, but only once another to-do is lit (litNow) and never under a pointer that is on it; else it stays where it was scrolled to (navTop), also over a
 +// redraw. A chip that the keyboard is on is in sight before that.
 +let litAt = "", litNow = "", navTop = 0;
-+const todoRow = chip => app.querySelectorAll("ol.todo > li:not(.lost)")[chip.dataset.to];
++const barEnd = () => (app.querySelector(".mini")?.offsetHeight ?? 64) + 8, todoRow = chip => app.querySelectorAll("ol.todo > li:not(.lost)")[chip.dataset.to];
 +function litTodo() {
 +  const chips = [...app.querySelectorAll(".td-nav button")];
 +  if (!chips.length || folded("ask")) return; // folded, nothing of it has a place
 +  const nav = chips[0].parentElement, boxes = chips.map(b => todoRow(b).getBoundingClientRect()), had = chips.findIndex(b => b.hasAttribute("aria-current"));
-+  let at = boxes.findIndex(r => r.bottom > 72 + Math.min(58, r.height / 2));
++  let at = boxes.findIndex(r => r.bottom > barEnd() + Math.min(58, r.height / 2));
 +  if (at < 0) at = chips.length - 1;
 +  const asked = scrollY + innerHeight >= document.documentElement.scrollHeight - 2 ? chips.findIndex(b => spotOf(b) === litAt) : -1;
 +  if (asked > at && boxes[asked].top < innerHeight) at = asked;

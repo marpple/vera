@@ -136,8 +136,8 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(rules.filter(r => r.selector === "#vera-update[data-rise] .up-note").at(-1).body, "animation-name: up-slide;");
     assert.match(html, /@keyframes up-slide \{ from \{ transform: translateY\(6px\); \} \}/);
     const p = await open("en"); await p.press("open");
-    assert.equal(p.settings.pop.style.maxHeight, "744px", "800 less the button's foot, and 8px at each end");
+    assert.equal(p.settings.pop.style.maxHeight, "max(10rem, 744px)", "800 less the button's foot, and 8px at each end");
     p.ctx.innerHeight = 150; p.tell("resize");
-    assert.equal(p.settings.pop.style.maxHeight, "160px", "and never lower than a note's first lines");
+    assert.equal(p.settings.pop.style.maxHeight, "max(10rem, 94px)", "and never lower than a note's first lines, at every text size");
   });
 }

@@ -229,6 +229,15 @@ for (const { name, root } of copies(NAME)) {
       a.choose(view); b.tell("storage");
       assert.deepEqual(went.splice(0), [[by, "instant"]], what);
     }
+    // The bar is as high as the text size makes it: 122px at 200%, so a row comes to stand 8px under that, and the one that reaches just under it is the one in view.
+    const plain = b.app.querySelector, tall = q => q === ".mini" ? { offsetHeight: 122 } : plain(q);
+    for (const [high, from, to, by] of [[tall, [-900, 1050], [-1100, 84], -1230], [plain, [-900, 1000], [-1100, 84], -1172], [tall, [-900, 1025], [-1100, 84], undefined]]) {
+      let looks = 0;
+      rows[0] = from; rows[1] = [1200, 400]; b.app.querySelector = high; b.app.querySelectorAll = q => { if (q === ".sec, ol.todo > li" && looks++) rows[0] = to; return see(q); };
+      a.choose(b.root.view === "l" ? "r" : "l"); b.tell("storage");
+      assert.deepEqual(went.splice(0), by === undefined ? [] : [[by, "instant"]], String(by));
+    }
+    b.app.querySelector = plain;
     // So it is where the new view draws nothing for what had the focus, as a link in a card at a glance.
     const link = field(300, { matches: () => false });
     let looks = 0;
@@ -422,6 +431,8 @@ for (const { name, root } of copies(NAME)) {
     const far = element(p, "flow", false, -800);
     click(far);
     assert.equal(far.sec.scrolled, 1, "folded from far down, a section comes under the bar");
+    const others = p.app.querySelector, fold = (top, bar) => { const s = element(p, "log", false, top), own = p.app.querySelector; p.app.querySelector = q => q === ".mini" ? { offsetHeight: bar } : own(q); p.wait(); click(s); p.app.querySelector = others; return s.sec.scrolled; };
+    assert.deepEqual([fold(118, 122), fold(131, 122), fold(118, 64)], [1, 0, 0], "under the bar as high as it is: 122px at twice the text size");
     // The stub is a button of its own, which a browser presses for Enter and for Space.
     assert.match(p.sec("log").html, /<button type="button" class="fd-b" data-fold="log"/);
   });
@@ -599,6 +610,8 @@ for (const { name, root } of copies(NAME)) {
     const { went, rows, chips, lit, scroll } = strip(p, 3), press = (k, detail) => p.listener("click", 'closest("button[data-to]")')({ target: chips[k], detail });
     assert.equal(scroll(0), 0);
     assert.equal(scroll(600), 1, "the first with a good part of it under the bar");
+    const others = p.app.querySelector; assert.equal(scroll(550), 0);
+    p.app.querySelector = q => q === ".mini" ? { offsetHeight: 122 } : others(q); assert.equal(scroll(550), 1, "a higher bar leaves too little of it"); p.app.querySelector = others;
     assert.equal(scroll(5000), 2, "past all of them, the last");
     scroll(0); press(1, 1);
     assert.deepEqual(went, [[1, "start", "smooth"]]);
