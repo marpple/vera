@@ -220,6 +220,15 @@ for (const { name, root } of copies(NAME)) {
     for (const [own, why] of [[{ questions: rest, settled: [{ ...settled[0], id: "worker-agent" }] }, "problem: spec.md holds no answer to worker-agent, which stands under settled"], [{ settled }, "problem: settled 1 is asked as well (level)\nproblem: spec.md answers level already: put it under settled, or ask once more with a number behind it, as level-2"],
       [{ questions: [level("en", { id: "level-2" }), ...rest.slice(0, 1), question("defaults-2", "settings", { cells: [] }), ...rest.slice(1)], settled }, "problem: question 5 (defaults-2): cells is empty, and the answer would say nothing of what the defaults are"],
       [{ questions: rest, settled: [{ ...settled[0], text: "" }] }, "problem: settled 1 lacks its id, its name, its option or its text"], [{ questions: rest, settled, title: "" }, "problem: title says nothing"]]) assert.deepEqual([put(own), JSON.stringify(now()) === was], [{ code: 1, said: why }, true], why);
+    // A name of its own that ends as a question asked once more does would make two questions one: the first of them would no longer stand on the page.
+    const two = ["days-1", "days-2"].map(id => question(id, "rest")), no = id => `${id} ends in a number, as a question that is asked once more, and spec.md holds no line of days: give it another name`;
+    assert.deepEqual([put({ questions: [...rest.slice(0, -1), ...two], settled }), JSON.stringify(now()) === was], [{ code: 1, said: `problem: ${no("days-1")}\nproblem: ${no("days-2")}` }, true]);
+    assert.deepEqual(h.note([{ id: "days-1", ask: "How many?", answer: "Two" }]), { code: 1, said: `problem: answer 1 (days-1): ${no("days-1").slice(7)}` });
+    for (const line of ['(days): "How many?" Answer: "Two". In the chat.', '(days, open): "How many?" Not answered.']) {
+      const spec = h.spec(); fs.appendFileSync(h.at("spec.md"), `- S9 ${line}\n`);
+      assert.equal(put({ questions: [...rest.slice(0, -1), two[1]], settled }).code, 0, line); assert.equal(h.note([{ id: "days-2", ask: "How many?", answer: "Three" }]).code, 0, line);
+      fs.writeFileSync(h.at("spec.md"), spec); put({ questions: rest, settled });
+    }
     fs.writeFileSync(h.at("facts.json"), "cannot check: no");
     assert.match(h.steps("--ask", h.at("own.json"), h.at("facts.json"), "claude").said, /^problem: facts\.json cannot be read: /);
     h.steps("--chat"), put({ questions: rest, settled });
@@ -247,6 +256,7 @@ for (const { name, root } of copies(NAME)) {
     for (const [, file] of steps.matchAll(/scripts\/([\w.-]+\.cjs)/g)) assert.ok(fs.existsSync(at("scripts", file)), file);
     for (const [, file, title] of steps.matchAll(/\[[\w.-]+\]\(([\w./-]+\.md)\)(?:, "([^"]+)")?/g)) assert.ok(read(path.join("references", file)).includes(title ? title.replace(/,$/, "") : ""), `${file}: ${title}`);
     for (const [, script, flags] of steps.matchAll(/scripts\/([\w.-]+\.cjs)((?: [^`]*)?)`/g)) for (const [flag] of flags.matchAll(/--[a-z-]+/g)) assert.ok(read(`scripts/${script}`).includes(`"${flag}"`), `${script} ${flag}`);
+    const open = steps.split("\n").find(l => l.includes("orca tab create")); assert.ok(open.indexOf("orca tab list --worktree all") >= 0 && open.indexOf("orca tab list") < open.indexOf("orca reload --page") && open.indexOf("orca reload") < open.indexOf("orca tab create"), "a tab that is open already is looked for before another is made");
     const words = [...steps.slice(steps.indexOf("## Where the start stands")).split("\n## ")[0].matchAll(/^\| `(\w+):`/gm)].map(m => m[1]);
     assert.deepEqual(words, ["write", "open", "waits", "take", "fix", "chat", "settled", "prepared", "started"], "each first word has its row");
     const own = read("references/start.md"), step3 = own.split("\n").find(l => l.startsWith("3. **Confirm the spec"));

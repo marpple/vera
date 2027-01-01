@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index ffe8894..a2d3fef 100644
+index c35cae7..8f1ddfe 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -156,3 +156,3 @@ The developer picks a level when the hub starts (default `low`) and may change i
@@ -9,10 +9,10 @@ index ffe8894..a2d3fef 100644
  
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 0000000..2bfdedf
+index 0000000..891d1fb
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,242 @@
 +<!doctype html>
 +<html lang="en" data-phase="start">
 +<head>
@@ -134,6 +134,8 @@ index 0000000..2bfdedf
 +// What start-page.js says now, and the answer these questions have. What answers others is none to these.
 +let live = null, kept = null, old = false, heard = false; // kept: what was sent from here, until start-page.js says it. old: the server said that the questions changed. heard: it was read, or is not there. Nothing is drawn before, so that no answered question is drawn as open first
 +const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
++// The hub makes the dashboard while this page is open: once start-page.js says that it is there, its tab alone becomes a link, as wide as it was, and nothing is drawn.
++let leads = dashboard; const lead = () => { if (!leads && live?.dashboard) { leads = true; const tab = document.getElementById("tabs").children[1]; tab.style.minWidth = `${tab.offsetWidth}px`; tab.innerHTML = `<a href="dashboard.html">${WORDS.tabs[1]}<small>${WORDS.loop}</small></a>`; } };
 +const read = async () => { live = await load("start-page.js", "START_PAGE") || live; heard = true; if (live?.answer?.asked === asked) drop(); }, sent = () => live?.answer?.asked === asked ? live.answer : kept;
 +// Whether the page takes the answers ("take"), or why not. A server that ended without a word leaves its port behind: one that wrote nothing for two minutes is silent.
 +const mode = () => old || live?.asked && live.asked !== asked ? "old" : sent() ? "sent" : live?.ended || (!live ? "read" : !live.asked ? "form" : P.runtime === "claude-app" && location.protocol === "file:" ? "file" : !live.port ? "read" : Date.now() - live.at < 120000 ? "take" : "silent");
@@ -249,12 +251,12 @@ index 0000000..2bfdedf
 +  turn(() => { fail = why && (T.fails[{ origin: "host", method: "request" }[why] || why] || T.fails.net); }, () => mode() === "take" ? { focus: ".big" } : { to: ".top", focus: ".how" });
 +}
 +document.title = `${P.title} · ${WORDS.tabs[PAGE.stage]}`;
-+read().then(() => { begin(); setInterval(() => read().then(look), 5000); });
++read().then(() => { begin(); lead(); setInterval(() => read().then(look).then(lead), 5000); });
 +</script>
 +</body>
 +</html>
 diff --git a/skills/hub/references/handover.md b/skills/hub/references/handover.md
-index 702cbea..22e9dd1 100644
+index 80e16f2..2d8ca0c 100644
 --- a/skills/hub/references/handover.md
 +++ b/skills/hub/references/handover.md
 @@ -58,2 +58,3 @@ A hub folder without a `state.js` is a start that did not finish. What it holds
@@ -263,7 +265,7 @@ index 702cbea..22e9dd1 100644
  | `spec.md` alone, its first line `Project:` | The start of a stage ended early, or a session is still at it | Ask the developer whether the session that wrote it is still open: if it is, it finishes there. If it is gone, go on with [staging.md](staging.md), "Starting a stage", from its step 2, so that its deploy waits are still confirmed |
 diff --git a/skills/hub/references/start-page.md b/skills/hub/references/start-page.md
 new file mode 100644
-index 0000000..30afc1f
+index 0000000..2ccd8e3
 --- /dev/null
 +++ b/skills/hub/references/start-page.md
 @@ -0,0 +1,90 @@
@@ -303,7 +305,7 @@ index 0000000..30afc1f
 +   | `merge` | `settings` | What a merge does: each of the two lines as a cell, with the document it came from. Options: right, not right, or they do not know |
 +   | `deploy`, `deploy-2`, … | `settings` | Only for a later stage: one question for each deploy wait ([staging.md](staging.md), "Starting a stage") |
 +   | `built` | `made` | Whether the spec is right. `made` and `notMade` show its summary |
-+   | a name of your own | `yours` or `rest` | Each open question that the first items depend on: `yours` when the developer has to judge it, `rest` when your recommendation will do |
++   | a name of your own | `yours` or `rest` | Each open question that the first items depend on: `yours` when the developer has to judge it, `rest` when your recommendation will do. The name never ends in a hyphen and a number: that says it is asked once more |
 +
 +   What they answered in the conversation is not asked again. First write it into `spec.md` by "Ask in the terminal", step 3. Then put it under `settled`, with the same `id`, and leave out its question. `built` is asked all the same, except in stage 1 of a project, where they confirmed the spec with the stages.
 +
@@ -316,7 +318,7 @@ index 0000000..30afc1f
 +
 +1. Build it: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. `cannot build:` is a failure.
 +2. Start its server: `node <this skill's folder>/scripts/startserve.cjs <hub> --start`. Any exit code but 0 is a failure. In Codex run it outside the sandbox ([codex.md](codex.md), "The sandbox").
-+3. Open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`. Where the tab is open already, load it again instead ([dashboard.md](dashboard.md), "A page left open").
++3. Look for it first: `orca tab list --worktree all --json`. Where a tab has this page as its `url`, a session before you may have opened it: load that one again with `orca reload --page <browserPageId>`, and open no second one. Otherwise open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`.
 +4. Say in one sentence that the start waits on that page, and that they can answer in the chat if they prefer. Ask nothing else, and hold no question open while the page waits.
 +5. Wait: `node <this skill's folder>/scripts/startserve.cjs <hub> --feedback --follow`. In Claude Code run it as a background command and end your turn: its end wakes you. In Codex run it in the foreground. When it ends, run `startsteps.cjs <hub> --take` as "Take the answers" says, whatever it printed. When that prints `open:`, no server runs any more: that is a failure.
 +
@@ -356,7 +358,7 @@ index 0000000..30afc1f
 +- `workerCap` from `count: …`: a number is the developer's own (`workerCapBy: "developer"`), and `auto` is the machine's ([splitting.md](splitting.md), "How many workers at once").
 +- `approvals`, and the other defaults, from the line `defaults`, with the developer's own words first.
 +
-+Once `state.js` and `dashboard.html` are in the hub folder, build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. Its tab then leads to the dashboard, and it shows what was settled, to read. Load it again where it is open. The server of the page ends by itself within seconds of `state.js`. On `cannot build:` go on: nothing waits for this page any more.
++Once `state.js` and `dashboard.html` are in the hub folder, build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. It then leads to the dashboard whenever it is opened, and shows what was settled, to read. Leave a tab of it that is open as it is: it makes that link by itself. The server of the page ends by itself within seconds of these two files. On `cannot build:` go on: nothing waits for this page any more.
 diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
 index 4acc1d2..4fb59e2 100644
 --- a/skills/hub/references/start.md
@@ -446,10 +448,10 @@ index 0000000..83f71a1
 +console.log(JSON.stringify([agent(), count()], null, 1));
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 0000000..e83f44f
+index 0000000..8bb58be
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,336 @@
+@@ -0,0 +1,338 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -493,9 +495,10 @@ index 0000000..e83f44f
 +//   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
 +// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. For a script that reads no language, the one to "level" also holds the level, the one to "worker-agent" the agent and the one to "worker-count" the count, each as its option does. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
 +// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
-+//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody".
++//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody", and
++//   `dashboard` says whether dashboard.html was there when the server ended.
 +//
-+// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js is there or the folder
++// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js and dashboard.html are there or the folder
 +// is gone, and after 72 hours in which the hub wrote nothing and no answer came: a start left on a Friday evening can be answered on Monday morning, and its facts are old after that.
 +//   started: pid <n>[, <address>], running: ..., stopped: ..., not ended: ..., none: ..., answered: <id>      exit 0
 +//   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started or listed
@@ -720,7 +723,7 @@ index 0000000..e83f44f
 +  });
 +  const leave = ended => {
 +    const id = named();
-+    if (!id || id === process.pid) try { show({ ended }); } catch {} // another id: the page is that server's now
++    if (!id || id === process.pid) try { show({ ended: door.ended || ended, dashboard: fs.existsSync(path.join(hub, "dashboard.html")) }); } catch {} // another id: the page is that server's now
 +    if (id === process.pid) fs.rmSync(PID, { force: true });
 +    process.exit(0);
 +  };
@@ -731,7 +734,8 @@ index 0000000..e83f44f
 +    tell("");
 +    setInterval(() => {
 +      if (named() !== process.pid) leave("stopped"); // --stop took the id away, the folder is gone, or a server that was started after this one has it
-+      if (fs.existsSync(STATE)) leave("started");
++      if (fs.existsSync(STATE)) door = { ended: "started" }; // it takes none any more, and stays until the open page can lead to the dashboard
++      if (door.ended && fs.existsSync(path.join(hub, "dashboard.html"))) leave("started");
 +      if (Date.now() - Math.max(...[PID, ASKED, ANSWERS].map(wrote)) > NOBODY) leave("nobody");
 +      again();
 +    }, CYCLE);
@@ -788,10 +792,10 @@ index 0000000..e83f44f
 +else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
 diff --git a/skills/hub/scripts/startsteps.cjs b/skills/hub/scripts/startsteps.cjs
 new file mode 100644
-index 0000000..c550b42
+index 0000000..9591d42
 --- /dev/null
 +++ b/skills/hub/scripts/startsteps.cjs
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,157 @@
 +#!/usr/bin/env node
 +"use strict";
 +// The steps of a start between the questions of start-page.json and spec.md: references/start-page.md says when the hub runs each. Everything it says comes from the files of the hub folder, so a session that was cut off,
@@ -870,6 +874,9 @@ index 0000000..c550b42
 +  if (answer) return answer.handled ? rest(data.questions) : `take: spec.md holds answer ${answer.id}, which is not marked as handled yet`;
 +  return own(named()) === false ? `open: the questions are written, with facts of ${data.facts.at}, and no server takes the answers` : "waits: the page takes the answers";
 +}
++// A number behind an id says that its question is asked once more. A name of the hub's own that ends so at once would make two questions one, and the page would show the last of them alone.
++const KNOWN = ["level", "defaults", "merge", "deploy", "built", "worker-agent", "worker-count"];
++const numbered = (id, has) => !/^[a-z0-9-]+-\d+$/.test(id) || [...KNOWN, ...Object.keys(has).map(first)].includes(first(id)) ? "" : `ends in a number, as a question that is asked once more, and spec.md holds no line of ${first(id)}: give it another name`;
 +const over = () => /^(started|prepared):/.test(where()), fail = list => { for (const why of list) console.log(`problem: ${why}`); process.exitCode = 1; };
 +
 +const read = name => { try { return JSON.parse(fs.readFileSync(name, "utf8")); } catch (e) { throw new Error(`${path.basename(name)} cannot be read: ${flat(e)}`); } };
@@ -884,8 +891,8 @@ index 0000000..c550b42
 +    try { crew = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, "startcrew.cjs"), hub, facts, data.lang, data.runtime, agent], { encoding: "utf8" })); } catch (e) { return fail([flat(e.stdout || e)]); }
 +    data.questions.splice(first(data.questions[0]?.id) === "level" ? 1 : 0, 0, ...crew.filter(q => !settled.some(s => first(s?.id) === q.id)));
 +  }
-+  const wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`),
-+    ...(Array.isArray(data.questions) ? data.questions : []).filter(q => has[q?.id] === "answered").map(q => `spec.md answers ${q.id} already: put it under settled, or ask once more with a number behind it, as ${first(q.id)}-${1 + Number(q.id.match(/-(\d+)$/)?.[1] || 1)}`)];
++  const asks = Array.isArray(data.questions) ? data.questions : [], wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`),
++    ...asks.filter(q => numbered(q?.id, has)).map(q => `${q.id} ${numbered(q.id, has)}`), ...asks.filter(q => has[q?.id] === "answered").map(q => `spec.md answers ${q.id} already: put it under settled, or ask once more with a number behind it, as ${first(q.id)}-${1 + Number(q.id.match(/-(\d+)$/)?.[1] || 1)}`)];
 +  if (wrong.length) return fail(wrong);
 +  put(ASKED, `${JSON.stringify(data, null, 1)}\n`);
 +  fs.rmSync(CHAT, { force: true });
@@ -910,6 +917,7 @@ index 0000000..c550b42
 +const NOTE = ["id", "ask", "answer", "value", "shown", "words", "skipped"], says = v => typeof v === "string" && v.trim() !== "";
 +function lacking(a, has) {
 +  if (typeof a?.id !== "string" || !/^[a-z0-9-]{1,40}$/.test(a.id)) return "id is not made of small letters, digits and hyphens";
++  if (numbered(a.id, has)) return numbered(a.id, has);
 +  const key = keyOf(a.id), skip = a.skipped === true, odd = Object.keys(a).find(k => !NOTE.includes(k));
 +  if (odd) return `${flat(odd)} is none of ${NOTE.join(", ")}`;
 +  if (!says(a.ask)) return "ask says nothing";

@@ -296,4 +296,19 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
     const shown = at.now(); g.run("startserve.cjs", "--answered", g.list()[0].id); fs.writeFileSync(g.at("state.js"), ""); await g.ends(); await at.p.tick();
     for (const page of [at, await SHOW(g)]) { assert.deepEqual([page.now(), page.takes()], [shown, false]); assert.match(page.line(), S.lines.sent); }
   });
+
+  it("a page that stays open leads to the dashboard once that file is there, and nothing else of it is drawn anew; one that is opened later does so at once", async t => {
+    const h = hub(t, root, { lang }), at = await open(h), tab = page => page.tabs.children[1].innerHTML || "";
+    await decide(at); await at.press(0, "end"); await at.press(0, "send");
+    fs.writeFileSync(h.at("state.js"), ""); await h.ends(); await at.p.tick(); await at.p.tick();
+    assert.equal(tab(at), "", "state.js alone is no dashboard");
+    at.p.press({ ".dz": { dataset: { n: "5" } }, ".ask-q": {} }); assert.match(at.li(5), /^<li class="[^"]*\bopen\b/);
+    const html = at.p.html(), tabs = at.tabs.innerHTML; let drawn = 0; Object.defineProperty(at.p.app, "innerHTML", { get: () => html, set: () => { drawn++; } });
+    const late = await open(h); assert.equal(tab(late), "");
+    fs.writeFileSync(h.at("dashboard.html"), ""); await until("the server to say so", () => h.live().dashboard);
+    await at.p.tick();
+    assert.deepEqual([tab(at).match(/^<a href="(.*?)">/)?.[1], text(tab(at)), drawn, at.tabs.innerHTML === tabs, at.tabs.children.map(c => [!!c.innerHTML, c.style])], ["dashboard.html", lang === "ko" ? "개발 PR마다 워크스루" : "Development a walkthrough for each PR", 0, true, [[false, {}], [true, { minWidth: "120px" }], [false, {}]]], "the tab keeps its width, so that the next one stays where it is");
+    const was = h.live(); fs.rmSync(h.at("dashboard.html")); const hand = await open(h, { live: () => was }); assert.match(tab(hand), /^<a /, "a page that was built before it, opened by hand");
+    fs.writeFileSync(h.at("dashboard.html"), ""); assert.match((await open(h)).tabs.innerHTML, /<a href="dashboard\.html">/, "and one that is built after it");
+  });
 }

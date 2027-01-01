@@ -219,12 +219,17 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([code, JSON.parse(said), list[0].stale], [0, list, undefined]);
   });
 
-  test(`${name}: the server ends once state.js is there, and from then on takes no answer`, async t => {
+  test(`${name}: once state.js is there the server takes no answer, and it ends as soon as the dashboard is there too, which it says`, async t => {
     const h = hub(t, root), state = () => fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n");
     assert.equal(h.run("--start").code, 0);
     const pid = h.read("start-page.pid");
-    state(), await h.ends(pid);
-    assert.deepEqual([h.files(), h.live().ended, h.run("--start")], [["spec.md", "start-page.js", "start-page.json", "state.js"], "started", { code: 1, said: "problem: state.js is there, so this start has ended\n" }]);
+    state(), await until("the page to say so", () => h.live().ended);
+    const { ended, dashboard, port, token } = h.live();
+    assert.deepEqual([ended, dashboard, port, token, lives(pid)], ["started", undefined, undefined, undefined, true], "the two files are not written at one moment");
+    fs.writeFileSync(h.at("dashboard.html"), ""), await h.ends(pid);
+    assert.deepEqual([h.files(), h.live().ended, h.live().dashboard, h.run("--start")], [["dashboard.html", "spec.md", "start-page.js", "start-page.json", "state.js"], "started", true, { code: 1, said: "problem: state.js is there, so this start has ended\n" }]);
+    const cut = hub(t, root); cut.run("--start"), fs.writeFileSync(cut.at("state.js"), ""), await until("the page to say so", () => cut.live().ended);
+    cut.run("--stop"), assert.deepEqual([cut.live().ended, cut.live().dashboard], ["started", false], "a start that is over stays so, whoever ends its server");
     const slow = hub(t, root);
     slow.env.VERA_CYCLE_MS = "600000"; // it does not look again before the answer comes
     assert.equal(slow.run("--start").code, 0);

@@ -76,6 +76,9 @@ function where() {
   if (answer) return answer.handled ? rest(data.questions) : `take: spec.md holds answer ${answer.id}, which is not marked as handled yet`;
   return own(named()) === false ? `open: the questions are written, with facts of ${data.facts.at}, and no server takes the answers` : "waits: the page takes the answers";
 }
+// A number behind an id says that its question is asked once more. A name of the hub's own that ends so at once would make two questions one, and the page would show the last of them alone.
+const KNOWN = ["level", "defaults", "merge", "deploy", "built", "worker-agent", "worker-count"];
+const numbered = (id, has) => !/^[a-z0-9-]+-\d+$/.test(id) || [...KNOWN, ...Object.keys(has).map(first)].includes(first(id)) ? "" : `ends in a number, as a question that is asked once more, and spec.md holds no line of ${first(id)}: give it another name`;
 const over = () => /^(started|prepared):/.test(where()), fail = list => { for (const why of list) console.log(`problem: ${why}`); process.exitCode = 1; };
 
 const read = name => { try { return JSON.parse(fs.readFileSync(name, "utf8")); } catch (e) { throw new Error(`${path.basename(name)} cannot be read: ${flat(e)}`); } };
@@ -90,8 +93,8 @@ function ask(file, facts, agent) {
     try { crew = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, "startcrew.cjs"), hub, facts, data.lang, data.runtime, agent], { encoding: "utf8" })); } catch (e) { return fail([flat(e.stdout || e)]); }
     data.questions.splice(first(data.questions[0]?.id) === "level" ? 1 : 0, 0, ...crew.filter(q => !settled.some(s => first(s?.id) === q.id)));
   }
-  const wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`),
-    ...(Array.isArray(data.questions) ? data.questions : []).filter(q => has[q?.id] === "answered").map(q => `spec.md answers ${q.id} already: put it under settled, or ask once more with a number behind it, as ${first(q.id)}-${1 + Number(q.id.match(/-(\d+)$/)?.[1] || 1)}`)];
+  const asks = Array.isArray(data.questions) ? data.questions : [], wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`),
+    ...asks.filter(q => numbered(q?.id, has)).map(q => `${q.id} ${numbered(q.id, has)}`), ...asks.filter(q => has[q?.id] === "answered").map(q => `spec.md answers ${q.id} already: put it under settled, or ask once more with a number behind it, as ${first(q.id)}-${1 + Number(q.id.match(/-(\d+)$/)?.[1] || 1)}`)];
   if (wrong.length) return fail(wrong);
   put(ASKED, `${JSON.stringify(data, null, 1)}\n`);
   fs.rmSync(CHAT, { force: true });
@@ -116,6 +119,7 @@ function take() {
 const NOTE = ["id", "ask", "answer", "value", "shown", "words", "skipped"], says = v => typeof v === "string" && v.trim() !== "";
 function lacking(a, has) {
   if (typeof a?.id !== "string" || !/^[a-z0-9-]{1,40}$/.test(a.id)) return "id is not made of small letters, digits and hyphens";
+  if (numbered(a.id, has)) return numbered(a.id, has);
   const key = keyOf(a.id), skip = a.skipped === true, odd = Object.keys(a).find(k => !NOTE.includes(k));
   if (odd) return `${flat(odd)} is none of ${NOTE.join(", ")}`;
   if (!says(a.ask)) return "ask says nothing";

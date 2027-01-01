@@ -41,9 +41,10 @@
 //   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
 // An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. For a script that reads no language, the one to "level" also holds the level, the one to "worker-agent" the agent and the one to "worker-count" the count, each as its option does. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
 // What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
-//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody".
+//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody", and
+//   `dashboard` says whether dashboard.html was there when the server ended.
 //
-// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js is there or the folder
+// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js and dashboard.html are there or the folder
 // is gone, and after 72 hours in which the hub wrote nothing and no answer came: a start left on a Friday evening can be answered on Monday morning, and its facts are old after that.
 //   started: pid <n>[, <address>], running: ..., stopped: ..., not ended: ..., none: ..., answered: <id>      exit 0
 //   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started or listed
@@ -268,7 +269,7 @@ function serve() {
   });
   const leave = ended => {
     const id = named();
-    if (!id || id === process.pid) try { show({ ended }); } catch {} // another id: the page is that server's now
+    if (!id || id === process.pid) try { show({ ended: door.ended || ended, dashboard: fs.existsSync(path.join(hub, "dashboard.html")) }); } catch {} // another id: the page is that server's now
     if (id === process.pid) fs.rmSync(PID, { force: true });
     process.exit(0);
   };
@@ -279,7 +280,8 @@ function serve() {
     tell("");
     setInterval(() => {
       if (named() !== process.pid) leave("stopped"); // --stop took the id away, the folder is gone, or a server that was started after this one has it
-      if (fs.existsSync(STATE)) leave("started");
+      if (fs.existsSync(STATE)) door = { ended: "started" }; // it takes none any more, and stays until the open page can lead to the dashboard
+      if (door.ended && fs.existsSync(path.join(hub, "dashboard.html"))) leave("started");
       if (Date.now() - Math.max(...[PID, ASKED, ANSWERS].map(wrote)) > NOBODY) leave("nobody");
       again();
     }, CYCLE);

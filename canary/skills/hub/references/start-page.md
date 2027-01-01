@@ -34,7 +34,7 @@ Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come 
    | `merge` | `settings` | What a merge does: each of the two lines as a cell, with the document it came from. Options: right, not right, or they do not know |
    | `deploy`, `deploy-2`, … | `settings` | Only for a later stage: one question for each deploy wait ([staging.md](staging.md), "Starting a stage") |
    | `built` | `made` | Whether the spec is right. `made` and `notMade` show its summary |
-   | a name of your own | `yours` or `rest` | Each open question that the first items depend on: `yours` when the developer has to judge it, `rest` when your recommendation will do |
+   | a name of your own | `yours` or `rest` | Each open question that the first items depend on: `yours` when the developer has to judge it, `rest` when your recommendation will do. The name never ends in a hyphen and a number: that says it is asked once more |
 
    What they answered in the conversation is not asked again. First write it into `spec.md` by "Ask in the terminal", step 3. Then put it under `settled`, with the same `id`, and leave out its question. `built` is asked all the same, except in stage 1 of a project, where they confirmed the spec with the stages.
 
@@ -47,7 +47,7 @@ When a step here fails, do "Ask in the terminal".
 
 1. Build it: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. `cannot build:` is a failure.
 2. Start its server: `node <this skill's folder>/scripts/startserve.cjs <hub> --start`. Any exit code but 0 is a failure. In Codex run it outside the sandbox ([codex.md](codex.md), "The sandbox").
-3. Open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`. Where the tab is open already, load it again instead ([dashboard.md](dashboard.md), "A page left open").
+3. Look for it first: `orca tab list --worktree all --json`. Where a tab has this page as its `url`, a session before you may have opened it: load that one again with `orca reload --page <browserPageId>`, and open no second one. Otherwise open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`.
 4. Say in one sentence that the start waits on that page, and that they can answer in the chat if they prefer. Ask nothing else, and hold no question open while the page waits.
 5. Wait: `node <this skill's folder>/scripts/startserve.cjs <hub> --feedback --follow`. In Claude Code run it as a background command and end your turn: its end wakes you. In Codex run it in the foreground. When it ends, run `startsteps.cjs <hub> --take` as "Take the answers" says, whatever it printed. When that prints `open:`, no server runs any more: that is a failure.
 
@@ -87,4 +87,4 @@ Step 5 of [start.md](start.md) takes these from the S lines. Where a question ha
 - `workerCap` from `count: …`: a number is the developer's own (`workerCapBy: "developer"`), and `auto` is the machine's ([splitting.md](splitting.md), "How many workers at once").
 - `approvals`, and the other defaults, from the line `defaults`, with the developer's own words first.
 
-Once `state.js` and `dashboard.html` are in the hub folder, build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. Its tab then leads to the dashboard, and it shows what was settled, to read. Load it again where it is open. The server of the page ends by itself within seconds of `state.js`. On `cannot build:` go on: nothing waits for this page any more.
+Once `state.js` and `dashboard.html` are in the hub folder, build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. It then leads to the dashboard whenever it is opened, and shows what was settled, to read. Leave a tab of it that is open as it is: it makes that link by itself. The server of the page ends by itself within seconds of these two files. On `cannot build:` go on: nothing waits for this page any more.

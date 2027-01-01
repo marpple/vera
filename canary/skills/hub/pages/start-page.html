@@ -119,6 +119,8 @@ const T = {
 // What start-page.js says now, and the answer these questions have. What answers others is none to these.
 let live = null, kept = null, old = false, heard = false; // kept: what was sent from here, until start-page.js says it. old: the server said that the questions changed. heard: it was read, or is not there. Nothing is drawn before, so that no answered question is drawn as open first
 const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
+// The hub makes the dashboard while this page is open: once start-page.js says that it is there, its tab alone becomes a link, as wide as it was, and nothing is drawn.
+let leads = dashboard; const lead = () => { if (!leads && live?.dashboard) { leads = true; const tab = document.getElementById("tabs").children[1]; tab.style.minWidth = `${tab.offsetWidth}px`; tab.innerHTML = `<a href="dashboard.html">${WORDS.tabs[1]}<small>${WORDS.loop}</small></a>`; } };
 const read = async () => { live = await load("start-page.js", "START_PAGE") || live; heard = true; if (live?.answer?.asked === asked) drop(); }, sent = () => live?.answer?.asked === asked ? live.answer : kept;
 // Whether the page takes the answers ("take"), or why not. A server that ended without a word leaves its port behind: one that wrote nothing for two minutes is silent.
 const mode = () => old || live?.asked && live.asked !== asked ? "old" : sent() ? "sent" : live?.ended || (!live ? "read" : !live.asked ? "form" : P.runtime === "claude-app" && location.protocol === "file:" ? "file" : !live.port ? "read" : Date.now() - live.at < 120000 ? "take" : "silent");
@@ -234,7 +236,7 @@ async function send() {
   turn(() => { fail = why && (T.fails[{ origin: "host", method: "request" }[why] || why] || T.fails.net); }, () => mode() === "take" ? { focus: ".big" } : { to: ".top", focus: ".how" });
 }
 document.title = `${P.title} · ${WORDS.tabs[PAGE.stage]}`;
-read().then(() => { begin(); setInterval(() => read().then(look), 5000); });
+read().then(() => { begin(); lead(); setInterval(() => read().then(look).then(lead), 5000); });
 </script>
 </body>
 </html>
