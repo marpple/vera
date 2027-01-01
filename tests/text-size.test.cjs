@@ -98,7 +98,7 @@ for (const root of ["", "canary/"]) {
       assert.equal(the(all === page ? ".mini > div::before" : ".toc", "height"), "var(--bar)", "the first line is as high as the bar, so the second starts under it");
       assert.deepEqual(back.map(selector => the(selector, "order")), ["1", "2"], "so the number is the first to go, and stands where it is written");
       assert.deepEqual(all.filter(r => /\.mini\b.*\bb\b/.test(r.selector) && /display: none/.test(r.body)).map(r => r.selector), [], "no width and no count of letters hides it");
-      if (all === page) assert.equal(the(".mini .nm", "max-height"), "var(--bar)", "a document's name that wraps after a slash makes no line higher than the bar");
+      if (all === page) assert.equal(the(".mini .nm", "max-height"), "round(down, var(--bar), 1lh)", "a document's name that wraps after a slash is no higher than the bar, and ends after a whole line");
       assert.deepEqual(all.filter(r => /\.rest\b/.test(r.selector) && !r.selector.startsWith(".mini .rest")).map(r => r.selector), [], "the bar's own class stands in no rule outside it");
       assert.ok(all.some(r => /^\.toc$/.test(r.selector) && /flex: 1 1 calc\(6rem - 96px\);/.test(r.body)), "the links keep a strip that is nothing at the usual text size, where no number may leave that had room");
     }
