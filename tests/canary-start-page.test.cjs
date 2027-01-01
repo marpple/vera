@@ -102,13 +102,19 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(h.read("../old"), String(kid.pid), "the new id takes the place of the old one at once: no other server reads a file that is being written");
   });
 
-  test(`${name}: a server takes away no process id but its own`, async t => {
-    const h = hub(t, root);
+  test(`${name}: a server takes away no process id but its own, and leaves the page to the server that took its place`, async t => {
+    const h = hub(t, root), next = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    atEnd(t, () => next.kill("SIGKILL"));
     assert.equal(h.run("--start").code, 0);
     const pid = h.read("start-page.pid");
     fs.writeFileSync(h.at("start-page.pid"), "");
     await h.ends(pid);
     assert.deepEqual([h.read("start-page.pid"), h.live().ended], ["", "stopped"]);
+    assert.equal(h.run("--start").code, 0);
+    const { port, token } = h.live(), replaced = h.read("start-page.pid");
+    fs.writeFileSync(path.join(h.top, "next"), String(next.pid)), fs.renameSync(path.join(h.top, "next"), h.at("start-page.pid"));
+    await h.ends(replaced);
+    assert.deepEqual([h.read("start-page.pid"), h.live().ended, h.live().port, h.live().token], [String(next.pid), undefined, port, token]);
   });
 
   for (const lang of ["en", "ko"]) test(`${name}: an answer to every kind of question is saved once and read back word for word, with the option's name and how it came (${lang})`, async t => {
