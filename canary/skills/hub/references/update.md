@@ -15,12 +15,14 @@ A hub that has no `state.js` starts on the newest version: you install it first,
 | `install:` | Say in one sentence which version you install, and that you do it first so that the hub starts on the newest one. Then run the command after `run:` as it is written and no other, and after it the one after `then:`, whatever the first one printed: only its `installed:` proves an install |
 | `installed:` | Open the new session, as below |
 | `failed:` | Start nothing, and do what "When the update failed" below says |
-| `ask:` | Ask as "Asking" says, and say the reason it names. Then go on by "After the update" or "A no, or a failed update". A session that hands the hub over leaves the question to the one that takes it, and launches that one |
+| `ask:` | Ask as "Asking" says, and say the reason it names. On a yes go on as `install:` says, from `run:` on: a failed update starts nothing here either. Only a no goes on by "A no, or a failed update". A session that hands the hub over leaves the question to the one that takes it, and launches that one |
 
 **The new session.** You hold the old text, so you start nothing any more: no spec, no plan, no Run, no worker. Read [handover.md](handover.md), "Launching the session", before you run the commands, since Codex takes this skill's folder away with the update, and launch one session as it says for Orca or for the Claude app.
 
 - A session that was started with the skill's line alone passes on that line, word for word (an apostrophe in it as `'\''` for the shell), with the slug of the hub or the stage when the developer chose one here. On the Claude app, `title` is "Hub" and `name` is `hub` when no feature is named yet, and `background` says that the newest Vera was installed first and that this line starts a hub. Then run the command after `then:`. `started:`: tell the developer in one sentence where the hub goes on, and end your turn. `failed:`: the new session says so itself, so end your turn. `no sign:`: look at what it shows, and tell the developer what waits there or which line to type where, as "Launching the session" says of a `ready.md` that is still there. Launch no second one.
 - A session that prepared the hub passes on the `Invocation:` line of `ready.md`, and waits for `ready.md` in place of the command after `then:`.
+
+After an update this session never takes the hub itself, also when a launch failed and the developer asks for it: it holds the old text, and in Codex its folder is gone. Say so, and give them the line for a new session instead.
 
 In Codex the new session asks for the developer's trust in Vera's compaction hook again (`Hooks need review`): say so, and leave it to them.
 
