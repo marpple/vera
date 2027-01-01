@@ -265,10 +265,10 @@ index 80e16f2..2d8ca0c 100644
  | `spec.md` alone, its first line `Project:` | The start of a stage ended early, or a session is still at it | Ask the developer whether the session that wrote it is still open: if it is, it finishes there. If it is gone, go on with [staging.md](staging.md), "Starting a stage", from its step 2, so that its deploy waits are still confirmed |
 diff --git a/skills/hub/references/start-page.md b/skills/hub/references/start-page.md
 new file mode 100644
-index 0000000..2ccd8e3
+index 0000000..36765a7
 --- /dev/null
 +++ b/skills/hub/references/start-page.md
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,95 @@
 +# Asking on the start page
 +
 +Read this at step 3 of [start.md](start.md), and again after a compaction there. The developer answers the questions of that step on one page, and sends them all at once. What a question means, what you recommend and what a skipped one means stays in step 3: this file only says how the page asks it.
@@ -318,7 +318,7 @@ index 0000000..2ccd8e3
 +
 +1. Build it: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. `cannot build:` is a failure.
 +2. Start its server: `node <this skill's folder>/scripts/startserve.cjs <hub> --start`. Any exit code but 0 is a failure. In Codex run it outside the sandbox ([codex.md](codex.md), "The sandbox").
-+3. Look for it first: `orca tab list --worktree all --json`. Where a tab has this page as its `url`, a session before you may have opened it: load that one again with `orca reload --page <browserPageId>`, and open no second one. Otherwise open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`.
++3. Look for it first: `orca tab list --worktree all --json`. Where a tab has this page as its `url`, a session before you may have opened it: load that one again with `orca reload --page <browserPageId>`, bring it to the front with `orca tab switch --page <browserPageId> --focus`, and open no second one. Otherwise open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`.
 +4. Say in one sentence that the start waits on that page, and that they can answer in the chat if they prefer. Ask nothing else, and hold no question open while the page waits.
 +5. Wait: `node <this skill's folder>/scripts/startserve.cjs <hub> --feedback --follow`. In Claude Code run it as a background command and end your turn: its end wakes you. In Codex run it in the foreground. When it ends, run `startsteps.cjs <hub> --take` as "Take the answers" says, whatever it printed. When that prints `open:`, no server runs any more: that is a failure.
 +
@@ -358,7 +358,12 @@ index 0000000..2ccd8e3
 +- `workerCap` from `count: …`: a number is the developer's own (`workerCapBy: "developer"`), and `auto` is the machine's ([splitting.md](splitting.md), "How many workers at once").
 +- `approvals`, and the other defaults, from the line `defaults`, with the developer's own words first.
 +
-+Once `state.js` and `dashboard.html` are in the hub folder, build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. It then leads to the dashboard whenever it is opened, and shows what was settled, to read. Leave a tab of it that is open as it is: it makes that link by itself. The server of the page ends by itself within seconds of these two files. On `cannot build:` go on: nothing waits for this page any more.
++Once `state.js` and `dashboard.html` are in the hub folder:
++
++1. Build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. It then leads to the dashboard whenever it is opened, and shows what was settled, to read. On `cannot build:` leave out step 2: nothing waits for this page any more.
++2. See that a page which is still open leads there too:
++   - In Orca, look whether `<hub>/start-page.js` says `"dashboard":true`. The server of the page writes it within seconds of the two files and ends, and the open page then makes the link by itself: leave its tab as it is. When the file does not say so within 15 seconds, that server was gone before: load the open tab again with `orca reload --page <browserPageId>`.
++   - On the Claude app, always open the page again once `sync.cjs` runs, from its port: `http://127.0.0.1:<port>/start-page.html` ([claude-app.md](claude-app.md), "Pages"). The address it had before is gone with its server.
 diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
 index 4acc1d2..4fb59e2 100644
 --- a/skills/hub/references/start.md

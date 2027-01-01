@@ -47,7 +47,7 @@ When a step here fails, do "Ask in the terminal".
 
 1. Build it: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. `cannot build:` is a failure.
 2. Start its server: `node <this skill's folder>/scripts/startserve.cjs <hub> --start`. Any exit code but 0 is a failure. In Codex run it outside the sandbox ([codex.md](codex.md), "The sandbox").
-3. Look for it first: `orca tab list --worktree all --json`. Where a tab has this page as its `url`, a session before you may have opened it: load that one again with `orca reload --page <browserPageId>`, and open no second one. Otherwise open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`.
+3. Look for it first: `orca tab list --worktree all --json`. Where a tab has this page as its `url`, a session before you may have opened it: load that one again with `orca reload --page <browserPageId>`, bring it to the front with `orca tab switch --page <browserPageId> --focus`, and open no second one. Otherwise open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`.
 4. Say in one sentence that the start waits on that page, and that they can answer in the chat if they prefer. Ask nothing else, and hold no question open while the page waits.
 5. Wait: `node <this skill's folder>/scripts/startserve.cjs <hub> --feedback --follow`. In Claude Code run it as a background command and end your turn: its end wakes you. In Codex run it in the foreground. When it ends, run `startsteps.cjs <hub> --take` as "Take the answers" says, whatever it printed. When that prints `open:`, no server runs any more: that is a failure.
 
@@ -87,4 +87,9 @@ Step 5 of [start.md](start.md) takes these from the S lines. Where a question ha
 - `workerCap` from `count: …`: a number is the developer's own (`workerCapBy: "developer"`), and `auto` is the machine's ([splitting.md](splitting.md), "How many workers at once").
 - `approvals`, and the other defaults, from the line `defaults`, with the developer's own words first.
 
-Once `state.js` and `dashboard.html` are in the hub folder, build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. It then leads to the dashboard whenever it is opened, and shows what was settled, to read. Leave a tab of it that is open as it is: it makes that link by itself. The server of the page ends by itself within seconds of these two files. On `cannot build:` go on: nothing waits for this page any more.
+Once `state.js` and `dashboard.html` are in the hub folder:
+
+1. Build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. It then leads to the dashboard whenever it is opened, and shows what was settled, to read. On `cannot build:` leave out step 2: nothing waits for this page any more.
+2. See that a page which is still open leads there too:
+   - In Orca, look whether `<hub>/start-page.js` says `"dashboard":true`. The server of the page writes it within seconds of the two files and ends, and the open page then makes the link by itself: leave its tab as it is. When the file does not say so within 15 seconds, that server was gone before: load the open tab again with `orca reload --page <browserPageId>`.
+   - On the Claude app, always open the page again once `sync.cjs` runs, from its port: `http://127.0.0.1:<port>/start-page.html` ([claude-app.md](claude-app.md), "Pages"). The address it had before is gone with its server.
