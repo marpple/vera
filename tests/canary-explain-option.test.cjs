@@ -30,10 +30,12 @@ async function hub(t, s) {
   const write = next => fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(next)};\n`);
   write(s);
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0" };
-  const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore" });
+  const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore", detached: true });
+  // The sync leads a process group: an `orca` or a `gh` it started outlives it, and would still write its line into the folder (#969).
+  const left = signal => { try { return process.kill(-kid.pid, signal); } catch (e) { return e.code !== "ESRCH"; } };
   atEnd(t, async () => {
-    if (kid.exitCode === null && kid.signalCode === null) kid.kill("SIGKILL");
-    await until("the sync to exit before cleanup", () => kid.exitCode !== null || kid.signalCode !== null);
+    left("SIGKILL");
+    await until("the sync and the tools it started to exit before cleanup", () => !left(0));
     fs.rmSync(top, { recursive: true, force: true });
   });
   const live = () => { try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); } catch { return null; } };

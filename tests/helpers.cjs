@@ -94,7 +94,7 @@ if (mode !== "silent") {
   srv.listen(0, "127.0.0.1", () => {
     const url = "http://localhost:" + srv.address().port;
     if (process.env.PLANNOTATOR_READY_FILE && !process.env.FAKE_PN_NOREADY) fs.appendFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url, isRemote: false, port: srv.address().port }) + "\\n");
-    console.error("Resolved: spec.md\\n\\n  Plannotator session ready: " + (process.env.FAKE_PN_NOREADY ? url : "http://localhost:1"));
+    console.error("Resolved: spec.md\\n\\n  Plannotator session ready: " + url); // the address of the ready file, as Plannotator prints it (#968)
   });
   const decide = path.join(path.dirname(rf), "decide.json");
   setInterval(() => {
