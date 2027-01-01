@@ -534,6 +534,7 @@ test("the guides name the tool, and say that the answers stay on the page", () =
     // When a run from a prepared point is enough, and when it is not.
     "`node tools/sandbox-run.cjs seed <point> --sandbox <workspace> --name <command> --from <terminal>`",
     "A seeded run is enough when the change takes effect after the point and touches none of these: how a hub starts or resumes",
+    "The exception is a change to the resume: let the hub work in the seeded folder, end its session and resume it once more, and that second resume is what the run shows.",
     "and anything a hub does before the point: at `merge-waiting` that is also the worker's first round, its review, the developer's first approvals and what a hub checks before it opens a pull request",
     "a release always runs from the first message", "Say in the part that the run was seeded", "It refuses a name without a record."])
     assert.ok(section.includes(needle), `tests/AGENTS.md, "Trying a change in a real hub", does not say: ${needle}`);
@@ -625,6 +626,9 @@ test("a fixture re-targets into a hub folder that the hub's statecheck.cjs passe
     const inChat = !fs.existsSync(path.join(fixture.dir, "hub", "answers"));
     const answers = inChat ? [] : fs.readdirSync(path.join(hub, "answers")).filter((f) => f.endsWith(".done.json")).map((f) => JSON.parse(fs.readFileSync(path.join(hub, "answers", f), "utf8")));
     assert.ok(inChat !== answers.length > 0 && answers.every((a) => a.at < now.at && now.at - a.at < 36e5 && fs.existsSync(path.join(hub, "answers", `${a.id}.read`))));
+    // From these two a trial reaches the walkthrough's to-do on the page, so nothing in them keeps an approval to the chat.
+    if (["review-waiting", "walk-waiting"].includes(point)) for (const f of ["spec.md", "state.js"])
+      assert.strictEqual(fs.readFileSync(path.join(hub, f), "utf8").match(/every approval (?:is given )?(.*?)[,.]/i)?.[1], "on the dashboard page or in the chat", `${point}: ${f}`);
     const item = state.lanes[0].items[0];
     if (point === "decided") {
       assert.deepStrictEqual([item.status, state.workers.length, state.decisions.some((d) => d.id === "PLAN"), state.decisions.filter((d) => d.status === "open").length], ["todo", 0, false, 0]);

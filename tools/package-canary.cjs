@@ -34,7 +34,7 @@ const { version, features } = require("./canary/profile.json");
 
 // Git is told that there is no repository, wherever `cwd` is: in a folder below the top of a work tree, `git apply` leaves
 // out each path that is not below that folder and exits 0, also with --no-index (#729). GIT_DIR holds for every spelling
-// of the path, and over the variables git gives to a hook, which GIT_CEILING_DIRECTORIES does not.
+// of the path, and where GIT_DIR and GIT_WORK_TREE are both set already; GIT_CEILING_DIRECTORIES does not.
 function gitApply(cwd, file, ...options) {
   try {
     return execFileSync("git", ["apply", ...options, file], { cwd, encoding: "utf8", stdio: "pipe", env: { ...process.env, GIT_DIR: os.devNull } });
@@ -111,6 +111,12 @@ function put(dest) {
   const current = path.join(root, "canary");
   if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) fail("Unexpected symlink: " + current);
   fs.mkdirSync(current, { recursive: true });
+  try { replace(dest, current); }
+  catch (error) { // The one error that can leave canary/ other than it was, so it says so.
+    fail(error.message + "\ncanary/ may now be only partly written: do not git add it. Solve this and run node tools/package-canary.cjs --write again, which writes what is missing; --check fails until then.");
+  }
+}
+function replace(dest, current) {
   const names = files(dest).map(file => path.relative(dest, file)), changed = [], added = [], removed = [];
   (function clear(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

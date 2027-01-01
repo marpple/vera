@@ -50,6 +50,7 @@ function lab(t) {
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stderr, why);
     assert.deepEqual([tree(), tree("skills"), tree("tools")], before);
+    assert.doesNotMatch(r.stderr, /partly written/);
     assert.deepEqual(fs.readdirSync(temp), []);
   };
   return { dir, at, read, run, git, tree, experiment, written, refused };
@@ -103,6 +104,35 @@ test("--write replaces a link, a folder and a file that stand in each other's pl
   fs.renameSync(l.at("canary"), l.at("elsewhere"));
   fs.symlinkSync("elsewhere", l.at("canary"));
   l.refused(/Unexpected symlink: .*canary/);
+});
+
+// A checkout can hold hard links, as a copy made with `cp -l` does: the other name of the file may be a root source.
+test("--write replaces a file that is a hard link, and leaves the content of its other name", t => {
+  const l = lab(t), right = l.tree();
+  fs.writeFileSync(l.at("other.md"), "the other name's own text\n");
+  fs.rmSync(l.at(SKILL));
+  fs.linkSync(l.at("other.md"), l.at(SKILL));
+  assert.match(l.written(), /changed skills\/hub\/SKILL\.md\n/);
+  assert.equal(l.read("other.md"), "the other name's own text\n");
+  assert.deepEqual(l.tree(), right);
+});
+
+test("a write that fails half way says that the copy may be incomplete and what repairs it, and --write then does", t => {
+  const l = lab(t), right = l.tree(), folder = l.at("canary/skills/hub/scripts");
+  fs.appendFileSync(l.at("canary/LICENSE"), "drift\n");
+  fs.writeFileSync(l.at("canary/extra.md"), "extra");
+  fs.appendFileSync(path.join(folder, "statecheck.cjs"), "// drift\n");
+  fs.chmodSync(folder, 0o555); // no file in it can be replaced
+  const r = l.run("--write");
+  fs.chmodSync(folder, 0o755);
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /Error: EACCES[^\n]*statecheck\.cjs/, "the cause comes first");
+  assert.match(r.stderr, /canary\/ may now be only partly written: do not git add it\. Solve this and run node tools\/package-canary\.cjs --write again, which writes what is missing/);
+  assert.ok(!fs.existsSync(l.at("canary/extra.md")) && l.read("canary/LICENSE") === l.read("LICENSE"), "the write had begun");
+  assert.deepEqual(fs.readdirSync(l.at("../temp")), [], "nothing is left of the build");
+  assert.equal(l.run("--check").status, 1);
+  l.written();
+  assert.deepEqual(l.tree(), right);
 });
 
 test("a merge conflict in the copy is solved by the root file, --write and git add canary", t => {
@@ -169,5 +199,6 @@ test("the guides say when to use --write and how a conflict in the copy is solve
     const text = fs.readFileSync(path.join(root, file), "utf8");
     assert.match(text, /node tools\/package-canary\.cjs --write/, file);
     assert.match(text, /conflict[^\n]*`git add canary`/, file);
+    assert.match(text, /and `git add` them, and (this README|`canary\/README\.md`) if it conflicts, since the command leaves it as it is/, `${file}: the README is solved first`);
   }
 });
