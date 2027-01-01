@@ -183,6 +183,7 @@ for (const { name, root } of copies(NAME)) {
     const { built } = await page(t, root, form()), rules = cssRules((built.match(/<style id="start-page">([\s\S]*?)<\/style>/) || ["", ""])[1]), of = s => rules.filter(r => r.selector.includes(s)).map(r => r.body).join(" ");
     assert.match(of(":root"), /--ph: #ff8674; --ph-rail: #f2ddd1/);
     assert.match(of(".vf-ask"), /var\(--check\)/);
+    assert.match(of(".cn-b.far > span"), /dashed/, "a number above what the computer carries");
     assert.deepEqual([...new Set(rules.filter(r => /--clay|#ffdc00/.test(r.body)).map(r => r.selector.split(" ").at(-1)))].sort(), [".way-r", "b", "i"], "only what the hub recommends");
     assert.match(built, /<html lang="en" data-phase="start">/);
   });

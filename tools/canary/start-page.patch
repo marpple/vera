@@ -1,9 +1,9 @@
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 0000000..d46b27f
+index 0000000..d909caa
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,235 @@
 +<!doctype html>
 +<html lang="en" data-phase="start">
 +<head>
@@ -24,7 +24,7 @@ index 0000000..d46b27f
 +/* the page's own button while a question is open: it leads there, and is not yet the one that starts. And the answers in the window, by their question */
 +.big.seek { background: var(--idle-bg); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--ph); } #end li b { color: var(--text); } @media (max-width: 600px) { html:root:root:has(.dock) { --foot: 190px; } }
 +/* the level: one dial shows it, and five cards say who then does what. Only the dial can be pressed. Coral is the developer's, green the agent's, and yellow marks what the hub recommends, as everywhere on the page. --u: one px at the browser's usual text size, and every size of a text is made of it */
-+.lg { --u: .0625rem; --turn: cubic-bezier(.45, .05, .2, 1); } html[data-view="s"] .lg { --u: .05625rem; } html[data-view="r"] .lg { --u: .0675rem; } html[data-view="l"] .lg { --u: .07375rem; }
++#app { --u: .0625rem; --turn: cubic-bezier(.45, .05, .2, 1); } html[data-view="s"] #app { --u: .05625rem; } html[data-view="r"] #app { --u: .0675rem; } html[data-view="l"] #app { --u: .07375rem; }
 +.lg svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .lg svg .f { fill: currentColor; stroke: none; }
 +.lg-t { display: grid; grid-template-columns: minmax(0, calc(540 * var(--u))) minmax(0, 1fr); gap: 14px 34px; align-items: center; margin-bottom: 16px; }
 +.lg-d { position: relative; user-select: none; -webkit-user-select: none; touch-action: manipulation; } .lg-d > svg { display: block; width: 100%; } .lg-d > svg * { stroke-linecap: butt; }
@@ -51,6 +51,15 @@ index 0000000..d46b27f
 +  .lg-e.lg-e { position: static; grid-area: 1 / 1; align-self: end; justify-self: start; translate: none; margin-left: 2%; } .lg-e.a { grid-column: 2; justify-self: end; margin: 0 2% 0 0; }
 +  .lg-c > div { grid-template-columns: minmax(0, 1fr); } .gc-f { min-height: 0; grid-template: auto auto / calc(76 * var(--u)) minmax(0, 1fr); justify-items: start; column-gap: 10px; padding: calc(7 * var(--u)) 8px calc(7 * var(--u)) 0; text-align: left; } .gc-i { display: none; } .gc-w { grid-area: 1 / 1 / span 2; display: grid; place-items: center; margin: calc(-7 * var(--u)) 0; } .m > .gc-w { box-shadow: inset -1.5px 0 0 #101110; } .gc-f b { align-self: end; } .gc-f small { padding: 0; } }
 +@container (max-width: 12rem) { .lg-d { grid-template-columns: minmax(0, 1fr); > svg { grid-column: 1; } } .lg-e.a { grid-column: 1; } .lg-e.lg-e { margin: 0; font-size: calc(11 * var(--u)); > svg { display: none; } } .gc-f { grid-template: none / minmax(0, 1fr); padding: 0 8px calc(7 * var(--u)); } .gc-w { grid-area: auto; margin: 0 -8px 4px; } .m > .gc-w { box-shadow: inset 0 -1.5px 0 #101110; } }
++/* the workers: how each agent stands, at the end of its name's line; what "auto" comes to now; and the five numbers on a line, dashed above what the computer carries */
++ol.todo.todo.todo .opts > .opt:has(.st, .cn-n) > span { max-width: none; } .st { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--watch); font: 700 calc(13 * var(--u))/1.4 var(--sans); } .st::before { content: ""; flex: none; box-sizing: border-box; width: 8px; height: 8px; border: 2px solid; border-radius: 50%; } .st.ready { color: var(--good); } .st.ready::before { background: currentColor; } .opt.go .st { color: inherit; }
++ol.todo.todo.todo .opts > button.opt.off { opacity: 1; cursor: not-allowed; background: none; color: var(--text-3); } ol.todo.todo.todo .opts > button.opt.off::before { border-style: dashed; background: none; color: var(--text-3); }
++.cn-n { display: inline-flex; align-items: baseline; gap: 5px; margin-left: auto; color: var(--text-2); font: 700 calc(14 * var(--u))/1.2 var(--sans); } .cn-n small { color: var(--text-3); font: 400 calc(13 * var(--u))/1.2 var(--sans); } .cn-n b { color: var(--clay); font: 700 calc(32 * var(--u))/.8 var(--display); transform: translateY(3px); } .opt.go .cn-n, .opt.go .cn-n :is(b, small) { color: inherit; }
++.vf-h { display: grid; > * { grid-area: 1 / 1; min-width: 0; > * { display: block; } } > [aria-hidden] { visibility: hidden; } } .opts > :is(.cn, .opt:has(+ .cn)) { grid-column: 1 / -1; } .cn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 32rem); align-items: center; gap: 10px 16px; padding: 13px 14px 11px; border-top: 1px solid var(--line); } .cn-h { padding-left: 25px; } .cn-h b, .cn-h small { display: block; } .cn-h b { font: 600 var(--f15, 15px)/1.4 var(--sans); } .cn :is(.cn-h small, .cn-f) { color: var(--text-3); font: 400 var(--f13, 13px)/1.45 var(--sans); } .cn-f { grid-column: 1 / -1; padding-left: 25px; } .tn-ask:has(.cn) .brief > div:only-child { grid-column: 1 / -1; }
++.cn-l { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); } .cn-b { position: relative; display: grid; place-items: center; min-height: 48px; padding: 5px 0; border: 0; background: none; cursor: pointer; } .cn-b > span { position: relative; z-index: 1; display: grid; place-items: center; box-sizing: border-box; width: min(calc(38 * var(--u)), 100% - 4px); aspect-ratio: 1; padding-top: 3px; border: 2px solid var(--text-3); border-radius: 50%; background: var(--card); color: var(--text); font: 700 calc(22 * var(--u))/1 var(--display); transition: background-color var(--t1), border-color var(--t1), color var(--t1); }
++.cn-b + .cn-b::before { content: ""; position: absolute; top: calc(50% - 1px); right: calc(50% + 23 * var(--u)); width: calc(100% - 46 * var(--u)); height: 2px; background: #8b8d84; } .cn-b.far::before { background: repeating-linear-gradient(90deg, #8b8d84 0 5px, transparent 5px 10px); } .cn-b.far > span { border-style: dashed; color: var(--text-2); }
++.cn-b:is(:hover, :focus-visible, .go) > span { border-style: solid; border-color: var(--check); background: var(--check); color: var(--on-solid); } .cn-b[aria-pressed="true"] > span { border-color: var(--check); } .cn-b:focus-visible { outline: 3px solid var(--check); outline-offset: -2px; border-radius: 8px; }
++@container (max-width: 40rem) { .cn { grid-template-columns: minmax(0, 1fr); } .cn-h, .cn-f { padding-left: 0; } } @container (max-width: 10rem) { .cn-l { display: flex; flex-wrap: wrap; gap: 6px; } .cn-b > span { width: calc(38 * var(--u)); } .cn-b.cn-b::before { display: none; } }
 +</style>
 +</head>
 +<body>
@@ -65,7 +74,9 @@ index 0000000..d46b27f
 +// developer decides here (ticket.js): what they chose is a draft in this browser until the button of the window at the end sends all of it at once. In every other case the page is to read and says why, and once the start was sent it shows what was answered, by start-page.js.
 +const { lang, asked, dashboard, start: P } = JSON.parse(document.getElementById("start").textContent);
 +const T = {
-+  ko: { secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 시작합니다."], soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
++  ko: { crew: { state: { ready: "로그인되어 있습니다", "signed-out": "로그인이 필요합니다", missing: "설치되어 있지 않습니다", unread: "확인하지 못했습니다", barred: "Claude 앱에서는 쓸 수 없습니다" }, now: n => `<small>지금은</small><b>${n}</b>명`, noNow: "지금 인원은 계산하지 못했습니다", own: ["직접 정하기", "허브가 이 수를 낮추지 않습니다"],
++      far: n => `점선으로 그린 수는 지금 이 컴퓨터에 맞는 ${n}명보다 많습니다. 고르실 수 있고, 느려질 수 있습니다.`, auto: (name, n) => `인원은 ${name}${n ? `, 지금은 ${n}명` : ""}`, most: name => `한 번에 ${name}`, where: n => `인원은 아래 ${n}번 질문입니다` },
++    secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 시작합니다."], soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
 +    lines: { take: "하나씩 정하시거나, 허브의 추천대로 한 건, 한 묶음 또는 남은 것 모두에 답하실 수 있습니다. 맨 아래 단추는 무엇으로 시작하는지 먼저 보여 드리고, 거기서 누르시기 전에는 아무것도 보내지 않습니다.", read: "이 화면은 읽기만 합니다. 답은 허브 채팅에서 번호로 해 주세요.", sent: "정하신 답을 허브가 받았습니다. 이제 허브의 세션에서 이어집니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.",
 +      old: "이 화면을 연 뒤에 질문이 바뀌었습니다. 허브가 드린 화면을 다시 열어 주세요.", silent: "답을 받는 서버가 응답하지 않아 지금은 여기서 답을 받지 않습니다. 허브 채팅에서 번호로 답해 주세요.", form: "허브가 질문을 쓰고 있어 잠시 답을 받지 않습니다. 다 쓰면 어떻게 이어 가실지 여기에 나옵니다.", file: "파일로 연 화면이어서 여기서는 답을 받지 않습니다. 허브가 드린 링크로 여시거나 허브 채팅에서 번호로 답해 주세요.",
 +      started: "허브가 이미 시작했습니다. 이 화면은 읽기만 합니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", stopped: "허브가 여기서 답을 받는 일을 끝냈습니다. 허브 채팅에서 번호로 답해 주세요.", nobody: "사흘 동안 답이 없어 여기서 답을 받는 일을 끝냈습니다. 출발 정보도 오래되었으니 허브 채팅에서 새 화면을 달라고 하시거나 번호로 답해 주세요." }, unsent: "여기서 고르신 답은 보내지 않았습니다.",
@@ -85,7 +96,9 @@ index 0000000..d46b27f
 +      says: ["PR 1건마다 3번 이상, 커밋할 때마다 그리고 열 때와 병합할 때 승인하십니다.", "PR 1건마다 2번, 열 때와 병합할 때 승인하십니다.", "PR 1건마다 1번, 병합할 때 승인하십니다. 검토를 통과한 PR은 바로 열립니다.", "승인하실 일이 없습니다. 검토와 검사를 통과한 PR은 에이전트가 병합하고, 데이터 삭제, 비용 지출, 시크릿과 권한 변경 전에만 멈추고 여쭙니다."],
 +      list: l => l.length === 5 ? "다섯 가지를 모두" : l.join(", ") + ((l.at(-1).charCodeAt(l.at(-1).length - 1) - 0xac00) % 28 ? "을" : "를"), would: (name, list, up) => `${name}으로 바꾸시면 ${list} ${up ? "에이전트가 맡습니다." : "직접 하십니다."}`, did: (name, list, up) => `${name}과 비교하면 ${list} ${up ? "에이전트가 맡습니다." : "직접 하십니다."}`,
 +      board: ["누가 맡는지 보여 줍니다.", " 수준에 따라 함께 뒤집힙니다."], stays: "되돌릴 수 없는 작업은 어느 수준에서든 직접 승인하십니다: 데이터 삭제, 비용 지출, 시크릿과 권한 변경." } },
-+  en: { secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" }, left: "To decide", next: "To decide before the start ↘", ready: ["All decided.", "All decided. The button at the foot starts the hub."], soon: ["", "opens after the start", "opens once all is merged"],
++  en: { crew: { state: { ready: "signed in", "signed-out": "not signed in", missing: "not installed", unread: "could not be read", barred: "not on the Claude app" }, now: n => `<small>now</small><b>${n}</b>`, noNow: "How many now could not be worked out", own: ["Your own number", "The hub never lowers it"],
++      far: n => `A dashed number is more than the ${n} that fit this computer now. You can choose it, and the work may slow down.`, auto: (name, n) => `How many: ${name}${n ? `, ${n} now` : ""}`, most: name => `${name} at once`, where: n => `How many: question ${n} below` },
++    secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" }, left: "To decide", next: "To decide before the start ↘", ready: ["All decided.", "All decided. The button at the foot starts the hub."], soon: ["", "opens after the start", "opens once all is merged"],
 +    lines: { take: "Decide them one at a time, or take the hub's recommendation for one, a group or all that is left. The button at the foot of the page first shows what the hub starts with, and nothing is sent before you press there.", read: "This page is to read only. Answer by number in the hub chat.", sent: "The hub has your answers and goes on in its own session. To change one, say so in the hub chat.",
 +      old: "The questions changed after this page was opened. Open the page the hub gave you again.", silent: "The server that takes the answers does not respond, so this page takes none now. Answer by number in the hub chat.", form: "The hub is writing the questions, so this page takes no answer for a moment. How to go on stands here once it is done.", file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat.",
 +      started: "The hub has started already, and this page is to read only. To change something, say so in the hub chat.", stopped: "The hub takes no answers here any more. Answer by number in the hub chat.", nobody: "Nothing was answered for three days, so this page takes no answers any more. What the hub starts from is old by now too: ask for a new page in the hub chat, or answer there by number." }, unsent: "What you chose here was not sent.",
@@ -118,7 +131,7 @@ index 0000000..d46b27f
 +  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2" },
 +  groups: ORDER.map(g => all.filter(q => q.group === g)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: () => "", draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
 +  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : null; },
-+  ready: () => heard, sees: () => [mode(), sent()?.id], draw: () => dialed(page()), alert: () => fail, line: ".how",
++  ready: () => heard, sees: () => [mode(), sent()?.id], draw: () => staffed(dialed(page())), alert: () => fail, line: ".how",
 +  door: () => live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send() },
 +};
 +<!--TICKET_SCRIPT-->
@@ -148,6 +161,15 @@ index 0000000..d46b27f
 +}
 +// Folded, its line has no button for the recommendation, as the others have: it says where the level is decided.
 +const dialed = html => !LEVEL ? html : html.replace(new RegExp(`(<li [^>]*data-n="${LEVEL.n}">[^]*?)<div class="(?:opts|ways)"[^]*?(?=</div></li>)`), (_, before) => before.replace(/<\/div><button [^>]*data-do="rec">[^<]*<\/button>/, () => ` · ${D.line}</div>`) + dial());
++// The workers: which agent, and how many at once. Their options are what startcrew.cjs wrote of this computer, and a press on one answers, as anywhere. What is drawn here beside that: how each agent stands, with no press on one that cannot work; what "auto" comes to now; and the numbers as a row, dashed where they are above what the computer carries. To read, they are the list ticket.js draws, which says the same in words.
++const AGENT = asks.find(e => e.id === "worker-agent"), COUNT = asks.find(e => e.id === "worker-count"), shut = o => !["ready", "unread"].includes(o.state);
++const agents = li => AGENT.options.reduce((html, o, k) => html.replace(new RegExp(`class="opt([^"]*)"( data-do="pick" data-k="${k}"[^>]*)>([^]*?)</span><span class="eff">`), (_, look, press, name) => `class="opt${look}${shut(o) ? " off" : ""}"${shut(o) ? " disabled" : press}>${name}<i class="st ${o.state}">${T.crew.state[o.state]}</i></span><span class="eff">`),
++  AGENT.recommend ? li : li.replace(/(<div class="sug">)[^]*?<\/div>(<button [^>]*data-do="rec">[^<]*<\/button>)?/, `$1${T.noAgent}</div>`));
++const counts = (li, { now, carries, options } = COUNT, far = n => carries !== null && n > carries) => li.replace(/(<div class="opts"[^>]*>)([^]*?)<\/div>/, (_, group, all) => {
++  const [auto, ...many] = all.split(/(?=<button )/), on = b => b.match(/aria-pressed="\w+"/)[0];
++  return `${group}${auto.replace('</span><span class="eff">', `<span class="cn-n">${now === null ? T.crew.noNow : T.crew.now(now)}</span></span><span class="eff">`)}<div class="cn"><span class="cn-h"><b>${T.crew.own[0]}</b><small>${T.crew.own[1]}</small></span><div class="cn-l">${many.map((b, i) => { const o = options[i + 1]; return `<button type="button" class="cn-b${far(o.count) ? " far" : ""}" data-do="pick" data-k="${i + 1}" ${on(b)} aria-label="${esc(`${o.name}. ${o.text}`)}"><span>${o.count}</span></button>`; }).join("")}</div>${far(5) ? `<small class="cn-f">${T.crew.far(carries)}</small>` : ""}</div></div>`;
++});
++const staffed = html => html.split(/(?=<li class="tn-ask)/).map(li => { const n = Number(li.match(/^<li [^>]*data-n="(\d+)"/)?.[1]); return n && n === AGENT?.n ? agents(li) : n && n === COUNT?.n ? counts(li) : li; }).join("");
 +// Draws what the developer looks at now, while the level is theirs to decide and nothing else moves. It is no change of what is asked or answered, so a press right after it counts; one that began before it does not.
 +function see(next) {
 +  if (!taken() || now !== LEVEL.n || busy || held || end) return false;
@@ -171,10 +193,12 @@ index 0000000..d46b27f
 +const day = (at, d = new Date(at), two = n => String(n).padStart(2, "0")) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 +const ago = (at, m = Math.max(0, Math.round((Date.parse(P.facts.at) - Date.parse(at)) / 60000))) => m < 60 ? T.ago(m, 0) : m < 1440 ? T.ago(Math.floor(m / 60), 1) : T.ago(Math.floor(m / 1440), 2); // as the facts were read
 +const fact = (f, value, notes, watch, look = "") => f.ok ? [value, [notes.filter(Boolean).join(" · ")], watch ? "vf-w" : look] : [T.unread, [[value, ...notes].filter(Boolean).join(" · "), f.why], "vf-w"];
++const ready = (f, known = [["Claude Code", f.claude], ["Codex", f.codex]].filter(a => a[1]), on = known.filter(a => a[1].signedIn)) => fact(f, on.map(a => a[0]).join(", ") || f.ok && T.noAgent, known.filter(a => !on.includes(a)).map(([name, a]) => `${name}: ${T.agent[!a.installed ? 0 : a.signedIn === false ? 1 : 2]}`), !on.length);
++const crewed = (f, a, c) => [a ? a.option : AGENT.recommend ? T.ask : T.noAgent, [[!a && T.where(AGENT.n), COUNT && (!c ? T.crew.where(COUNT.n) : c.option === COUNT.options[0].name ? T.crew.auto(c.option, COUNT.now) : T.crew.most(c.option)), ...AGENT.options.filter(o => o.state !== "ready").map(o => `${o.name}: ${T.crew.state[o.state]}`)].filter(Boolean).join(" · "), f.why], !AGENT.recommend ? "vf-w" : !a || COUNT && !c ? "vf-ask" : f.ok ? "" : "vf-w"]; // the questions and this cell say one thing: who was chosen, how many, and how each of the others stands
 +const FACTS = [
 +  (_, q = all.find(q => q.id === "level"), a = q && answer(q)) => !q ? fact({ why: T.noLevel }, "", []) : a ? fact({ ok: true }, a.option, [T.chosen(q.n)]) : fact({ ok: true }, T.ask, [T.where(q.n)], false, "vf-ask"),
 +  ({ account: f }) => fact(f, f.login, [T.right[f.right]], f.right === "read" || f.right === "none"),
-+  ({ agents: f }, known = [["Claude Code", f.claude], ["Codex", f.codex]].filter(a => a[1]), on = known.filter(a => a[1].signedIn)) => fact(f, on.map(a => a[0]).join(", ") || f.ok && T.noAgent, known.filter(a => !on.includes(a)).map(([name, a]) => `${name}: ${T.agent[!a.installed ? 0 : a.signedIn === false ? 1 : 2]}`), !on.length),
++  ({ agents: f }) => !AGENT ? ready(f) : [...crewed(f, answer(AGENT), COUNT && answer(COUNT)), [null, ...AGENT.options].flatMap(a => [null, ...COUNT?.options || []].map(c => crewed(f, a && { option: a.name }, c && { option: c.name })))],
 +  ({ startBranch: f }) => fact(f, f.name, [f.exists ? T.into : f.exists === false && T.noBranch], f.exists === false, "vf-m"),
 +  ({ head: f }) => fact(f, f.sha === null ? T.noCommit : f.short, [f.subject, f.at && ago(f.at)], f.sha === null, "vf-m"),
 +  ({ folder: f }, n = f.tracked + f.untracked) => f.bare ? fact(f, T.bare, []) : fact(f, n ? T.dirty(n) : n === 0 && T.clean, [n && T.out, f.unpushed && T.unpushed(f.unpushed), f.branch ? T.on(f.branch) : f.branch === null && T.loose], n || f.unpushed),
@@ -182,7 +206,8 @@ index 0000000..d46b27f
 +  ({ pullRequests: f }) => fact(f, f.count !== undefined && T.prs(f.count), [f.count && T.overlap]),
 +  ({ vera: f }) => fact(f, [f.channel && f.channel[0].toUpperCase() + f.channel.slice(1), f.version].filter(Boolean).join(" "), [f.newer ? T.newer(f.newer) : f.newer === null && T.newest], f.newer),
 +];
-+const facts = () => `<div class="vfs">${FACTS.map((of, i) => { const [value, notes, look] = of(P.facts); return `<div class="vf${look && ` ${look}`}"><small>${T.names[i]}</small><b>${esc(value)}</b>${notes.filter(Boolean).map(n => `<span>${esc(n)}</span>`).join("")}</div>`; }).join("")}</div>`;
++// more: what else a cell can come to say. It is drawn unseen in the same place, so that nothing below moves when the cell changes.
++const facts = (say = (value, notes) => `<b>${esc(value)}</b>${notes.filter(Boolean).map(n => `<span>${esc(n)}</span>`).join("")}`) => `<div class="vfs">${FACTS.map((of, i) => { const [value, notes, look, more] = of(P.facts), now = say(value, notes); return `<div class="vf${look && ` ${look}`}"><small>${T.names[i]}</small>${more ? `<div class="vf-h"><div>${now}</div>${[...new Set(more.map(m => say(...m)))].map(m => `<div aria-hidden="true">${m}</div>`).join("")}</div>` : now}</div>`; }).join("")}</div>`;
 +
 +const line = (m = mode()) => T.lines[m] + (fail || ["take", "sent", "read", "file"].includes(m) || !asks.some(e => said[e.n]?.option && !said[e.n].open) ? "" : ` ${T.unsent}`), entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
 +const waits = (...gs) => gs.flatMap(g => PAGE.groups[g]).filter(e => !answer(e)).length, count = (...gs) => { const n = waits(...gs); return [gs.some(g => PAGE.groups[g].length) ? n : "", n ? "" : ' class="all-in"']; };
@@ -222,12 +247,77 @@ index 71b2c69..55f50b0 100644
  const MB = 1024 * 1024;
 +ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid"); // pages.cjs: the start page; startserve.cjs: what the start page asked, what it reads, and its server, which takes the last one away
  const WORK = /\.(patch|bundle)$/i;
+diff --git a/skills/hub/scripts/startcrew.cjs b/skills/hub/scripts/startcrew.cjs
+new file mode 100644
+index 0000000..9b7d267
+--- /dev/null
++++ b/skills/hub/scripts/startcrew.cjs
+@@ -0,0 +1,59 @@
++#!/usr/bin/env node
++"use strict";
++// Writes the two questions of the start page about the workers, as startserve.cjs takes them: which agent they run on, and how many work at once. Each says only what this computer says, and neither reading is made here a second time:
++//   node <this skill's folder>/scripts/startcrew.cjs <hub folder> <facts file> ko|en orca|claude-app claude|codex
++// <facts file> holds what startfacts.cjs printed, the same that start-page.json gets as `facts`: its `agents` say which agent is ready. How many this computer carries now is what ceiling.cjs of this copy says for the hub folder.
++// ko|en and orca|claude-app: lang and runtime of start-page.json. claude|codex: the agent the hub itself runs on, which is what workers run on when nobody names another (references/start.md, "The other defaults").
++// Exit 0: a JSON list of two questions, "worker-agent" and "worker-count". What was not read is said in them: an agent of which nothing is known can be chosen and says so, and without a number "Automatic" shows none.
++//   Where no agent can work, "worker-agent" has no recommendation, so no press takes one, and the start waits until the developer changed that.
++// Exit 2: "cannot ask: <reason>". It writes no file.
++const fs = require("node:fs"), { AGENTS, COUNTS, standing, SHUT } = require("./startserve.cjs");
++
++const stop = why => { console.log(`cannot ask: ${why}`); process.exit(2); };
++const [hub, file, lang, runtime, own, ...more] = process.argv.slice(2);
++if (!hub || !file || !COUNTS[lang] || !["orca", "claude-app"].includes(runtime) || !AGENTS[own] || more.length) stop("usage: node startcrew.cjs <hub folder> <facts file> ko|en orca|claude-app claude|codex");
++let facts; try { facts = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
++if (facts?.form !== 1 || typeof facts.agents?.ok !== "boolean") stop("the file does not hold what startfacts.cjs prints");
++const MAKER = { claude: "Anthropic", codex: "OpenAI" }, LOGIN = { claude: "`claude auth login`", codex: "`codex login`" };
++const T = {
++  ko: { agent: { name: "작업자 에이전트", ask: "어떤 에이전트가 작업할까요?", text: "작업자는 PR을 하나씩 맡아 일하고, 여기서 고르신 에이전트로 실행됩니다. 지금 쓸 수 없는 에이전트는 이유와 함께 보이고 고르실 수 없습니다.",
++      is: (maker, own) => `${maker}의 코딩 에이전트입니다.${own ? " 이 허브도 쓰고 있습니다." : ""}`, unread: " 지금 쓸 수 있는지는 확인하지 못했습니다.",
++      shut: { missing: "설치하고 로그인하신 뒤 허브 채팅에서 새 화면을 달라고 하시면 고르실 수 있습니다.", "signed-out": login => `터미널에서 ${login}을 실행하신 뒤 허브 채팅에서 새 화면을 달라고 하시면 고르실 수 있습니다.`, barred: "Claude 앱에서는 모든 작업자가 Claude Code로 일합니다." },
++      why: { own: "허브와 같은 에이전트입니다. 따로 정하지 않으시면 작업자는 허브의 에이전트로 일합니다.", other: "허브의 에이전트는 지금 쓸 수 있다고 확인되지 않았고, 이 에이전트는 확인되었습니다.", unread: "쓸 수 있다고 확인된 에이전트가 없어서, 허브가 지금 실행되고 있는 에이전트를 권합니다.", last: "지금 고르실 수 있는 에이전트는 이것뿐입니다.", none: "지금 일할 수 있는 에이전트가 없어 권할 것이 없습니다. 하나를 쓸 수 있게 하신 뒤 허브 채팅에서 새 화면을 달라고 해 주세요." } },
++    count: { name: "작업자 수", ask: "한 번에 최대 몇 명까지 일할까요?", text: "함께 할 수 있는 작업이 적으면 이보다 적게 일합니다. 나중에도 허브 채팅에서 다른 수를 말씀하시면 바뀝니다.",
++      auto: "허브가 시작할 때 이 컴퓨터의 여유로 정하고, 작업자를 시작할 때마다 여유를 다시 봅니다. 여유가 줄었으면 더 적게 시작합니다.", named: "허브가 이 수를 낮추지 않습니다.", over: n => ` 지금 이 컴퓨터에 맞는 ${n}명보다 많아서 느려질 수 있습니다.`,
++      why: "수를 정하지 않으시면 허브는 이 컴퓨터의 여유를 따릅니다.", cell: n => `지금 ${n}명인 이유`, one: " 여유가 없어도 1명은 일합니다.",
++      "the cores": ([cores, least, most]) => `이 컴퓨터의 코어는 ${cores}개입니다. 그 절반으로 하되 적어도 ${least}명, 한 허브에 최대 ${most}명입니다.`, "the memory": ([gb, keep, each]) => `남은 메모리가 ${gb}GB입니다. ${keep}GB는 허브와 직접 쓰실 몫으로 두고, 작업자 1명에 ${each}GB를 잡습니다.`, "the other hubs": ([n, hubs, cores, all]) => `다른 허브 ${hubs}곳에서 작업자 ${n}명이 일하고 있습니다. 코어 ${cores}개에는 모두 합쳐 ${all}명까지 맞습니다.`,
++      cause: "무엇이 이 수를 정했는지는 읽지 못했습니다.", memory: ["메모리", "메모리는 읽지 못해 이 수에 넣지 않았습니다."], none: ["지금 인원", "이 컴퓨터에 몇 명이 맞는지 계산하지 못했습니다. 그래서 어느 수가 여유보다 많은지도 알 수 없습니다."] } },
++  en: { agent: { name: "Worker agent", ask: "Which agent does the work?", text: "A worker does one pull request at a time and runs on the agent you choose here. One that cannot be used now stands here with the reason and cannot be chosen.",
++      is: (maker, own) => `The coding agent of ${maker}.${own ? " This hub runs on it too." : ""}`, unread: " Whether it can be used now could not be read.",
++      shut: { missing: "Install it and sign in, then ask for a new page in the hub chat to choose it.", "signed-out": login => `Run ${login} in a terminal, then ask for a new page in the hub chat to choose it.`, barred: "On the Claude app every worker runs on Claude Code." },
++      why: { own: "It is the agent the hub runs on, and workers run on that one when you name no other.", other: "The hub's own agent was not found ready, and this one was.", unread: "No agent was found ready, so this is the one the hub itself runs on now.", last: "It is the only agent you can choose now.", none: "No agent can work now, so there is nothing to recommend. Make one ready, then ask for a new page in the hub chat." } },
++    count: { name: "How many at once", ask: "How many workers at once, at most?", text: "Fewer work when fewer pieces can be done side by side. Name another number in the hub chat at any time to change it.",
++      auto: "The hub works it out from the room on this computer when it starts, and looks at the room again before each worker starts. With less room it starts fewer.", named: "The hub never lowers this number.", over: n => ` It is more than the ${n} that fit this computer now, so the work may slow down.`,
++      why: "Without a number from you, the hub follows the room on this computer.", cell: n => `Why ${n} now`, one: " One always works, also without room.",
++      "the cores": ([cores, least, most]) => `This computer has ${cores} cores. It is half of them, at least ${least} and at most ${most} for one hub.`, "the memory": ([gb, keep, each]) => `${gb} GB of memory are free. ${keep} GB stay for the hub and for you, and a worker takes ${each} GB.`, "the other hubs": ([n, hubs, cores, all]) => `${n} worker${n === "1" ? " is" : "s are"} at work in ${hubs} other hub${hubs === "1" ? "" : "s"}, and ${cores} cores fit ${all} in all.`,
++      cause: "What set this number could not be read.", memory: ["Memory", "The memory could not be read, so it is not part of this number."], none: ["How many now", "How many fit this computer could not be worked out, so which numbers are above it is not known either."] } },
++}[lang];
++// The agent. Each stands there as startserve.cjs finds it in the facts, which holds the page to the same.
++function agent(W = T.agent) {
++  const options = Object.entries(AGENTS).map(([id, name]) => { const state = standing(facts, runtime, id), shut = W.shut[state]; return { agent: id, state, name, text: W.is(MAKER[id], id === own) + (shut ? ` ${typeof shut === "string" ? shut : shut(LOGIN[id])}` : state === "unread" ? W.unread : "") }; });
++  const open = options.filter(o => !SHUT.includes(o.state)), at = state => open.filter(o => o.state === state), first = list => list.find(o => o.agent === own) || list[0], best = first(at("ready")) || first(open);
++  const why = !best ? W.why.none : best.state === "unread" && best.agent === own ? W.why.unread : best.agent === own ? W.why.own : open.length === 1 ? W.why.last : W.why.other;
++  return { id: "worker-agent", group: "settings", name: W.name, ask: W.ask, text: W.text, cells: [], options, recommend: best ? best.name : "", why, words: true, bulk: !!best };
++}
++// What ceiling.cjs says of this computer, and what set it by the line it prints: the numbers in its sentence, whose meaning its cause gives. None where it fails.
++const NUMBERS = { "the cores": /half of (\d+) cores, at least (\d+) and at most (\d+)/, "the memory": /^([\d.]+) GB .* of which (\d+) GB stay .* takes (\d+) GB/, "the other hubs": /^(\d+) workers? .* in (\d+) other hubs?, and (\d+) cores carry (\d+)/ };
++function room() {
++  try {
++    const { ceiling: now, carries, line } = require("./ceiling.cjs").ceiling(hub), [, by, why] = line.match(/; set by ([a-z ]+): ([^;]*)/) || [];
++    return { now, carries, by, numbers: why?.match(NUMBERS[by])?.slice(1), blind: /memory could not be read/.test(line) };
++  } catch { return { now: null, carries: null }; }
++}
++function count(W = T.count) {
++  const { now, carries, by, numbers, blind } = room(), cell = ([name, text], mark) => ({ name, text, mark });
++  const cells = now === null ? [cell(W.none, "none")] : [cell([W.cell(now), (numbers ? W[by](numbers) : W.cause) + (now === 1 ? W.one : "")], numbers ? "calc" : "none"), ...(blind ? [cell(W.memory, "none")] : [])];
++  const options = Object.entries(COUNTS[lang]).map(([n, name]) => n === "auto" ? { count: n, name, text: W.auto } : { count: Number(n), name, text: W.named + (carries !== null && n > carries ? W.over(carries) : "") }).sort((a, b) => (b.count === "auto") - (a.count === "auto"));
++  return { id: "worker-count", group: "settings", name: W.name, ask: W.ask, text: W.text, cells, now, carries, options, recommend: COUNTS[lang].auto, why: W.why, words: true, bulk: true };
++}
++console.log(JSON.stringify([agent(), count()], null, 1));
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 0000000..ed68712
+index 0000000..e3575f1
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,304 @@
+@@ -0,0 +1,329 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -250,7 +340,10 @@ index 0000000..ed68712
 +//     cells         [{ name, text, mark }], the small texts they judge by, or none. mark, where there is one: "seen" reproduced, "calc" calculated, "none" not confirmed, "fact" a fact
 +//     options       the answers to choose from, each with a name of its own and, in text, what it leads to. Those of "level" are the four levels, each once, as { level, name } and nothing else: level is "very-low",
 +//                   "low", "medium" or "high", name what LEVELS below calls it in the language of the page, which says by itself what each leads to
-+//     recommend     the name of the option the hub recommends, and in `why` the reason
++//                   "worker-agent" and "worker-count" are the agent the workers run on and how many work at once, and startcrew.cjs writes both. An option of the first is { agent, state, name, text }: "claude" and "codex", and how it
++//                   stands by the facts beside the questions (`standing` below). One of SHUT is shown and never an answer. One of the second is { count, name, text }: "auto", then 1 to 5; beside them stand now and carries, what
++//                   "auto" comes to on this computer now and how many it carries, or null for both. A count above carries is an answer like the others and is never lowered
++//     recommend     the name of the option the hub recommends, and in `why` the reason. "" for "worker-agent" alone, where no agent can work: then nothing answers it, and bulk is false
 +//     words         true when words of the developer's own may stand with the answer. Never true for "level"
 +//     bulk          true when one press on several questions may answer it, by the recommendation. Never true for "level" and "merge"
 +//   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
@@ -265,7 +358,7 @@ index 0000000..ed68712
 +//   { id, open: true, text }   nobody answered it: it is no yes, whatever the words say
 +// It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 +//   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
-+// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. The one to "level" also holds the level, as its option does, for a script that reads no language. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
++// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. For a script that reads no language, the one to "level" also holds the level, the one to "worker-agent" the agent and the one to "worker-count" the count, each as its option does. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
 +// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
 +//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody".
 +//
@@ -279,11 +372,17 @@ index 0000000..ed68712
 +const { execFileSync, spawn } = require("node:child_process");
 +const { writeTemp, rename } = require("./statefile.cjs");
 +
++const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
 +const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
 +const CYCLE = Number(process.env.VERA_CYCLE_MS) || 5000, NOBODY = Number(process.env.VERA_START_NOBODY_MS) || 72 * 3600000; // the two are for the tests, as VERA_PORT is
 +const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
 +// The autonomy levels, as the dashboard names them in each language.
 +const LEVELS = { ko: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, en: { "very-low": "Very low", low: "Low", medium: "Medium", high: "High" } };
++// The two agents a worker can run on, and how many work at once: "auto" follows the room on this computer (splitting.md, "How many workers at once").
++const most = (...names) => Object.fromEntries(["auto", 1, 2, 3, 4, 5].map((n, i) => [n, names[Math.min(i, 1)].replace("#", n)]));
++const AGENTS = { claude: "Claude Code", codex: "Codex" }, COUNTS = { ko: most("자동", "최대 #명"), en: most("Automatic", "At most #") };
++// How an agent stands by the facts: only one that is "ready" was seen to work, and one of SHUT cannot. "barred": on the Claude app every worker is a Claude Code session (claude-app.md).
++const SHUT = ["barred", "missing", "signed-out"], standing = (facts, runtime, id, a = facts?.agents?.[id]) => runtime === "claude-app" && id === "codex" ? "barred" : a?.installed === false ? "missing" : a?.signedIn === undefined ? "unread" : a.signedIn ? "ready" : "signed-out";
 +const said = v => typeof v === "string" && v.trim() !== "", isObj = v => v !== null && typeof v === "object" && !Array.isArray(v), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
 +const say = (line, code = 0) => { console.log(line); process.exitCode = code; }, sleep = ms => new Promise(done => setTimeout(done, ms));
 +const [dir, command, ...rest] = process.argv.slice(2);
@@ -319,6 +418,20 @@ index 0000000..ed68712
 +  const all = Object.entries(names), is = ([level, name]) => options.filter(o => isObj(o) && o.level === level && o.name === name && Object.keys(o).length === 2).length === 1, each = all.map(([level, name]) => `"${name}" (${level})`);
 +  return options.length === all.length && all.every(is) ? "" : `its options are not ${each.slice(0, -1).join(", ")} and ${each.at(-1)}, each once and with nothing but its name and its level`;
 +}
++// What is wrong with a question about the workers, or "": its options have to be the ones startcrew.cjs writes, and say of an agent what the facts on the same page say.
++function unstaffed(q, { facts, runtime, lang }) {
++  const like = wanted => Array.isArray(q.options) && q.options.length === wanted.length && wanted.every((w, i) => isObj(q.options[i]) && Object.entries(w).every(([k, v]) => q.options[i][k] === v));
++  if (q.id === "worker-agent") {
++    const all = Object.entries(AGENTS).map(([agent, name]) => ({ agent, name, state: standing(facts, runtime, agent) }));
++    if (!like(all)) return `its options are not ${all.map(o => `"${o.name}" (${o.agent}, ${o.state})`).join(" and ")}, in this order and as the facts say`;
++    return SHUT.includes(all.find(o => o.name === q.recommend)?.state) ? "recommend names an agent that cannot work" : "";
++  }
++  if (q.id !== "worker-count" || !COUNTS[lang]) return "";
++  const { auto, ...many } = COUNTS[lang], whole = v => Number.isInteger(v) && v > 0;
++  if (!like([{ count: "auto", name: auto }, ...Object.entries(many).map(([n, name]) => ({ count: Number(n), name }))])) return `its options are not "${auto}" (auto) and "${many[1]}" (1) to "${many[5]}" (5), in this order`;
++  if (!(q.now === null && q.carries === null || whole(q.now) && whole(q.carries) && q.now <= q.carries)) return "now and carries are neither two whole numbers, the first not above the second, nor both null";
++  return q.recommend === auto ? "" : `recommend is not "${auto}"`;
++}
 +// What does not fit the form, a sentence for each. The id of a question is named only where it is one, so that no text begins a line of its own.
 +function check(data) {
 +  if (!isObj(data)) return ["start-page.json holds no object"];
@@ -343,10 +456,12 @@ index 0000000..ed68712
 +    const wanted = q.id === "level" && LEVELS[data.lang], other = wanted && names.length && unlike(q.options, wanted);
 +    if (other) no(other);
 +    if (q.id !== "level" && names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
-+    if (!said(q.recommend) || !names.includes(q.recommend)) no("recommend names none of its options");
++    const staff = unstaffed(q, data), idle = q.id === "worker-agent" && q.recommend === "" && !staff && q.options.every(o => SHUT.includes(o.state)); // idle: no agent can work
++    if (staff) no(staff);
++    if (!idle && (!said(q.recommend) || !names.includes(q.recommend))) no("recommend names none of its options");
 +    if (!said(q.why)) no("why says nothing");
 +    for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
-+    if (ALONE.includes(q.id) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
++    if ((ALONE.includes(q.id) || idle) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
 +    if (q.id === "level" && q.words === true) no("words has to be false: a level takes no words");
 +  });
 +  return wrong;
@@ -405,12 +520,12 @@ index 0000000..ed68712
 +  if (!Array.isArray(given) || given.length !== questions.length || of.some(x => x.length !== 2)) return { why: "missing" };
 +  const answers = [];
 +  for (const [{ id, options, recommend, words, bulk }, { open, option, by, text }] of of) {
-+    const left = open === true;
-+    if (left ? option !== undefined || by !== undefined : !options.some(o => o.name === option) || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
++    const left = open === true, at = options.find(o => o.name === option && !(id === "worker-agent" && SHUT.includes(o.state))), value = VALUES[id];
++    if (left ? option !== undefined || by !== undefined : !at || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
 +    if (by === "bulk" && !bulk) return { why: "bulk", id };
 +    if (id === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
 +    if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
-+    answers.push(left ? { id, open, text } : { id, option, by, text, ...(id === "level" && { level: options.find(o => o.name === option).level }) });
++    answers.push(left ? { id, open, text } : { id, option, by, text, ...(value && { [value]: at[value] }) });
 +  }
 +  return { answers };
 +}
@@ -529,6 +644,6 @@ index 0000000..ed68712
 +}
 +
 +const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-+if (require.main !== module) module.exports = { load }; // for pages.cjs, which draws only what fits
++if (require.main !== module) module.exports = { load, AGENTS, COUNTS, SHUT, standing }; // for pages.cjs, which draws only what fits, and startcrew.cjs, which writes the questions about the workers
 +else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 +else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();

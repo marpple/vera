@@ -4,9 +4,8 @@
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm");
-const { spawnSync } = require("node:child_process");
-const { draw, cssRules } = require("./page.cjs"), { until, atEnd, wholeFetch } = require("./helpers.cjs"), { copies } = require("./channel.cjs"), { LEVELS, question, level, form } = require("./start.cjs");
+const fs = require("node:fs"), path = require("node:path");
+const { cssRules } = require("./page.cjs"), { until } = require("./helpers.cjs"), { copies } = require("./channel.cjs"), { LEVELS, question, level, text, one, hub: folder, open } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), WORDS = 'Only <b>"after"</b> May\nand \'not\' ~~before~~ & then 🌙';
 // Two that no press on several answers (1, the level, on its dial, and 2), two settings that it may (3, 4), what is made (5), two to judge (6, 7) and one the recommendation would do for (8). "That <id>" is recommended.
@@ -20,45 +19,7 @@ const SAID = {
     say: ["PR 1건마다 3번 이상, 커밋할 때마다 그리고 열 때와 병합할 때 승인하십니다.", "PR 1건마다 2번, 열 때와 병합할 때 승인하십니다.", "PR 1건마다 1번, 병합할 때 승인하십니다. 검토를 통과한 PR은 바로 열립니다.", "승인하실 일이 없습니다. 검토와 검사를 통과한 PR은 에이전트가 병합하고, 데이터 삭제, 비용 지출, 시크릿과 권한 변경 전에만 멈추고 여쭙니다."],
     set: n => `${n}으로 정하기`, hint: "계기판에서 수준을 비교해 보세요. 정하기 단추를 누르시기 전에는 정해지지 않습니다.", would: (n, list, up) => `${n}으로 바꾸시면 ${list} ${up ? "에이전트가 맡습니다." : "직접 하십니다."}`, did: (n, list, up) => `${n}과 비교하면 ${list} ${up ? "에이전트가 맡습니다." : "직접 하십니다."}`, five: "다섯 가지를 모두", many: (n, all) => `${all}건 가운데 ${n}건은 추천대로 답하셨습니다.`, none: "모든 답을 직접 고르셨습니다.",
     lines: { take: /^하나씩 정하시거나.*아무것도 보내지 않습니다/, read: /^이 화면은 읽기만 합니다\. 답은 허브 채팅에서/, sent: /^정하신 답을 허브가 받았습니다.*허브의 세션에서 이어집니다/, old: /질문이 바뀌었습니다/, silent: /^답을 받는 서버가 응답하지 않아.*허브 채팅에서/, form: /^허브가 질문을 쓰고 있어/, started: /^허브가 이미 시작했습니다/, stopped: /^허브가 여기서 답을 받는 일을 끝냈습니다.*허브 채팅에서/, nobody: /^사흘 동안 답이 없어.*허브 채팅에서/, file: /파일로 연 화면.*허브가 드린 링크/ }, unsent: "여기서 고르신 답은 보내지 않았습니다.", own: /[가-힣]/ } };
-const text = x => x.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[^\S\n]+/g, " ").trim(), one = (html, re) => text((html.match(re) || ["", ""])[1]);
-
-// The level's question as it is drawn: the level shown, what is said of it, of a change and by the button, [level, pieces of each colour, lit] of the ring, the cards with whose side is up and which tilt, and the names with what the keyboard and a screen reader get.
-const dial = li => ({ at: one(li, /class="lg-n"><b>(.*?)<\/b>/), count: [...(li.match(/class="lg-n">([\s\S]*?)<\/div>/) || ["", ""])[1].matchAll(/<b>(\d)<\/b>/g)].map(m => Number(m[1])), says: one(li, /class="lg-s"><span>(.*?)<\/span>/), moves: one(li, /class="lg-h[^"]*"><span[^>]*>(.*?)<\/span>/), go: one(li, /class="lg-ok"[^>]*>(.*?)<\/button>/), stays: one(li, /class="lg-x">(.*?)<\/p>/),
-  ring: [...li.matchAll(/<g class="lz([^"]*)"(?: data-lv="(\d)")?>([\s\S]*?)<\/g>/g)].map(([, look, k, inside]) => ({ k, look: look.trim(), pieces: (inside.match(/class="pc \w"/g) || []).map(c => c.at(-2)).join(""), field: inside.match(/points="(.*?)"/)?.[1].split(" ").map(p => p.split(",").map(Number)) })),
-  cards: li.split(/(?=<div class="gc)/).slice(1).map(c => ({ up: / ag\b/.test(c.match(/class="([^"]*)"/)[1]) ? 1 : 0, tilts: / peek\b/.test(c.match(/class="([^"]*)"/)[1]), label: c.match(/aria-label="(.*?)"/)?.[1], sides: ["m", "a"].map(x => [...(c.match(new RegExp(`<span class="gc-f ${x}"[^>]*>([\\s\\S]*?)</small>`)) || ["", ""])[1].matchAll(/<(?:span class="gc-w"|b|small)>([^<]*)/g)].map(m => m[1])) })),
-  names: [...li.matchAll(/<(button|span)( [^>]*class="lg-b[^>]*)>(.*?)<\/\1>/g)].map(([, tag, a, name]) => ({ tag, name: text(name), ...Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => m.slice(1))) })) });
-
-// A hub folder at its start with those questions, and its server unless `serve` is false.
-function hub(t, root, { serve = true, env: more, ...data } = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "start-answer-"))), at = (...p) => path.join(dir, ...p), env = { ...process.env, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000", ...more };
-  atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-  const run = (file, ...args) => spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts", file), dir, ...args], { encoding: "utf8", env, timeout: 30000 }).stdout.trim();
-  const write = now => { fs.writeFileSync(at("new"), JSON.stringify(form({ questions: asked(data.lang), ...data, ...now }))); fs.renameSync(at("new"), at("start-page.json")); };
-  const live = () => { try { const c = { window: {} }; vm.runInNewContext(fs.readFileSync(at("start-page.js"), "utf8"), c); return JSON.parse(JSON.stringify(c.window.START_PAGE)); } catch { return null; } };
-  write();
-  if (serve) { atEnd(t, () => run("startserve.cjs", "--stop")); assert.match(run("startserve.cjs", "--start"), /^started/); }
-  return { at, run, write, live, saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")) : [], list: () => JSON.parse(run("startserve.cjs", "--feedback")), ends: () => until("the server to end", () => live()?.ended) };
-}
-
-// The page as a browser has it, over the files of the folder as they are at each reading. live: changes what start-page.js says; wire(send): stands between the page and the server. A press is refused by the helper where the page draws no such control.
-async function open(h, { stored = {}, calm = true, live = v => v, wire = send => send(), protocol } = {}) {
-  assert.equal(h.run("pages.cjs", "start-page"), "ok: start-page.html");
-  const textContent = fs.readFileSync(h.at("start-page.html"), "utf8").match(/id="start">([\s\S]*?)<\/script>/)[1], app = JSON.parse(textContent).start.runtime === "claude-app";
-  const dlg = { innerHTML: "", open: false, opened: 0, showModal() { dlg.open = true; dlg.opened++; }, close() { dlg.open = false; p.tell("close"); }, querySelector: () => ({ focus() {} }) }, focus = [];
-  const p = await draw(path.relative(ROOT, h.at("start-page.html")), { calm, stored, protocol, parts: { start: { textContent }, tabs: { innerHTML: "" }, end: dlg }, more: { "start-page.js": ["START_PAGE", () => live(h.live())] }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1],
-    fetch: (url, o) => wire(() => wholeFetch(url, { ...o, headers: { origin: app ? new URL(url).origin : "null" } })) });
-  Object.assign(p.ctx, { scrollY: 0, scrollTo() {}, css: fs.readFileSync(h.at("start-page.html"), "utf8").match(/<style id="start-page">([\s\S]*?)<\/style>/)[1] }); p.app.querySelector = s => ({ focus: () => focus.push(s), getBoundingClientRect: () => ({ top: 0, bottom: 0 }) });
-  const li = n => p.html().split(/(?=<li class="tn-ask)/).slice(1).find(x => x.includes(`data-n="${n}"`)) || "", foot = () => (p.html().match(/<footer class="dock">[\s\S]*/) || [""])[0];
-  const near = (n, what, k) => ({ "button, a": {}, "[data-do]": { dataset: { do: what, k }, classList: { add() {} } }, ".dz": n && { dataset: { n: String(n) } } }), idle = async () => { await p.settle(); await until("the page to be calm", () => !p.run("busy")); await p.settle(); };
-  // The dial: a press on a level, the pointer over one or, with null, over none, and a key while the name of one has the focus.
-  const on = k => { const e = { dataset: { lv: String(k) } }; return { closest: s => s === ".dz" ? { dataset: { n: "1" } } : s === "[data-lv]" && k !== null ? e : null }; }, fire = (type, e) => { for (const l of p.listeners.filter(l => l.type === type)) l.fn(e); };
-  const level = { press: k => p.press(on(k)), point: (k, pointerType = "mouse") => fire("pointermove", { pointerType, target: on(k) }), leave: () => fire("pointerout", { pointerType: "mouse", relatedTarget: null }), key: (k, key, more) => { let no = false; fire("keydown", { key, target: on(k), preventDefault() { no = true; }, ...more }); return no; } };
-  const press = async (n, what, k) => { if (what === "pick" && li(n).includes('class="lg"')) level.press(k); assert.match(n ? li(n) : p.html() + (dlg.open ? dlg.innerHTML : ""), new RegExp(`data-do="${what}"${k === undefined ? "" : ` data-k="${k}"`}(?! disabled)`), `the page draws ${what} ${k ?? ""} ${n || ""}`); p.press(near(n, what, k)); return idle(); };
-  return { p, press, level, dial: () => dial(li(1)), near, idle, li, foot, dlg, focus, type: (n, value) => { for (const l of p.listeners.filter(l => l.type === "input")) l.fn({ target: { value, closest: q => q === ".dz" ? { dataset: { n: String(n) } } : q === "[data-own]" ? {} : null } }); },
-    // Of each question: "open", what was decided with the words, or "". The line over the first, what the page says went wrong, what its foot names as left, the last button for several, the page's own, and every control that answers.
-    now: () => ASKED.map((_, i) => one(li(i + 1), /<div class="got"><span>([\s\S]*?)<\/span>/) || (/^<li class="[^"]*\bopen\b/.test(li(i + 1)) ? "open" : "")), line: () => one(p.html(), /<p class="none how"[^>]*>([\s\S]*?)<\/p>/), alert: () => one(p.html(), /role="alert">([\s\S]*?)<\/p>/), alone: () => [...foot().matchAll(/<small>(.*?)<\/small>/g)].map(m => text(m[1])),
-    several: () => one(foot(), /<span class="rec-w">([\s\S]*?)<\/span>/), button: () => one(foot(), /class="big[^"]*"[^>]*>([\s\S]*?)<\/button>/), takes: () => /data-do=|<textarea|class="dock"/.test(p.html()) };
-}
+const hub = (t, root, o = {}) => folder(t, root, { questions: asked(o.lang), ...o });
 // The cards in the order of the page, by the row of the dashboard's level table and by the column of the table of references/start.md: who has each at each level, as both say.
 const CARDS = { plan: [1, 0], ask: [3, 3], commit: [0, 1], open: [2, 2], merge: [4, 4] };
 const table = (root, lang) => {
