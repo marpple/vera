@@ -194,7 +194,7 @@ for (const file of PAGES) test(`${file}: no movement without end and no timer of
   assert.deepEqual(endless.filter(([s]) => !MAY.has(s) && !/^\.bot b(?:::\w+)?$/.test(s)), []);
   assert.deepEqual(endless.filter(([s, a]) => MAY.has(s) && !a.includes("var(--ever)")), [], "each ends with --ever, which the rest of the page sets to nothing");
   const named = Object.fromEntries([...html.matchAll(/\b([A-Z_]+_MS) = (\d+)/g)].map(m => [m[1], Number(m[2])]));
-  const calls = html.split("setInterval(").slice(1).map(rest => { let deep = 1, k = 0; while (deep) { const c = rest[k++]; deep += "({[".includes(c) ? 1 : ")}]".includes(c) ? -1 : 0; } const [, fn, ms] = rest.slice(0, k - 1).match(/^([^]*), ([\w.]+)$/); return [fn, Number(ms) || named[ms]]; });
+  const calls = html.split(/setInterval\(/).slice(1).map(rest => { let deep = 1, k = 0; while (deep) { const c = rest[k++]; deep += "({[".includes(c) ? 1 : ")}]".includes(c) ? -1 : 0; } const [, fn, ms] = rest.slice(0, k - 1).match(/^([^]*), ([\w.]+)$/); return [fn, Number(ms) || named[ms]]; });
   assert.ok(calls.length, "its reading of the files");
   assert.deepEqual(calls.filter(([fn, ms]) => !(ms >= 5000) && !Object.hasOwn(TIMERS, fn)), []);
 });
