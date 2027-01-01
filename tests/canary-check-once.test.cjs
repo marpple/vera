@@ -35,20 +35,22 @@ for (const { name, root } of copies(FEATURE)) {
   });
 
   test(`${name}: the worker asks for the review beside the full check, and writes down how it ended`, () => {
-    const five = rule5(root), wait = "After the ask, wait for the end of the check first and for the reply then.";
+    const five = rule5(root), protocol = text(root, "references/worker-spec.md"), wait = "After the ask, wait for the end of the check first and for the reply then.";
     assert.match(five, /write the walkthrough and send the ask of rule 6b without waiting for its end, with `verify` empty until it has ended/);
     assert.ok(five.includes(wait), "a worker inside the wait for the reply would report the check late");
     assert.match(five, /Where your tool runs nothing in the background, send the ask first and run the check after it/);
     assert.match(five, /moved to the background still runs: wait for its end and start no second one\./);
     assert.match(five, /PASSED: load the walkthrough file again, write `verify` with `command`, `at` \(that commit\) and `summary`, whatever the item's kind, run walkcheck, send the `verified` status \(rule 7\), and wait for the reply\./);
     assert.match(five, /FAILED: run the tests that failed alone\. [^\n]*write `verify` with `command`, `at` and `failed` \(the lines that failed\) in place of `summary`, and send a status with no `--phase`, the subject "<item-id>: full check failed"/, "the file keeps the failure, so a hub that lost the message still finds it");
-    assert.match(five, /Change nothing in the worktree before the reply to your ask\. Then fix the failure test-first together with what the reply asks, commit, empty `verify`, and ask again\./, "the reviewer reads this worktree");
-    assert.match(five, /AFTER `APPROVED` you ask for no review yourself [^\n]*push once it has passed; when it fails, fix it, commit, and run it again\. Its result goes into the round of rule 6f, never into the approved one\./, "no reply comes after the approval");
+    assert.match(five, /Change nothing in the worktree before a reply to your ask that sends the work back\. Then fix the failure test-first together with what the reply asks, commit, empty `verify`, and ask again\./, "the reviewer reads this worktree");
+    assert.match(five, /AFTER `APPROVED` you send no "ready for review" yourself \(rules 6d, 6f, 9, 11; rule 14's ask before each commit stays\)[^\n]*push once it has passed; when it fails, fix it, commit, and run it again\. Its result goes into the round of rule 6f, never into the approved one, except where rule 9 has you update that one in place\./, "no reply comes after the approval");
     assert.match(five, /At no time push a commit whose full check has not passed\./);
     // On the Claude app an ask ends the turn: the hub writes other words there, in place of a sentence that has to be in the rule.
     const app = (text(root, "references/claude-app.md").match(/^- Rule 5, ONCE: in place of "([^"]+)", write "([^"]+)"/m) || []);
     assert.equal(app[1], wait);
-    assert.match(app[2], /the end of the check wakes you/);
+    assert.match(app[2], /the end of the check wakes you[^\n]*A reply that comes while the check still runs waits for its end, `PARKED` excepted/);
+    assert.match(protocol, /walkcheck can name an untracked file that the check made: leave that file, ask all the same, and run walkcheck again once the check has ended\./);
+    assert.match(protocol, /once the review and the full check have passed, the hub walks <the developer> through it/);
   });
 
   test(`${name}: the template has the worker write the result with its commit, for every kind of item`, () => {
@@ -62,16 +64,17 @@ for (const { name, root } of copies(FEATURE)) {
     const state = head => (beside.match(new RegExp(`^- \\*\\*${head}.*`, "m")) || [""])[0];
     assert.match(pass, /^3\. \*\*PASS\*\*: first see that the full check has passed at this head too: "The full check beside the review"\. Then check that the head still equals `reviewHead`/);
     assert.match(beside, /a PASS alone opens nothing: no walkthrough for the developer, no `APPROVED`, at every level/);
-    assert.match(state("`summary` is filled"), /The check has passed: go on\./);
-    assert.match(state("`failed` is filled"), /While the review still runs, wait for its verdict, so that one reply carries both\. [^\n]*After a PASS, reply `REVIEW: the full check failed at <head>: [^\n]*the item `active`, phases 2/);
-    assert.match(state("Both are empty\\.\\*\\*"), /After a PASS, record the round \(step 2 below\) and set the item `review`[^\n]*The worker's `verified` or its "full check failed" wakes you: run walkcheck again[^\n]*After a resume or a compaction, an item in `review` whose last round in the walkthrough's `review` says PASS stands here/);
-    assert.match(state("Both are empty, and the worker reported"), /That report is the result: go on\./, "a worker that began under the old protocol reported before its ask");
+    assert.match(state("`summary` is filled"), /The check has passed: run walkcheck again [^\n]*a round that passed still holds when the worker comes back at the same head, so start no new one\./);
+    assert.match(state("`failed` is filled"), /While the review still runs, wait for its verdict, so that one reply carries both\. [^\n]*After a PASS, reply `REVIEW: the full check failed at <head>: [^\n]*with a held rebase as in step 4, and set the item `active`, phases 2 when no PR is open/);
+    assert.match(state("Both are empty\\.\\*\\*"), /After a PASS, record the round \(step 2 below\) and set the item `review`[^\n]*The worker's `verified` or its "full check failed" wakes you: read on here\. After a resume or a compaction, an item in `review` whose last round in the walkthrough's `review` says PASS stands here/);
+    assert.match(state("Both are empty, and the worker reported"), /That report is the result: go on\. When you cannot tell which commit it was about, reply `FIX-DOC: write verify for this head`/, "a worker that began under the old protocol reported before its ask");
+    assert.match(review, /is a verdict that arrived, unless the walkthrough's `review` already says PASS for that round/, "a CHANGES whose findings were overruled stays a PASS after a resume");
     assert.match(text(root, "SKILL.md"), /^\| `status --phase` \|[^\n]*A `verified`, or a status "full check failed" \(it has no phase\), of an item whose review runs or has passed: review\.md, "The full check beside the review"\. \|$/m);
   });
 
   test(`${name}: no step opens the walkthrough or the pull request for the review alone`, () => {
     for (const [file, sentence] of [["SKILL.md", /the developer sees the walkthrough once the review and the full check have passed\./], ["references/walkthrough.md", /As soon as the review and the full check have passed \(/],
-      ["references/walkthrough.md", /The developer sees the walkthrough only after the review and the full check have passed/], ["references/dashboard.md", /set `walkthrough` the moment the review and the full check have passed/]]) assert.match(text(root, file), sentence);
+      ["references/walkthrough.md", /The developer sees the walkthrough only after the review and the full check have passed/], ["references/walkthrough.md", /While the worker's full check still runs \(`verify` is empty\), an untracked file may be the check's own: start the review/], ["references/dashboard.md", /set `walkthrough` the moment the review and the full check have passed/]]) assert.match(text(root, file), sentence);
     const levels = text(root, "SKILL.md").split("\n").filter(l => /^\| (Walkthrough|PR opening) \|/.test(l));
     assert.equal(levels.length, 2);
     for (const l of levels) assert.equal(l.match(/once the review and the full check pass/g).length, 2, l);
