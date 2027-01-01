@@ -136,6 +136,101 @@ arr(D.injections).forEach((e, i) => {
   if (!Array.isArray(e.red)) problems.push(`injections[${i}].red: not a list`);
   else for (const r of e.red) if (!isTest(r)) problems.push(`injections[${i}]: red ${JSON.stringify(r)} is no test of this round: write the name as it stands in tests, whole or cut before a space, or add that test to tests`);
 });
+// Each row of tests names a test that its file holds (#950). A name is a problem only where the file leaves no doubt, so a right one never stops
+// a worker. The check says nothing in these cases:
+// - A file that is not JavaScript or TypeScript, or that calls no test by name: how another language or runner builds a name is not read here.
+// - A title that code fills in (a template literal, "+", test.each, an escape such as \n): its fixed parts have to fit, and anything fits the
+//   rest. A title with no fixed part (a loop over cases, test(title, ...)) fits every name of its file.
+// - Words before a title, as of the describe it stands under. A row may also leave out the built part at either end of a title.
+// - A name that holds the first text of another call, which may be a helper that adds the channel, and one that stands in quotes in the file.
+// - A mechanical round: its rows are the suite before and after, and a suite is no one test.
+const HOLE = "\0", LETTERS = /[\p{L}\p{N}]{3}/u, flat = s => s.replace(/\s+/g, " ").trim();
+// The place of the first of `stops` from i on that stands in no text and in no bracket, or -1.
+const until = (s, i, stops) => {
+  for (let deep = 0; i < s.length; i++) {
+    if (!deep && stops.includes(s[i])) return i;
+    const t = /["'`]/.test(s[i]) && readText(s, i);
+    if (t) i = t.end - 1;
+    else if ("([{".includes(s[i])) deep++;
+    else if (")]}".includes(s[i]) && --deep < 0) return -1;
+  }
+  return -1;
+};
+// The text whose opening quote stands at i, with a HOLE for what code fills in, or null when nothing closes it.
+const readText = (s, i) => {
+  for (let text = "", q = s[i], k = i + 1; k < s.length && (q === "`" || s[k] !== "\n"); k++) {
+    if (s[k] === q) return { text, end: k + 1 };
+    if (s[k] === "\\") {
+      const own = s.slice(k + 1, k + 10).match(/^(?:u\{\w+\}|u\w{4}|x\w\w|[^])/)?.[0] ?? "";
+      text += /["'`$]/.test(own) ? own : HOLE; k += own.length;
+    }
+    else if (q === "`" && s.startsWith("${", k)) { k = until(s, k + 2, "}"); text += HOLE; if (k < 0) return null; }
+    else text += s[k];
+  }
+  return null;
+};
+// The first argument of a call, from i on: an operand of "+" that is a text stands as it is, and any other is a HOLE.
+const readTitle = (s, i) => {
+  for (let title = ""; ;) {
+    const end = until(s, i, "+,)"), own = s.slice(i, end).trim(), t = /^["'`]/.test(own) && readText(own, 0);
+    if (end < 0) return { title: HOLE, more: true };
+    title += t && t.end === own.length ? t.text : HOLE;
+    if (s[end] !== "+") return { title: flat(title), more: s[end] === "," };
+    i = end + 1;
+  }
+};
+const CALL = /(?<![\w$])(\.?)([\w$]+(?:\.\w+)*)(?=[(`])/g;
+const TEST = /^((?:[\w$]+\.)*)(test|it|specify|describe|context|suite)((?:\.(?:only|skip|todo|concurrent|sequential|serial|parallel|fails|failing|fixme|step|each|for|if|skipIf|runIf))*)$/;
+const readTitles = L => {
+  const src = L.map(l => /^\s*\/\//.test(l) ? "" : l).join("\n"), titles = []; // a test that is commented out is none
+  for (const m of src.matchAll(CALL)) {
+    const t = m[2].match(TEST), at = m.index;
+    let i = m.index + m[0].length;
+    if (t && /\.(?:each|for|if|skipIf|runIf)$/.test(t[3])) { // its cases or its condition come first, then the title
+      i = src[i] === "`" ? readText(src, i)?.end ?? src.length : until(src, i + 1, ")") + 1 || src.length;
+      while (/\s/.test(src[i])) i++;
+      if (src[i] !== "(") { titles.push({ title: HOLE, kind: "test", at }); continue; }
+    }
+    if (src[i] !== "(" || !(t || /^\(\s*["'`]/.test(src.slice(i, i + 200)))) continue;
+    const { title, more } = readTitle(src, i + 1);
+    if (t && (more || !(m[1] || t[1]))) titles.push({ title, at, kind: ["describe", "context", "suite"].includes(t[2]) ? "group" : "test" }); // /x/.test(text) has one argument
+    else if (!t && more && /[^\0]{12}/.test(title)) titles.push({ title, at, kind: "call" });
+  }
+  return { src, quoted: flat(src.replace(/\\/g, "")), titles, tests: titles.filter(x => x.kind === "test") };
+};
+// Whether the fixed parts of a title stand in the name in their order, the first at its start (or, with `inside`, after other words) and the last at
+// its end. A plain search and no regular expression, which takes minutes over a title of many built parts. The spaces beside a built part may be
+// missing, since what code fills in can be empty.
+const fits = (parts, name, inside) => {
+  const own = parts.map(p => p.trim()), last = own.pop(), edge = k => !k || inside && !/[\p{L}\p{N}]/u.test(name[k - 1]), end = name.length - last.length;
+  if (!name.endsWith(last)) return false;
+  if (!own.length) return edge(end);
+  let k = name.indexOf(own[0]);
+  while (k >= 0 && !edge(k)) k = name.indexOf(own[0], k + 1);
+  for (const [i, p] of own.entries()) { if (i) k = name.indexOf(p, k); if (k < 0) return false; k += p.length; }
+  return k <= end;
+};
+const holds = ({ title, kind }, name) => {
+  const parts = title.split(/\0|%[\w#$]|\$[\w#.]+/), bare = x => x.replace(/^[^\p{L}\p{N}\0]+|[^\p{L}\p{N}\0]+$/gu, "");
+  if (kind === "call") return fits(["", ...parts, ""], name);
+  if (kind === "group" && !LETTERS.test(title)) return false; // describe(channel, ...) says nothing of the tests in it
+  if (fits(parts, name, true)) return true;
+  return parts.some((_, i) => parts.some((_, j) => { // without the built parts at its ends
+    const own = bare(parts.slice(i, j + 1).join(HOLE));
+    return j >= i && j - i < parts.length - 1 && LETTERS.test(own) && fits(own.split(HOLE), bare(name));
+  }));
+};
+const wordsOf = s => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)), titlesOf = new Map();
+if (D.kind !== "mechanical") arr(D.tests).forEach((t, i) => {
+  if (!isObj(t) || !said(t.test) || !/\.[cm]?[jt]sx?$/.test(t.file || "") || !fileLines(t.file)) return;
+  if (!titlesOf.has(t.file)) titlesOf.set(t.file, readTitles(fileLines(t.file)));
+  const { src, quoted, titles, tests } = titlesOf.get(t.file), name = flat(t.test), plain = name.replace(/\\/g, "");
+  if (!tests.length || titles.some(x => holds(x, name)) || ['"', "'", "`"].some(q => quoted.includes(q + plain + q))) return;
+  // The closest is the one that shares most words with the name, and none when that is under a third of them.
+  const mine = wordsOf(name), near = x => { const w = wordsOf(x.title); return 2 * [...w].filter(y => mine.has(y)).length / (w.size + mine.size || 1); };
+  const best = tests.reduce((a, b) => near(b) > near(a) ? b : a), closest = `; the closest there is ${JSON.stringify(best.title.replaceAll(HOLE, "…"))} (line ${src.slice(0, best.at).split("\n").length})`;
+  problems.push(`tests[${i}]: ${JSON.stringify(t.test)} is no test of ${t.file} at the head${near(best) < 1 / 3 ? "" : closest}. Write the name as that file has it, or give the file that holds the test`);
+});
 // Two steps of the flow with one name at one line are one step written twice.
 arr(D.flow).forEach((f, i) => { const j = arr(D.flow).findIndex(g => isObj(f) && isObj(g) && f.title && f.file && g.title === f.title && g.file === f.file && Number(g.line) === Number(f.line)); if (j >= 0 && j < i) problems.push(`flow[${i}]: the same title at the same line as flow[${j}] (${f.file}:${f.line}): leave one out, or say what differs`); });
 

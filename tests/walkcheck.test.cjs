@@ -548,3 +548,61 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
     }
   });
 }
+
+// #950: a row kept the name a test had before it was renamed, and the check said ok. Each case is a file, the names a runner or a reader
+// gives its tests, which pass, and a name it does not hold, or null where the file leaves a doubt and the check says nothing.
+const NAMES = [
+  ["quotes", "a.test.js", `test("says \\"it's so\\"", () => {});\nit('it\\'s', () => {});`, [`says "it's so"`, "it's"], `says "it's not so"`],
+  ["two lines", "a.test.js", `test(\n  "adds one " +\n  'and two', () => {});`, ["adds one and two"], "adds one and three"],
+  ["a describe", "a.test.ts", `describe("sum", () => { it("adds", () => {}); });`, ["adds", "sum adds", "sum > adds"], "sum > takes away"],
+  ["a template literal", "a.test.mjs", "test(`${c}: reads ${n ? `{${n}}` : \"no\"} files in ${c}`, () => {});", ["Stable: reads {2} files in Stable", "reads no files in Canary"], "Stable: writes {2} files in Stable"],
+  ["a template literal whose built parts are left out", "a.test.js", "test(`Canary, ${lang}: folds the card (${lang} last)`, () => {});", ["folds the card", "Canary, ko: folds the card"], "folds the page"],
+  ["a built part that is empty", "a.test.js", "test(`reads ${n ? \"no \" : \"\"} files`, () => {});", ["reads files", "reads no files"], "writes files"],
+  ["a sum", "a.test.js", `test(level + " changes rm alone", () => {});`, ["low changes rm alone"], "low changes all"],
+  ["test.each", "a.test.js", "test.each([[1, 2]])(\"adds %i to $b\", () => {});\nit.each`a\n${1}`('takes $a', () => {});", ["adds 1 to 2", "takes 1"], "gives 1"],
+  ["a helper that adds the channel", "a.test.js", `both("reads the whole folder", () => {});\ntest("adds", () => {});`, ["Canary: reads the whole folder"], "Canary: reads half a folder"],
+  ["a test that is commented out", "a.test.js", `test("adds", () => {});\n  // test("takes away", () => {});`, ["adds"], "takes away"],
+  ["a helper that takes the title second", "a.test.js", `whileExperiment("x", "adds its files", () => {});\ntest("adds", () => {});`, ["adds its files"], "adds its folders"],
+  ["a describe for each channel", "a.test.js", `describe(channel, () => { it("adds", () => {}); });`, ["adds", "Stable adds"], "Stable takes away"],
+  ["an escape", "a.test.js", `test("ends a line with \\n and \\u00e9", () => {});`, ["ends a line with \n and \u00e9"], "starts a line with \n and \u00e9"],
+  ["a loop over cases", "a.test.js", `for (const [title, n] of CASES) test(title, () => {});\ntest("adds", () => {});`, ["adds", "a name that stands in CASES"], null],
+  ["a script that holds no test", "a.js", `if (/x/.test("adds")) run();`, ["adds", "takes away"], null],
+  ["Python", "test_a.py", "def test_adds():\n    it(\"x\", 1)\n", ["test_adds", "test_a.py::test_adds[1]", "test_takes"], null],
+  ["Ruby", "a_spec.rb", "describe Sum do\n  it(\"adds #{n}\", :fast) { }\nend\n", ["Sum adds 1", "takes"], null],
+];
+for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
+  const setupTests = (t, files) => {
+    const s = { ...setup(t), script };
+    for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(s.wt, f), `${text.trim()}\n`);
+    git(s.wt, "add", "."); git(s.wt, "commit", "-qm", "tests");
+    s.data.head = git(s.wt, "rev-parse", "HEAD").trim();
+    for (const [f, text] of Object.entries(files)) s.data.files.push({ path: f, added: text.trim().split("\n").length, removed: 0 });
+    return Object.assign((...tests) => { const r = walkcheck(s, { ...s.data, tests }); return [r.code, r.out]; }, { data: s.data });
+  };
+  const row = (test, file = "a.test.js") => ({ test, file, line: 1 });
+
+  test(`${channel}: walkcheck names a listed test that its file does not hold, by its row, also when another file holds it`, t => {
+    const says = setupTests(t, { "a.test.js": `test("adds", () => {});`, "b.test.js": `test("takes away", () => {});` });
+    assert.deepStrictEqual(says(row("adds"), row("takes away")), [1, 'tests[1]: "takes away" is no test of a.test.js at the head. Write the name as that file has it, or give the file that holds the test\n']);
+    assert.deepStrictEqual(says(row("adds"), row("takes away", "b.test.js")), [0, "ok\n"]);
+  });
+
+  test(`${channel}: walkcheck names a renamed test with the closest name of its file, its built parts as …`, t => {
+    const says = setupTests(t, { "a.test.js": "test(\"reads a folder\", () => {});\ntest(`${c}: writes the report whole`, () => {});\ntest(\"writes a log\", () => {});" });
+    assert.deepStrictEqual(says(row("Stable: writes the report")), [1, 'tests[0]: "Stable: writes the report" is no test of a.test.js at the head; the closest there is "…: writes the report whole" (line 2). Write the name as that file has it, or give the file that holds the test\n']);
+  });
+
+  for (const [what, file, text, right, wrong] of NAMES) test(`${channel}: walkcheck passes a right name and names a wrong one only without a doubt: ${what}`, t => {
+    const says = setupTests(t, { [file]: text });
+    assert.deepStrictEqual(says(...right.map(n => row(n, file))), [0, "ok\n"]);
+    if (wrong) assert.match(says(row(wrong, file))[1], /^tests\[0\]: .* is no test of /);
+  });
+
+  test(`${channel}: walkcheck leaves a row without a file or a name, and the suite of a mechanical round, as they were`, t => {
+    const says = setupTests(t, { "a.test.js": `test("adds", () => {});` });
+    assert.deepStrictEqual(says({ test: "looked at by hand" }, { file: "a.test.js", line: 1 }), [0, "ok\n"]);
+    assert.deepStrictEqual(says(row("takes away", "gone.test.js")), [1, "tests: gone.test.js:1 — the file does not exist at the head\n"]);
+    says.data.kind = "mechanical";
+    assert.deepStrictEqual(says(row("the suite before and after")), [0, "ok\n"]);
+  });
+}
