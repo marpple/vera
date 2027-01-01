@@ -126,7 +126,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
       const h = start(t, root, lang), stored = {}; h.closed("night", [{ pick: 1, note: "Soon" }, 1, 3]); h.closed("other", [1]); h.ask(); const at = await h.page({ stored }), ids = h.left().map(e => e.id), n = ids.map(at.n);
       await at.press(n[1], "redo"); at.type(n[1], "Half a word"); if (how === "page") { await at.press(n[1], "pick", 2); await at.press(n[2], "pick", 0); await finish(at, h); }
       else { await fold(at, n[1]); h.run("startsteps.cjs", "--chat"); h.note([{ id: ids[1], ask: "?", answer: O[2].name }, { id: ids[2], ask: "?", answer: O[0].name }]); assert.ok(h.lines().some(l => l.includes(`"${O[2].name}". ${S.chat}`)), "the chat changed what the close decided"); }
-      h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); const after = await open(how === "chat" ? { ...h, run: () => "ok: start-page.html" } : h, { stored, of: { state: { lang }, live: {} } }), says = text(part(after)), is = n.map(i => after.now()[i - 1]); // after the chat there are no questions to build it from again
+      h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); const after = await open(h, { stored, of: { state: { lang }, live: {} } }), says = text(part(after)), is = n.map(i => after.now()[i - 1]);
       assert.deepEqual([is[0], is[3]], [`${O[1].name} ${S.by} Soon`, `${O[1].name} ${S.by}`], how); assert.ok(how === "chat" ? is[1] === `${O[1].name} ${S.by}` && !is[2] : is[1].startsWith(O[2].name) && is[1].endsWith("Half a word") && is[2].startsWith(O[0].name), `${how}: ${is}`);
       assert.ok(!/data-do=|<textarea/.test(part(after)) && !after.takes(), "it takes nothing"); assert.ok(says.includes("Feature night") && says.includes("Feature other")); assert.doesNotMatch(says, S.asks, "and no heading asks for an answer or a change");
       assert.equal((says.match(S.heard) || []).length, how === "chat" ? 2 : 0, `${how}: each hub's heading says that a change made in the chat is not here`); assert.ok(!text(after.p.html()).includes(S.unsent), "an answer of the close that was opened and folded is no choice of theirs");
@@ -138,15 +138,15 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     const is = (at, mode, asks, heard) => { const says = text(part(at)); assert.deepEqual([at.p.run("mode()"), S.asks.test(says), says.match(S.heard)?.length || 0], [mode, asks, heard]); };
     const h = made(), at = await h.page(), left = h.left()[1].id; is(at, "take", true, 0); await at.press(at.n(left), "pick", 0); await finish(at, h); is(at, "sent", false, 0); runs(h); is(await open(h, { of }), "sent", false, 0);
     const two = made(), early = await two.page(); two.ask({ questions: [level(lang), question("other", "made")] }); await until("the new questions", () => two.live()?.asked && two.live().asked !== early.p.run("asked")); const old = fs.readFileSync(two.at("start-page.html")); const now = await two.page(); await now.press(now.n(two.left()[1].id), "pick", 0); await finish(now, two); fs.writeFileSync(two.at("start-page.html"), old); runs(two); is(await open(built(two), { of }), "old", false, 0);
-    const chat = made(); await chat.page(); chat.run("startsteps.cjs", "--chat"); runs(chat); is(await open(built(chat), { of }), "started", false, 1);
+    const chat = made(); await chat.page(); chat.run("startsteps.cjs", "--chat"); runs(chat); is(await open(chat, { of }), "started", false, 1);
   });
 
-  it("once the hub runs an issue that is not filed says so and then shows its link, with no answer to take; after a start by the chat nothing is promised, since a change made there is not known", async t => {
+  it("once the hub runs the page promises no issue, since it may be taken back in the chat, and shows the link of each that was filed, however the start went on", async t => {
     for (const how of ["page", "chat"]) {
-      const h = start(t, root, lang), night = h.closed("night", [0]); h.ask(); const at = await h.page(), [id] = h.left().map(e => e.id), n = at.n(id); assert.ok(text(at.li(n)).includes(S.after)); if (how === "page") await finish(at, h); else h.run("startsteps.cjs", "--chat");
-      h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); const look = async () => (await open(how === "chat" ? { ...h, run: () => "ok: start-page.html" } : h, { of: { state: { lang }, live: {} } })).li(n), now = await look();
-      assert.ok(text(now).includes(O[0].name) && !/data-do=/.test(now), how); assert.equal(text(now).includes(S.after), how === "page", how); if (how === "chat") continue;
-      const report = JSON.parse(fs.readFileSync(night.at("report.json"), "utf8")); report.followUps[0].issue = "https://x.test/9"; fs.writeFileSync(night.at("report.json"), JSON.stringify(report)); const filed = await look(); assert.ok(filed.includes('<a href="https://x.test/9">') && !text(filed).includes(S.after) && !/data-do=/.test(filed));
+      const h = start(t, root, lang), night = h.closed("night", [0, 0, 3]); h.ask(); const at = await h.page(), [a, b, c] = h.left().map(e => e.id), n = [a, b, c].map(at.n), say = (id, k) => h.note([{ id, ask: "?", answer: O[k].name }]); assert.ok(text(at.li(n[0])).includes(S.after) && text(at.li(n[1])).includes(S.after));
+      if (how === "page") { await at.press(n[2], "pick", 0); await finish(at, h); h.run("startsteps.cjs", "--take"); } else { h.run("startsteps.cjs", "--chat"); say(c, 0); } say(b, 2); assert.ok(h.lines().at(-1).includes(`"${O[2].name}". ${S.chat}`), "taken back in the chat");
+      h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); const look = async () => { const now = await open(h, { of: { state: { lang }, live: {} } }); return n.map(i => now.li(i)); }, now = await look(); assert.ok(now.every(li => !text(li).includes(S.after) && !/data-do=/.test(li)), how);
+      const report = JSON.parse(fs.readFileSync(night.at("report.json"), "utf8")); for (const i of [0, 2]) report.followUps[i].issue = `https://x.test/${i}`; fs.writeFileSync(night.at("report.json"), JSON.stringify(report)); assert.deepEqual((await look()).map(li => li.match(/<a href="(.*?)">/)?.[1]), ["https://x.test/0", undefined, "https://x.test/2"], how);
     }
   });
 
@@ -242,6 +242,7 @@ for (const { name, root } of copies(NAME)) {
       assert.deepEqual(h.ns(h.run("startsteps.cjs", "--chat")), [], "it was not confirmed"); const said = (id, answer, more) => ({ id, ask: "?", answer, ...more });
       assert.deepEqual(h.ns(h.note([said(b, OPTIONS.en[2].name), said(c, FILE), said(d, FILE), said("built", "That built"), said("default", "This default"), said("worker-agent", "Claude Code", { value: "claude" })])), [], "the level is still open");
       assert.deepEqual(h.ns(h.note([said("level", "Low", { value: "low" }), said("defaults", "Start", { shown: [{ name: "Language", text: "English" }] })])), [1, 3, 4, 5]);
+      if (written) { assert.match(h.run("pages.cjs", "start-page"), /^ok: /); const says = h.file(), page = fs.readFileSync(h.at("start-page.html"), "utf8"); assert.ok(h.links().filter(Boolean).length === 4 && h.links().every(url => page.includes(url)), "the start page that is there shows the links"); assert.doesNotMatch(says, /^not shown:/m); }
     }
   });
 
@@ -278,7 +279,7 @@ for (const { name, root } of copies(NAME)) {
   it("one that gh refuses is said and named again, the others are filed, and a search that fails files none", async t => {
     const h = filing(t, root, [0, 0, 0]); h.asks(3); const two = h.left()[1].id; await h.sent(); h.how({ list: true }); const none = h.file(); assert.equal((none.match(/^failed: .*no network/gm) || []).length, 3); assert.deepEqual([h.gh().issues.length, h.links()], [0, ["", "", ""]]);
     h.how({ 2: "fails" }); const says = h.file(); assert.match(says, new RegExp(`^failed: ${two}: .*no right`, "m")); assert.match(says, /^settled: /m, "the start goes on"); assert.deepEqual([h.filed(), h.links()[1], h.ns(says)], [["Issue 1", "Issue 3"], "", [2]]);
-    h.how({}); assert.deepEqual(h.ns(h.file()), []); assert.deepEqual([h.filed(), h.links().every(Boolean)], [["Issue 1", "Issue 2", "Issue 3"], true]);
+    fs.rmSync(h.at("start-page.html")); fs.mkdirSync(h.at("start-page.html")); h.how({}); const last = h.file(); assert.match(last, /^not shown: the start page: ./m); assert.deepEqual(h.ns(last), []); assert.deepEqual([h.filed(), h.links().every(Boolean)], [["Issue 1", "Issue 2", "Issue 3"], true]);
   });
 
   it("nothing is filed for a page that was not submitted, for an entry that was changed away, or for a text that lacks something", async t => {

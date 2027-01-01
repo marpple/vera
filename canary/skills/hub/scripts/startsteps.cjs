@@ -9,7 +9,7 @@
 //   --chat        ends the page for this start: its server, and its questions, which become start-page.chat.json, so that the page can take no answer beside the terminal. An answer that came first counts
 //   --note <file> puts answers of the terminal into spec.md: { lang, answers: [{ id, ask, answer, value, shown, words }] }, or { id, ask, skipped: true } for one they skipped. answer is the option or what they typed, value the level, agent or
 //                 count for a script, shown the values that stood with "defaults" as [{ name, text }], and words what they added. It writes nothing when one of them lacks something
-//   --file <file> files the issues that a `file:` line names (below), with their texts from <file>: [{ id, title, body }]. fileissues.cjs does it, says how each went, and files none twice
+//   --file <file> files the issues that a `file:` line names (below), with their texts from <file>: [{ id, title, body }]. fileissues.cjs does it, says how each went, and files none twice. The start page is built again with the links, and a line "not shown: the start page: <why>" says that it was not
 // What the last close handed over (startleft.cjs) comes in by itself: --ask puts it among the questions and says under its line what each hub handed over, --take and --chat write what the close decided and nobody changed, and --note takes its ids too.
 // The last five print the same line once they are done.
 //   write:     no questions are there, or they do not fit: why       open:      they are written, and no server takes the answers       waits:    a server takes them, and none came
@@ -188,7 +188,7 @@ function file(name) {
   if (wrong.length) return fail(wrong);
   for (const from of new Set(open.map(e => e.hub))) try { for (const line of fileIssues(path.join(path.dirname(hub), from), list.filter(t => of(t).hub === from).map(t => ({ ...t, n: of(t).n })))) console.log(line); }
   catch (e) { for (const t of list.filter(t => of(t).hub === from)) console.log(`failed: ${t.id}: ${flat(e)}`); }
-  if (there(at("start-page.html"))) try { execFileSync(process.execPath, [path.join(__dirname, "pages.cjs"), hub, "start-page"], { stdio: "ignore" }); } catch {} // the page then shows the links when it is opened again
+  if (there(at("start-page.html"))) try { execFileSync(process.execPath, [path.join(__dirname, "pages.cjs"), hub, "start-page"], { encoding: "utf8", stdio: "pipe" }); } catch (e) { console.log(`not shown: the start page: ${flat(e.stdout?.trim() || e.stderr?.trim() || e)}`); } // it shows the links when it is opened again
   stand();
 }
 

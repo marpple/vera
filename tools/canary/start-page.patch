@@ -9,7 +9,7 @@ index c35cae7..8f1ddfe 100644
  
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 00000000..71fd0cb0
+index 00000000..84e65bac
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
 @@ -0,0 +1,339 @@
@@ -161,7 +161,7 @@ index 00000000..71fd0cb0
 +const over = q => q.group === "settings" || q.group === "made", all = P.questions.map((q, i) => ({ ...q, n: i + 1, title: q.ask, name: over(q) && q.name, kd: over(q) ? "" : q.name, ask: !["rest", "left"].includes(q.group), answer: q.given && { ...q.given, by: "close" } })), PAST = P.handed || [];
 +const PAGE = {
 +  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", left: "M4 5h16v11H9l-5 4z", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", plan: "M4 5h16M4 12h10M4 19h6M17 15l2 2 3-4" },
-+  groups: ["settings", "made", ...PAST.map(h => h.hub), "yours", "rest"].map((g, i) => all.filter(q => i > 1 && i < PAST.length + 2 ? q.of?.hub === g : q.group === g && !q.of)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: e => { const url = P.links?.[e.id]; return url ? `<p class="filed">${T.past.filed} ${link(url, url)}</p>` : e.of?.file && mode() !== "started" && answer(e)?.option === e.of.file ? `<p class="filed">${T.past.after}</p>` : ""; }, draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
++  groups: ["settings", "made", ...PAST.map(h => h.hub), "yours", "rest"].map((g, i) => all.filter(q => i > 1 && i < PAST.length + 2 ? q.of?.hub === g : q.group === g && !q.of)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: e => { const url = P.links?.[e.id]; return url ? `<p class="filed">${T.past.filed} ${link(url, url)}</p>` : e.of?.file && !running() && answer(e)?.option === e.of.file ? `<p class="filed">${T.past.after}</p>` : ""; }, draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
 +  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : a ? null : e.answer || null; },
 +  ready: () => heard, sees: () => [stays(), mode(), sent()?.id, planned()], grows: ".pl", draw: () => closed(staffed(dialed(page()))), alert: () => fail, line: ".how",
 +  door: () => S ? L?.walk || {} : live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send(), plan: k => approve(k === "go") },
@@ -1021,7 +1021,7 @@ index 00000000..1f7981e5
 +else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
 diff --git a/skills/hub/scripts/startsteps.cjs b/skills/hub/scripts/startsteps.cjs
 new file mode 100644
-index 00000000..c5b42bc4
+index 00000000..c4a32fac
 --- /dev/null
 +++ b/skills/hub/scripts/startsteps.cjs
 @@ -0,0 +1,208 @@
@@ -1036,7 +1036,7 @@ index 00000000..c5b42bc4
 +//   --chat        ends the page for this start: its server, and its questions, which become start-page.chat.json, so that the page can take no answer beside the terminal. An answer that came first counts
 +//   --note <file> puts answers of the terminal into spec.md: { lang, answers: [{ id, ask, answer, value, shown, words }] }, or { id, ask, skipped: true } for one they skipped. answer is the option or what they typed, value the level, agent or
 +//                 count for a script, shown the values that stood with "defaults" as [{ name, text }], and words what they added. It writes nothing when one of them lacks something
-+//   --file <file> files the issues that a `file:` line names (below), with their texts from <file>: [{ id, title, body }]. fileissues.cjs does it, says how each went, and files none twice
++//   --file <file> files the issues that a `file:` line names (below), with their texts from <file>: [{ id, title, body }]. fileissues.cjs does it, says how each went, and files none twice. The start page is built again with the links, and a line "not shown: the start page: <why>" says that it was not
 +// What the last close handed over (startleft.cjs) comes in by itself: --ask puts it among the questions and says under its line what each hub handed over, --take and --chat write what the close decided and nobody changed, and --note takes its ids too.
 +// The last five print the same line once they are done.
 +//   write:     no questions are there, or they do not fit: why       open:      they are written, and no server takes the answers       waits:    a server takes them, and none came
@@ -1215,7 +1215,7 @@ index 00000000..c5b42bc4
 +  if (wrong.length) return fail(wrong);
 +  for (const from of new Set(open.map(e => e.hub))) try { for (const line of fileIssues(path.join(path.dirname(hub), from), list.filter(t => of(t).hub === from).map(t => ({ ...t, n: of(t).n })))) console.log(line); }
 +  catch (e) { for (const t of list.filter(t => of(t).hub === from)) console.log(`failed: ${t.id}: ${flat(e)}`); }
-+  if (there(at("start-page.html"))) try { execFileSync(process.execPath, [path.join(__dirname, "pages.cjs"), hub, "start-page"], { stdio: "ignore" }); } catch {} // the page then shows the links when it is opened again
++  if (there(at("start-page.html"))) try { execFileSync(process.execPath, [path.join(__dirname, "pages.cjs"), hub, "start-page"], { encoding: "utf8", stdio: "pipe" }); } catch (e) { console.log(`not shown: the start page: ${flat(e.stdout?.trim() || e.stderr?.trim() || e)}`); } // it shows the links when it is opened again
 +  stand();
 +}
 +
