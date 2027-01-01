@@ -3,13 +3,15 @@
 // and the note it opens, in every state live.js can say (skills/hub/templates/dashboard.html, drawUpdate). Each state has a look,
 // a head, three steps and words of its own in both locales; a move that waits never becomes an install button, one that ended
 // never steps back to a request, and a launch that failed shows only a line of this skill's own to type. The page's script runs
-// on a stand-in document, on Stable's copy and on the preview's: no hub, sync or browser is real.
+// on a stand-in document, on Stable's copy and on the preview's: no hub, sync or browser is real. The preview has the mark on the button of its display settings
+// and the note in the panel behind it (settings-update): page.cjs gives both in the shape Stable's strip has them, so each case asserts the same of both.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { settings } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const CHANNELS = [["Stable", path.join(ROOT, "skills", "hub")], ["Canary", path.join(ROOT, "canary", "skills", "hub")]];
@@ -31,21 +33,24 @@ for (const [channel, skill] of CHANNELS) {
     const settle = async () => { for (let k = 0; k < 30; k++) await new Promise(r => setImmediate(r)); };
     const app = { innerHTML: "", contains: () => false, querySelector: () => null, querySelectorAll: () => [] };
     const shown = () => (/<code>([^<]*)<\/code>/.exec(mount.innerHTML) || [])[1];
-    const mount = { innerHTML: "", contains: e => !!(e && e.inside), toggleAttribute: (name, is) => { if (name === "data-rise") rise.push(is); },
+    const strip = { innerHTML: "", contains: e => !!(e && e.inside), toggleAttribute: (name, is) => { if (name === "data-rise") rise.push(is); },
       querySelector: q => { const m = /^\[data-up=(\w+)\]$/.exec(q); return m ? (mount.innerHTML.includes(`data-up="${m[1]}"`) ? { focus: () => focused.push(m[1]) } : null) : q === ".up-line code" && shown() ? { textContent: shown() } : null; } };
     const ctx = { console, performance, setTimeout, AbortSignal, URLSearchParams, queueMicrotask, navigator: { platform: "", ...(o.clipboard ? { clipboard: { writeText: async text => { copied.push(text); } } } : {}) },
       location: { search: "", hash: "", reload: () => reloads.push(1) }, addEventListener() {},
-      setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true }), fetch: async (url, init) => { posts.push(JSON.parse(init.body)); return { status: 201, json: async () => ({}) }; } };
-    const script = fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+      setInterval: fn => ticks.push(fn), matchMedia: () => ({ matches: true, addEventListener() {} }), fetch: async (url, init) => { posts.push(JSON.parse(init.body)); return { status: 201, json: async () => ({}) }; } };
+    const html = fs.readFileSync(path.join(skill, "templates", "dashboard.html"), "utf8"), script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const set = channel === "Canary" && settings(html, app, ctx, { rise: is => rise.push(is), focus: what => focused.push(what === "note" ? "open" : what) }); // the note has the keyboard where the strip gave it to the mark
+    const mount = set ? { get innerHTML() { return set.notice(); } } : strip;
     const document = { title: "", activeElement: null, documentElement: { style: {} }, createElement: () => ({ remove() {} }), ...(o.unnamed ? {} : { currentScript: { textContent: script } }),
       querySelector: q => q === "#vc a span" && channel === "Canary" ? { textContent: "PREVIEW " + (o.pageVersion || "0.1.0") } : null,
-      getElementById: id => id === "app" ? app : id === "vera-update" ? mount : null, addEventListener: (type, fn) => (on[type] ||= []).push(fn),
+      getElementById: id => id === "app" ? app : set ? set.parts[id] || null : id === "vera-update" ? mount : null, addEventListener: (type, fn) => (on[type] ||= []).push(fn),
       head: { appendChild(el) { const [global, v] = files[el.src.split("?")[0]] || []; queueMicrotask(() => { if (v == null) return el.onerror(); ctx[global] = structuredClone(v); el.onload(); }); } } };
     Object.assign(ctx, { window: ctx, document });
     vm.createContext(ctx);
     vm.runInContext(script, ctx);
     await settle();
-    const press = async up => { for (const fn of on.click || []) fn({ type: "click", preventDefault() {}, target: { inside: true, closest: q => q === "[data-up]" ? { dataset: { up } } : null } }); await settle(); };
+    if (set) set.start();
+    const press = async up => { if (set) { set.press(up, on.click); return settle(); } for (const fn of on.click || []) fn({ type: "click", preventDefault() {}, target: { inside: true, closest: q => q === "[data-up]" ? { dataset: { up } } : null } }); await settle(); };
     const cycle = async (u, more) => { files["live.js"][1] = liveOf(u, more); for (const fn of ticks) fn(); await settle(); };
     // The page's clock, and the time of what it reads next, ms later.
     const ahead = ms => { shift += ms; vm.runInContext(`{ const real = Date.now; Date.now = () => real() + ${ms}; }`, ctx); };

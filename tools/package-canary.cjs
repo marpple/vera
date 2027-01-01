@@ -63,10 +63,10 @@ function namespace(target) {
   if (/templates\/sync\.cjs$/.test(target)) text = text.replace(/const OWN_VERSION = "[^"]*";/, 'const OWN_VERSION = "' + version + '";');
   if (/templates\/(dashboard|walkthrough|doc)\.html$/.test(target)) {
     // The channel mark: small, on the left edge of the page's content. At the right, the preview's version is a link to the repository.
-    // On the dashboard, the place before that link is where the page's own script shows a newer version (live.js update).
-    const repo = require("../.claude-plugin/plugin.json").repository, place = /dashboard\.html$/.test(target) ? '<span id="vera-update"></span>' : "";
+    // On the dashboard, the place before that link is where the page's own script shows a newer version (live.js update), while the page has its own strip for it: under settings-update it has none.
+    const repo = require("../.claude-plugin/plugin.json").repository, dashboard = /dashboard\.html$/.test(target), place = text.includes('<div id="vs">') ? '<span id="vera-update"></span>' : "";
     // The walkthrough and a document follow the text size set in the browser, and the strip with them: it takes a second line where one is too short. The dashboard does not yet.
-    const [content, high, font, icon, link] = place ? ["1200px", "height:36px", "11px", "15px", "height:100%"] : ["75rem", "flex-wrap:wrap;min-height:36px", ".6875rem", ".9375rem", "align-self:stretch"];
+    const [content, high, font, icon, link] = dashboard ? ["1200px", "height:36px", "11px", "15px", "height:100%"] : ["75rem", "flex-wrap:wrap;min-height:36px", ".6875rem", ".9375rem", "align-self:stretch"];
     const css = "#vc{display:flex;align-items:center;gap:8px;max-width:" + content + ";" + high + ";margin:0 auto;padding:0 20px;font:800 " + font + "/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}" +
       "#vc i{width:7px;height:7px;background:#ffdc00}#vc span{text-box:trim-both cap alphabetic}" +
       "#vc a{display:inline-flex;align-items:center;gap:7px;" + link + ";margin-left:auto;color:#bcbeb5;text-decoration:none;letter-spacing:.1em;transition:color .12s}" +

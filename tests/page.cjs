@@ -16,6 +16,7 @@
 //
 // What its sheets say is read apart: `cssRules(css)` gives a sheet's rules, `everyView(css)` leaves out those of a view, and `hidesAnswer(rule)` says
 // whether one hides what an answer is given with. `ASKS` is a hub with a to-do of every kind, and `answers(p)` gives every answer its page can send.
+// `settings(...)` is the button and the panel of the display settings with the update's notice in them; `draw(file, { panel: true })` gives it as `p.settings`.
 // `draw` runs the walkthrough's and a document's page too, with `search`, `parts` and `more`; `noViews(html)` is such a page without the display settings.
 //
 // The stand-in has no layout and no elements: what a step measures or looks up in the document it does not show. A
@@ -38,7 +39,7 @@ const STATE = { v: 2, runtime: "orca", runId: "run_1", autonomy: "low", lang: "e
 // tick(); random: its Math.random; calm: whether the reader asked for less motion; stored: what localStorage holds;
 // fetch(url, options): the reply to a request, in place of an empty 202; protocol: how the page was opened, "file:" or "http:". For the other two pages, which run the same way: search: the address
 // after the page's name; parts: the elements that stand beside #app, by id; early(html): a script of the head, run before the page's own.
-async function draw(file, { state = {}, live = {}, more = {}, now, random = () => 0, visible = "visible", calm = false, stored = {}, fetch, height = 800, protocol, search = "", parts = {}, early } = {}) {
+async function draw(file, { state = {}, live = {}, more = {}, now, random = () => 0, visible = "visible", calm = false, stored = {}, fetch, height = 800, protocol, search = "", parts = {}, early, panel } = {}) {
   const el = () => ({ innerHTML: "", textContent: "", scrollTop: 0, querySelector: () => null, querySelectorAll: () => [], contains: () => false, append() {}, after() {}, remove() {}, classList: { add() {}, remove() {}, toggle() {} } }), app = el(), ask = { matches: calm, addEventListener: (type, fn) => { ask[type] = fn; } };
   const at = { now: now === undefined ? null : +new Date(now) }, time = () => at.now === null ? Date.now() : at.now, iso = () => new Date(time()).toISOString();
   const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(time()); } static now() { return time(); } };
@@ -59,10 +60,13 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
   vm.runInContext("Math", ctx).random = random;
   const html = fs.readFileSync(path.join(ROOT, file), "utf8"), script = html.match(/<script>([\s\S]*?)<\/script>/);
   if (early) vm.runInContext(early(html), ctx);
+  const set = panel && settings(html, app, ctx);
+  if (set) { Object.assign(parts = { ...parts }, set.parts); ctx.document.currentScript = { textContent: script[1] }; }
   if (!script) throw Error(`tests/page.cjs: ${file} holds no script`);
   vm.runInContext(script[1].split("\n// The page's own scrollbars")[0], ctx, { filename: file }); // those need a real window
   const settle = async () => { for (let k = 0; k < 40; k++) await new Promise(r => setImmediate(r)); };
   await settle();
+  if (set) set.start();
   // A click as the browser hands it on: the listeners of the capture phase first, and none after one that stops it.
   const press = near => {
     const seen = [], target = typeof near.closest === "function" ? near : { closest: sel => near[sel] || null };
@@ -78,7 +82,7 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
     if (found.length !== 1) throw Error(`tests/page.cjs: ${found.length} ${type} listeners of ${file} hold ${has}`);
     return found[0].fn;
   };
-  return { html: () => app.innerHTML, app, ask, ctx, posts, loads, stored, listeners, press, listener, settle,
+  return { html: () => app.innerHTML, app, settings: set, ask, ctx, posts, loads, stored, listeners, press, listener, settle,
     tell: type => { for (const l of [...heard, ...listeners]) if (l.type === type) l.fn({ type }); },
     run: code => vm.runInContext(code, ctx),
     set: o => { Object.assign(given, o); },
@@ -86,6 +90,48 @@ async function draw(file, { state = {}, live = {}, more = {}, now, random = () =
     later: () => { const due = timers.filter(t => !t.ms); timers.splice(0, timers.length, ...timers.filter(t => t.ms)); for (const t of due) t.fn(); },
     // The page's next reading: its clock moves on by `ms`, and every interval of that length runs once.
     tick: async (ms = 5000) => { if (at.now !== null) at.now += ms; for (const i of intervals.filter(i => i.ms === ms)) await i.fn(); await settle(); } };
+}
+
+// The button and the panel of the display settings, with the notice of an update in them (settings-update), for `draw` and for a test with a window of its own (ctx).
+// The button is a new one with each drawing, as in a browser, so a mark has to be put on it again. The panel's own script runs at start(), and the notice counts as
+// shown only while the panel holds its place and is open. `notice()` is the mark and the note as the strip over the header has them, for the tests of both copies.
+function settings(html, app, ctx, { focus = () => {}, rise = () => {} } = {}) {
+  const NAMES = /^(?:Display settings|화면 설정)(?:, (.+) (\S+))?$/, seen = [];
+  let drawn = app.innerHTML, button = null, held = null, text = "", was = 0;
+  const made = () => {
+    const tag = drawn.match(/<button type="button" class="vw-b"[^>]*>/), attrs = tag && Object.fromEntries([...tag[0].matchAll(/([\w-]+)="([^"]*)"/g)].map(m => m.slice(1)));
+    return tag && { attrs, marks: [], setAttribute: (k, v) => { attrs[k] = v; }, getBoundingClientRect: () => ({ bottom: 40, right: 1200 }), focus: how => focus("button", how), querySelector(q) { return q === ".up-b" && this.marks[0] || null; },
+      insertAdjacentHTML(at, h) { const mark = { className: h.match(/class="([^"]*)"/)[1], remove: () => this.marks.splice(this.marks.indexOf(mark), 1) }; this.marks.push(mark); } };
+  };
+  const b = () => button ||= made();
+  Object.defineProperty(app, "innerHTML", { get: () => drawn, set: v => { drawn = v; button = null; for (const fn of seen) queueMicrotask(fn); } });
+  app.querySelector = q => q === "#vw-b" ? b() : null;
+  app.contains ||= () => false;
+  const has = up => text.includes(`data-up="${up}"`);
+  const at = up => { const from = was; return { get inside() { return was === from; }, dataset: { up } }; }; // gone from the panel once the notice is written anew
+  const up = { get innerHTML() { return text; }, set innerHTML(v) { text = v; was++; }, contains: e => !!(e && e.inside), after() {}, toggleAttribute: (k, on) => rise(on), querySelector: q => {
+    const m = q.match(/^\[data-up="?(\w+)"?\]$/), code = q === ".up-line code" && text.match(/<code>([^<]*)<\/code>/);
+    return code ? { textContent: code[1] } : (m ? has(m[1]) : q === ".up-note" && text.includes('class="up-note"')) ? { focus: how => { ctx.document.activeElement = at(m && m[1]); focus(m ? m[1] : "note", how); } } : null; } };
+  const row = sel => ({ hidden: false, textContent: "", focus: () => { ctx.document.activeElement = { row: sel, dataset: {} }; } });
+  const pop = { hidden: true, style: {}, offsetWidth: 328, rows: "", on: {}, setAttribute() {}, querySelector: row, querySelectorAll: () => [], contains: e => !!e && (e === pop || !!e.inside || !!e.row), prepend: e => { held = e; },
+    addEventListener: (type, fn) => { pop.on[type] = fn; }, get innerHTML() { return pop.rows; }, set innerHTML(v) { pop.rows = v; held = null; } };
+  return { pop, up, button: b, parts: { vw: pop, "vera-update": up }, top: () => held === up && !pop.hidden ? text : "",
+    start() {
+      Object.assign(ctx, { scrollX: 0, scrollY: 0, innerHeight: 800, MutationObserver: class { constructor(fn) { seen.push(fn); } observe() {} } });
+      ctx.document.documentElement.dataset ||= {};
+      for (const part of [/<script id="vw-first">([\s\S]*?)<\/script>/, /<div id="vw"[^>]*><\/div>\n<script>([\s\S]*?)<\/script>/]) vm.runInContext(html.match(part)[1], ctx);
+    },
+    notice() {
+      const mark = b() && b().marks[0], [, word, v] = b() && b().attrs["aria-label"].match(NAMES) || [], note = this.top().replace(/^<div class="up-v">.*?<\/div>/, "");
+      return (mark ? `<button type="button" class="${mark.className}" data-up="open" aria-expanded="${!pop.hidden}" aria-controls="up-note"><i aria-hidden="true"></i><span class="w">${word}</span><span>${v}</span></button>` : "") + note;
+    },
+    // A press as the browser hands it on: to the panel first where it is in there, then to the document. What a press draws anew is no longer in the panel when the next listener looks.
+    press(what, listeners) {
+      const e = what === "open" ? {} : at(what);
+      e.closest = q => what === "open" ? q === "#vw-b" ? b() : null : q === "[data-up]" || q === "button" ? e : null;
+      if (what !== "open") ctx.document.activeElement = e;
+      for (const fn of [...(what === "open" ? [] : [pop.on.click]), ...listeners]) fn({ type: "click", target: e, preventDefault() {} });
+    } };
 }
 
 // The rules of a page's sheet, read as text: [{ at, selector, first, body }], one for each branch of a selector list, with the nesting written out.
@@ -163,4 +209,4 @@ async function answers(p) {
 
 // A page's text without the marks of where it may wrap, for a test about the text; the marks are held in whole-words.test.cjs.
 const unwrapped = html => html.replace(/<wbr>|<span class="hy">([^<]*)<\/span>/g, "$1");
-module.exports = { unwrapped, draw, cssRules, viewsOf, everyView, HIDES, hidesAnswer, noFolds, noViews, item, ASKS, controls, answers, DASHBOARD, DASHBOARDS, STATE, TOKEN };
+module.exports = { unwrapped, draw, settings, cssRules, viewsOf, everyView, HIDES, hidesAnswer, noFolds, noViews, item, ASKS, controls, answers, DASHBOARD, DASHBOARDS, STATE, TOKEN };
