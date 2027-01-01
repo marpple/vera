@@ -1332,6 +1332,9 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
   test(`${channel}: a change to very-low says the same of a file that stays by the developer's answer`, () => {
     const step = ref("code-review.md").split("\n").find((l) => l.startsWith("  - **What a refused line left over**")) || "";
     assert.match(step, /^ {2}- \*\*What a refused line left over\*\* \([^\n]*?\), \*\*and every other untracked file you passed\*\* \(\[walkthrough\.md\]\(walkthrough\.md\), "Check it, then have it reviewed"\): the worker kept it out of its commits until now\./);
+    // A hub kept the answer of the other level and had the worker add with an exclude file: another tree than the one codereview.cjs makes for the approval.
+    assert.match(step, /Tell the developer which file it is, that an earlier answer that it stays out was given at another level and does not hold here, and that it now goes into the worker's next commit, [^\n]*unless they delete it themselves first or move it out of the worktree\./);
+    assert.match(step, /The tree they approve is made with a plain `git add -A`: give the worker no other add, and write no exclude file for it\./);
     assert.match(step, /"A leftover at `very-low`", without its words on the line for a file that no refused line left over\./);
     assert.match(step, /A decision about a refused line that is still `open` gets its option in the words of that point, and one about another file says it in its question\./);
   });
