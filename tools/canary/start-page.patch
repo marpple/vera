@@ -1,0 +1,251 @@
+diff --git a/skills/hub/scripts/prune.cjs b/skills/hub/scripts/prune.cjs
+index 71b2c69..091b84f 100644
+--- a/skills/hub/scripts/prune.cjs
++++ b/skills/hub/scripts/prune.cjs
+@@ -39,2 +39,3 @@ const ALSO = ["answers", "decisions", "talks", "walk-feedback", "reading.js", "w
+ const MB = 1024 * 1024;
++ALSO.push("start-page.json", "start-page.js", "start-page.pid"); // startserve.cjs: what the start page asked, what it reads, and its server, which takes the last one away
+ const WORK = /\.(patch|bundle)$/i;
+diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
+new file mode 100644
+index 0000000..97d59d2
+--- /dev/null
++++ b/skills/hub/scripts/startserve.cjs
+@@ -0,0 +1,237 @@
++#!/usr/bin/env node
++"use strict";
++// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
++// saves it once for the hub to read. sync.cjs cannot do it: it needs a state.js and a Run, and a folder with a state.js is a start that has ended.
++//   node <this skill's folder>/scripts/startserve.cjs <hub> <command>
++//   --start                 starts the server as a process of its own and returns once it takes answers. One that runs already stays as it is
++//   --feedback [--follow]   prints the saved answers that are not handled yet, as a JSON list, the oldest first. --follow waits until there is one: in Claude Code
++//                           as a background command, whose end wakes the session, in Codex in the foreground
++//   --answered <id>...      marks them as handled: answers/<id>.json becomes <id>.done.json, and --feedback never lists it again
++//   --stop                  ends the server of this folder and no other process
++//
++// What is asked, <hub>/start-page.json. The hub writes it, and nobody else changes it.
++//   lang, runtime   "ko" or "en"; "orca" or "claude-app", as in state.js
++//   questions       [{ id, ask, options: [{ name }], recommend, why, words, bulk }], in the order they are asked
++//     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two
++//     ask, options  the question, and the answers to choose from, each with a name of its own
++//     recommend     the name of the option the hub recommends, and in `why` the reason
++//     words         true when words of the developer's own may stand with the answer
++//     bulk          true when one press on several questions may answer it, by the recommendation. Never true for "level" and "merge"
++//   Whatever else the page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
++//   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
++//   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
++//
++// What the page sends, all at once: POST /answer { token, asked, answers }, with each question once, and no content type of its own (a file: page would have to ask first).
++//   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. text: their words, or ""
++//   { id, open: true, text }   nobody answered it: it is no yes, whatever the words say
++// It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
++//   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
++// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
++// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
++//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody".
++//
++// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the page, start-page.html. It ends when state.js is there or the folder
++// is gone, and after 72 hours in which the hub wrote nothing and no answer came: a start left on a Friday evening can be answered on Monday morning, and its facts are old after that.
++//   started: pid <n>[, <address>], running: ..., stopped: ..., not ended: ..., none: ..., answered: <id>      exit 0
++//   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started
++//   usage: ...             exit 2
++//   cannot serve: <why>    no server can run here, or ended: <what>, none runs any more for --follow: exit 3, and the hub asks in the terminal
++const crypto = require("node:crypto"), fs = require("node:fs"), http = require("node:http"), path = require("node:path");
++const { execFileSync, spawn } = require("node:child_process");
++const { writeTemp, rename } = require("./statefile.cjs");
++
++const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
++const CYCLE = Number(process.env.VERA_CYCLE_MS) || 5000, NOBODY = Number(process.env.VERA_START_NOBODY_MS) || 72 * 3600000; // the two are for the tests, as VERA_PORT is
++const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
++const said = v => typeof v === "string" && v.trim() !== "", isObj = v => v !== null && typeof v === "object" && !Array.isArray(v), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
++const say = (line, code = 0) => { console.log(line); process.exitCode = code; }, sleep = ms => new Promise(done => setTimeout(done, ms));
++const [dir, command, ...rest] = process.argv.slice(2);
++let hub = "";
++try { hub = fs.statSync(dir).isDirectory() ? fs.realpathSync(dir) : ""; } catch {} // none: the usage
++const ASKED = path.join(hub, "start-page.json"), LIVE = path.join(hub, "start-page.js"), PID = path.join(hub, "start-page.pid"), ANSWERS = path.join(hub, "answers"), STATE = path.join(hub, "state.js");
++
++// What does not fit the form, a sentence for each. The id of a question is named only where it is one, so that no text begins a line of its own.
++function check(data) {
++  if (!isObj(data)) return ["start-page.json holds no object"];
++  const wrong = [], ids = new Set();
++  if (!["ko", "en"].includes(data.lang)) wrong.push('lang is neither "ko" nor "en"');
++  if (!["orca", "claude-app"].includes(data.runtime)) wrong.push('runtime is neither "orca" nor "claude-app"');
++  if (!Array.isArray(data.questions) || !data.questions.length) return [...wrong, "questions holds no question"];
++  data.questions.forEach((q, i) => {
++    const named = isObj(q) && typeof q.id === "string" && /^[a-z0-9-]{1,40}$/.test(q.id), no = why => wrong.push(`question ${i + 1}${named ? ` (${q.id})` : ""}: ${why}`);
++    if (!isObj(q)) return no("it is no object");
++    if (!named) no("id is not made of small letters, digits and hyphens");
++    else if (ids.has(q.id)) no("another question has its id");
++    ids.add(q.id);
++    if (!said(q.ask)) no("ask says nothing");
++    const names = Array.isArray(q.options) ? q.options.map(o => isObj(o) && o.name) : [];
++    if (!names.length || !names.every(said)) no("options holds no option, or one without a name");
++    else if (new Set(names).size < names.length) no("two of its options have one name");
++    if (!said(q.recommend) || !names.includes(q.recommend)) no("recommend names none of its options");
++    if (!said(q.why)) no("why says nothing");
++    for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
++    if (ALONE.includes(q.id) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
++  });
++  return wrong;
++}
++// What is asked now: { data, wrong, asked }, where asked is the hash of the questions, and none while the form does not fit.
++function load() {
++  let data;
++  try { data = JSON.parse(fs.readFileSync(ASKED, "utf8")); } catch (e) { return { wrong: [e.code === "ENOENT" ? "start-page.json is not there" : `start-page.json cannot be read: ${flat(e)}`] }; }
++  const wrong = check(data);
++  return { data, wrong, ...(wrong.length ? {} : { asked: crypto.createHash("sha256").update(JSON.stringify(data.questions)).digest("hex").slice(0, 32) }) };
++}
++
++// A file is put in place whole: a page that reads it, and a command, never see half of it.
++function put(file, text) {
++  const temps = [];
++  try { rename(writeTemp(file, text, temps), file); } finally { for (const tmp of temps) fs.rmSync(tmp, { force: true }); }
++}
++// The saved answers, the oldest first: ".json" the ones that wait for the hub, ".done.json" the handled ones. The folder is the inbox of every page, and the other answers are for sync.cjs.
++function saved(end) {
++  let names = [];
++  try { names = fs.readdirSync(ANSWERS); } catch {} // none was saved yet
++  return names.filter(n => n.endsWith(end) && /^[0-9a-f-]{36}$/.test(n.slice(0, -end.length))).flatMap(n => { try { const a = JSON.parse(fs.readFileSync(path.join(ANSWERS, n), "utf8")); return a.kind === "start" ? [a] : []; } catch { return []; } }).sort((a, b) => a.at - b.at);
++}
++const answerTo = asked => [".json", ".done.json"].flatMap(end => saved(end).map(a => ({ ...a, handled: end !== ".json" }))).find(a => a.asked === asked);
++
++const named = () => { try { return Number(fs.readFileSync(PID, "utf8").match(/^\d{1,10}$/)) || 0; } catch { return 0; } };
++const alive = pid => { try { return pid > 0 && process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
++// Whether the process start-page.pid names is the server of this folder, as sync.cjs tells it: by its command, since after a restart the id can belong to another program.
++// The command ends with the whole path of the folder, so that the server of one with a longer name is not this one. null: ps did not say. Such a process is never ended; when
++// it is the server after all, it ends by itself once start-page.pid does not name it any more.
++function own(pid) {
++  if (!alive(pid)) return false;
++  // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8, and macOS reaches one folder by its name in NFC or in NFD.
++  const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
++  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env, stdio: ["ignore", "pipe", "ignore"] }).trim().normalize("NFC").endsWith(`startserve.cjs ${hub} --serve`.normalize("NFC")); }
++  catch { return null; }
++}
++
++function show(door) {
++  const { asked } = load(), answer = asked && answerTo(asked);
++  put(LIVE, `window.START_PAGE = ${JSON.stringify({ at: Date.now(), ...door, asked, answer })};\n`);
++}
++const address = () => { try { const { port } = JSON.parse(fs.readFileSync(LIVE, "utf8").replace(/^.*?= |;\n$/g, "")); return load().data.runtime === "claude-app" ? `, http://127.0.0.1:${port}/` : ""; } catch { return ""; } };
++
++// Holds what the page sent against the questions, in their order: { answers } as they are saved, or { why, id } of the first that does not fit.
++function held(questions, given) {
++  const of = questions.map(q => [q, ...(Array.isArray(given) ? given : []).filter(a => isObj(a) && a.id === q.id)]);
++  if (!Array.isArray(given) || given.length !== questions.length || of.some(x => x.length !== 2)) return { why: "missing" };
++  const answers = [];
++  for (const [{ id, options, recommend, words, bulk }, { open, option, by, text }] of of) {
++    const left = open === true;
++    if (left ? option !== undefined || by !== undefined : !options.some(o => o.name === option) || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
++    if (by === "bulk" && !bulk) return { why: "bulk", id };
++    if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
++    answers.push(left ? { id, open, text } : { id, option, by, text });
++  }
++  return { answers };
++}
++
++// POST /answer, with the checks of POST /answer in sync.cjs.
++function take(req, end, token) {
++  if (req.method !== "POST") return end(405, { why: "method" });
++  let input = "";
++  req.setEncoding("utf8").on("data", d => { if (input.length <= BODY) input += d; }).on("end", () => {
++    if (input.length > BODY) return end(413, { why: "size" });
++    let b;
++    try { b = JSON.parse(input); } catch {}
++    if (!isObj(b)) return end(400, { why: "request" });
++    const mine = Buffer.from(token), given = Buffer.from(typeof b.token === "string" ? b.token : "");
++    if (given.length !== mine.length || !crypto.timingSafeEqual(given, mine)) return end(403, { why: "token" });
++    const { data, asked } = load();
++    if (!asked) return end(409, { why: "form" });
++    // An Orca page is a file: tab, whose Origin is "null" or absent; a page of the Claude app is this server's own.
++    if (data.runtime === "claude-app" ? req.headers.origin !== `http://${req.headers.host}` : ![undefined, "null"].includes(req.headers.origin)) return end(403, { why: "origin" });
++    if (fs.existsSync(STATE)) return end(409, { why: "started" }); // the hub reads none any more
++    if (b.asked !== asked) return end(409, { why: "changed" });
++    if (answerTo(asked)) return end(409, { why: "sent" });
++    const { answers, ...not } = held(data.questions, b.answers);
++    if (!answers) return end(409, not);
++    const a = { id: crypto.randomUUID(), at: Date.now(), kind: "start", asked, answers };
++    try { fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 }); put(path.join(ANSWERS, `${a.id}.json`), JSON.stringify(a)); } catch { return end(500, { why: "save" }); }
++    end(201, { id: a.id });
++  });
++}
++
++// The page and what it reads, for the Claude app, as sync.cjs serves the dashboard there: by the real path, so that a link in the folder leads to no file outside it.
++function page(req, res, name) {
++  let file = "";
++  try { file = fs.realpathSync(path.join(hub, name || "start-page.html")); } catch {}
++  const type = TYPES[path.extname(file)], { data } = load();
++  if (req.headers["sec-fetch-site"] === "cross-site") return res.writeHead(403).end();
++  if (!data || data.runtime !== "claude-app" || !type || !file.startsWith(hub + path.sep)) return res.writeHead(404).end();
++  fs.readFile(file, (e, text) => e ? res.writeHead(404).end() : res.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(text));
++}
++
++function serve() {
++  const token = crypto.randomBytes(16).toString("hex"), tell = why => process.send(why, () => { if (why) process.exit(3); });
++  let door;
++  const again = () => { try { show(door); } catch {} }; // what cannot be written now is written at the next look
++  const server = http.createServer((req, res) => {
++    const end = (status, result) => { if (status === 201) again(); res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", ...(req.headers.origin === "null" ? { "access-control-allow-origin": "null" } : {}) }).end(JSON.stringify(result)); };
++    // Another name that leads to this machine is another site's (DNS rebinding).
++    if (!["127.0.0.1", "localhost"].includes(String(req.headers.host || "").replace(/:\d+$/, ""))) return end(403, { why: "host" });
++    let name;
++    try { name = decodeURIComponent(new URL(`http://x${req.url}`).pathname).slice(1); } catch { return end(400, { why: "request" }); }
++    return name === "answer" ? take(req, end, token) : page(req, res, name);
++  });
++  const leave = ended => { if (named() === process.pid) { try { show({ ended }); } catch {} fs.rmSync(PID, { force: true }); } process.exit(0); };
++  const wrote = file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
++  server.on("error", e => tell(flat(e))).listen(Number(process.env.VERA_PORT) || 0, "127.0.0.1", () => {
++    for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => leave("stopped"));
++    try { fs.writeFileSync(PID, String(process.pid)); show(door = { port: server.address().port, token }); } catch (e) { fs.rmSync(PID, { force: true }); return tell(flat(e)); }
++    tell("");
++    setInterval(() => {
++      if (named() !== process.pid) process.exit(0); // the folder is gone, or a server that was started after this one has it
++      if (fs.existsSync(STATE)) leave("started");
++      if (Date.now() - Math.max(...[PID, ASKED, ANSWERS].map(wrote)) > NOBODY) leave("nobody");
++      again();
++    }, CYCLE);
++  });
++}
++
++function start() {
++  const { wrong } = load(), pid = named();
++  if (fs.existsSync(STATE)) return say("problem: state.js is there, so this start has ended", 1);
++  if (wrong.length) return say(wrong.map(why => `problem: ${why}`).join("\n"), 1);
++  if (own(pid)) return say(`running: pid ${pid}${address()}`);
++  // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
++  const child = spawn(process.execPath, [__filename, hub, "--serve"], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"] });
++  const done = why => { say(why ? `cannot serve: ${why}` : `started: pid ${child.pid}${address()}`, why ? 3 : 0); process.exit(); };
++  child.on("message", done).on("error", e => done(flat(e))).on("exit", () => done("the server ended at once"));
++  setTimeout(() => { child.kill("SIGKILL"); done(`it did not listen within ${LIMIT / 1000} seconds`); }, LIMIT);
++}
++
++async function stop() {
++  const pid = named(), mine = own(pid);
++  if (!mine) {
++    fs.rmSync(PID, { force: true });
++    return say(mine === null ? `not ended: ps does not tell whose pid ${pid} is. The server of this folder ends by itself at its next look, within ${CYCLE / 1000} seconds` : "none: no server of this folder runs");
++  }
++  process.kill(pid, "SIGTERM");
++  for (const by = Date.now() + LIMIT; alive(pid) && Date.now() < by;) await sleep(50);
++  say(alive(pid) ? `problem: pid ${pid} still runs: run --stop again` : `stopped: pid ${pid}`, alive(pid) ? 1 : 0);
++}
++
++async function feedback(wait) {
++  for (let there = wait && own(named()) !== false; ; there = alive(named())) { // looked at before the list, so that an answer saved right before the end is still seen
++    const { asked } = load(), list = saved(".json").map(a => a.asked === asked ? a : { ...a, stale: "the questions changed after they answered" });
++    if (!wait || list.length) return say(JSON.stringify(list));
++    if (!there) return say("ended: no server of this folder runs, so no answer can come", 3);
++    await sleep(Math.min(CYCLE, 1000));
++  }
++}
++
++function answered(ids) {
++  for (const id of ids) {
++    const file = end => path.join(ANSWERS, id + end), known = end => saved(end).some(a => a.id === id);
++    if (known(".json")) fs.renameSync(file(".json"), file(".done.json"));
++    say(known(".done.json") ? `answered: ${id}` : `problem: no answer ${flat(id)}`, known(".done.json") ? process.exitCode : 1);
++  }
++}
++
++const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
++if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
++else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
