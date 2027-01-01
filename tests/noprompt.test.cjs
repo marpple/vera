@@ -139,6 +139,9 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
     // A test, a status, a quoted sign and a pattern that fits no name of the rule name nothing either.
     const l = lab(prefix, list, "src"), rules = ["Edit(src/**)", "Edit(deploy/[ab].pem)", "Read(~/.ssh/**)"];
     assert.deepStrictEqual(await l.wrong("refused", rules.flatMap(rule => ['; [ -n "$x" ] && echo $?', "; for f in *.js; do echo $f; done", "; grep 'a*b' c", ' > "$F"'].map(end => [rule, LINE + end]))), []);
+    // Nor does a pattern of other names, arithmetic or the last branch of a case, with the rules many developers have.
+    const other = ["; for f in *.js; do echo $f; done", "; cat tests/*.test.cjs", "; case $x in a) echo b;; *) echo c;; esac", "; case $x in *) echo c;; esac", "; echo $(( 2 * 3 ))", "; (( n = 2 * $x ))"], any = ["; for f in *; do echo $f; done", "; for f in src/*; do echo $f; done", "; ls */"];
+    assert.deepStrictEqual(await l.wrong("refused", [["Bash(git push *)", [...other, ...any]], ["Edit(.env*)", [...other, ...any]], ["Read(~/.ssh/**)", [...other, ...any]], ["Edit(**/*.{pem,key})", other]].flatMap(([rule, ends]) => ends.map(end => [rule, LINE + end]))), []);
   });
 
   test(`${channel}: a rule that may name the line keeps the prompt, by the line, the shell's folder or an rm`, async () => {
@@ -150,11 +153,15 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
       ["Edit(**/*.{pem,key})", " > a.key"], ["Edit(**/*.{pem,key})", " > a.{crt,pem}"], ["Edit(**/*.pem)", " > a.{crt,pem}"], ["Edit(migrations/[0-9]*.sql)", " > migrations/01.sql"], ["Edit({a,{b,c}}/d)", " > c/d"], ["Edit([]a]b/**)", " > ab/c"],
       // By a word of the line that is a pattern of the shell.
       ["Edit(migrations/[0-9]*.sql)", "; for f in migrations/*; do echo x > $f; done"], ["Edit(migrations/[0-9]*.sql)", "; sed -i '' s/a/b/ migrations/*"], ["Edit(deploy/?.pem)", "; cat deploy/*"], ["Edit(**/*.{pem,key})", "; cat deploy/server.*"],
-      ["Edit(deploy/a.pem)", "; cat dep*/[ab].pem"], ["Edit(deploy/a.pem)", "; cat $D*/?.pem"], ["Edit(deploy/a.pem)", '; $=s -c "cat deploy/*"'], ["Edit(a b/**)", '; cat "a b"*/c'],
+      ["Edit(deploy/a.pem)", "; cat dep*/[ab].pem"], ["Edit(deploy/a.pem)", "; cat $D*/?.pem"], ["Edit(deploy/a.pem)", '; $=s -c "cat deploy/*"'], ["Edit(a b/**)", '; cat "a b"*/c'], ["Edit(my dir/**)", '; cat "my d"*/c'],
+      // A program reads a quoted pattern itself, and an apostrophe in a comment quotes nothing.
+      ...['find . -name "server*" | xargs cat', 'find . -name "server*" -delete', "find . -name server\\* -exec cat {} +"].map(end => ["Edit(**/*.{pem,key})", "; " + end]), ["Edit(migrations/[0-9]*.sql)", "; git checkout -- 'migrations/*'"],
+      ...["git add 'deploy/*'", "echo 'cat deploy/*' | bash", "bash -cx 'cat deploy/*'", "(cat deploy/*)", "# don't wait\ncat deploy/*\n# it's done"].map(end => ["Edit(deploy/?.pem)", "\n" + end]), ["Edit({a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}/c)", ""],
       // By the folder the shell stands in, below the place the rule counts from or outside every such place.
       ["Edit(deploy/**)", " > a", inside("deploy")], ["Edit(deploy/**)", " > a", inside("link")], ["Edit(dep*/**)", " > a", inside("deploy")], ["Edit({dep,con}*/**)", " > a", inside("deploy")], ["Edit(migrations/[0-9]*.sql)", " > 01.sql", inside("migrations")],
       ["Edit(app[12]/deploy/[ab].pem)", " > a.pem", inside("app1/deploy")], ["Edit(it's/**)", " > a", inside("it's")], ["Edit(a  b/**)", " > a", inside("a  b")], ["Edit(한글/**)", " > a", inside("한글".normalize("NFD"))],
       [`Edit(/${l.repo}/**)`, ""], ["Edit(~/work/**)", " > a", home => ({ cwd: path.join(home, "work") })], ["Edit(secrets/**)", " > a", beside("secrets")], ["Edit(../hub/**)", " > a", beside("hub")], ["Edit(../hub/state.js)", " > state.js", beside("hub")],
+      ["Edit(../repo/**)", " > a", inside(".")], ["Edit(../worker/**)", " > a", { cwd: l.worker }], ["Edit(../repo/deploy/**)", " > deploy/a.pem", inside(".")],
       ...["$OLDPWD", "$CLAUDE_PROJECT_DIR"].map(dir => [`Edit(/${l.repo}/deploy/**)`, `; cd "${dir}" && echo b > deploy/a`, beside("hub")]),
       // By an rm of one of the rule's folders.
       ["Edit([Ss]ecrets/[Kk]eys/**)", "; (rm -r Secrets)"], ["Edit(app[12]/deploy/[ab].pem)", "; rm -r app1/deploy"], ["Edit(deploy/keys/**)", "; rm -r dep*"],
@@ -169,8 +176,7 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
     const l = lab(prefix, list), user = path.join(l.home, ".claude", "settings.json");
     for (const text of ["", "\n"]) { put(user, text); await l.refused(`settings of ${text.length} bytes`); }
     ask(user, "Bash(*foo*bar*baz*)"); await l.refused("a line of 6,000 characters", says(`${LINE}; echo ${"foobar".repeat(1000)}`));
-    ask(user, "Edit(deploy/a.pem)"); await l.refused("a quote that is not closed", says(`${LINE}; echo ${'\\"'.repeat(140000)}`));
-    ask(user, "Bash(*foo*bar*baz*)"); await l.silent("the rule and a line it matches", says(LINE + "; echo a foo bar baz"));
+    await l.silent("the rule and a line it matches", says(LINE + "; echo a foo bar baz"));
   });
 
   test(`${channel}: orca is asked once, however many hubs are open, and one that ignores the signal holds nothing up`, async () => {
@@ -213,7 +219,7 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
       /\n *Send your shell[^\n]*begins with `Vera hub:`[^\n]*once/]) assert.match(text, part, name);
     const allow = doc("references/allow-list.md"), part = allow.slice(allow.indexOf("\n**A prompt nobody answers.**"), allow.indexOf("\n**What a rule is compared with.**"));
     for (const said of [/approves nothing/, /not one of the refusals of \[SKILL\.md\]\(\.\.\/SKILL\.md\), "Precedence", or of protocol rule 13/, /\n- A worker[^\n]*every mode but auto and plan[^\n]*already allow/,
-      /\n- Your own session[^\n]*only in `bypassPermissions` mode[^\n]*still waits/, /\n- In auto mode[^\n]*classifier/, /\n- What the developer asked to be asked about still asks[^\n]*only through a variable/, /\n- [^\n]*Claude app/, /\n- Not covered:[^\n]*floating terminal that was started outside the repo/, /\n- Not covered:[^\n]*managed preferences file/, /settings file that cannot be read/]) assert.match(part, said);
+      /\n- Your own session[^\n]*only in `bypassPermissions` mode[^\n]*still waits/, /\n- In auto mode[^\n]*classifier/, /\n- What the developer asked to be asked about still asks[^\n]*The hook sees only the names and patterns that stand in the line[^\n]*a variable[^\n]*the output of a command[^\n]*a folder above it[^\n]*begins with a dot/, /\n- [^\n]*Claude app/, /\n- Not covered:[^\n]*floating terminal that was started outside the repo/, /\n- Not covered:[^\n]*managed preferences file/, /settings file that cannot be read/]) assert.match(part, said);
     assert.match(allow, /\n[^\n]*The hook of "A prompt nobody answers" below refuses two of these[^\n]*only outside the limits of that hook\.\n\nWhat still asks/);
     const orca = doc("references/dashboard.md"), prompts = orca.slice(orca.indexOf("\n## Worker permission prompts"), orca.indexOf("\n## Sentences"));
     assert.match(prompts, /Orca does not learn that Vera's hook refused a line[^\n]*about two minutes[^\n]*answer nothing/);
