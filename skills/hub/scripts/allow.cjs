@@ -406,16 +406,29 @@ const loose = (body, text) => new RegExp(`(?<![\\w-])${pattern(body)}(?![\\w-])`
 const plain = (text) => text.replace(/\\\n|['"\\]/g, "").replace(/[ \t]+/g, " "); // what quotes hide is found too
 // The parts explain reads, and no other: a gap, a cut between two commands, output that goes nowhere, a word that means itself, a value ($NAME,
 // "text $NAME"), a = and a substitution. Whatever else a line holds (a redirection to a file, a lone &, a backslash, a comment, a glob, a
-// here-document) could move the end of a command, so it is the last part, and one of it makes the whole line unreadable.
-const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>{1,2}(?:&\d|[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^'\\$`]*'|"[^"$`\\]*")+)|(\$\(|\))|(\$[A-Za-z_]\w*|"(?:[^"$`\\]|\$[A-Za-z_]\w*)*")|(=)|([^])/gu;
+// here-document) could move the end of a command, so it is the last part, and one of it makes the whole line unreadable. A digit after >& is an
+// open output, but after >>& zsh takes it as the name of a file (#948).
+const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>(?:&\d|>?[ \t]*\/dev\/null)(?![^\s;|&()]))|((?:[\p{L}\p{M}\p{N}_./:@%+,-]|'[^'\\$`]*'|"[^"$`\\]*")+)|(\$\(|\))|(\$[A-Za-z_]\w*|"(?:[^"$`\\]|\$[A-Za-z_]\w*)*")|(=)|([^])/gu;
 // The commands that run nothing else, delete nothing and move nowhere. Any other could hide an rm, so a line that holds one is unreadable too.
 const KNOWN = ["rm", "echo", "printf", "ls", "cat", "head", "tail", "wc", "pwd", "true", "false", "basename", "dirname", "mkdir", "touch"];
-// A command is read when it is one assignment (not of PATH, which decides what a name runs) or starts with a known name that stands as such.
+// A command is read when it is one assignment that sets its own name alone, or starts with a known name that stands as such.
 // form holds one letter for each of its parts.
 function readable({ words, raw, form }) {
   if (/^ *$/.test(form)) return true;
-  if (/^ *we[wvs]? *$/.test(form)) return /^[A-Za-z_]\w*=/.test(raw) && !/^path=/i.test(raw);
+  if (/^ *we[wvs]? *$/.test(form)) return setsOne(raw);
   return /^ *w(?![wvse])/.test(form) && KNOWN.includes(words[0]) && (words[0] !== "printf" || onlyPrints({ words, raw, form }));
+}
+// PATH, and in zsh fpath and module_path, decide what code a name runs. And the shell reads the value of a number variable as arithmetic, where
+// PATH=5 and PATH++ assign, a name stands for the text it holds, and bash runs a substitution in that text (#948). So a number variable of zsh or
+// bash takes digits alone: a name in its value can get its text in more ways than this script could follow. typeset -i makes any other name such a
+// variable, so no value holds such a sign. One limit stays: for a name that the developer's own setup made a number, a value out of a variable or
+// a substitution is read, since nothing in the line tells it from x=$(echo hi).
+const NUMBER = new RegExp("^(BAUD|BASHPID|BASH_MONOSECONDS|COLUMNS|DIRSTACKSIZE|E?GID|E?UID|EPOCHSECONDS|ERRNO|FUNCNEST|HISTCMD|HISTSIZE|KEYTIMEOUT|LINENO|LINES|LISTMAX"
+  + "|LOGCHECK|MAILCHECK|OPTIND|RANDOM|REPORTMEMORY|REPORTTIME|SAVEHIST|SECONDS|SHLVL|SRANDOM|TMOUT|TRY_BLOCK_ERROR|TRY_BLOCK_INTERRUPT|ZFTP_TMOUT|ZLE_RPROMPT_INDENT)$");
+function setsOne(raw) {
+  const [, name, text] = raw.match(/^([A-Za-z_]\w*)=([^]*)$/) || [], value = text?.replace(/['"]/g, "");
+  if (!name || /^(f|module_)?path$/i.test(name)) return false;
+  return NUMBER.test(name) ? /^\d*$/.test(value) : !/=|\+\+|--/.test(value);
 }
 // printf assigns too: with -v, with %n, and in zsh with each number it formats, a * included, since zsh reads one as arithmetic, where PATH=5
 // assigns (#872). So its first argument is a format in plain text that asks for text alone, or for numbers too when digits are all it is given.
