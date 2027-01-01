@@ -16,7 +16,8 @@
 //   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them. Its head says what it takes from the page
 //   <!--DATA <files>-->    one JSON object of what the page needs of the hub folder. The place names the files, or none, and the page gets of each:
 //                          state.js: lang and repo, the hub's language and its repo
-//                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), and dashboard, whether the folder holds one
+//                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), dashboard, whether the folder holds one, and answer, what was answered to it
+//                          a name that ends in .html: there, whether the folder holds that page, which it need not
 //                          report.json: asked and report, the hash of what the page asks (asked.cjs), and the whole of the file (report.cjs)
 // Exit 0: "ok: <page>.html".
 // Exit 2: "cannot build: <reason>"; no file changed. Each part that is missing, or there more often than it should be, is named, and so is a place,
@@ -53,17 +54,19 @@ const BLOCK = /<!--[\s\S]*?-->|<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>|<div id
 const cannot = why => { console.log(`cannot build: ${String(why).replace(/\s*\n\s*/g, " ")}`); process.exit(2); };
 const read = (...at) => fs.readFileSync(path.join(SKILL, ...at), "utf8");
 
+const page = file => file.endsWith(".html");
 // The data as the page reads it, of the files it needs. No "<" is left in it, so that no text of the hub ends the script it stands in or begins a tag.
 function data(hub, needs) {
   const { lang, repo, project } = needs.includes("state.js") ? run(fs.readFileSync(path.join(hub, "state.js"), "utf8")).HUB_STATE || {} : {};
-  const all = { ...(needs.includes("state.js") && { lang: lang === "en" ? "en" : "ko", repo: repo || "" }), ...(needs.includes("report.json") && reported(hub, project)), ...(needs.includes("start-page.json") && starting(hub)) };
+  const all = { ...(needs.includes("state.js") && { lang: lang === "en" ? "en" : "ko", repo: repo || "" }), ...(needs.includes("report.json") && reported(hub, project)), ...(needs.includes("start-page.json") && starting(hub)) }, pages = needs.filter(page);
+  if (pages.length) all.there = Object.fromEntries(pages.map(name => [name, fs.existsSync(path.join(hub, name))]));
   return JSON.stringify(all).replace(/[<\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 // What a start asks and shows, as its own script reads it. That script is there only with the page that needs it.
 function starting(hub) {
-  const { data: start, wrong, asked } = require("./startserve.cjs").load(path.join(hub, "start-page.json"));
+  const { load, answerTo } = require("./startserve.cjs"), { data: start, wrong, asked } = load(path.join(hub, "start-page.json"));
   if (wrong.length) cannot(`start-page.json does not fit: ${wrong.join("; ")}`);
-  return { lang: start.lang, asked, start, dashboard: fs.existsSync(path.join(hub, "dashboard.html")) };
+  return { lang: start.lang, asked, start, dashboard: fs.existsSync(path.join(hub, "dashboard.html")), answer: answerTo(asked) };
 }
 // A finished report. project: the hub is a stage of one, and its report says what comes next.
 function reported(hub, project) {
@@ -81,11 +84,11 @@ function reported(hub, project) {
 }
 
 function main() {
-  const [dir, page, ...more] = process.argv.slice(2), all = fs.readdirSync(path.join(SKILL, "pages")), pages = all.filter(n => n.endsWith(".html")).map(n => n.slice(0, -5));
-  if (!dir || dir.startsWith("--") || !page || more.length) cannot("usage: pages.cjs <hub folder> <page>");
-  if (!pages.includes(page)) cannot(`${all.some(n => !n.endsWith(".html") && [n, path.parse(n).name].includes(page)) ? `${page} is a part that pages take, and no page` : `there is no page ${page}`}: pages/ holds ${pages.join(", ")}`);
-  const hub = path.resolve(dir), name = `${page}.html`, template = read("pages", name), places = [...template.matchAll(PLACE)];
-  const needs = places.filter(([, place]) => place === "DATA").flatMap(([, , files]) => files.split(" ").slice(1)), other = needs.filter(file => !NEEDS[file]), none = needs.find(file => !fs.existsSync(path.join(hub, file)));
+  const [dir, want, ...more] = process.argv.slice(2), all = fs.readdirSync(path.join(SKILL, "pages")), pages = all.filter(n => n.endsWith(".html")).map(n => n.slice(0, -5));
+  if (!dir || dir.startsWith("--") || !want || more.length) cannot("usage: pages.cjs <hub folder> <page>");
+  if (!pages.includes(want)) cannot(`${all.some(n => !n.endsWith(".html") && [n, path.parse(n).name].includes(want)) ? `${want} is a part that pages take, and no page` : `there is no page ${want}`}: pages/ holds ${pages.join(", ")}`);
+  const hub = path.resolve(dir), name = `${want}.html`, template = read("pages", name), places = [...template.matchAll(PLACE)];
+  const needs = places.filter(([, place]) => place === "DATA").flatMap(([, , files]) => files.split(" ").slice(1)), other = needs.filter(file => !NEEDS[file] && !page(file)), none = needs.find(file => !page(file) && !fs.existsSync(path.join(hub, file)));
   if (other.length) cannot(`pages/${name} needs ${other.join(", ")}, and this script reads only ${Object.keys(NEEDS).join(", ")}`);
   if (none) cannot(NEEDS[none](hub));
   const blocks = read("templates", "dashboard.html").match(BLOCK) || [], parts = { DATA: data(hub, needs) }, wrong = [];

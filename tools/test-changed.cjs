@@ -50,6 +50,7 @@ const FOLDERS = {
   "canary-item-servers": ["skills/hub", "canary/skills/hub"],
   "canary-page-parts": ["canary/skills/hub/pages", "canary/skills/hub/scripts"],
   "canary-stage-review": ["skills/hub/references", "canary/skills/hub/references"],
+  "canary-stage-tabs": ["canary/skills/hub/pages", "canary/skills/hub/templates"],
   "canary-start-answer": ["canary/skills/hub/pages"], "canary-start-view": ["canary/skills/hub/pages"],
   "canary-talk-web": ["canary/skills/hub/references"],
   "canary-write": ["skills/hub", "hooks", "canary", ".claude-plugin", "tools/canary"],

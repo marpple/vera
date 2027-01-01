@@ -13,9 +13,9 @@ const NAME = "closing-page", ROOT = path.join(__dirname, ".."), count = (text, p
 const job = (id, status) => ({ id, title: `Title ${id}`, status, phases: status === "merged" ? 8 : 2, base: "main" }), lane = (...items) => ({ name: "Lane", countsAsPr: true, items });
 const DONE = { lanes: [lane(job("N1", "merged"), job("N2", "merged"))] }, LEFT = { ...DONE, closing: { left: 3 } }, PARKED = { lanes: [...DONE.lanes, { name: "On hold", items: [job("P1", "todo")] }] }; // a hub that closes early parks what is open
 const WORDS = {
-  ko: { kind: "마무리", text: "마무리 화면에서 남은 일 3건을 정해 주세요", open: "마무리 화면 열기 →", next: "마무리 화면에서 남은 일을 정해 주세요", chat: "허브 대화에서", here: "맨 아래 단추로 보내", sent: "답을 허브에 보냈습니다", waits: "남은 일을 정하실 때까지 HUB가 기다립니다", closes: "허브가 마무리하고 있습니다", tab: "정하실 것 <b>3</b>건", done: "보고서", gone: "새 세션을 열어 허브를 다시 시작해 주세요.",
+  ko: { kind: "마무리", text: "마무리 화면에서 남은 일 3건을 정해 주세요", open: "마무리 화면 열기 →", next: "마무리 화면에서 남은 일을 정해 주세요", chat: "허브 대화에서", here: "맨 아래 단추로 보내", sent: "답을 허브에 보냈습니다", waits: "남은 일을 정하실 때까지 HUB가 기다립니다", closes: "허브가 마무리하고 있습니다", later: "모두 병합한 뒤에 열립니다", tab: "정하실 것 <b>3</b>건", done: "보고서", gone: "새 세션을 열어 허브를 다시 시작해 주세요.",
     hand: { write: "인계 문서를 쓰고 있습니다", opening: "새 세션을 열고 있습니다", taken: "새 세션이 이어받았습니다", failed: "새 세션이 이어받지 못했습니다" }, runs: "따로 하실 일은 없습니다", tabs: ["이어받는 중", "이어받지 못함"], word: { here: "마무리 화면에서 다시 시도하거나 닫기만", sent: "답을 허브가 받았습니다", chat: "허브 대화에서 다시 시도" }, stands: "어떻게 할지 정하실 때까지 HUB가 기다립니다" },
-  en: { kind: "Close", text: "Decide on the closing page what to do with the 3 things that are left", open: "Open the closing page →", next: "Decide what is left on the closing page", chat: "in the hub chat", here: "the button at its foot", sent: "Your answers are with the hub", waits: "The hub waits until you have decided what is left", closes: "the hub is closing", tab: "<b>3</b> to decide", done: "Report", gone: "Open a new session and start the hub again.",
+  en: { kind: "Close", text: "Decide on the closing page what to do with the 3 things that are left", open: "Open the closing page →", next: "Decide what is left on the closing page", chat: "in the hub chat", here: "the button at its foot", sent: "Your answers are with the hub", waits: "The hub waits until you have decided what is left", closes: "the hub is closing", later: "opens once all is merged", tab: "<b>3</b> to decide", done: "Report", gone: "Open a new session and start the hub again.",
     hand: { write: "The hub is writing the hand-over document", opening: "A new session is being opened", taken: "The new session took over", failed: "The new session did not take over" }, runs: "Nothing is asked of you", tabs: ["Handover", "Not taken"], word: { here: "Try again or close only on the closing page", sent: "The hub has your word", chat: "say try again or close only in the hub chat" }, stands: "The hub waits for your word on it" } };
 const session = state => ({ hubSession: { state, since: new Date().toISOString(), say: null, wakes: { count: 0, at: null } } });
 // The dashboard of a copy: what it drew, its to-dos, the line of its header, and its tabs as [what it is, where it leads, its name, what stands small in it].
@@ -55,8 +55,8 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([count(both.html, '<button type="button" class="tn-end" data-to="0"'), count(fs.readFileSync(path.join(ROOT, root, DASHBOARD), "utf8"), ".td-nav .tn-end { --k: #85dfa1; }")], [1, 1], "its chip on the rail has the green of its stub");
     assert.doesNotMatch((await page(root, { ...LEFT, ...PARKED, lang })).rows[0], /모두 병합|Every PR is merged/, "a hub that closes early has a parked one");
     // Without the field, once nothing waits any more, and after the close.
-    for (const [why, o, tab, closes] of [["no field", { closing: undefined }, ["", "span", "", W.kind, ""], true], ["answered", { closing: { left: 0 } }, ["end", "a", "closing.html", W.kind, ""], true], ["closed", { closed: true }, ["end", "a", "closing.html", W.kind, W.done], false], ["closed with nothing to decide", { closed: true, closing: { left: 0 } }, ["end", "a", "closing.html", W.kind, W.done], false],
-      ["a field of another form", { closing: { left: "<b>" } }, ["", "span", "", W.kind, ""], true]]) {
+    for (const [why, o, tab, closes] of [["no field", { closing: undefined }, ["", "span", "", W.kind, W.later], true], ["answered", { closing: { left: 0 } }, ["end", "a", "closing.html", W.kind, ""], true], ["closed", { closed: true }, ["end", "a", "closing.html", W.kind, W.done], false], ["closed with nothing to decide", { closed: true, closing: { left: 0 } }, ["end", "a", "closing.html", W.kind, W.done], false],
+      ["a field of another form", { closing: { left: "<b>" } }, ["", "span", "", W.kind, W.later], true]]) {
       const off = await page(root, { ...LEFT, lang, ...o });
       assert.deepEqual([off.rows, off.next, off.stages[2], off.html.includes(W.waits), off.html.includes(W.closes)], [[], [], tab, false, closes], why);
     }
@@ -92,14 +92,14 @@ for (const { name, root } of copies(NAME)) {
     const template = fs.readFileSync(path.join(ROOT, root, "skills/hub/pages/closing.html"), "utf8"), dashboard = fs.readFileSync(path.join(ROOT, root, DASHBOARD), "utf8");
     const report = JSON.stringify({ feature: "F", lead: "L", span: { began: "", merged: null }, ...Object.fromEntries(["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k, []])) });
     for (const lang of ["ko", "en"]) {
-      const dir = temp(t, { "state.js": state({ lang }), "report.json": report }), tabs = { innerHTML: "" };
+      const dir = temp(t, { "state.js": state({ lang }), "report.json": report, "start-page.html": "", "dashboard.html": "" }), tabs = { innerHTML: "" };
       assert.deepEqual(run("pages.cjs", dir, "closing"), [0, "ok: closing.html\n"]);
       const built = fs.readFileSync(path.join(dir, "closing.html"), "utf8");
       await draw(path.relative(ROOT, path.join(dir, "closing.html")), { early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1], parts: { tabs, report: { textContent: built.match(/id="report">([\s\S]*?)<\/script>/)[1] } } });
-      const here = (await page(root, { ...DONE, lang })).stages, there = stages(tabs.innerHTML);
+      const here = (await page(root, { ...DONE, lang, closing: { left: 0 } }, { pages: { start: true, dashboard: true, closing: true } })).stages, there = stages(tabs.innerHTML);
       assert.equal(here.length, 3);
       assert.deepEqual(here.map(s => s.slice(3)), there.map(s => s.slice(3)), "the names, in one order, and what stands small beside them");
-      assert.deepEqual([here, there].map(all => all.map(s => [s[0], s[2]])), [[["", ""], ["on", ""], ["", ""]], [["", ""], ["", "dashboard.html"], ["on", ""]]], "the start leads nowhere yet, and each page marks its own");
+      assert.deepEqual([here, there].map(all => all.map(s => [s[0], s[2]])), [[["", "start-page.html"], ["on", ""], ["end", "closing.html"]], [["", "start-page.html"], ["", "dashboard.html"], ["on", ""]]], "each leads to the two others and marks its own");
     }
     const nav = '<nav class="ph"><ol id="tabs"></ol>', own = template.match(/<style id="closing">[\s\S]*?<\/style>/)[0];
     assert.deepEqual([dashboard, template].map(html => count(html, nav)), [1, 1]);

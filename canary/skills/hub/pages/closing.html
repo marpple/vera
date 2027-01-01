@@ -28,15 +28,15 @@ main .node .links a:is(:hover, :focus-visible) { color: var(--ph); } .foot-r { m
 <!--NOTICE-->
 <!--ICONS-->
 <nav class="ph"><ol id="tabs"></ol><!--MARK--></nav>
-<script type="application/json" id="report"><!--DATA state.js report.json--></script>
+<script type="application/json" id="report"><!--DATA state.js report.json start-page.html dashboard.html--></script>
 <dialog id="end" aria-labelledby="end-t"></dialog>
 <main id="app"></main>
 <script>
 // The page of a hub's close: it draws the data that pages.cjs put into it (report.json, whose fields report.cjs explains). While the hub waits for the decisions and its sync takes them for this
 // very report, the developer decides here, one question at a time or by the hub's recommendation for several (ticket.js); what they chose is a draft in this browser until the button at the foot sends all of it at once. In every other case it is to read, and says why.
-const { lang, repo, asked, report: R } = JSON.parse(document.getElementById("report").textContent);
+const { lang, repo, asked, there, report: R } = JSON.parse(document.getElementById("report").textContent);
 const T = {
-  ko: { merged: "병합", left: "남은 결정", all: "모두 병합", next: "남은 일 보기 ↘", last: at => `마지막 병합 ${at}`, ran: t => `${t} 진행`, long: (h, m) => [h && `${h}시간`, m && `${m}분`], began: at => `시작 ${at}`,
+  ko: { soon: ["채팅에서 정했습니다", "화면이 없습니다"], merged: "병합", left: "남은 결정", all: "모두 병합", next: "남은 일 보기 ↘", last: at => `마지막 병합 ${at}`, ran: t => `${t} 진행`, long: (h, m) => [h && `${h}시간`, m && `${m}분`], began: at => `시작 ${at}`,
     secs: { dec: "결정", care: "주의", res: "결과", alone: "허브의 결정", stall: "멈춘 일", rest: "그 밖의 기록" }, none: { dec: "남은 일이 없습니다.", care: "따로 알아 두실 것은 없습니다.", res: "병합한 PR이 없습니다.", checks: "마지막에 따로 확인한 것은 없습니다.", alone: "허브가 혼자 정한 것은 없습니다.", stall: "멈춘 일은 없습니다." },
     lines: { read: "이 화면은 읽기만 합니다. 여기에 대해 여쭐 것이 있으면 허브가 채팅에서 번호로 여쭤봅니다.", take: "하나씩 정하시거나, 허브의 추천대로 한 건, 한 묶음 또는 남은 것 모두에 답하실 수 있습니다. 맨 아래 단추는 무엇을 넘기는지 먼저 보여 드리고, 거기서 어떻게 닫을지 고르시기 전에는 아무것도 보내지 않습니다. 정하신 것은 허브가 인계 문서에 적습니다. 이슈 등록도 다른 일도 새 세션이 그 문서를 맡은 뒤에 시작합니다.", chat: "허브의 동기화가 멈췄거나 예전 버전이어서 지금은 여기서 답을 받지 않습니다. 허브 채팅에서 번호로 답하시고, 새 세션에서 이어서 시작할지 닫기만 할지도 말씀해 주세요.",
       file: "파일로 연 화면이어서 여기서는 답을 받지 않습니다. 허브가 드린 링크로 여시거나, 허브 채팅에서 번호로 답하시고 새 세션에서 이어서 시작할지 닫기만 할지도 말씀해 주세요.", old: "이보다 새로운 화면이 있어 여기서는 답을 받지 않습니다.", sent: "답을 허브에 보냈습니다. 허브가 인계 문서에 적고 닫습니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", on: "답을 허브에 보냈습니다. 허브가 인계 문서를 쓰고, 새 세션이 그것을 이어받으면 닫힙니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", done: "허브가 답을 받아 마무리하고 있습니다.", hand: "정하신 답은 허브가 받았습니다. 어디까지 진행되었는지는 이 화면 위쪽에 있습니다.", closed: "허브가 닫혀 이 화면은 읽기만 합니다." },
@@ -55,7 +55,7 @@ const T = {
       put: ["허브를 닫았습니다", "지금 할 일은 없습니다. 나중으로 미루신 것은 인계 문서에 있고, 새 세션에 이 명령을 입력하시면 이어집니다."], rest: ["허브를 닫았습니다", "이어서 할 일은 없습니다. 허브의 세션도 닫으셔도 됩니다."],
       again: "다시 시도", chat: "이 명령을 새 세션에 직접 입력하시거나, 허브 채팅에서 \"다시 시도\" 또는 \"닫기만\"이라고 답해 주세요.", page: "다시 시도하시거나 닫기만 하실 수 있습니다. 이 명령을 새 세션에 직접 입력하셔도 됩니다.", out: { again: "허브가 답을 받았습니다. 다시 시도합니다.", close: "허브가 답을 받았습니다. 닫기만 합니다." },
       fails: { sent: "답이 이미 허브에 있어 다시 보내지 않았습니다.", changed: "그사이 상태가 바뀌어 보내지 않았습니다. 지금 화면을 보고 다시 골라 주세요.", net: "보내지 못했습니다. 다시 누르시거나 허브 채팅에서 말씀해 주세요." } } },
-  en: { merged: "Merged", left: "To decide", all: "All merged", next: "What is left ↘", last: at => `Last merge ${at}`, ran: t => `ran ${t}`, long: (h, m) => [h && `${h} h`, m && `${m} min`], began: at => `Began ${at}`,
+  en: { soon: ["settled in the chat", "has no page"], merged: "Merged", left: "To decide", all: "All merged", next: "What is left ↘", last: at => `Last merge ${at}`, ran: t => `ran ${t}`, long: (h, m) => [h && `${h} h`, m && `${m} min`], began: at => `Began ${at}`,
     secs: { dec: "Decisions", care: "To know", res: "Results", alone: "The hub's decisions", stall: "Stalls", rest: "Also on record" }, none: { dec: "Nothing is left to do.", care: "There is nothing else to know.", res: "No pull request merged.", checks: "Nothing more was checked at the end.", alone: "The hub decided nothing alone.", stall: "Nothing stood still." },
     lines: { read: "This page is to read only. What the hub has to ask about these, it asks in the chat, by number.", take: "Decide them one at a time, or take the hub's recommendation for one, a group or all that is left. The button at the foot of the page first shows what is handed over, and nothing is sent before you choose there how the hub closes. The hub writes what you decide into a hand-over document. All of it, the issues too, waits there until a new session takes it.", chat: "This page takes no answer now, since the hub's sync stopped or is an older one. Answer by number in the hub chat, and say there whether a new session goes on or the hub only closes.",
       file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat, and say there whether a new session goes on or the hub only closes.", old: "There is a newer page than this one, so it takes no answer here.", sent: "Your answers are with the hub. It writes them into a hand-over document and closes. To change one, say so in the hub chat.", on: "Your answers are with the hub. It writes a hand-over document, and closes once a new session took it over. To change one, say so in the hub chat.", done: "The hub has your answers and is closing.", hand: "The hub has your answers. How far it is stands at the top of this page.", closed: "The hub is closed, and this page is to read only." },
@@ -77,7 +77,7 @@ const T = {
 }[lang];
 // What is this page's own beside the questions: ticket.js says what each of these is.
 const PAGE = {
-  lang, stage: 2, leads: ["", "dashboard.html"], secs: T.secs, art: { dec: "M3 3h18v18H3zM7 12l4 4 6-8", care: "M12 3l10 18H2zM12 10v5M12 17.5v1", res: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", alone: "M6 3v18M6 5h11l-2 4 2 4H6", stall: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", rest: "M4 6h16M4 12h16M4 18h10" },
+  lang, stage: 2, leads: ["start-page.html", "dashboard.html"].map(name => there[name] && name), soon: T.soon, secs: T.secs, art: { dec: "M3 3h18v18H3zM7 12l4 4 6-8", care: "M12 3l10 18H2zM12 10v5M12 17.5v1", res: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", alone: "M6 3v18M6 5h11l-2 4 2 4H6", stall: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", rest: "M4 6h16M4 12h16M4 18h10" },
   groups: [R.followUps.filter(e => e.ask), R.followUps.filter(e => !e.ask)], asks: R.followUps.filter(e => !e.issue), bulk: () => true,
   kind: e => T.kinds[e.group === "bug" && e.mark === "seen" ? "seen" : e.group], filed: e => e.issue ? `<p class="filed">${T.filed} ${link(e.issue, e.issue)}</p>` : "",
   cells: e => { const places = [...new Set((e.of || []).map(id => record(id)?.place).filter(Boolean))].map(p => `<code>${esc(p)}</code>`), where = [...items(e).map(esc), ...places].join(" · "); return [e.when, e.leave, e.size, e.evidence].map((text, i) => [T.cells[i], text, ...(i === 3 ? [e.mark, where] : [])]); },

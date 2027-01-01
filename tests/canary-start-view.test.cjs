@@ -6,18 +6,18 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { draw, cssRules } = require("./page.cjs"), { copies } = require("./channel.cjs"), { FACTS, question, level, form } = require("./start.cjs");
+const { draw, cssRules } = require("./page.cjs"), { copies } = require("./channel.cjs"), { FACTS, question, level, form, strip } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, "..");
 const text = html => html.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim(), all = (html, re) => [...html.matchAll(re)].map(m => text(m[1]));
 // The page of a folder that holds start-page.json and the named files. live: what start-page.js says. said: what pages.cjs printed; p: none when it built no page.
 async function page(t, root, data, { files = {}, live, ...o } = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "start-view-"))), at = name => path.join(dir, name), tabs = { innerHTML: "" };
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "start-view-"))), at = name => path.join(dir, name), tabs = strip();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const [name, value] of Object.entries({ ...(data && { "start-page.json": typeof data === "string" ? data : JSON.stringify(data) }), ...files })) fs.writeFileSync(at(name), value);
   const r = spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts/pages.cjs"), dir, "start-page"], { encoding: "utf8", timeout: 20000 }), has = fs.existsSync(at("start-page.html"));
   const built = has ? fs.readFileSync(at("start-page.html"), "utf8") : "", textContent = (built.match(/<script type="application\/json" id="start">([\s\S]*?)<\/script>/) || ["", "null"])[1], { asked } = JSON.parse(textContent) || {};
-  const p = has && await draw(path.relative(ROOT, at("start-page.html")), { calm: true, parts: { start: { textContent }, tabs }, more: { "start-page.js": ["START_PAGE", typeof live === "function" ? live(asked) : live] }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1], ...o });
+  const p = has && await draw(path.relative(ROOT, at("start-page.html")), { calm: true, state: null, live: null, parts: { start: { textContent }, tabs }, more: { "start-page.js": ["START_PAGE", typeof live === "function" ? live(asked) : live] }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1], ...o });
   return { code: r.status, said: r.stdout + r.stderr, files: fs.readdirSync(dir).sort(), built, asked, p, html: p ? p.html() : "", tabs: tabs.innerHTML };
 }
 const parts = html => Object.fromEntries(html.split(/(?=<section )/).slice(1).map(s => [s.match(/id="(\w+)"/)[1], s]));
@@ -143,7 +143,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     assert.deepEqual([facts(html)[0].value, facts(html)[0].look], [level(lang).options[0].name, ""]);
     assert.ok(!html.includes("data-do"), "and it cannot be changed here");
     assert.deepEqual(counts((await open(t, {}, { live: () => ({ asked: "other", answer: { asked: "other", answers: live().answer.answers } }) })).html)[0], 5, "an answer to other questions is none to these");
-    assert.ok(p.loads.every(f => f === "start-page.js"), "and it reads no other file");
+    assert.deepEqual([...new Set(p.loads)], ["start-page.js", "state.js"], "and beside it only whether the hub runs");
   });
 
   it("nothing is drawn before the page has read whether it was answered, also when the window comes to the front meanwhile", async t => {
