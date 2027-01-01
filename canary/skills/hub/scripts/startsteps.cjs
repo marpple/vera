@@ -47,7 +47,7 @@ function settledIn(text) {
   const all = Object.create(null);
   for (const [, n, id, how, said] of text.matchAll(/^- (S\d+) \(([a-z0-9-]+)(?:, (open|skipped))?\):(.*)$/gm)) {
     const key = keyOf(id), bare = said.replace(/"(?:[^"\\]|\\.)+"/g, '"x"'), value = key && bare.match(new RegExp(`\\(\`${key}: ([a-z0-9-]+)\`\\)`))?.[1];
-    if (how && !(how === "skipped" && key === "level" && value === "low")) all[id] ??= "open";
+    if (how && !(how === "skipped" && key === "level" && value === "low")) all[id] = all[id] === "answered" ? "answered" : "open";
     else if (key && !(value && FITS[key](value))) all[id] = { lacks: `${n} (${id}) lacks its value, such as (\`${key}: ${SUCH[key]}\`)` };
     else if (first(id) === "defaults" && !/(Shown with it|함께 보여 드린 값): "x"/.test(bare)) all[id] = { lacks: `${n} (${id}) lacks \`Shown with it:\` and its values` };
     else all[id] = "answered";
@@ -129,7 +129,7 @@ function note(file) {
   if (over()) return console.log(where());
   let data, text;
   try { data = read(file); text = fs.readFileSync(SPEC, "utf8"); } catch (e) { return fail([flat(e)]); }
-  const list = Array.isArray(data?.answers) ? data.answers : [], has = settledIn(text), wrong = list.map((a, i) => [lacking(a, has), `answer ${i + 1}${says(a?.id) && /^[a-z0-9-]{1,40}$/.test(a.id) ? ` (${a.id})` : ""}`]).filter(([why]) => why).map(([why, which]) => `${which}: ${why}`);
+  const list = Array.isArray(data?.answers) ? data.answers : [], has = settledIn(text), wrong = list.map((a, i) => [lacking(a, has) || (list.findIndex(b => b?.id === a.id) < i ? "another answer has its id" : ""), `answer ${i + 1}${says(a?.id) && /^[a-z0-9-]{1,40}$/.test(a.id) ? ` (${a.id})` : ""}`]).filter(([why]) => why).map(([why, which]) => `${which}: ${why}`);
   if (!Object.hasOwn(T, String(data?.lang))) wrong.unshift('lang is neither "ko" nor "en"');
   if (!list.length) wrong.push("answers lists no answer");
   if (wrong.length) return fail(wrong);

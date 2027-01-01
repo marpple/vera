@@ -100,6 +100,8 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     const again = [level(lang, { id: "level-2" }), question("worker-agent-2", "settings", { options: [{ agent: "claude", state: "ready", name: "Claude Code", text: "x" }, { agent: "codex", state: "ready", name: "Codex", text: "y" }], recommend: "Codex" }), ...form({ lang }).questions.slice(1)], data = { facts: having("agents", { codex: { installed: true, signedIn: true } }), questions: again, settled };
     const low = given({ id: "level-2", option: again[0].options[1].name, by: "self", text: "", level: "low" }, { id: "worker-agent-2", option: "Claude Code", by: "self", text: "", agent: "claude" });
     for (const [o, want] of [[{}, [S.read[0][0], S.read[0][0]]], [{ live: low }, [again[0].options[1].name, "Claude Code"]]]) { const { html } = await open(t, data, o), now = facts(html); assert.deepEqual([[now[0].value, now[2].value], rows(parts(html).set), text(html).includes(S.already)], [want, [], false], "one that is asked once more is no longer settled"); }
+    const old = ["merge", "deploy", "built", "merge-x"].map(id => ({ id, name: `name-${id}`, option: "No", text: `said-${id}` })), once = await open(t, { settled: old, questions: [question("merge-2", "settings", { bulk: false }), question("deploy-2", "settings"), question("built-2", "made")] });
+    assert.deepEqual(rows(parts(once.html).set), ["✓ name-deploy: No said-deploy", "✓ name-merge-x: No said-merge-x"], "nor is any other, and deploy-2 is another wait and not the first once more");
     assert.ok(!text((await open(t)).html).includes(S.already), "nothing of it stands there where nothing was settled");
   });
 

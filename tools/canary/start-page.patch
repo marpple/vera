@@ -9,7 +9,7 @@ index ffe8894..a2d3fef 100644
  
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 0000000..589dc38
+index 0000000..20cc6ee
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
 @@ -0,0 +1,240 @@
@@ -207,7 +207,7 @@ index 0000000..589dc38
 +const fact = (f, value, notes, watch, look = "") => f.ok ? [value, [notes.filter(Boolean).join(" · ")], watch ? "vf-w" : look] : [T.unread, [[value, ...notes].filter(Boolean).join(" · "), f.why], "vf-w"];
 +const ready = (f, known = [["Claude Code", f.claude], ["Codex", f.codex]].filter(a => a[1]), on = known.filter(a => a[1].signedIn)) => fact(f, on.map(a => a[0]).join(", ") || f.ok && T.noAgent, known.filter(a => !on.includes(a)).map(([name, a]) => `${name}: ${T.agent[!a.installed ? 0 : a.signedIn === false ? 1 : 2]}`), !on.length);
 +const crewed = (f, a, c) => [a ? a.option : AGENT.recommend ? T.ask : T.noAgent, [[!a && T.where(AGENT.n), COUNT && (!c ? T.crew.where(COUNT.n) : c.option === COUNT.options[0].name ? T.crew.auto(c.option, COUNT.now) : T.crew.most(c.option)), ...AGENT.options.filter(o => o.state !== "ready").map(o => `${o.name}: ${T.crew.state[o.state]}`)].filter(Boolean).join(" · "), f.why], !AGENT.recommend ? "vf-w" : !a || COUNT && !c ? "vf-ask" : f.ok ? "" : "vf-w"]; // the questions and this cell say one thing: who was chosen, how many, and how each of the others stands
-+const SET = (P.settled || []).filter(s => ![LEVEL, AGENT, COUNT].some(q => q && kindOf(q.id) === kindOf(s.id))); // one of these that is asked once more is no longer settled
++const SET = (P.settled || []).filter(s => kindOf(s.id) === "deploy" || !asks.some(q => kindOf(q.id) === kindOf(s.id))); // what is asked once more is no longer settled. deploy-2 is the second wait, and not the first once more
 +const before = id => SET.findLast(s => kindOf(s.id) === id)?.option; // what was settled before the page
 +const FACTS = [
 +  (_, q = LEVEL, a = q && answer(q)) => !q && before("level") ? fact({ ok: true }, before("level"), [T.already]) : !q ? fact({ why: T.noLevel }, "", []) : a ? fact({ ok: true }, a.option, [T.chosen(q.n)]) : fact({ ok: true }, T.ask, [T.where(q.n)], false, "vf-ask"),
@@ -788,7 +788,7 @@ index 0000000..e83f44f
 +else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
 diff --git a/skills/hub/scripts/startsteps.cjs b/skills/hub/scripts/startsteps.cjs
 new file mode 100644
-index 0000000..e45aff5
+index 0000000..c550b42
 --- /dev/null
 +++ b/skills/hub/scripts/startsteps.cjs
 @@ -0,0 +1,153 @@
@@ -841,7 +841,7 @@ index 0000000..e45aff5
 +  const all = Object.create(null);
 +  for (const [, n, id, how, said] of text.matchAll(/^- (S\d+) \(([a-z0-9-]+)(?:, (open|skipped))?\):(.*)$/gm)) {
 +    const key = keyOf(id), bare = said.replace(/"(?:[^"\\]|\\.)+"/g, '"x"'), value = key && bare.match(new RegExp(`\\(\`${key}: ([a-z0-9-]+)\`\\)`))?.[1];
-+    if (how && !(how === "skipped" && key === "level" && value === "low")) all[id] ??= "open";
++    if (how && !(how === "skipped" && key === "level" && value === "low")) all[id] = all[id] === "answered" ? "answered" : "open";
 +    else if (key && !(value && FITS[key](value))) all[id] = { lacks: `${n} (${id}) lacks its value, such as (\`${key}: ${SUCH[key]}\`)` };
 +    else if (first(id) === "defaults" && !/(Shown with it|함께 보여 드린 값): "x"/.test(bare)) all[id] = { lacks: `${n} (${id}) lacks \`Shown with it:\` and its values` };
 +    else all[id] = "answered";
@@ -923,7 +923,7 @@ index 0000000..e45aff5
 +  if (over()) return console.log(where());
 +  let data, text;
 +  try { data = read(file); text = fs.readFileSync(SPEC, "utf8"); } catch (e) { return fail([flat(e)]); }
-+  const list = Array.isArray(data?.answers) ? data.answers : [], has = settledIn(text), wrong = list.map((a, i) => [lacking(a, has), `answer ${i + 1}${says(a?.id) && /^[a-z0-9-]{1,40}$/.test(a.id) ? ` (${a.id})` : ""}`]).filter(([why]) => why).map(([why, which]) => `${which}: ${why}`);
++  const list = Array.isArray(data?.answers) ? data.answers : [], has = settledIn(text), wrong = list.map((a, i) => [lacking(a, has) || (list.findIndex(b => b?.id === a.id) < i ? "another answer has its id" : ""), `answer ${i + 1}${says(a?.id) && /^[a-z0-9-]{1,40}$/.test(a.id) ? ` (${a.id})` : ""}`]).filter(([why]) => why).map(([why, which]) => `${which}: ${why}`);
 +  if (!Object.hasOwn(T, String(data?.lang))) wrong.unshift('lang is neither "ko" nor "en"');
 +  if (!list.length) wrong.push("answers lists no answer");
 +  if (wrong.length) return fail(wrong);

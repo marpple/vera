@@ -82,6 +82,7 @@ for (const { name, root } of copies(NAME)) {
     no([{ ...ok, answer: " " }], "answer 1 (built): it holds neither an answer nor skipped: true"), no([{ ...ok, skipped: true }], "answer 1 (built): it holds both an answer and skipped: true");
     no([{ id: "built", ask: "?", skipped: true }], "answer 1 (built): spec.md holds an answer to it, which a skipped question does not take back"), no([{ ...ok, word: "x" }], "answer 1 (built): word is none of id, ask, answer, value, shown, words, skipped");
     no([{ ...ok, ask: 1 }], "answer 1 (built): ask says nothing"), no([{ ...ok, words: 1 }], "answer 1 (built): words is no text"), no([{ ...ok, id: "A b" }], "answer 1: id is not made of small letters, digits and hyphens"), no([null], "answer 1: id is not made of small letters, digits and hyphens");
+    no([{ ...ok, id: "deploy" }, { ...ok, id: "deploy", ask: "Second?" }, { ...ok, id: "deploy-2" }], "answer 2 (deploy): another answer has its id"), no([{ ...ok, id: "level", value: "high" }, { id: "level", ask: "?", skipped: true }], "answer 2 (level): another answer has its id");
     no([], "answers lists no answer"), assert.match(h.note('{"lang": "en", "answers": [{"id": "built", "ask": "a "b""}]}').said, /^problem: note\.json cannot be read: /), assert.equal(h.note([ok], "fr").said, 'problem: lang is neither "ko" nor "en"');
     fs.writeFileSync(h.at("state.js"), "x"), assert.match(h.note([ok]).said, /^started: /), assert.equal(h.spec(), was);
   });
@@ -116,6 +117,8 @@ for (const { name, root } of copies(NAME)) {
       FIX("S6 (worker-agent) lacks its value, such as (`agent: codex`)", "S7 (worker-count-2) lacks its value, such as (`count: 2`)", "S8 (defaults) lacks `Shown with it:` and its values"));
     is(['- S6 (worker-agent): "Which?" Answer: "Codex" (`agent: codex`). In the chat.', '- S7 (worker-count-2): "How many?" Answer: "7" (`count: 7`). In the chat.', '- S8 (defaults): "These?" Answer: "These". In the chat. Shown with it: "Reviewer: a fresh one"'], SETTLED);
     is(['- S6 (worker-agent): "Which?" Answer: "Codex". In the chat.', '- S7 (worker-agent): "Which?" Answer: "Codex" (`agent: codex`). In the chat.'], SETTLED);
+    is(['- S6 (worker-agent): "Which?" Answer: "Codex". In the chat.', '- S7 (defaults): "These?" Answer: "These". In the chat.'], FIX("S6 (worker-agent) lacks its value, such as (`agent: codex`)", "S7 (defaults) lacks `Shown with it:` and its values"));
+    assert.deepEqual(h.note([{ id: "worker-agent", ask: "?", skipped: true }, { id: "defaults", ask: "?", skipped: true }]), { code: 0, said: SETTLED }, "a skip takes the place of a line that lacks its value");
   });
 
   test(`${name}: an id with a number behind it follows the rules of its first form, on the page and in the terminal`, t => {
