@@ -11,7 +11,7 @@ const path = require("node:path");
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { until, atEnd } = require("./helpers.cjs");
 
-const LIFE = path.join(__dirname, "longest-life.cjs"), HOUR = 3600000, AGO = HOUR / 3, WAITS = "setTimeout(() => {}, 300000)", LOOP = "#!/bin/sh\nwhile :; do sleep 0.1; done\n";
+const LIFE = path.join(__dirname, "longest-life.cjs"), HOUR = 3600000, AGO = HOUR / 3, WAITS = "setTimeout(() => {}, 300000)", LOOP = "#!/bin/sh\nn=0; while [ $((n += 1)) -lt 3000 ]; do sleep 0.1; done\n";
 // One that was ended and that its parent has not yet asked for (Z) still has its id.
 const lives = pid => /^[^Z\s]/.test(spawnSync("/bin/ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" }).stdout);
 const gone = () => spawnSync(process.execPath, ["-e", ""]).pid; // the id of a process that ended
@@ -45,7 +45,7 @@ test("a run", async () => {
   const pid = await new Promise(done => { const look = setInterval(() => { try { const pid = Number(fs.readFileSync(path.join(dir, "sync.pid"), "utf8")); if (pid) clearInterval(look), done(pid); } catch {} }, 20); });
   put(said, JSON.stringify({ pid, folder: os.tmpdir() }));
   if (way === "leaves") return;
-  await new Promise(() => setInterval(() => {}, 1000));
+  await new Promise(() => setTimeout(() => {}, 300000));
 });
 `;
 
@@ -67,9 +67,9 @@ function lab(t) {
   // A run that holds a sync, and the same ended by SIGKILL with all it started but that sync.
   const held = async way => { const r = run(way), has = JSON.parse(await r.says()); ends(has.pid); return { ...r, ...has }; };
   const killed = async way => { const r = await held(way); r.kid.kill("SIGKILL"), await r.ended; assert.ok(lives(r.pid) && fs.existsSync(r.folder), "the sync and the folder outlive the run"); return r; };
-  // A folder as a run leaves it, and a process that waits with no parent of this test, as what a dead run left has none. Its input never ends.
+  // A folder as a run leaves it, and a process that waits with no parent of this test, as what a dead run left has none. Its input never ends, so a node gets a longest life.
   const folder = (pid, began) => { const dir = path.join(runs, `${pid}-${began.toString(36)}`); fs.mkdirSync(path.join(dir, "in"), { recursive: true }); return dir; };
-  const start = (cwd, ...command) => { const pid = Number(execFileSync("/bin/sh", ["-c", '[ -p "$0" ] || mkfifo "$0"; "$@" <>"$0" >/dev/null 2>&1 & echo $!', path.join(top, "input"), ...command], { cwd, encoding: "utf8" })); ends(pid); return pid; };
+  const start = (cwd, ...command) => { const pid = Number(execFileSync("/bin/sh", ["-c", '[ -p "$0" ] || mkfifo "$0"; "$@" <>"$0" >/dev/null 2>&1 & echo $!', path.join(top, "input"), ...command], { cwd, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--require ${JSON.stringify(LIFE)}` } })); ends(pid); return pid; };
   const orphan = (cwd, ...args) => start(cwd, process.execPath, path.join(top, "repo/wait.cjs"), ...args); // by itself a script of the checkout
   const inApp = async (cwd, ...args) => { const file = path.join(top, `app-${n++}`); fs.writeFileSync(file, JSON.stringify({ cwd, args: ["-e", WAITS, ...args] })), start(top, process.execPath, path.join(top, "repo/app.cjs"), file); const pid = Number(await until("the app to open it", () => fs.existsSync(file + ".kid") && fs.readFileSync(file + ".kid", "utf8"))); ends(pid); return pid; };
   // A ps, or an lsof, that writes down each call, answers the list of all with what `list` says, where it is given, and does `all` at each.
@@ -124,10 +124,11 @@ test("of a dead run a script of its folder ends, and one of this checkout that n
 
 test("what cannot be told to be of a dead run stays, and the folder it works in or names with it", async t => {
   const l = lab(t), { takeBack } = l, id = gone(), old = Date.now() - AGO, kid = (...args) => { const k = spawn(process.execPath, ["-e", WAITS, ...args], { stdio: "ignore" }); atEnd(t, () => k.kill("SIGKILL")); return k.pid; };
-  const named = dir => l.orphan(l.top, dir), node = (...args) => dir => l.start(dir, process.execPath, ...args), put = (dir, text) => { fs.writeFileSync(dir + "/run", text); return dir + "/run"; }, other = path.join(fs.realpathSync(l.top), "sync.cjs");
+  const named = dir => l.orphan(l.top, dir), node = (...args) => dir => l.start(dir, process.execPath, ...args), put = (dir, text) => { fs.writeFileSync(dir + "/run", text, { mode: 0o755 }); return dir + "/run"; }, other = path.join(fs.realpathSync(l.top), "sync.cjs");
   const of = { "a child of a process that lives": kid, "a path that only ends like the folder": dir => named(`/elsewhere${dir}/in`), "a path on another computer": dir => named(`other:${dir}/in`),
     "a shell in an app that is younger than the run": l.inApp, "a command in such an app": dir => l.inApp(l.top, dir),
-    "a program that is not node, as screen": dir => l.start(dir, "/bin/sleep", "300"), "one that reads there": dir => l.start(l.top, "/usr/bin/tail", "-f", "/dev/null", dir + "/in"),
+    "a program that is not node, as screen": dir => l.start(dir, "/bin/sleep", "300"), "one that reads there": dir => l.start(l.top, "/usr/bin/perl", "-e", "sleep 300", dir + "/in"),
+    "a tool with a #! line of its own, started there": dir => l.start(dir, put(l.top, LOOP)), "a script there by a path from the temp folder": dir => l.start(l.temp, process.execPath, path.relative(l.temp, put(dir, WAITS))), "the same from vera-tests": dir => l.start(l.runs, process.execPath, path.relative(l.runs, put(dir, WAITS))),
     "a shell that runs a file there, which names it in a comment": dir => l.start(l.top, "/bin/sh", put(dir, LOOP.replace("!", " "))), "a file there behind a typed sh": dir => l.start(l.top, "sh", put(dir, LOOP)),
     "a script of the checkout that only works there": l.orphan, "another hub's sync, started there": node(other, "--start"), "the same with the folder in its command": dir => l.start(l.top, process.execPath, other, dir),
     "the same by a path from there": dir => l.start(dir, process.execPath, path.relative(fs.realpathSync(dir), other)), "the same by a link there": dir => { fs.symlinkSync(other, dir + "/run"); return l.start(l.top, process.execPath, dir + "/run"); },

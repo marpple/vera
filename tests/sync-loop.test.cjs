@@ -408,7 +408,7 @@ test("--stop says so and exits 1 when the sync has not ended in time, and ends n
   // A sync.cjs that ignores SIGTERM, run as `node sync.cjs` from its own folder, which --stop recognises as a sync.
   const own = path.join(h.top, "stubborn");
   fs.mkdirSync(own);
-  fs.writeFileSync(path.join(own, "sync.cjs"), `process.on("SIGTERM", () => {}); require("fs").writeFileSync("ready", ""); setInterval(() => {}, 1000);\n`);
+  fs.writeFileSync(path.join(own, "sync.cjs"), `process.on("SIGTERM", () => {}); require("fs").writeFileSync("ready", ""); setTimeout(() => {}, 300000);\n`);
   const k = spawn(process.execPath, ["sync.cjs"], { cwd: own });
   h.kids.push(k);
   let gone = false;

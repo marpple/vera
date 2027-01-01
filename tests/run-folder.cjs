@@ -56,11 +56,11 @@ function look(own, began) {
   return { all, cwds: new Map([...said.matchAll(/^p(\d+)\n(?:f.*\n)?n(.*)$/gm)].map(([, pid, cwd]) => [Number(pid), cwd])) };
 }
 
-// Who works in the folder of a run or names it: `of` the run, and how many others, a path that only ends like the folder among them.
+// Who works in the folder of a run or names it: `of` the run, and how many others, its name as a part of any other path among them.
 function around({ folder, began }, { all, cwds }, own, boot) {
   const text = name => name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"), real = fs.realpathSync(folder), end = "(?![\\p{L}\\p{M}\\p{N}_.-])";
   const names = [folder, real, real.replace(/^\/private(?=\/(?:tmp|var)\/)/, "")].map(text).join("|"); // macOS has /tmp and /var as links into /private
-  const exact = new RegExp(`(?:^|file:\\/\\/|[^\\p{L}\\p{M}\\p{N}_./:-])(?:${names})${end}`, "u"), alike = new RegExp(text(`/vera-tests/${path.basename(folder)}`) + end, "u");
+  const exact = new RegExp(`(?:^|file:\\/\\/|[^\\p{L}\\p{M}\\p{N}_./:-])(?:${names})${end}`, "u"), alike = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_.-])${path.basename(folder)}${end}`, "u");
   const near = by => [...all].filter(([pid, p]) => pid !== process.pid && (by.test(p.command) || by.test(cwds.get(pid) || ""))).map(([pid]) => pid);
   // Whether the tests can have left it, by the first word after its program, which has to be a script: with the node of this run one of the
   // folder, or one of this checkout when a later word names the folder; with another program one of the folder whose first line names just
@@ -73,7 +73,7 @@ function around({ folder, began }, { all, cwds }, own, boot) {
       if (node) return within(folder) || (within(path.join(__dirname, "..")) && exact.test(rest));
       const [, by, name] = /^#!\s*(\S+)[^\S\n]*(\S*)/.exec(within(folder) && fs.statSync(script).isFile() ? fs.readFileSync(script, "utf8") : "");
       return program === (by === "/usr/bin/env" ? name : by);
-    } catch { return false; } // no such word, no such file, or none that can be read
+    } catch { return false; } // no such word, or no such file any more: a path with a space is cut at it
   };
   const sure = new Set(near(exact)), left = pid => began >= boot && all.get(pid).began <= began + LONGEST && ours(all.get(pid), cwds.get(pid));
   const of = [...sure].filter(pid => { const from = origin(all, pid, began, own); return from && (from === own || left(from)); });
