@@ -311,6 +311,7 @@ test("the preview asks for no trust of a hook in Codex, and its hub does without
   assert.match(part, /\nA session that stops at `Hooks need review` all the same asks about a hook that is not this plugin's, such as one of another Vera plugin in the same Codex: leave it to the developer\.\n/);
   assert.match(hub("references/allow-list.md"), /There the prompt stands as before\. To Codex this plugin brings no hook\.$/m);
   assert.match(hub("scripts/compacted.cjs"), /^\/\/ Claude Code alone, since this plugin brings no hook to Codex; not by the$/m);
+  assert.match(hub("scripts/noprompt.cjs"), /^\/\/ This plugin brings no hook to Codex\. Where Codex runs this all the same, its input holds turn_id, and nothing is said\.$/m);
   assert.doesNotMatch(hub("templates/dashboard.html"), /\/hooks/, "the notice of an update");
   assert.match(read("canary/README.md"), /^`codex-no-hooks` .*It helps when /m);
   const alone = spawnSync(process.execPath, ["tools/package-canary.cjs", "--promotion", "codex-no-hooks"], { cwd: root, encoding: "utf8" });

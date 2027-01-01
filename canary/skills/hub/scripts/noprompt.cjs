@@ -117,7 +117,7 @@ function mayReach(body, line, roots, dirs) {
     names.every(n => n.every(p => said.includes(p)) || [...folders, ...open].some(name => fits(n, name))) || names.some(n => words.some(word => fits(n, word))));
 }
 
-// Codex reads the same hooks.json and asks for ordinary commands too: its input holds turn_id, and there nothing is said.
+// This plugin brings no hook to Codex. Where Codex runs this all the same, its input holds turn_id, and nothing is said.
 // permission_suggestions is what a prompt offers to allow from now on: filled for an ordinary command, left out where the
 // developer's own rule or hook asks, and empty for a line that no rule can approve (measured on Claude Code 2.1.358).
 function refuses(j) {

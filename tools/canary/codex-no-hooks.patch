@@ -38,6 +38,15 @@ index 881317b..0a04ab1 100644
 -// Claude Code and, once the developer trusted it there, in Codex, which reads the same file and the same output; not by the
 +// Claude Code alone, since this plugin brings no hook to Codex; not by the
  // hub: it runs in every session of every user who has the plugin. For each open hub whose hubWorktree is this session's repo
+diff --git a/skills/hub/scripts/noprompt.cjs b/skills/hub/scripts/noprompt.cjs
+index 51fdc0d..14242ca 100644
+--- a/skills/hub/scripts/noprompt.cjs
++++ b/skills/hub/scripts/noprompt.cjs
+@@ -119,3 +119,3 @@ function mayReach(body, line, roots, dirs) {
+ 
+-// Codex reads the same hooks.json and asks for ordinary commands too: its input holds turn_id, and there nothing is said.
++// This plugin brings no hook to Codex. Where Codex runs this all the same, its input holds turn_id, and nothing is said.
+ // permission_suggestions is what a prompt offers to allow from now on: filled for an ordinary command, left out where the
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
 index 6c8791f..5356b56 100644
 --- a/skills/hub/templates/dashboard.html
