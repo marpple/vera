@@ -14,6 +14,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 const { until, atEnd, unchannel, asPreview } = require("./helpers.cjs");
+const { draw, DASHBOARDS } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -203,8 +204,8 @@ test("the header names the level on a button, and a press on it opens who does w
   assert.match(p.lv(), /<span class="lv-pop" id="lv-pop" role="group" aria-label="AUTONOMY LEVEL"><h4><span>AUTONOMY LEVEL<\/span><span>now <b>low<\/b><\/span><\/h4>/);
   assert.deepStrictEqual(heads(p.lv()), [["button", "", "very-low", "very low", ""], ["span", "c-cur", "", "low", "now"], ["button", "", "medium", "medium", ""], ["button", "", "high", "high", ""]], "the level that holds is no button");
   // Each row: how many levels ask the developer, from the lowest, and how many leave it to the hub. The last row is the stop list.
-  assert.deepStrictEqual(bars(p.lv()), [["Commit approval", 1, 3], ["Work plan", 2, 2], ["Walkthrough", 2, 2], ["Product decisions", 3, 1], ["Merge", 3, 1], ["Deploy steps", 3, 1], ["Steps nobody can undo", 4, 0]]);
-  assert.match(p.lv(), /aria-label="Asks you: very low, low">.*?aria-label="Hub goes on: medium, high">/, "a bar says in words which levels it covers");
+  assert.deepStrictEqual(bars(p.lv()), [["Commits", 1, 3], ["PR plan", 2, 2], ["Opening a PR", 2, 2], ["Feature decisions", 3, 1], ["Merging a PR", 3, 1], ["Deploy steps", 3, 1], ["Steps nobody can undo", 4, 0]]);
+  assert.match(p.lv(), /aria-label="You: very low, low">.*?aria-label="Agent: medium, high">/, "a bar says in words which levels it covers");
   assert.match(p.lv(), /<span class="lv-k lv-pm"[^>]*>Worker permission prompts<\/span><span class="lv-pm"[^>]*>rm only<\/span><span class="lv-pm"[^>]*>rm only<\/span><span class="lv-pm"[^>]*>some allowed<\/span><span class="lv-pm"[^>]*>all allowed<\/span>/);
   assert.match(p.lv(), /<span class="lv-sum">Press a level's name to choose it\.<\/span><button type="button" class="lv-btn lv-go" data-lv="apply" disabled>Ask for the change<\/button>/);
   assert.deepStrictEqual(p.posts, [], "looking asks for nothing");
@@ -234,9 +235,58 @@ test("the header names the level on a button, and a press on it opens who does w
   await ko.press("open");
   assert.match(ko.button(), /자율 <b>매우 낮음<\/b>/);
   assert.deepStrictEqual(heads(ko.lv()).map(h => [h[0], h[3], h[4]]), [["span", "매우 낮음", "현재"], ["button", "낮음", ""], ["button", "중간", ""], ["button", "높음", ""]]);
-  assert.deepStrictEqual(bars(ko.lv()).map(r => r[0]), ["커밋 승인", "작업 계획", "워크스루", "제품 결정", "병합", "배포 단계", "되돌릴 수 없는 작업"]);
-  assert.match(ko.lv(), /aria-label="나에게 묻기: 매우 낮음">/);
+  assert.deepStrictEqual(bars(ko.lv()).map(r => r[0]), ["커밋", "PR 계획", "PR 열기", "기능 결정", "PR 병합", "배포 단계", "되돌릴 수 없는 작업"]);
+  assert.match(ko.lv(), /aria-label="나: 매우 낮음">/);
 });
+
+// The words of the start page for who does what, in the order of the window's rows, and the words the window had before.
+const WORDS = {
+  ko: { rows: ["커밋", "PR 계획", "PR 열기", "기능 결정", "PR 병합", "배포 단계", "되돌릴 수 없는 작업"], me: "나", agent: "에이전트", head: "자율 수준", old: /커밋 승인|작업 계획|제품 결정|워크스루|나에게 묻기|허브가 (?:진행|스스로)|단계/,
+    medium: "에이전트로 넘어가는 일: <b>PR 계획, PR 열기</b> · 워커 권한 <b>일부 허용</b>", high: "에이전트로 넘어가는 일: <b>PR 계획, PR 열기, 기능 결정, PR 병합, 배포 단계</b> · 워커 권한 <b>전부 허용</b>", "very-low": "나에게 돌아오는 일: <b>커밋</b>" },
+  en: { rows: ["Commits", "PR plan", "Opening a PR", "Feature decisions", "Merging a PR", "Deploy steps", "Steps nobody can undo"], me: "You", agent: "Agent", head: "AUTONOMY LEVEL", old: /commit approval|work plan|product (?:decision|question)|walkthrough|asks you|hub (?:goes on|merges|answers|decides)/i,
+    medium: "Goes to the agent: <b>PR plan, Opening a PR</b> · worker prompts <b>some allowed</b>", high: "Goes to the agent: <b>PR plan, Opening a PR, Feature decisions, Merging a PR, Deploy steps</b> · worker prompts <b>all allowed</b>", "very-low": "Comes back to you: <b>Commits</b>" } };
+for (const file of DASHBOARDS) for (const [lang, w] of Object.entries(WORDS)) {
+  // The stand-in of page.cjs has no elements, so the window is read from the script that fills it, after real presses.
+  const open = async autonomy => {
+    const p = await draw(file, { state: { lang, autonomy } }), hit = dataset => p.press({ "#lv": {}, "[data-lv], [data-lv-sel]": { dataset } });
+    const shut = p.run("levelHtml()");
+    hit({ lv: "open" });
+    return { shut, html: () => p.run("levelHtml()"), choose: lvSel => hit({ lvSel }), apply: () => hit({ lv: "apply" }) };
+  };
+  const at = `${file}, ${lang}`;
+  test(`the window names the rows and who does them in the words of the start page (${at})`, async () => {
+    const html = (await open("low")).html();
+    assert.deepStrictEqual(bars(html).map(r => r[0]), w.rows);
+    assert.deepStrictEqual([...html.matchAll(/<span class="(me|hub)">(?:<em>.*?<\/em>)?([^<]+)/g)].map(m => [m[1], m[2]]), [["me", w.me], ["hub", w.agent]], "the legend");
+    assert.deepStrictEqual([...new Set([...html.matchAll(/role="img" aria-label="([^:"]*): /g)].map(m => m[1]))], [w.me, w.agent], "and what a bar says");
+    assert.ok(html.includes(`<h4><span>${w.head}</span>`), "the name of the level itself");
+  });
+  test(`a press on another level says in those words what would change (${at})`, async () => {
+    for (const level of ["medium", "high", "very-low"]) {
+      const p = await open("low");
+      p.choose(level);
+      assert.strictEqual(p.html().match(/<span class="lv-sum">(.*?)<\/span>/)[1], w[level], level);
+    }
+  });
+  test(`no old word is left in the window or on its button (${at})`, async () => {
+    const bare = html => html.replaceAll(w.rows[5], ""); // the deploy steps keep their name
+    for (const autonomy of ["very-low", "low", "medium", "high"]) {
+      const p = await open(autonomy);
+      assert.doesNotMatch(bare(p.shut), w.old, `the button at ${autonomy}`);
+      assert.doesNotMatch(bare(p.html()), w.old, `the window at ${autonomy}`);
+      if (autonomy === "high") continue;
+      p.choose("high");
+      p.apply();
+      assert.match(p.html(), /lv-confirm/);
+      assert.doesNotMatch(bare(p.html()), w.old, `what high allows, from ${autonomy}`);
+    }
+    const off = await draw(file, { state: { lang }, live: null });
+    off.press({ "#lv": {}, "[data-lv], [data-lv-sel]": { dataset: { lv: "open" } } });
+    assert.match(off.run("levelHtml()"), /lv-foot/);
+    assert.doesNotMatch(bare(off.run("levelHtml()")), w.old, "without a sync");
+    assert.doesNotMatch(bare(off.run("[T.lvChanged, ...Object.values(T.level)].join()")), w.old, "and when the level changed meanwhile");
+  });
+}
 
 test("the table stands inside a window that is narrower than the place under the button", async () => {
   // A table that is 420 wide, 300 from the left when it stands under the button: its left edge moves by what would be outside.
@@ -254,13 +304,13 @@ test("choosing a level says what would change, and only the button asks the hub,
   await p.choose("medium");
   assert.deepStrictEqual(heads(p.lv()).map(h => [h[1], h[3]]), [["", "very low"], ["c-cur", "low"], ["c-sel", "medium"], ["", "high"]]);
   assert.match(p.lv(), /<span class="lv-band c-cur" style="grid-column:3"><\/span><span class="lv-band c-sel" style="grid-column:4"><\/span>/);
-  assert.match(p.lv(), /<span class="lv-sum"><b>Work plan, Walkthrough<\/b> hub goes on · worker prompts <b>some allowed<\/b><\/span><button type="button" class="lv-btn lv-go" data-lv="apply">Ask for medium<\/button>/);
+  assert.match(p.lv(), /<span class="lv-sum">Goes to the agent: <b>PR plan, Opening a PR<\/b> · worker prompts <b>some allowed<\/b><\/span><button type="button" class="lv-btn lv-go" data-lv="apply">Ask for medium<\/button>/);
   assert.deepStrictEqual(p.posts, [], "choosing asks for nothing");
   await p.away();
   await new Promise(r => setTimeout(r, 450));
   assert.match(p.lv(), /Ask for medium/, "the table and the choice stay when the pointer leaves");
   await p.choose("very-low");
-  assert.match(p.lv(), /<span class="lv-sum"><b>Commit approval<\/b> asks you<\/span>/, "a lower level: what comes back to the developer");
+  assert.match(p.lv(), /<span class="lv-sum">Comes back to you: <b>Commits<\/b><\/span>/, "a lower level: what comes back to the developer");
   await p.choose("very-low");
   assert.match(p.lv(), /Press a level's name to choose it\./, "a second press takes the choice back");
   await p.choose("medium");
@@ -287,10 +337,10 @@ test("high takes a second press, after what it allows", async () => {
   await p.press("send");
   assert.deepStrictEqual(p.posts, [], "no request for high before it was chosen and shown");
   await p.choose("high");
-  assert.match(p.lv(), /<b>Product decisions, Merge, Deploy steps<\/b> hub goes on · worker prompts <b>all allowed<\/b><\/span><button type="button" class="lv-btn lv-go" data-lv="apply">Ask for high<\/button>/);
+  assert.match(p.lv(), /Goes to the agent: <b>Feature decisions, Merging a PR, Deploy steps<\/b> · worker prompts <b>all allowed<\/b><\/span><button type="button" class="lv-btn lv-go" data-lv="apply">Ask for high<\/button>/);
   await p.press("apply");
   assert.deepStrictEqual(p.posts, [], "the first press only shows what high allows");
-  assert.match(p.lv(), /<span class="lv-confirm"><strong>Raise the level to high\?<\/strong><span class="lv-two"><button type="button" class="lv-btn" data-lv="cancel">Cancel<\/button><button type="button" class="lv-btn warn" data-lv="send">Change to high<\/button><\/span><ul><li>Claude workers run commands and edits without asking; a merge, a push to main and a plain force push are refused, and a Codex worker follows its own approval settings\.<\/li><li>The hub merges each PR whose verification, review, and preflight pass\.<\/li><li>The hub answers product decisions by its own recommendation and records them\.<\/li><li>It still stops before deleting data, spending money, and changing secrets or permissions\.<\/li><\/ul><span class="lv-more">The hub tells you all of it in the chat as it confirms the change\.<\/span><\/span>/);
+  assert.match(p.lv(), /<span class="lv-confirm"><strong>Raise the level to high\?<\/strong><span class="lv-two"><button type="button" class="lv-btn" data-lv="cancel">Cancel<\/button><button type="button" class="lv-btn warn" data-lv="send">Change to high<\/button><\/span><ul><li>Claude workers run commands and edits without asking; a merge, a push to main and a plain force push are refused, and a Codex worker follows its own approval settings\.<\/li><li>The agent merges each PR whose verification, review, and preflight pass\.<\/li><li>The agent makes feature decisions by its own recommendation and records them\.<\/li><li>It still stops before deleting data, spending money, and changing secrets or permissions\.<\/li><\/ul><span class="lv-more">The hub tells you all of it in the chat as it confirms the change\.<\/span><\/span>/);
   await p.press("send");
   assert.deepStrictEqual(p.posts, [], "a press right after the first, as the second half of a double press, asks for nothing");
   await p.press("cancel");
@@ -388,6 +438,7 @@ test("the labels are in both locales, the two parts have a colour each, and the 
   assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{ \.lv-dot, \.lv-note > i \{ animation: none; \} \}/);
   assert.match(html, /\.lv-pop \{[^}]*left: -7px;[^}]*width: min\(420px, calc\(100vw - 24px\)\);/, "the table opens under the left edge of the button's frame, and fits a narrow pane");
   assert.match(html, /\.lv-band\.c-cur \{ z-index: 2; background: #ffffff0d; box-shadow: inset 0 0 0 2px var\(--text\); \}/, "a frame down the column of the level that holds");
+  assert.match(html, /\.lv-h \{[^}]*padding: 10px 1px 8px;/, "and a level's name has the width of its column: with more at its sides \"medium\" broke at 360 px");
   assert.match(html, /\.lv-h\.c-cur \{ background: var\(--text\); color: var\(--on-solid\); \}/, "and its name on a light field");
   assert.doesNotMatch(html.match(/<script>([\s\S]*?)<\/script>/)[1], /lvPin|lvQuiet|lvTimer/, "nothing opens or closes the table but a press and Escape");
 });

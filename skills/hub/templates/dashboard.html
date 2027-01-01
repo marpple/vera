@@ -862,7 +862,7 @@ button.send.open:disabled { background: var(--clay); color: var(--on-solid); } b
 .lv-t { position: relative; display: grid; grid-template-columns: minmax(0, 116px) repeat(4, minmax(0, 1fr)); padding-bottom: 7px; font-size: 13px; }
 .lv-t > * { position: relative; z-index: 1; min-width: 0; }
 .lv-band { grid-row: 1 / -1; z-index: 0; pointer-events: none; } .lv-band.c-cur { z-index: 2; background: #ffffff0d; box-shadow: inset 0 0 0 2px var(--text); } .lv-band.c-sel { z-index: 2; background: #ffdc0010; box-shadow: inset 0 0 0 2px var(--clay); }
-.lv-h { all: unset; box-sizing: border-box; display: block; margin-bottom: 9px; padding: 10px 5px 8px; border-bottom: 1px dashed var(--perf); text-align: center; font: 800 13px/1.2 var(--sans); color: var(--text-3); }
+.lv-h { all: unset; box-sizing: border-box; display: block; margin-bottom: 9px; padding: 10px 1px 8px; border-bottom: 1px dashed var(--perf); text-align: center; font: 800 13px/1.2 var(--sans); color: var(--text-3); }
 button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); text-underline-offset: 4px; } button.lv-h:hover, button.lv-h:focus-visible { color: var(--text); background: #ffffff14; text-decoration-color: currentColor; } button.lv-h:focus-visible { outline: 2px solid var(--clay); outline-offset: -2px; }
 .lv-h.c-cur { background: var(--text); color: var(--on-solid); } .lv-h.c-sel, button.lv-h.c-sel:hover { background: var(--clay); color: var(--on-solid); }
 .lv-h i { display: block; min-height: 10px; margin-top: 3px; font: 600 13px/1 var(--mono); font-style: normal; }
@@ -1249,8 +1249,8 @@ const L10N = {
     checkH: "PR별 체크포인트", thPr: "PR", thLane: "레인",
     decidedH: "지금까지 정한 것", decidedNone: "아직 정한 것이 없다",
     marks: ["완료", "진행 중", "대기", "재확인 필요"], statusH: "작업 현황", summaryH: "요약", stepsH: "완료 단계", rosterH: "에이전트", logH: "기록", noneYet: "아직 없음", startedNew: "시작됨 · 허브 반영 전",
-    hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 단계: 매우 낮음", medium: "자율 단계: 중간", high: "자율 단계: 높음" },
-    levelTip: { "very-low": "낮음 단계에 더해, 워커가 커밋하기 전에 변경마다 개발자가 읽고 승인합니다.", medium: "제품 결정과 병합 승인만 묻고, PR은 워크스루를 기다리지 않고 엽니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 제품 결정과 병합은 허브가 스스로 합니다." },
+    hubGoes: "허브가 이어서 진행", level: { "very-low": "자율 수준: 매우 낮음", medium: "자율 수준: 중간", high: "자율 수준: 높음" },
+    levelTip: { "very-low": "낮음 수준에 더해, 워커가 커밋하기 전에 변경마다 내가 읽고 승인합니다.", medium: "기능 결정과 PR 병합은 내가 정하고, PR 계획과 PR 열기는 에이전트가 맡습니다.", high: "되돌릴 수 없는 작업 앞에서만 묻고, 기능 결정과 PR 병합은 에이전트가 스스로 합니다." },
     hubDecH: "허브가 스스로 정한 것", watchDecH: "아직 확인 중인 것", yourDecH: o => `${o}님이 정한 것`, hubDecLine: n => `허브가 스스로 정한 것이 ${n}건 있습니다.`, seenGo: "확인했습니다", seenSent: "허브에 알렸습니다",
     progLabel: "전체 진행률", progMerged: (m, n) => `병합 ${m}/${n}`,
     hubCard: { state: { working: "작업 중", waiting: "기다리는 중", late: "지연되고 있습니다", woken: "지연되어 다시 깨웠습니다", stalled: "응답하지 않습니다", you: "개발자의 답을 기다리는 중" }, head: { working: "HUB 작업 중", waiting: "HUB 대기", late: "HUB 지연", stalled: "HUB 응답 없음" },
@@ -1338,7 +1338,7 @@ const L10N = {
     decidedH: "Decided so far", decidedNone: "Nothing decided yet",
     marks: ["Done", "In progress", "Waiting", "Recheck required"], statusH: "Work status", summaryH: "Summary", stepsH: "Steps", rosterH: "Agents", logH: "Log", noneYet: "None yet", startedNew: "Started · hub not updated",
     hubGoes: "Hub carries on", level: { "very-low": "Autonomy: very low", medium: "Autonomy: medium", high: "Autonomy: high" },
-    levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "You are asked for product decisions and merge approvals; PRs open without waiting for the walkthrough.", high: "You are asked only before irreversible actions; the hub decides product questions and merges on its own." },
+    levelTip: { "very-low": "As at Low, and you also read and approve each change before a worker commits it.", medium: "Feature decisions and merging a PR stay with you; the PR plan and opening a PR are the agent's.", high: "You are asked only before steps nobody can undo; the agent makes the feature decisions and merges PRs on its own." },
     hubDecH: "Decided by the hub", watchDecH: "Still being checked", yourDecH: o => `Decided by ${o}`, hubDecLine: n => `The hub decided ${n} ${n === 1 ? "question" : "questions"} on its own.`, seenGo: "I have seen this", seenSent: "The hub has been told",
     progLabel: "Overall progress", progMerged: (m, n) => `Merged ${m}/${n}`,
     hubCard: { state: { working: "Working", waiting: "Waiting", late: "Late", woken: "Late, and woken again", stalled: "Not answering", you: "Waiting for your answer" }, head: { working: "HUB working", waiting: "HUB waiting", late: "HUB late", stalled: "HUB not answering" },
@@ -1355,31 +1355,31 @@ const L10N = {
     pace: { run: "Running", wait: "Waiting for a result", rest: "Not moving" }
   }
 };
-// The labels of the level behind the header's button. Its rows say what the developer or the hub does, in the order the hub
-// takes it over as the level rises (LV_FROM), and the last line a worker's permission prompts at each level.
+// The labels of the level behind the header's button. Its rows say what the developer or the agent does, in the words of
+// the start page, in the order the agent takes it over as the level rises (LV_FROM), and the last line a worker's permission prompts at each level.
 Object.assign(L10N.ko, {
-  lvHead: "자율 단계", lvNow: "현재", lvAsked: "요청됨", lvMe: "나에게 묻기", lvHub: "허브가 진행",
-  lvRows: ["커밋 승인", "작업 계획", "워크스루", "제품 결정", "병합", "배포 단계", "되돌릴 수 없는 작업"],
+  lvHead: "자율 수준", lvNow: "현재", lvAsked: "요청됨", lvMe: "나", lvHub: "에이전트",
+  lvRows: ["커밋", "PR 계획", "PR 열기", "기능 결정", "PR 병합", "배포 단계", "되돌릴 수 없는 작업"],
   lvPermL: "워커 권한 프롬프트", lvPerm: ["rm만 허용", "rm만 허용", "일부 허용", "전부 허용"],
-  lvPick: "단계 이름을 눌러 고르세요.", lvGoNone: "변경 요청", lvGo: n => `${n}으로 변경 요청`,
-  lvToHub: n => `<b>${n}</b> 허브가 진행`, lvToMe: n => `<b>${n}</b> 나에게 묻기`, lvPermTo: p => `워커 권한 <b>${p}</b>`,
+  lvPick: "수준 이름을 눌러 고르세요.", lvGoNone: "변경 요청", lvGo: n => `${n}으로 변경 요청`,
+  lvToHub: n => `에이전트로 넘어가는 일: <b>${n}</b>`, lvToMe: n => `나에게 돌아오는 일: <b>${n}</b>`, lvPermTo: p => `워커 권한 <b>${p}</b>`,
   lvSent: n => `허브에 <b>${n}</b> 변경을 요청했습니다. 허브가 반영하면 이 표시가 바뀌고, 실행 중인 워커는 허브가 규칙과 권한을 다시 쓰는 대로 따릅니다.`,
   lvUndo: "요청 취소", lvRead: "허브가 이미 이 요청을 읽었습니다. 허브 채팅에서 말하세요.",
-  lvChat: "실시간 동기화가 켜져 있으면 여기서 단계를 바꿀 수 있습니다. 지금은 허브 채팅에서 말하세요.", lvChanged: "그 사이 단계가 바뀌었습니다. 다시 확인하고 고르세요.",
+  lvChat: "실시간 동기화가 켜져 있으면 여기서 수준을 바꿀 수 있습니다. 지금은 허브 채팅에서 말하세요.", lvChanged: "그 사이 수준이 바뀌었습니다. 다시 확인하고 고르세요.",
   lvHighQ: "높음으로 올릴까요?", lvCancel: "취소", lvHighGo: "높음으로 변경", lvHighMore: "허브가 변경을 확인하면서 전체 범위를 채팅에서 알려 줍니다.",
-  lvHigh: ["Claude 워커는 명령과 편집을 묻지 않고 실행합니다. 병합, main 푸시, 강제 푸시는 거부되고, Codex 워커는 자신의 승인 설정을 따릅니다.", "검증, 리뷰, 사전 점검을 통과한 PR은 허브가 스스로 병합합니다.", "제품 결정은 허브가 자신의 추천안으로 정하고 기록합니다.", "데이터 삭제, 비용 지출, 시크릿과 권한 변경 앞에서는 계속 멈춥니다."]
+  lvHigh: ["Claude 워커는 명령과 편집을 묻지 않고 실행합니다. 병합, main 푸시, 강제 푸시는 거부되고, Codex 워커는 자신의 승인 설정을 따릅니다.", "검증, 리뷰, 사전 점검을 통과한 PR은 에이전트가 스스로 병합합니다.", "기능 결정은 에이전트가 자신의 추천안으로 정하고 기록합니다.", "데이터 삭제, 비용 지출, 시크릿과 권한 변경 앞에서는 계속 멈춥니다."]
 });
 Object.assign(L10N.en, {
-  lvHead: "AUTONOMY LEVEL", lvNow: "now", lvAsked: "asked", lvMe: "Asks you", lvHub: "Hub goes on",
-  lvRows: ["Commit approval", "Work plan", "Walkthrough", "Product decisions", "Merge", "Deploy steps", "Steps nobody can undo"],
+  lvHead: "AUTONOMY LEVEL", lvNow: "now", lvAsked: "asked", lvMe: "You", lvHub: "Agent",
+  lvRows: ["Commits", "PR plan", "Opening a PR", "Feature decisions", "Merging a PR", "Deploy steps", "Steps nobody can undo"],
   lvPermL: "Worker permission prompts", lvPerm: ["rm only", "rm only", "some allowed", "all allowed"],
   lvPick: "Press a level's name to choose it.", lvGoNone: "Ask for the change", lvGo: n => `Ask for ${n}`,
-  lvToHub: n => `<b>${n}</b> hub goes on`, lvToMe: n => `<b>${n}</b> asks you`, lvPermTo: p => `worker prompts <b>${p}</b>`,
+  lvToHub: n => `Goes to the agent: <b>${n}</b>`, lvToMe: n => `Comes back to you: <b>${n}</b>`, lvPermTo: p => `worker prompts <b>${p}</b>`,
   lvSent: n => `Asked the hub for <b>${n}</b>. This changes once the hub has taken it, and running workers follow as the hub rewrites their rules and permissions.`,
   lvUndo: "Take it back", lvRead: "The hub has read this request already. Say so in the hub chat.",
   lvChat: "While the live sync runs, the level changes here. For now, say so in the hub chat.", lvChanged: "The level changed meanwhile. Look again and choose.",
   lvHighQ: "Raise the level to high?", lvCancel: "Cancel", lvHighGo: "Change to high", lvHighMore: "The hub tells you all of it in the chat as it confirms the change.",
-  lvHigh: ["Claude workers run commands and edits without asking; a merge, a push to main and a plain force push are refused, and a Codex worker follows its own approval settings.", "The hub merges each PR whose verification, review, and preflight pass.", "The hub answers product decisions by its own recommendation and records them.", "It still stops before deleting data, spending money, and changing secrets or permissions."]
+  lvHigh: ["Claude workers run commands and edits without asking; a merge, a push to main and a plain force push are refused, and a Codex worker follows its own approval settings.", "The agent merges each PR whose verification, review, and preflight pass.", "The agent makes feature decisions by its own recommendation and records them.", "It still stops before deleting data, spending money, and changing secrets or permissions."]
 });
 let T = L10N.ko;
 const REVIEW = 3, WALK = 4, PR = 5; // T.phases indexes that link somewhere
@@ -1917,8 +1917,8 @@ async function tick() {
 
 // The level in the header, and what is behind it. The page only asks: the click is an answer of the kind "level" to the sync
 // (POST /answer), and the hub changes the level as for the same words in the chat (SKILL.md, "Choosing and changing"). Until
-// the hub took it the button names both levels. LV_FROM: for each row of T.lvRows, the first level at which the hub goes on
-// without asking; 4: at none.
+// the hub took it the button names both levels. LV_FROM: for each row of T.lvRows, the first level at which the agent
+// does it without asking; 4: at none.
 // render() draws the line of facts with the level as plain text, and drawLevel() puts the button in its place. What the button
 // and its table do never draws the page again: a draw inside a press would replace the to-do button that press was on.
 const LV = ["very-low", "low", "medium", "high"], LV_FROM = [1, 2, 2, 3, 3, 3, 4];
@@ -1954,7 +1954,7 @@ function levelHtml() {
   const heads = LV.map((l, n) => { const inner = `${name(l)}<i>${tag(l)}</i>`, place = `class="lv-h${c(l)}" style="grid-row:1;grid-column:${n + 2}"`; return pick && l !== shown ? `<button type="button" ${place} data-lv-sel="${l}" aria-pressed="${l === t}">${inner}</button>` : `<span ${place}>${inner}</span>`; }).join("");
   const rows = T.lvRows.map((k, r) => { const from = LV_FROM[r], row = `grid-row:${r + 2};`; return `<span class="lv-k" style="${row}grid-column:1">${k}</span><span class="lv-bar me${from === 4 ? " full" : ""}" style="${row}grid-column:2 / span ${from}" role="img" aria-label="${T.lvMe}: ${span(0, from)}">${LV_ME}</span>${from < 4 ? `<span class="lv-bar hub" style="${row}grid-column:${2 + from} / span ${4 - from}" role="img" aria-label="${T.lvHub}: ${span(from, 4)}">${LV_HUB}</span>` : ""}`; }).join("");
   const perm = `<span class="lv-k lv-pm" style="grid-row:${R};grid-column:1">${T.lvPermL}</span>${T.lvPerm.map((p, n) => `<span class="lv-pm" style="grid-row:${R};grid-column:${n + 2}">${p}</span>`).join("")}`;
-  // What the chosen level changes against the one that holds: the rows that pass to the hub, or back to the developer.
+  // What the chosen level changes against the one that holds: the rows that pass to the agent, or back to the developer.
   const toHub = T.lvRows.filter((_, r) => LV_FROM[r] > at && LV_FROM[r] <= ti), toMe = T.lvRows.filter((_, r) => LV_FROM[r] <= at && LV_FROM[r] > ti);
   const sum = t ? [toHub.length ? T.lvToHub(toHub.join(", ")) : "", toMe.length ? T.lvToMe(toMe.join(", ")) : "", T.lvPerm[ti] !== T.lvPerm[at] ? T.lvPermTo(T.lvPerm[ti]) : ""].filter(Boolean).join(" · ") : "";
   // A request that is out can be taken back here until the hub read it.
