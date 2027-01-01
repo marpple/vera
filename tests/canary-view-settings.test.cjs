@@ -168,6 +168,15 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(p.stored[KEY], "{}", "the reset is of both");
   });
 
+  test(`${name}: opened in a window so low that the chosen view is out of sight, the panel has the focus itself`, async () => {
+    for (const [top, on] of [[240, "m"], [330, "panel"]]) {
+      const p = await open(file), find = p.pop.querySelector; // a button 56px high, in a panel that shows 327px
+      Object.assign(p.pop, { clientHeight: 327, querySelector: sel => { const e = find(sel); return e && e.attrs ? Object.assign(e, { offsetTop: top, offsetHeight: 56 }) : e; } });
+      p.press();
+      assert.equal(p.focus() === p.pop ? "panel" : p.focus().dataset.v, on, `${top}px down`);
+    }
+  });
+
   test(`${name}: an open page takes over what another tab chose, at its event or once it is shown or gets the focus, and writes nothing in answer`, async () => {
     for (const how of ["storage", "focus", "pageshow", "visibilitychange"]) {
       const p = await open(file, { stored: { [KEY]: '{"view":"r"}' } }), writes = [];
@@ -319,7 +328,7 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(of("m").length, 0, "no rule is Regular's own");
     // At any width: the button and its panel, the words beside the checkpoints that Regular does not draw, how much moves, and the narrowest page.
     assert.deepEqual(shared.filter(r => !/^(\.vw-|\.k-wait \.vw-step|#vw(?![\w-])|html\[data-motion="(mid|off)"\])/.test(r.selector)).map(r => `${r.at.join(" ")}${r.selector} { ${r.body} }`), ["html { min-width: 360px; }"]);
-    assert.match(shared.find(r => r.selector === ".vw-b").body, /height: 32px; margin-block: -6px;/, "and the button adds no height to its line");
+    assert.match(shared.find(r => r.selector === ".vw-b").body, /height: 2rem; margin-block: -6px;/, "and the button adds no height to its line");
     // What is hidden: nothing an answer is given with, nor anything around it.
     for (const s of ["ol.todo.todo > li .opts > button.opt", 'html[data-view="l"] button.send', "ol.todo .opts:has(button)", "#app > .sec:not(.a > .b)"]) assert.ok(hidesAnswer({ selector: s, body: "display: none;" }), s);
     const hidden = rules.filter(r => viewsOf(r) && HIDES.test(r.body));
@@ -331,12 +340,12 @@ for (const { name, root } of copies(NAME)) {
     const rules = cssRules(css);
     for (const view of ["s", "r", "l"]) {
       const wraps = rules.filter(r => viewsOf(r)?.includes(view) && r.selector.endsWith("button.opt:has(.tag)") && /flex-wrap: wrap;/.test(r.body));
-      assert.deepEqual(wraps.map(r => r.at), [[view === "s" ? "@media (max-width: 600px)" : "@media (max-width: 460px)"]], view);
+      assert.deepEqual(wraps.map(r => r.at), [[view === "s" ? "@media (max-width: 37.5em)" : "@media (max-width: 28.75em)"]], view);
       assert.ok(rules.some(r => viewsOf(r)?.includes(view) && r.selector.endsWith(".stage .what") && !r.at.length && /justify-self: stretch;.*grid-template-columns: minmax\(0, 1fr\);/.test(r.body)), "a width of its own would outlast a change of the window's");
     }
   });
 
-  test(`${name}: each view stands under its own name, "m" is the page as it is, and no word is smaller than 12px in "s" and 13px elsewhere`, () => {
+  test(`${name}: each view stands under its own name, "m" is the page as it is, and no word is smaller than 12px in "s" and 13px elsewhere at the usual text size`, () => {
     assert.match(sheet, /\nhtml \{ min-width: 360px; \}\n/);
     const css = sheet.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\.vw-[\s\S]*?(?=\n\nhtml\[data-motion)/, ""), views = new Set([...css.matchAll(/data-view="(\w)"/g)].map(m => m[1]));
     assert.deepEqual([...views].sort(), ["l", "m", "r", "s"]);
@@ -347,8 +356,8 @@ for (const { name, root } of copies(NAME)) {
     for (const line of css.split("\n")) {
       const named = [...line.matchAll(/data-view="(\w)"/g)].map(m => m[1]);
       if (/^\S/.test(line) || named.length) at = named.length && named.every(v => v === "s") ? "s" : "rest";
-      if (/--f13:/.test(line)) { for (const [, v, vars] of line.matchAll(/html\[data-view="(\w)"\] \{ ([^}]*)\}/g)) sizes[v === "s" ? "s" : "rest"].push(...[...vars.matchAll(/--f\d+: ([\d.]+)px/g)].map(m => +m[1])); continue; }
-      sizes[at].push(...[...line.matchAll(/font-size: ([\d.]+)px/g)].map(m => +m[1]), ...[...line.matchAll(/font: [^;}]*?([\d.]+)px/g)].map(m => +m[1]));
+      if (/--f13:/.test(line)) { for (const [, v, vars] of line.matchAll(/html\[data-view="(\w)"\] \{ ([^}]*)\}/g)) sizes[v === "s" ? "s" : "rest"].push(...[...vars.matchAll(/--f\d+: ([\d.]+)rem/g)].map(m => 16 * m[1])); continue; }
+      sizes[at].push(...[...line.matchAll(/font-size: ([\d.]+)rem/g)].map(m => 16 * m[1]), ...[...line.matchAll(/font: [^;}]*?([\d.]+)rem/g)].map(m => 16 * m[1]));
     }
     assert.ok(sizes.s.length > 10 && sizes.rest.length > 10, "both were read");
     assert.equal(Math.min(...sizes.s), 12);
@@ -380,7 +389,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: a wide window at a glance is two columns, whose rows the script counts from the height of each section`, async () => {
-    const p = await open(file), wide = sheet.match(/@media \(min-width: 1320px\) \{([\s\S]*?)\n\}/)[1];
+    const p = await open(file), wide = sheet.match(/@media \(width >= 82\.5em\) \{([\s\S]*?)\n\}/)[1];
     assert.match(wide, /grid-template-columns: minmax\(0, 1\.3fr\) minmax\(0, 1fr\); grid-template-rows: repeat\(var\(--over, 1\), auto\); grid-auto-rows: 1px;/);
     assert.match(wide, /#app > \.sec \{ grid-column: 2; grid-row: var\(--from, auto\) \/ span var\(--high, 1\);/);
     assert.match(wide, /#app > \.sec\[data-col="0"\] \{ grid-column: 1; \}/);

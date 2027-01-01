@@ -25,7 +25,7 @@
 .rail-h::before { content: ""; position: absolute; top: 2.5rem; bottom: 1.25rem; left: calc(var(--rail) / 2 - 1px); width: 1px; background: var(--bg); opacity: .3; }
 .rail-h::after, .rail-h h2::after { content: ""; box-sizing: border-box; position: absolute; left: calc(var(--rail) / 2 - 6px); bottom: .875rem; width: 11px; height: 11px; border: 2px solid var(--bg); border-radius: 50%; background: var(--bg); }
 .rail-h h2::after { bottom: 0; }
-.rail-h h2 { position: sticky; z-index: 1; top: 3.75rem; margin: 0; padding: 17px 1px 23px; background: var(--rail-bg); font: 700 .8125rem/1.3 var(--sans); letter-spacing: -.02em; text-align: center; }
+.rail-h h2 { position: sticky; z-index: 1; top: calc(3.625rem + 2px); margin: 0; padding: 17px 1px 23px; background: var(--rail-bg); font: 700 .8125rem/1.3 var(--sans); letter-spacing: -.02em; text-align: center; }
 .rail-h svg { display: block; width: 1.375rem; height: 1.375rem; margin: 0 auto 7px; } .rail-h h2 b { display: block; margin-top: 8px; font: bold 1.625rem/.8 var(--display); letter-spacing: 0; }
 @media (max-width: 28.75em) { /* a narrow stub: the name runs down it */
   .sec { --rail: 2.625rem; } .rail-h h2 { display: flex; align-items: center; gap: 9px; width: 100%; writing-mode: vertical-rl; padding: 15px 0 24px; font-size: 1.0625rem; line-height: 1; white-space: nowrap; }
@@ -47,7 +47,7 @@ h3 { font-size: .875rem; font-weight: 600; color: var(--text-2); margin: 14px 0 
 .wn-h span { font-weight: 400; color: var(--text-3); }
 .wn-row { position: relative; display: grid; grid-template-columns: clamp(3.25rem, 8vw, 4.25rem) minmax(0, 1fr); background: var(--card); } .wn-row + .wn-row { margin-top: var(--gap); }
 .wn-id { position: relative; display: grid; align-items: center; min-width: 0; min-height: 3.625rem; padding: 5px 2px 0; background: var(--idle-bg); color: var(--text-2); text-align: center; text-decoration: none; } .wn-id b { justify-self: center; white-space: nowrap; font: bold clamp(1.5rem, 3.4vw, 1.875rem)/1 var(--display); letter-spacing: .01em; }
-.wn-id[data-fail] { padding-bottom: 48px; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
+.wn-id[data-fail] { padding-bottom: 3rem; } .wn-row.on .wn-id { background: var(--clay); color: var(--on-solid); } .wn-row.t-bad .wn-id { background: var(--bad); color: var(--on-solid); }
 .wn-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 21px; padding: 12px 18px; } .wn-text { flex: 1 1 24ch; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; font-size: .9375rem; } .wn-text .wn-dot { margin-top: .1rem; } .wn-say { grid-column: 2; }
 /* the item's title on one line, and under it what happens now */
 .wn-what { min-width: 0; overflow-wrap: anywhere; } .wn-what + .wn-say { font-size: .875rem; color: var(--text-2); }
@@ -163,8 +163,8 @@ a { color: var(--clay-strong); font-weight: 600; text-decoration-thickness: 1.5p
 /* the header is one ticket: the run's figures on the stub, what this is and what to do beside them. Once it scrolled away, a bar of one line keeps the figures that matter in view */
 body { padding-top: 20px; } /* room over the header, as wide as the side margin of a wide page: it stands clear of the window's edge, its upper notch whole */
 .ticket { --stub: 9.375rem; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); }
-.ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: .875rem; height: .875rem; border-radius: 50%; background: var(--bg); }
-.ticket::before { top: -7px; } .ticket::after { bottom: -7px; }
+.ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - .4375rem); width: .875rem; height: .875rem; border-radius: 50%; background: var(--bg); }
+.ticket::before { top: -.4375rem; } .ticket::after { bottom: -.4375rem; }
 .figs { background: var(--clay); color: var(--on-solid); display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 14px 16px 12px; border-right: 1px dashed var(--perf); }
 .pct { font: bold 5.75rem/.8 var(--display); letter-spacing: -.045em; text-align: center; white-space: nowrap; }
 .figs .pct { margin: auto 0; padding-top: 13px; } /* in the middle of what the figures leave; the face sits high in its line, so its box is cut to the digits */
@@ -338,16 +338,16 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 .identity b { display: block; color: var(--clay); font-size: .875rem; font-weight: 800; letter-spacing: 0; line-height: 1.4; margin-bottom: 2px; }
 .next { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: .9375rem; font-weight: 800; text-decoration: none; color: var(--bad); }
 .next b, .mini .todo { flex: none; background: var(--bad); color: var(--on-solid); font-size: .8125rem; font-weight: 800; padding: 1px 9px; border-radius: var(--r-ctl); text-decoration: none; }
-/* With no to-do that place would stand empty: it then says what the run is at and what comes after, on a line as high as .next, so a to-do that comes or goes does not move the header. */
-.hnow { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 13px; min-height: calc(.9375rem * 1.55 + .875rem); display: flex; align-items: center; gap: 9px; font-size: .875rem; line-height: 1.4375rem; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+/* With no to-do that place would stand empty: it then says what the run is at and what comes after, on a line as high as .next, so a to-do that comes or goes does not move the header. The reason at its end is cut first; what does not fit without it takes a second line. */
+.hnow { margin-top: auto; border-top: 1px dashed var(--perf); padding-top: 13px; min-height: calc(.9375rem * 1.55 + 14px); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; font-size: .875rem; line-height: 1.4375rem; color: var(--text-2); white-space: nowrap; overflow: hidden; }
 .hnow .k { flex: none; font-size: .8125rem; font-weight: 800; color: var(--text-3); } .hnow .k.on { color: var(--clay); }
 .hnow .id { flex: none; padding-top: 3px; font: bold 1.25rem/1.25rem var(--display); letter-spacing: .02em; color: var(--text); } .hnow .id a { color: inherit; text-decoration: none; } .hnow .id a:hover, .hnow .id a:focus-visible { color: var(--clay); }
-.hnow .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .hnow .w.on { flex: none; color: var(--text); font-weight: 600; } .hnow .w.on small { margin-left: 5px; font-size: .8125rem; font-weight: 600; line-height: 1; color: var(--text-3); }
+.hnow .w { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; } .hnow .w.on { flex: none; color: var(--text); font-weight: 600; } .hnow .w.on small { margin-left: 5px; font-size: .8125rem; font-weight: 600; line-height: 1; color: var(--text-3); }
 .hnow .arr { flex: none; width: 1rem; height: 10px; fill: none; stroke: var(--perf); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .hnow .dot { flex: none; position: relative; width: 8px; height: 8px; margin: 0 2px; border-radius: 50%; background: var(--good); } .hnow .dot.rest { background: none; box-shadow: inset 0 0 0 2px var(--text-3); }
 .hnow .end { flex: none; margin-left: auto; padding-left: 7px; display: inline-flex; align-items: center; gap: 7px; font-size: .8125rem; color: var(--text-3); } .hnow .end b { color: var(--text-2); font-weight: 600; }
 .hnow .load { display: inline-flex; gap: 2px; } .hnow .load i { width: 6px; height: 10px; box-shadow: inset 0 0 0 1px var(--perf); } .hnow .load i.on { background: var(--clay); box-shadow: none; }
-@media (max-width: 37.5em) { .hnow .load { display: none; } } @media (max-width: 28.75em) { .hnow .end, .hnow .w:not(.on) { display: none; } }
+@media (max-width: 37.5em) { .hnow .load { display: none; } .mini > .line > .sync { max-width: none; white-space: normal; line-height: 1.2; } } @media (max-width: 28.75em) { .hnow .end, .hnow .w:not(.on) { display: none; } }
 /* the signal moves once for each new reading of the sync, stands still between them, and is struck through when they stop */
 .radar { flex: none; width: 1.375rem; height: 1.1875rem; fill: none; stroke: var(--good); stroke-width: 2.2; stroke-linecap: round; }
 .radar circle { fill: var(--good); stroke: none; } .radar .w1, .radar .w2 { opacity: .3; } .radar .cut { display: none; }
@@ -387,7 +387,7 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 @media (max-width: 32.5em) { .facts .own, .facts:has(.lv-to) .day { display: none; } } @media (max-width: 28.75em) { :lang(en) .facts .day { display: none; } } @media (max-width: 25em) { .facts .day { display: none; } }
 .mini .sync { flex: 0 1 auto; max-width: 45%; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; } .mini .sync > span { overflow: hidden; text-overflow: ellipsis; } .mini .todo { padding: 7px 13px; font-size: .875rem; } .mini .docs { padding: 8px 12px; } .mini .docs-list { max-height: 60vh; overflow: auto; border-width: 1px 0 0; }
 @media (max-width: 28.75em) { .ticket { --stub: 8rem; } .pct { font-size: 4.875rem; } .figs { padding: 14px 13px 10px; } .about { padding: 13px 14px 14px; } .identity { font-size: 1.375rem; } .top .docs { padding: 6px 8px; } }
-html { scroll-padding-top: 4.5rem; } /* a jump inside the page lands below that bar */
+html { scroll-padding-top: calc(3.625rem + 14px); } /* a jump inside the page lands below that bar */
 @media (max-width: 37.5em) { .mini > .line { padding-right: 14px; gap: 9px; } .mini .pct { padding-left: 14px; } .mini .sync > span, .mini .since, .mini .repo svg { display: none; } .mini .docs { font-size: 0; gap: 0; padding: 7px 9px; } }
 /* opens and closes in place: the row grows from nothing to the height of what it holds */
 .unfold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t2) var(--ease), visibility 0s var(--t2); }
@@ -507,7 +507,7 @@ ol.todo .q a.to { color: inherit; font-weight: inherit; text-decoration: none; }
 ol.todo.todo > li:nth-child(n) form.say textarea { border: 1px solid var(--line); background: #ffffff0a; } ol.todo.todo > li:nth-child(n) form.say textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 1px var(--clay); }
 ol.todo.todo > li:nth-child(n) form.say button.opt, ol.todo.todo > li:nth-child(n) form.say button.opt:hover { background: var(--clay); border-color: var(--clay); color: var(--on-solid); }
 .node .bd { min-width: 0; padding: 12px var(--pad); }
-.node .t { padding-right: 6.4em; font-size: 1.0625rem; font-weight: 800; line-height: 1.4; } @media (max-width: 37.5em) { .node .t { padding-top: 16px; padding-right: 0; } } /* narrow: under the badge, over the whole width */
+.node .t { padding-right: 6.4em; font-size: 1.0625rem; font-weight: 800; line-height: 1.4; } @media (max-width: 37.5em) { .node .t { padding-top: calc(1.9375rem - 15px); padding-right: 0; } } /* narrow: under the badge, over the whole width */
 .node .foot { margin: 0 var(--pad) 12px; align-self: start; }
 /* the checkpoints, on a line in the state's colour up to the one reached (--at, from 0). While the card moves, the line goes on to the next one and tints it. */
 .rail { position: relative; display: flex; align-items: center; margin: 14px 0; max-width: 13.75rem; background: linear-gradient(90deg, var(--s) calc(var(--at) / 7 * 100%), var(--line) 0) center / 100% 2px no-repeat; }
@@ -536,7 +536,7 @@ ol.todo.todo > li:nth-child(n) form.say button.opt, ol.todo.todo > li:nth-child(
 :root { --col: 3.5rem; --id: calc(var(--col) * .46); } @media (width > 37.5em) { :root { --col: 4rem; } } @media (width > 56.25em) { :root { --col: 4.5rem; } }
 /* One band for the title of a group, and where it stays while its group scrolls by: a seam below the bar at the top of the window, which is 58px high and
    with the code strip 64px. The band's shadow hides what passes in that seam, and is no higher: it would lie over the end of the piece before it. */
-:root { --gh-bg: var(--idle-bg); --gh-ink: var(--band); --gh-edge: inset 0 0 0 1px #4a4d45; --bar: 4.125rem; } :root:not(:has(.mprog)) { --bar: 3.75rem; }
+:root { --gh-bg: var(--idle-bg); --gh-ink: var(--band); --gh-edge: inset 0 0 0 1px #4a4d45; --bar: calc(3.625rem + 8px); } :root:not(:has(.mprog)) { --bar: calc(3.625rem + 2px); }
 .sec-b > :first-child, .sec-b > :first-child > :first-child:not(li) { margin-top: 0; }
 .sec-b > :last-child { margin-bottom: 0; }
 :not(.sec) + .sec { margin-top: var(--cut); }
@@ -582,7 +582,7 @@ ol.todo button.terminal { color: inherit; font: inherit; padding: 0; background:
 ol.todo button.terminal::after { position: absolute; inset: 0; content: ""; }
 ol.todo button.terminal span { display: block; margin-top: 6px; font-weight: 800; }
 ol.todo button.terminal:is(:hover,:focus-visible)::after { background: #80808026; box-shadow: inset 0 0 0 2px currentColor; }
-ol.todo .prompt-info { display: grid; gap: 9px; font: 400 .875rem/1.5 var(--sans); color: var(--mute); }
+ol.todo .prompt-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; font: 400 .875rem/1.5 var(--sans); color: var(--mute); }
 ol.todo .prompt-info summary { cursor: pointer; font-weight: 700; color: var(--ink); }
 ol.todo .prompt-info pre { white-space: pre-wrap; padding: 10px; margin: 7px 0 0; background: var(--field); border-radius: var(--r-ctl); color: var(--ink); }
 ol.todo :is(.prompt-info, .q, .how) :is(pre, code) { overflow-wrap: anywhere; font-size: .92em; }
@@ -624,7 +624,7 @@ ol.todo li:has(.sent:not(.fail)) { --mark: var(--on-solid); --mark-bg: var(--cla
 ol.todo li:has(.sent[data-as=late]) { --mark: var(--on-amber); --mark-bg: var(--amber); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/svg%3E"); }
 ol.todo li:has(.sent[data-as=ask]) { --mark: var(--on-solid); --mark-bg: var(--check); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 9a3.5 3.5 0 1 1 5.3 3c-1.1.7-1.8 1.4-1.8 2.8M12 19.5h.01'/%3E%3C/svg%3E"); }
 ol.todo li:has(.sent:not(.fail)) .stub { position: relative; background: var(--mark-bg); color: var(--mark); }
-ol.todo li:has(.sent:not(.fail)) .stub::before { content: ""; position: absolute; left: -7px; top: calc(50% - 7px); width: .875rem; height: .875rem; border-radius: 50%; background: var(--bg); }
+ol.todo li:has(.sent:not(.fail)) .stub::before { content: ""; position: absolute; left: -.4375rem; top: calc(50% - .4375rem); width: .875rem; height: .875rem; border-radius: 50%; background: var(--bg); }
 ol.todo li:has(.sent:not(.fail)) .stub::after { content: ""; display: block; width: 1.625rem; height: 1.625rem; margin: 9px auto 0; background: currentColor; -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; }
 ol.todo li:has(.sent:not(.fail)) .q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .875rem; font-weight: 400; line-height: 1.5; letter-spacing: 0; color: var(--mute); }
 ol.todo .sent:not(.fail) { border: 0; border-radius: 0; background: none; padding: 0; font-size: 1rem; font-weight: 800; line-height: 1.4; letter-spacing: -.01em; color: var(--ink); }
@@ -724,7 +724,7 @@ ul.decs li.dec:has(.did:empty) { grid-template-columns: minmax(0, 1fr); } ul.dec
 ul.decs .did { display: grid; place-items: center; padding: 14px 5px 9px; border-right: 1px dashed var(--perf); font: bold calc(var(--col) * .3)/1 var(--display); color: var(--text); text-align: center; overflow-wrap: anywhere; }
 ul.decs .db { padding: 12px var(--pad); } ul.decs .db .pill { margin-bottom: 5px; }
 ul.decs .dq { font-size: .875rem; line-height: 1.5; color: var(--text-2); }
-ul.decs .da { position: relative; margin-top: 5px; padding-left: 23px; font-size: .9375rem; line-height: 1.5; font-weight: 600; color: var(--text); }
+ul.decs .da { position: relative; margin-top: 5px; padding-left: calc(.9375rem + 8px); font-size: .9375rem; line-height: 1.5; font-weight: 600; color: var(--text); }
 ul.decs .ds { margin-top: 12px; font-size: .875rem; color: var(--text-2); }
 ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--clay); }
 /* A state tints its surface and is written in its colour: a filled block of colour would stand above the titles beside it. */
@@ -775,7 +775,7 @@ button.send:disabled { cursor: not-allowed; color: var(--text-3); background: re
 button.send:enabled:hover { background: #ffef8a; } button.send:enabled:active { background: #e0c200; box-shadow: inset 0 6px 14px #0007; } button.send::after { content: ""; position: absolute; inset: 6px; --c: linear-gradient(currentColor 0 0) no-repeat; background: var(--c) left bottom / 9px 2px, var(--c) left bottom / 2px 9px, var(--c) right top / 9px 2px, var(--c) right top / 2px 9px; opacity: 0; transform: scale(.8); pointer-events: none; } button.send:enabled:hover::after { opacity: 1; transform: none; }
 @media (width > 56.25em) { button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; } button.send svg { width: 1.375rem; height: 1.375rem; } button.send:enabled kbd { display: block; font: 700 .8125rem/1 var(--sans); opacity: .7; } }
 @media (max-width: 28.75em) {
-  ol.todo.todo > li:has(button.send) .request-body { padding-right: var(--pad); padding-bottom: 56px; } button.send { top: auto; left: var(--col); width: auto; height: 2.75rem; }
+  ol.todo.todo > li:has(button.send) .request-body { padding-right: var(--pad); padding-bottom: calc(2.75rem + 12px); } button.send { top: auto; left: var(--col); width: auto; height: 2.75rem; }
   button.send .face { flex-direction: row; } button.send .face > span, :lang(ko) button.send .face > span { writing-mode: horizontal-tb; letter-spacing: 0; }
 }
 /* the chosen row takes a tint and an edge of the colour its letter has, and the letter is filled, as under the pointer: green approves, red says not yet, and yellow is every other choice */
@@ -878,7 +878,7 @@ button.lv-h { cursor: pointer; text-decoration: underline dotted var(--perf); te
 .lv-btn:hover { border-color: var(--text-3); } .lv-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; } .lv-btn.lv-go { background: var(--clay); border-color: var(--clay); color: var(--on-solid); } .lv-btn.warn { background: var(--bad); border-color: var(--bad); color: var(--on-solid); }
 .lv-btn[disabled] { opacity: .4; cursor: default; }
 .lv-confirm { display: grid; gap: 12px; padding: 14px 15px 15px; } .lv-confirm strong { font-size: .875rem; font-weight: 800; color: var(--bad); }
-.lv-confirm ul { display: grid; gap: 5px; margin: 0; padding-left: 20px; font-size: .8125rem; color: var(--text-2); } .lv-more { font-size: .8125rem; color: var(--text-3); } .lv-two { display: flex; gap: 9px; }
+.lv-confirm ul { display: grid; gap: 5px; margin: 0; padding-left: 1.25rem; font-size: .8125rem; color: var(--text-2); } .lv-more { font-size: .8125rem; color: var(--text-3); } .lv-two { display: flex; gap: 9px; }
 @media (max-width: 28.75em) { .lv-t { grid-template-columns: minmax(0, 5.75rem) repeat(4, minmax(0, 1fr)); font-size: .8125rem; } .lv-k { padding-left: 10px; } .lv-h { font-size: .8125rem; } .lv-act { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .lv-dot, .lv-note > i { animation: none; } }
 /* last, so that it holds against every rule above */
@@ -954,6 +954,37 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
 .hb-slots .load { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 3.0625rem; margin: 0; } .hb-slots .load i { width: 10px; height: 9px; box-shadow: inset 0 0 0 1.5px currentColor; } .hb-slots .load i.on { background: currentColor; }
 </style>
 <style>
+/* Where a line holds some twenty letters: a phone's window with the browser's text size at 150% or more. No window from 360px on is that narrow at the usual size. What stands beside a text
+   on a stub stands over it here, and the text has the whole width. :root:root weighs more than a view's rules, so one sheet holds for all of them. */
+@media (max-width: 22em) {
+  :root:root { --col: 3rem; .sec { --rail: 1.75rem; } .rail-h h2 { font-size: .9375rem; } .rail-h h2 b { font-size: 1.25rem; } }
+  :root:root :is(.ticket, .wn-row, .tk, ol.todo.todo > li, .node, .rn, ul.decs li.dec, ul.items li.logrow) { grid-template-columns: minmax(0, 1fr); }
+  :root:root :is(.figs, .wn-id, .tk-stub, .stub, .node .hd, ul.decs .did, li.logrow time) { grid-area: auto; width: auto; border-right: 0; border-bottom: 1px dashed var(--perf); }
+  :root:root .ticket::before, :root:root .ticket::after { display: none; }
+  :root:root :is(.tk-stub, ol.todo .stub, .node .hd) { display: flex; flex-flow: row wrap; align-items: center; justify-content: flex-start; gap: 4px 12px; padding: 9px 14px 7px; text-align: left; }
+  :root:root :is(.node .hd, ol.todo .stub) .links { display: flex; flex-wrap: wrap; margin: 0; padding: 0; border: 0; } :root:root :is(.node .hd, ol.todo .stub) .links > * { padding-inline: 7px; }
+  :root:root .node { grid-template-rows: none; } :root:root .node > .st { position: static; } :root:root .node .t { padding: 0; }
+  :root:root ol.todo.todo button.send { left: 0; }
+  :root:root .ticket .figs { min-height: 0; } :root:root .ticket .about .identity { font-size: 1.375rem; } :root:root .sum .tk-body { padding-inline: 12px; } :root:root .sum p { padding-left: 8px; } :root:root ol.todo.todo > li .opts:has(button) > button.opt { padding-inline: 8px; }
+  :root:root .bk button { flex: 0 1 auto; } :root:root .wn-h { flex-wrap: wrap; } :root:root .tree { --in: calc(.5rem + 10px); }
+  :root:root:root .track { grid-template: none / minmax(0, 1fr); row-gap: 0; } :root:root:root .stage { grid-area: auto; grid-template: none / 1.25rem minmax(0, 1fr); place-items: center start; gap: 0 8px; padding: 7px 0; text-align: left; }
+  :root:root:root .stage .stn { grid-area: auto; margin: 0; } :root:root:root .stage .n { grid-area: auto; } :root:root:root .stage .what { grid-area: auto / 2; display: flex; } :root:root:root .stage .n { text-align: left; } :root:root:root .stage .lbl .si { display: none; } :root:root:root .beam, :root:root:root .track::before { display: none; }
+  :root:root .hb .plan :is(div, dd, dd span) { display: block; } :root:root :is(.nw-h, .nw-f) { flex-wrap: wrap; } :root:root .nw-s { flex: 1 1 100%; } :root:root .nw-f button { white-space: nowrap; } :root:root .bk-l li > div { flex-wrap: wrap; } :root:root .sum small { display: flex; align-items: baseline; width: auto; padding: 0; border: 0; }
+  :root:root ol.todo.todo > li { grid-template-rows: none; } :root:root ol.todo.todo > li > :is(.stub, .request-body, .qa-w) { grid-area: auto; }
+  :root:root .rows { display: block; } :root:root .sr { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; } :root:root .sr-t { flex: 1 1 60%; } :root:root .sr-t span { flex: 1 1 100%; } :root:root .sr-l { flex: 1 1 100%; }
+  :root:root .rn-n { grid-template-columns: minmax(0, 1fr); } :root:root .rn-n li > * { grid-column: 1; white-space: normal; } :root:root .wn-row .wn-main { flex-flow: row wrap; padding-inline: 8px; } :root:root .wn-row .wn-text { flex: 1 1 100%; gap: 0 8px; } :root:root .wn-text > * { white-space: normal; } :root:root .wn-row .wn-age.wn-age { flex: 0 1 auto; white-space: normal; } :root:root .up-steps { display: grid; }
+  :root:root .mini > .line { gap: 7px; padding-right: 7px; } :root:root .mini .pct { display: grid; align-items: center; padding: 6px 7px 0; font-size: 1.875rem; } :root:root .mini .todo { padding-inline: 7px; font-size: .8125rem; } :root:root .mini .sync:has(b) .radar, :root:root .mini > .line:has(> .sync b) .name { display: none; } :root:root .mini .sync:has(b) { margin-right: auto; }
+  /* the level's table: the name of a row stands over it, and the four levels share the width */
+  :root:root .lv-t { grid-template-columns: 0 repeat(4, minmax(0, 1fr)); } :root:root .lv-k { grid-column: 1 / -1 !important; align-self: start; } :root:root .lv-bar { margin-top: 2rem; } :root:root .lv-pm:not(.lv-k) { padding-top: 2rem; } :root:root .lv-h { padding-inline: 2px; font-size: .6875rem; letter-spacing: -.05em; } :root:root .lv-pm.lv-pm { font-size: .6875rem; } :root:root .lv-k.lv-pm { padding-inline: 5px 0; }
+  /* the checkpoints: the id over its row, and the eight columns share the whole width */
+  :root:root .tablewrap :is(table, thead, tbody) { display: block; } :root:root .tablewrap tr { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); } :root:root .tablewrap tr > :first-child { grid-column: 1 / -1; width: auto; padding: 7px 12px 0; text-align: left; }
+  :root:root .tablewrap :is(th, td) { display: grid; place-items: center; height: auto; min-height: 2rem; padding-inline: 0; } :root:root .tablewrap td > a { width: 100%; margin: 0; } :root:root .tablewrap thead th { place-items: end center; }
+}
+/* Larger letters than usual (data-large, from fitIds): a line that is shortened at the usual size takes the lines it needs. */
+:root:root[data-large] :is(.sync, .sync > *, .next span, .hnow .w, .facts span, .facts b, .nw-p, .nw-f span, .sr-t span, .sr-l > span, .bk-l label span, .bk-l li > div span, .wn-text > *) { white-space: normal; overflow-wrap: break-word; }
+:root:root[data-large] :is(.about .pulse, .about .sync, .facts .lives) { flex-wrap: wrap; } :root:root[data-large] .hnow .w { flex: 0 1 auto; } :root:root[data-large] :is(.hb-say, .sr-t span) { -webkit-line-clamp: none; }
+</style>
+<style>
 /* Tight tickets on the to-do list, in a sheet of its own: the same ticket with less air, so that many of them fit a window. The sizes
    follow the width the list itself has (cqi), not the window's: a list beside something else is narrow too. An answer keeps a row
    of its own at every width. */
@@ -985,7 +1016,7 @@ ol.todo .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 4px; } ol.todo 
 }
 /* Narrow: the page lays Send along the foot of the ticket. The tight ticket keeps room for a lower one, so it covers nothing. */
 @media (max-width: 28.75em) {
-  ol.todo.todo > li:has(button.send) > .request-body { padding-bottom: 44px; }
+  ol.todo.todo > li:has(button.send) > .request-body { padding-bottom: calc(2.25rem + 8px); }
   ol.todo.todo button.send { height: 2.25rem; } ol.todo.todo button.send svg { width: 1rem; height: 1rem; }
 }
 </style>
@@ -2846,27 +2877,37 @@ document.addEventListener("pointerover", e => {
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) return; stir(); if (S) botShow(); });
 addEventListener("resize", () => { clearTimeout(BOT.fit); BOT.fit = setTimeout(() => { if (S) botShow(); }, 200); }); // once the page has its new width
-// An id on several lines breaks after its hyphens. The longest part between two of them decides the size, down to 9px, and only one that is wider still is broken.
-// `all`: each id with the room it has. All are measured at once: one layout of the page, and not one for each.
+// The size of an element's letters in rem, as the sizes below are set: a page that is open follows a change of the browser's text size before it is drawn again.
+const letters = e => parseFloat(getComputedStyle(e).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize);
+// An id on several lines breaks after its hyphens. The longest part between two of them decides the size, down to 11px. One that is wider still has its hyphen on the next line, and is broken inside where that is not enough.
+// `all`: each id with the room it has. All are measured at once: one layout of the page, and a second one only for those that are broken before a hyphen.
 function fitParts(all) {
-  for (const [b] of all) Object.assign(b.style, { width: "min-content", maxWidth: "none", overflowWrap: "break-word" });
-  for (const [b, room, wide, size] of all.map(([b, room]) => [b, room, b.offsetWidth, Math.floor(parseFloat(getComputedStyle(b).fontSize) * room / b.offsetWidth * 2) / 2])) {
-    Object.assign(b.style, { width: "", maxWidth: "", overflowWrap: wide > room && size < 9 ? "anywhere" : "break-word" });
-    if (wide > room) b.style.fontSize = Math.max(9, size) + "px";
+  const least = 11 / 16, measure = all => {
+    for (const [b] of all) Object.assign(b.style, { width: "min-content", maxWidth: "none", overflowWrap: "break-word" });
+    return all.map(([b, room]) => [b, room, b.offsetWidth, Math.floor(letters(b) * room / b.offsetWidth * 32) / 32]);
+  };
+  const got = measure(all), low = got.filter(([, room, wide, size]) => wide > room && size < least);
+  for (const [b] of low) { const e = b.children.length === 1 ? b.children[0] : b; if (!e.children.length) e.innerHTML = e.textContent.split(/(?=-)/).map(esc).join("<wbr>"); }
+  for (const [b, room, wide, size] of [...got.filter(x => !low.includes(x)), ...(low.length ? measure(low) : [])]) {
+    Object.assign(b.style, { width: "", maxWidth: "", overflowWrap: wide > room && size < least ? "anywhere" : "break-word" });
+    if (wide > room) b.style.fontSize = Math.max(least, size) + "rem";
   }
 }
 function fitIds() {
-  const long = [], marks = [...app.querySelectorAll("ul.decs .did, .chip")];
+  // Larger letters than usual: the lines that are shortened at the usual size may then be as many as they need.
+  const root = document.documentElement, d = root.dataset;
+  if (d && typeof getComputedStyle === "function") if (parseFloat(getComputedStyle(root).fontSize) > 16) d.large = ""; else delete d.large;
+  const long = [], least = 12 / 16, marks = [...app.querySelectorAll("ul.decs .did, .chip")];
   // The percentage too: where the narrow faces are missing, the system's own is wider than the stub.
   for (const b of app.querySelectorAll(".figs .pct, .tk-stub > b")) {
     b.style.fontSize = "";
-    if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
+    if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(letters(b) * b.clientWidth / b.scrollWidth * 16) / 16 + "rem";
   }
   for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b, .tablewrap .pid, .plan dd b")) {
     Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
-    const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
-    if (size < full) b.style.fontSize = Math.max(12, size) + "px";
-    if (size < 12) { Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "break-word", lineHeight: "1.3" }); long.push(b); }
+    const full = letters(b), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth * 16) / 16; // 4: its padding
+    if (size < full) b.style.fontSize = Math.max(least, size) + "rem";
+    if (size < least) { Object.assign(b.style, { whiteSpace: "normal", overflowWrap: "break-word", lineHeight: "1.3" }); long.push(b); }
   }
   for (const b of marks) Object.assign(b.style, { fontSize: "", overflowWrap: "" });
   fitParts([...long.map(b => [b, b.parentNode.clientWidth - 4]), ...marks.map(b => [b, b.matches(".did") ? b.clientWidth + 1 : b.parentNode.clientWidth])]);
@@ -3689,7 +3730,7 @@ function qaBack(ta, text) {
   if (rest) ta.setSelectionRange(from, to);
   qaGrow(ta);
 }
-const qaGrow = ta => { ta.style.height = "auto"; ta.style.height = Math.min(160, ta.scrollHeight + 2) + "px"; };
+const qaGrow = ta => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; };
 document.addEventListener("click", e => {
   const on = sel => e.target && e.target.closest ? e.target.closest(sel) : null; let b;
   if ((b = on("summary.qa-q"))) { e.preventDefault(); const d = b.parentNode; qaFoldTurn(d, d.dataset.o !== "1"); return qaFoldLabel(d.closest(".qa")); } // folded here and not by the browser, so that the answer's height moves
@@ -3870,7 +3911,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
 .qa-sugg button { font: 600 .8125rem/1.3 var(--sans); padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: none; color: var(--text-2); cursor: pointer; text-align: left; }
 .qa-sugg button:is(:hover, :focus-visible) { border-color: var(--text); color: var(--text); outline: none; }
 .qa-field { position: relative; display: flex; }
-.qa-field textarea { flex: 1; min-width: 0; display: block; height: 2.25rem; max-height: 10rem; resize: none; overflow-y: auto; padding: 7px 42px 7px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); color: var(--text); font: 400 .875rem/1.55 var(--sans); }
+.qa-field textarea { flex: 1; min-width: 0; display: block; height: 2.25rem; max-height: 10rem; resize: none; overflow-y: auto; padding: 7px calc(1.75rem + 14px) 7px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); color: var(--text); font: 400 .875rem/1.55 var(--sans); }
 .qa-field textarea::placeholder { color: #8b8d84; } .qa-field textarea:focus { outline: none; border-color: var(--check); box-shadow: 0 0 0 1px var(--check); } .qa-field textarea:disabled { background: none; border-style: dashed; }
 .qa-go { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: var(--r-ctl); background: var(--check); color: var(--on-solid); cursor: pointer; }
 .qa-go::after { content: ""; position: absolute; inset: -8px; } .qa-go:disabled { background: var(--idle-bg); color: var(--text-3); cursor: default; } .qa-go:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }

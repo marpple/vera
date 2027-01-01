@@ -746,7 +746,7 @@ test("the badge hangs from the card's line in the status colour, takes no height
   assert.ok(lum(tones.at(-1)) < lum("var(--text-3)"), "waiting is a darker grey than the page's quiet words");
   assert.deepEqual([the(".node.chg", "animation"), the(".node.chg > .st", "animation")].flat(), ["m-line", "m-fill"].map(name => [MOTION, name + " var(--t4) var(--ease)"]), "a changed state");
   assert.deepEqual(RULES.filter(r => /@keyframes m-(line|fill)$/.test(r.at) && r.prop).map(r => [r.name, r.value]), [["from", "var(--from)"], ["from", "var(--from)"]], "comes from the colour it had");
-  assert.deepEqual([the(".node .t", "padding-right"), the(".node .t", "padding-top")], [[["", "6.4em"], ["@media (max-width: 37.5em)", "0"]], [["@media (max-width: 37.5em)", "1rem"]]], "a narrow title starts under the badge");
+  assert.deepEqual([the(".node .t", "padding-right"), the(".node .t", "padding-top")], [[["", "6.4em"], ["@media (max-width: 37.5em)", "0"]], [["@media (max-width: 37.5em)", "calc(1.9375rem - 15px)"]]], "a narrow title starts under the badge");
 });
 
 test("the PR number, the walkthrough and the task spec are three buttons in that order, each only where there is one", async () => {

@@ -278,13 +278,13 @@ index 7570f60..d649806 100644
    const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
 @@ -2896,7 +3090,7 @@ function fitIds() {
      b.style.fontSize = "";
-     if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(parseFloat(getComputedStyle(b).fontSize) * b.clientWidth / b.scrollWidth) + "px";
+     if (b.scrollWidth > b.clientWidth) b.style.fontSize = Math.floor(letters(b) * b.clientWidth / b.scrollWidth * 16) / 16 + "rem";
    }
 -  for (const b of app.querySelectorAll("ol.todo .stub b, .node .id b, .wn-id b, .tablewrap .pid, .plan dd b")) {
 +  for (const b of app.querySelectorAll("ol.todo .stub b, .td-nav b, .node .id b, .wn-id b, .tablewrap .pid, .plan dd b")) {
      Object.assign(b.style, { fontSize: "", whiteSpace: "", overflowWrap: "", lineHeight: "" });
-     const full = parseFloat(getComputedStyle(b).fontSize), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth); // 4: its padding
-     if (size < full) b.style.fontSize = Math.max(12, size) + "px";
+     const full = letters(b), size = Math.floor(full * (b.parentNode.clientWidth - 4) / b.offsetWidth * 16) / 16; // 4: its padding
+     if (size < full) b.style.fontSize = Math.max(least, size) + "rem";
 @@ -2911,7 +3105,7 @@ function placeMini() {
    if (top && mini) mini.classList.toggle("on", BAR = top.getBoundingClientRect().bottom <= 0);
  }
@@ -324,7 +324,7 @@ index 7570f60..d649806 100644
 +.sec > .sec-b, .fd-l { grid-area: 1 / 2; } .sec.folded:not(.folding) > .sec-b { display: none; }
 +.fd-l { display: grid; min-width: 0; padding: var(--cut) 0 var(--cut) var(--gap); } .sec:first-of-type > .fd-l { padding-top: 0; } .sec:last-of-type > .fd-l { padding-bottom: 0; } .folding > .fd-l { align-self: start; }
 +.fd-l > div { --fd: 7.75rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--fd), 1fr)); align-content: start; gap: 8px; min-width: 0; padding: 8px 16px; background: var(--card); color: var(--text-2); font-size: min(.875rem, var(--f14, .875rem)); line-height: 1.45; cursor: pointer; } .fd-l > div:hover { background: var(--soft); }
-+.fd-s { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { white-space: normal; color: var(--bad); }
++.fd-s { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); } .fd-s b { color: var(--text); font-weight: 600; } .fd-s.you { white-space: normal; color: var(--bad); } :root[data-large] .fd-s { white-space: normal; }
 +/* a chip: its name at the left end, its number at the right end in every one of them, and its ids or its bar before the number. Read out, the number comes right after the name. */
 +.fd-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; align-items: baseline; gap: 6px; min-width: 0; padding: 3px 7px; border: 1px solid var(--line); } .fd-c > :is(span, small) { min-width: 0; overflow-wrap: break-word; } .fit > .fd-c { white-space: nowrap; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) auto; } .fd-c > small, .fd-c > .fd-p { order: 1; } .fd-c > b { order: 2; } .fit > .fd-c { width: max-content; }
 +.fd-c b { color: var(--text); font: bold 1.0625rem/1 var(--display); letter-spacing: .01em; } .fd-c small { color: var(--text-3); font-size: min(.8125rem, var(--f13, .8125rem)); }
@@ -335,7 +335,7 @@ index 7570f60..d649806 100644
 +html[data-view="s"] { .fd-l > div { --fd: 6.25rem; padding-inline: 12px; } .fd-p i { width: 4px; } }
 +
 +/* The list of the to-dos goes down the section with its name. A chip has the colour of its to-do's stub, which fills it for the one in view. */
-+.rail-t { position: sticky; z-index: 1; top: 3.75rem; padding-bottom: 6px; background: var(--rail-bg); pointer-events: none; } .rail-t h2 { position: relative; top: 0; } .folded .td-nav { display: none; }
++.rail-t { position: sticky; z-index: 1; top: calc(3.625rem + 2px); padding-bottom: 6px; background: var(--rail-bg); pointer-events: none; } .rail-t h2 { position: relative; top: 0; } .folded .td-nav { display: none; }
 +.td-nav { position: relative; display: grid; gap: 3px; max-height: calc(100vh - 13.75rem); padding: 3px 5px; overflow-y: auto; scrollbar-width: none; pointer-events: auto; }
 +/* longer than its room: it fades at the end where it goes on, and scrolling it does not go over to the page, which would move it back */
 +.td-nav:is([data-cut~="up"], [data-cut~="down"]) { --up: 0px; --down: 0px; scroll-padding-block: 1.875rem; overscroll-behavior: contain; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
@@ -346,7 +346,7 @@ index 7570f60..d649806 100644
 +@media (max-width: 28.75em) { .td-nav { padding: 3px 3px 3px 2px; } .td-nav b { font-size: .875rem; } }
 +@media (width >= 82.5em) { html[data-view="s"] #app > .sec[data-col="1"]:not(.sec[data-col="1"] ~ .sec) > .fd-l { padding-top: 0; } }
 +/* the longest name of a row in the panel */
-+#vw:lang(en) .vw-r { grid-template-columns: 3.5rem minmax(0, 1fr); }
++#vw:lang(en) .vw-r { grid-template-columns: 3.5rem minmax(0, 1fr); } @media (max-width: 22em) { .td-nav { display: none; } #vw:nth-child(n) .vw-r { grid-template-columns: minmax(0, 1fr); } #vw .vw-r > div { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 +</style>
 +<style>
  /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens

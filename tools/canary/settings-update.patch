@@ -281,7 +281,7 @@ index 862ceca..8089dcf 100644
      if (on) { draw(); mark(); say(); }
 +    showUpdate(on);
      place();
-     if (on) at("view").focus({ preventScroll: true });
+     if (on) { const b = at("view"); (b.offsetTop + b.offsetHeight > pop.clientHeight ? pop : b).focus({ preventScroll: true }); } // not on a button that a low window leaves out of sight
    };
 @@ -4475,7 +4518,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
    document.addEventListener("visibilitychange", follow);

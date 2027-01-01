@@ -1289,13 +1289,13 @@ diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboar
 index aecb9f2..813d4c9 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -995,2 +995,21 @@ ol.todo .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 4px; } ol.todo
+@@ -995,2 +995,22 @@ ol.todo .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 4px; } ol.todo
  <div id="vs"><span id="vera-update"></span></div>
 +<style>
 +/* The three stages of a hub as tabs over the page, in a sheet of its own, which closing.html takes with the others: the page's own stage is filled, in its colour (--ph; here the
 +   yellow of the development), and the strip of the channel stands at their right, above them where both do not fit. Below it, the green of the close: its tab and its to-do. */
 +nav.ph { display: flex; flex-wrap: wrap-reverse; align-items: flex-start; max-width: 75rem; margin: 0 auto; padding: 10px 20px 0; } html[data-view="s"] nav.ph { max-width: 110rem; padding-top: 6px; } html[data-view="l"] nav.ph { max-width: 80rem; }
-+.ph > ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph :is(#vc, #vs) { height: 2.125rem; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc > i { display: none; } .ph .up-note { white-space: normal; } html[data-view="s"] .ph #vc { height: 1.75rem; }
++.ph > ol { display: flex; margin: 0; padding: 0; list-style: none; } .ph :is(#vc, #vs) { min-height: 2.125rem; margin: 0 0 0 auto; padding: 0; white-space: nowrap; } .ph #vc > i { display: none; } .ph .up-note { white-space: normal; } html[data-view="s"] .ph #vc { min-height: 1.75rem; }
 +.ph > ol > li > * { display: flex; align-items: center; gap: 8px; height: 2.125rem; padding: 0 16px; border-right: 1px dashed var(--perf); background: var(--card); color: var(--text-3); font: 700 .875rem/1 var(--sans); text-decoration: none; white-space: nowrap; } html[data-view="s"] .ph > ol > li > * { height: 1.75rem; padding-inline: 12px; font-size: .8125rem; } html[data-view="l"] .ph > ol > li > * { height: 2.5rem; font-size: 1rem; }
 +.ph > ol > li > *::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-radius: 50%; } .ph > ol > li > a { color: var(--text-2); } .ph > ol > li > a::before { background: currentColor; } .ph > ol > li > a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; } .ph > ol small { font: 600 .75rem/1 var(--sans); opacity: .75; }
 +.ph > ol > .on > * { background: var(--ph, var(--clay)); color: var(--on-solid); font-weight: 800; } .ph > ol > .on > *::before { border-radius: 0; background: currentColor; }
@@ -1303,6 +1303,7 @@ index aecb9f2..813d4c9 100644
 +@media (max-width: 53.75em) { .ph > ol > li:not(.end) small { display: none; } } @media (max-width: 40em) { nav.ph.ph { flex-direction: column-reverse; flex-wrap: nowrap; align-items: stretch; padding: 0 12px; } .ph #vc { width: 100%; white-space: normal; } .ph > ol > li > * { padding-inline: 11px; } } @media (max-width: 28.75em) { html[data-view="l"] .ph > ol > li > * { font-size: .875rem; } }
 +@media (max-width: 28.75em) { .ph > ol > .end small:has(b) { font-size: 0; } .ph > ol > .end small b { font-size: .8125rem; } } /* the number alone */
 +@media (max-width: 35em) { .ph .up-note { left: 8px; right: 8px; } } /* 20px from the page's edge, as without the tabs: the row of the tabs has 12px */
++@media (max-width: 22em) { .ph > ol { flex-wrap: wrap; } } /* larger letters: a tab that does not fit beside the others goes under them */
 +ol.todo.todo > li.tn-end:nth-child(n) > .stub { background: #85dfa1; --edge: #3d7d52; } ol.todo.todo > li.tn-end:nth-child(n) .request-body a.end-go { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 8px 20px; border: 0; background: #85dfa1; color: var(--on-solid); font: 800 .9375rem/1.4 var(--sans); text-decoration: none; transition: filter 120ms; }
 +ol.todo.todo a.end-go:hover { filter: brightness(1.1); } ol.todo.todo a.end-go:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 +body:has(ol.todo > li.tn-end:first-child) { .about .next { color: #85dfa1; } .about .next b, .mini .todo { background: #85dfa1; } }
@@ -1311,7 +1312,7 @@ index aecb9f2..813d4c9 100644
 +<nav class="ph"><ol id="tabs"></ol></nav>
 +<script id="ph-mark">document.querySelector("nav.ph").append(document.getElementById("vc") || document.getElementById("vs"));</script>
  <main id="app"></main>
-@@ -1420,2 +1439,17 @@ L10N.ko.ansAsk = "잘 모르겠음. 더 자세히 쉽게 설명해줘"; L10N.en.
+@@ -1420,2 +1440,17 @@ L10N.ko.ansAsk = "잘 모르겠음. 더 자세히 쉽게 설명해줘"; L10N.en.
  const toneOf = t => t.tone ? t.tone : t.id === "HUB" || t.kind === T.kBlocked ? "bad" : [T.kWalk, T.kMerge, T.walkAsked].includes(t.kind) ? "go" : t.kind !== T.kDec ? "do" : String(t.id).startsWith("CODE-") || t.id === "PLAN" ? "ok" : "ask"; // ok: a question whose first option approves a plan or a change
 +// The close of a hub (references/cleanup.md, "A hub that waits"): state.js holds `closing` once closing.html is there, and `left` is how many decisions wait on it. The names of the tabs are closing.html's own.
 +L10N.ko.close = { tabs: ["시작", "개발", "마무리"], loop: "PR마다 워크스루", left: n => `정하실 것 <b>${n}</b>건`, done: "보고서", next: "마무리 화면에서 남은 일을 정해 주세요", text: n => `마무리 화면에서 남은 일 ${n}건을 정해 주세요`, open: "마무리 화면 열기 →",
@@ -1329,7 +1330,7 @@ index aecb9f2..813d4c9 100644
 +  if (TABS.at && html !== TABS.html) TABS.at.innerHTML = TABS.html = html; // only when it changed: a link under the pointer or the focus stays
 +}
  const refsOf = t => (t.refs || [t.links]).filter(Boolean);
-@@ -2439,3 +2473,6 @@ function render(quiet) {
+@@ -2439,3 +2474,6 @@ function render(quiet) {
    // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.
 -  const HK = T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
 +  const endN = Number.isInteger(S.closing?.left) ? S.closing.left : -1, waitsEnd = endN > 0 && !S.closed; // decisions wait on the closing page, and the hub waits for them
@@ -1337,7 +1338,7 @@ index aecb9f2..813d4c9 100644
 +  drawTabs(endN, S.closed ? T.close.done : waitsEnd ? T.close.left(endN) : hand && T.close.tab[+fell]);
 +  const HK = waitsEnd || fell ? { ...T.hubCard, closing: fell ? T.close.stands : T.close.waits } : T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
    const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
-@@ -2474,2 +2511,4 @@ function render(quiet) {
+@@ -2474,2 +2512,4 @@ function render(quiet) {
    if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
 +  const endBy = (kind, takes) => !stale && list(L?.answers).some(a => a && a.kind === kind) ? "sent" : stale || !answerAt() || !takes ? "chat" : "page", [endHead, endHow] = hand ? T.close.hand[hand] : [T.close.next];
 +  if (waitsEnd || hand) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: endHead, text: hand ? endHead : T.close.text(endN), opts: `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: fell ? `${esc(S.closing.why)} ${T.close.word[endBy("handover", L?.failed)]}` : endHow || T.close.how[endBy("close", L?.asked)] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
