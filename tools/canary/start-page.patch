@@ -9,7 +9,7 @@ index c35cae7..8f1ddfe 100644
  
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 00000000..e6c1faa4
+index 00000000..71fd0cb0
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
 @@ -0,0 +1,339 @@
@@ -161,7 +161,7 @@ index 00000000..e6c1faa4
 +const over = q => q.group === "settings" || q.group === "made", all = P.questions.map((q, i) => ({ ...q, n: i + 1, title: q.ask, name: over(q) && q.name, kd: over(q) ? "" : q.name, ask: !["rest", "left"].includes(q.group), answer: q.given && { ...q.given, by: "close" } })), PAST = P.handed || [];
 +const PAGE = {
 +  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", left: "M4 5h16v11H9l-5 4z", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", plan: "M4 5h16M4 12h10M4 19h6M17 15l2 2 3-4" },
-+  groups: ["settings", "made", ...PAST.map(h => h.hub), "yours", "rest"].map((g, i) => all.filter(q => i > 1 && i < PAST.length + 2 ? q.of?.hub === g : q.group === g && !q.of)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: e => { const url = P.links?.[e.id]; return url ? `<p class="filed">${T.past.filed} ${link(url, url)}</p>` : e.of?.file && answer(e)?.option === e.of.file ? `<p class="filed">${T.past.after}</p>` : ""; }, draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
++  groups: ["settings", "made", ...PAST.map(h => h.hub), "yours", "rest"].map((g, i) => all.filter(q => i > 1 && i < PAST.length + 2 ? q.of?.hub === g : q.group === g && !q.of)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: e => { const url = P.links?.[e.id]; return url ? `<p class="filed">${T.past.filed} ${link(url, url)}</p>` : e.of?.file && mode() !== "started" && answer(e)?.option === e.of.file ? `<p class="filed">${T.past.after}</p>` : ""; }, draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
 +  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : a ? null : e.answer || null; },
 +  ready: () => heard, sees: () => [stays(), mode(), sent()?.id, planned()], grows: ".pl", draw: () => closed(staffed(dialed(page()))), alert: () => fail, line: ".how",
 +  door: () => S ? L?.walk || {} : live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send(), plan: k => approve(k === "go") },

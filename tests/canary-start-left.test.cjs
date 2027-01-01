@@ -141,6 +141,15 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     const chat = made(); await chat.page(); chat.run("startsteps.cjs", "--chat"); runs(chat); is(await open(built(chat), { of }), "started", false, 1);
   });
 
+  it("once the hub runs an issue that is not filed says so and then shows its link, with no answer to take; after a start by the chat nothing is promised, since a change made there is not known", async t => {
+    for (const how of ["page", "chat"]) {
+      const h = start(t, root, lang), night = h.closed("night", [0]); h.ask(); const at = await h.page(), [id] = h.left().map(e => e.id), n = at.n(id); assert.ok(text(at.li(n)).includes(S.after)); if (how === "page") await finish(at, h); else h.run("startsteps.cjs", "--chat");
+      h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); const look = async () => (await open(how === "chat" ? { ...h, run: () => "ok: start-page.html" } : h, { of: { state: { lang }, live: {} } })).li(n), now = await look();
+      assert.ok(text(now).includes(O[0].name) && !/data-do=/.test(now), how); assert.equal(text(now).includes(S.after), how === "page", how); if (how === "chat") continue;
+      const report = JSON.parse(fs.readFileSync(night.at("report.json"), "utf8")); report.followUps[0].issue = "https://x.test/9"; fs.writeFileSync(night.at("report.json"), JSON.stringify(report)); const filed = await look(); assert.ok(filed.includes('<a href="https://x.test/9">') && !text(filed).includes(S.after) && !/data-do=/.test(filed));
+    }
+  });
+
   it("words that were typed beside an answer of the close are there again after a look at another page", async t => {
     const h = start(t, root, lang), stored = {}; h.closed("night", [1]); h.ask(); const at = await h.page({ stored }), [n] = h.left().map(e => at.n(e.id)); await at.press(n, "redo"); at.type(n, "Half a word");
     const back = await open(h, { stored }); assert.equal(back.now()[n - 1], `${O[1].name} ${S.by}`); await back.press(n, "redo"); assert.match(back.li(n), /<textarea[^>]*>Half a word<\/textarea>/);
