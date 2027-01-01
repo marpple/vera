@@ -92,4 +92,26 @@ Once `state.js` and `dashboard.html` are in the hub folder:
 1. Build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. It then leads to the dashboard whenever it is opened, and shows what was settled, to read. On `cannot build:` leave out step 2: nothing waits for this page any more.
 2. See that a page which is still open leads there too:
    - In Orca, look whether `<hub>/start-page.js` says `"dashboard":true`. The server of the page writes it within seconds of the two files and ends, and the open page then makes the link by itself: leave its tab as it is. When the file does not say so within 15 seconds, that server was gone before: find the tab whose `url` is this page with `orca tab list --worktree all --json`, and load it again with `orca reload --page <browserPageId>`. When no tab has it, there is nothing to do.
-   - On the Claude app, always open the page again once `sync.cjs` runs, from its port: `http://127.0.0.1:<port>/start-page.html` ([claude-app.md](claude-app.md), "Pages"). The address it had before is gone with its server. Then open the dashboard, again where it was open, so that it is the page in front.
+   - On the Claude app, always open the page again once `sync.cjs` runs, from its port: `http://127.0.0.1:<port>/start-page.html` ([claude-app.md](claude-app.md), "Pages"). The address it had before is gone with its server. Then open the dashboard, again where it was open, so that it is the page in front. While `PLAN` is open, open the two the other way round: the start page is the one in front ("The plan on the page").
+
+## The plan on the page
+
+At `very-low` and `low` the start page shows the work plan while the decision `PLAN` is open, and takes its approval. It reads the plan from `state.js`, so write it nowhere else. At `medium` and `high` it shows nothing of the plan: leave this section out.
+
+Do this each time you show the plan, with `PLAN` in `state.js` and `sync.cjs` running. A session that took the hub over does the same: nothing it needs is outside the hub folder.
+
+1. Build the page: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. On `cannot build:` leave out step 2 and the page in step 3: the message alone asks.
+2. Bring it to the front, once for each plan you show:
+   - In Orca, look for a tab whose `url` is this page with `orca tab list --worktree all --json`. When there is one, run `orca tab switch --page <browserPageId> --focus`: the open page shows the plan within seconds by itself, so do not load it again. Otherwise run `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`.
+   - On the Claude app, open `http://127.0.0.1:<port>/start-page.html`, with the port of `sync.cjs` ([claude-app.md](claude-app.md), "Pages").
+   - When the tab does not open, go on: the message asks all the same.
+3. End your turn with the plan message of [start.md](start.md), "The work plan". It still holds the whole plan. Add one sentence: the plan waits on the start page, and "start" in the chat does the same as its button.
+
+The answer comes as every answer from the dashboard does ([dashboard.md](dashboard.md), "When an answer arrives"), with the `ref` `PLAN`:
+
+- Only the first option is an approval. `text` alone says what to change, or asks something.
+- With `stale`, the plan changed after they answered: it approves nothing. Show the plan again.
+- No worker starts before `PLAN` is `answered` in `state.js`. A page that was closed, a sync that did not run and an answer that did not arrive are no approval.
+- Once it is `answered`, the page shows the plan as approved by itself. Do not build it again for that.
+
+With `approvals: "plannotator"` the plan also opens there ([approvals.md](approvals.md), "Showing one"). Bring the start page to the front first, so that the page of Plannotator is the one in front.

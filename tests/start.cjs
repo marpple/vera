@@ -39,12 +39,12 @@ function hub(t, root, { serve = true, env: more, ...data } = {}) {
   return { at, run, write, live, saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")) : [], list: () => JSON.parse(run("startserve.cjs", "--feedback")), ends: () => until("the server to end", () => live()?.ended) };
 }
 
-// The page as a browser has it, over the files of the folder as they are at each reading. live: changes what start-page.js says; wire(send): stands between the page and the server. A press is refused by the helper where the page draws no such control.
-async function open(h, { stored = {}, calm = true, live = v => v, wire = send => send(), protocol } = {}) {
+// The page as a browser has it, over the files of the folder as they are at each reading. live: changes what start-page.js says; wire(send): stands between the page and the server; of: the hub's state.js and live.js once it runs, as `draw` of page.cjs takes them. A press is refused by the helper where the page draws no such control.
+async function open(h, { stored = {}, calm = true, live = v => v, wire = send => send(), protocol, of = {} } = {}) {
   assert.equal(h.run("pages.cjs", "start-page"), "ok: start-page.html");
   const textContent = fs.readFileSync(h.at("start-page.html"), "utf8").match(/id="start">([\s\S]*?)<\/script>/)[1], app = JSON.parse(textContent).start.runtime === "claude-app";
   const dlg = { innerHTML: "", open: false, opened: 0, showModal() { dlg.open = true; dlg.opened++; }, close() { dlg.open = false; p.tell("close"); }, querySelector: () => ({ focus() {} }) }, focus = [], tabs = { innerHTML: "", children: [1, 2, 3].map(n => ({ offsetWidth: n * 60, style: {} })) };
-  const p = await draw(path.relative(ROOT, h.at("start-page.html")), { calm, stored, protocol, parts: { start: { textContent }, tabs, end: dlg }, more: { "start-page.js": ["START_PAGE", () => live(h.live())] }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1],
+  const p = await draw(path.relative(ROOT, h.at("start-page.html")), { ...of, calm, stored, protocol, parts: { start: { textContent }, tabs, end: dlg }, more: { "start-page.js": ["START_PAGE", () => live(h.live())] }, early: html => html.match(/<script id="vw-first">([\s\S]*?)<\/script>/)[1],
     fetch: (url, o) => wire(() => wholeFetch(url, { ...o, headers: { origin: app ? new URL(url).origin : "null" } })) });
   Object.assign(p.ctx, { scrollY: 0, scrollTo() {}, css: fs.readFileSync(h.at("start-page.html"), "utf8").match(/<style id="start-page">([\s\S]*?)<\/style>/)[1] }); p.app.querySelector = s => ({ focus: () => focus.push(s), getBoundingClientRect: () => ({ top: 0, bottom: 0 }) });
   const li = n => p.html().split(/(?=<li class="tn-ask)/).slice(1).find(x => x.includes(`data-n="${n}"`)) || "", foot = () => (p.html().match(/<footer class="dock">[\s\S]*/) || [""])[0];

@@ -10,7 +10,7 @@
 <!--TICKET_SHEET-->
 /* What the start page adds to the dashboard's sheets and to ticket.css. Its colour is the coral of the start, and beside it the rail is the paper of that coral. Blue waits for the developer. */
 :root { --ph: #ff8674; --ph-rail: #f2ddd1; }
-.gb time { white-space: nowrap; } .nm { display: block; color: var(--check); } .dz.ans .nm { color: inherit; } .rail-h b:empty, .brief:empty { display: none; } .rw + .todo.todo { margin-top: 8px; }
+.gb time { white-space: nowrap; } .nm { display: block; color: var(--check); } .dz.ans .nm { color: inherit; } .rail-h b:empty, .brief:empty { display: none; } .rw + .todo.todo, .pl + .todo.todo { margin-top: 8px; } #plan .request-body a { color: var(--ph); }
 /* what the hub starts from: a cell for each fact */
 .vfs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); } .vf { min-width: 0; padding: 9px var(--in) 10px; background: var(--card); } .vf > * { display: block; overflow-wrap: anywhere; } .vf small, .vf span { color: var(--text-3); font: 400 var(--f13, 13px)/1.45 var(--sans); } .vf small { font-weight: 600; }
 .vf b { margin: 1px 0; font: 800 var(--f17, 17px)/1.35 var(--sans); letter-spacing: -.02em; } .vf-m b { font-family: var(--mono); letter-spacing: 0; } .vf-w b { color: var(--watch); } .vf-ask { box-shadow: inset 4px 0 0 var(--check); } .vf-ask b { color: var(--check); }
@@ -71,7 +71,11 @@ const { lang, asked, dashboard, start: P } = JSON.parse(document.getElementById(
 const T = {
   ko: { crew: { state: { ready: "로그인되어 있습니다", "signed-out": "로그인이 필요합니다", missing: "설치되어 있지 않습니다", unread: "확인하지 못했습니다", barred: "Claude 앱에서는 쓸 수 없습니다" }, now: n => `<small>지금은</small><b>${n}</b>명`, noNow: "지금 인원은 계산하지 못했습니다", own: ["직접 정하기", "허브가 이 수를 낮추지 않습니다"],
       far: n => `점선으로 그린 수는 지금 이 컴퓨터에 맞는 ${n}명보다 많습니다. 고르실 수 있고, 느려질 수 있습니다.`, auto: (name, n) => `인원은 ${name}${n ? `, 지금은 ${n}명` : ""}`, most: name => `한 번에 ${name}`, where: n => `인원은 아래 ${n}번 질문입니다` },
-    secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 시작합니다."], soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
+    secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인", plan: "작업 계획" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 시작합니다."], soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
+    plan: { next: "승인을 기다리는 작업 계획 ↘", line: "정하신 답은 허브가 받았습니다. 아래의 작업 계획이 승인을 기다립니다. 승인하시기 전에는 아무 작업도 시작하지 않습니다.", cap: n => `한 번에 최대 ${n}명이 일합니다. 수를 바꾸시려면 언제든 말씀해 주세요.`, into: b => `병합은 ${b} 브랜치로 합니다.`,
+      now: "승인하시면 바로 시작", wait: "기다렸다가 시작", other: "다른 사람의 작업", all: "승인하신 계획", after: ids => `${ids} 다음에 시작합니다`, ask: "아직 정하지 않은 결정을 기다립니다", place: "자리가 나면 시작합니다", ok: "승인", go: "이 계획대로 작업자를 시작합니다.", change: "계획 바꾸기", to: "바꾸실 것을 아래에 적고 누르시면 허브가 계획을 다시 세웁니다. 아무 작업도 시작하지 않습니다.", own: "바꾸실 것이 있으면 여기에 적어 주세요", dev: "개발 화면 열기",
+      says: { take: "", anew: "계획이 바뀌어 새로 보여 드립니다. 앞의 계획에 누르신 것은 승인으로 치지 않습니다.", chat: "지금은 허브의 동기화가 돌지 않아 여기서 승인을 받지 못합니다. 동기화가 돌면 단추가 나오고, 허브 채팅에서 \"시작\"이라고 답하셔도 됩니다.", file: "파일로 연 화면이어서 여기서는 승인을 받지 않습니다. 허브가 드린 링크로 여시거나 허브 채팅에서 \"시작\"이라고 답해 주세요.", sent: "승인을 허브에 보냈습니다. 허브가 받으면 작업을 시작하고, 여기에 승인하신 계획으로 나옵니다.", words: "적으신 말씀을 허브에 보냈습니다. 허브가 읽고 답합니다. 아직 승인된 것은 없습니다.", yes: "이 계획을 승인하셨습니다. 그 뒤에 바뀐 작업도 여기에 나오고, 어디까지 왔는지는 개발 화면에 있습니다." },
+      fails: { empty: "바꾸실 것을 먼저 적어 주세요.", sent: "이 계획에 대한 답이 이미 허브에 있어 다시 보내지 않았습니다.", changed: "그사이 상태가 바뀌어 보내지 않았고, 승인되지 않았습니다. 지금 화면을 보고 다시 골라 주세요.", token: "허브의 동기화가 다시 시작되어 승인되지 않았습니다. 한 번 더 눌러 주세요.", net: "허브에 닿지 않아 승인되지 않았습니다. 다시 누르시거나 허브 채팅에서 \"시작\"이라고 답해 주세요.", lost: "허브가 답을 받았는지 확인하지 못했습니다. 허브 채팅에서 확인해 주세요." } },
     lines: { take: "하나씩 정하시거나, 허브의 추천대로 한 건, 한 묶음 또는 남은 것 모두에 답하실 수 있습니다. 맨 아래 단추는 무엇으로 시작하는지 먼저 보여 드리고, 거기서 누르시기 전에는 아무것도 보내지 않습니다.", read: "이 화면은 읽기만 합니다. 답은 허브 채팅에서 번호로 해 주세요.", sent: "정하신 답을 허브가 받았습니다. 이제 허브의 세션에서 이어집니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.",
       old: "이 화면을 연 뒤에 질문이 바뀌었습니다. 허브가 드린 화면을 다시 열어 주세요.", silent: "답을 받는 서버가 응답하지 않아 지금은 여기서 답을 받지 않습니다. 허브 채팅에서 번호로 답해 주세요.", form: "허브가 질문을 쓰고 있어 잠시 답을 받지 않습니다. 다 쓰면 어떻게 이어 가실지 여기에 나옵니다.", file: "파일로 연 화면이어서 여기서는 답을 받지 않습니다. 허브가 드린 링크로 여시거나 허브 채팅에서 번호로 답해 주세요.",
       started: "허브가 이미 시작했습니다. 이 화면은 읽기만 합니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", stopped: "허브가 여기서 답을 받는 일을 끝냈습니다. 허브 채팅에서 번호로 답해 주세요.", nobody: "사흘 동안 답이 없어 여기서 답을 받는 일을 끝냈습니다. 출발 정보도 오래되었으니 허브 채팅에서 새 화면을 달라고 하시거나 번호로 답해 주세요." }, unsent: "여기서 고르신 답은 보내지 않았습니다.",
@@ -94,7 +98,11 @@ const T = {
       stays: "되돌릴 수 없는 작업은 어느 수준에서든 직접 승인하십니다: 데이터 삭제, 비용 지출, 시크릿과 권한 변경. 작업자와 검토자가 쓰는 rm은 여기에 들지 않습니다." } },
   en: { crew: { state: { ready: "signed in", "signed-out": "not signed in", missing: "not installed", unread: "could not be read", barred: "not on the Claude app" }, now: n => `<small>now</small><b>${n}</b>`, noNow: "How many now could not be worked out", own: ["Your own number", "The hub never lowers it"],
       far: n => `A dashed number is more than the ${n} that fit this computer now. You can choose it, and the work may slow down.`, auto: (name, n) => `How many: ${name}${n ? `, ${n} now` : ""}`, most: name => `${name} at once`, where: n => `How many: question ${n} below` },
-    secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" }, left: "To decide", next: "To decide before the start ↘", ready: ["All decided.", "All decided. The button at the foot starts the hub."], soon: ["", "opens after the start", "opens once all is merged"],
+    secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know", plan: "Work plan" }, left: "To decide", next: "To decide before the start ↘", ready: ["All decided.", "All decided. The button at the foot starts the hub."], soon: ["", "opens after the start", "opens once all is merged"],
+    plan: { next: "The plan waits for you ↘", line: "The hub has your answers. The work plan below waits for your approval, and no work starts before it.", cap: n => `At most ${n} worker${n === 1 ? "" : "s"} at a time. To change the number, say so at any time.`, into: b => `Merges go into ${b}.`,
+      now: "Starts once you approve", wait: "Waits", other: "Somebody else's", all: "The plan you approved", after: ids => `Starts after ${ids}`, ask: "Waits for an open decision", place: "Starts once a place is free", ok: "Approve", go: "The workers start by this plan.", change: "Change the plan", to: "Write below what to change, then press here, and the hub plans again. No work starts.", own: "Anything to change? Write it here", dev: "Open the development",
+      says: { take: "", anew: "The plan changed, and this is the new one. A press on the one before counts for nothing.", chat: "The hub's sync does not run now, so this page cannot take your approval. The buttons come once it runs, and you can also answer \"start\" in the hub chat.", file: "This page was opened as a file, so it takes no approval here. Open it by the hub's link, or answer \"start\" in the hub chat.", sent: "Your approval is with the hub. It starts the work once it has read it, and this page then shows the plan as approved.", words: "Your words are with the hub, which reads and answers them. Nothing is approved yet.", yes: "You approved this plan. Work that changed since stands here too, and how far it is stands in the development." },
+      fails: { empty: "Write what to change first.", sent: "The hub already has an answer to this plan, so nothing was sent again.", changed: "Things changed meanwhile, so nothing was sent and nothing is approved. Choose again by what the page shows now.", token: "The hub's sync was started again, so nothing is approved. Press once more.", net: "It did not reach the hub, so nothing is approved. Press again, or answer \"start\" in the hub chat.", lost: "The hub did not confirm that it has your answer. Ask in the hub chat whether it does." } },
     lines: { take: "Decide them one at a time, or take the hub's recommendation for one, a group or all that is left. The button at the foot of the page first shows what the hub starts with, and nothing is sent before you press there.", read: "This page is to read only. Answer by number in the hub chat.", sent: "The hub has your answers and goes on in its own session. To change one, say so in the hub chat.",
       old: "The questions changed after this page was opened. Open the page the hub gave you again.", silent: "The server that takes the answers does not respond, so this page takes none now. Answer by number in the hub chat.", form: "The hub is writing the questions, so this page takes no answer for a moment. How to go on stands here once it is done.", file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat.",
       started: "The hub has started already, and this page is to read only. To change something, say so in the hub chat.", stopped: "The hub takes no answers here any more. Answer by number in the hub chat.", nobody: "Nothing was answered for three days, so this page takes no answers any more. What the hub starts from is old by now too: ask for a new page in the hub chat, or answer there by number." }, unsent: "What you chose here was not sent.",
@@ -121,19 +129,69 @@ let live = null, kept = null, old = false, heard = false; // kept: what was sent
 const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
 // The hub makes the dashboard while this page is open: once start-page.js says that it is there, its tab alone becomes a link, as wide as it was, and nothing is drawn.
 let leads = dashboard; const lead = () => { if (!leads && live?.dashboard) { leads = true; const tab = document.getElementById("tabs").children[1]; tab.style.minWidth = `${tab.offsetWidth}px`; tab.innerHTML = `<a href="dashboard.html">${WORDS.tabs[1]}<small>${WORDS.loop}</small></a>`; } };
-const read = async () => { live = await load("start-page.js", "START_PAGE") || live; heard = true; if (live?.answer?.asked === asked) drop(); }, sent = () => live?.answer?.asked === asked ? live.answer : kept;
+const read = async () => { live = await load("start-page.js", "START_PAGE") || live; heard = true; if (live?.answer?.asked === asked) drop(); if (dashboard || live?.dashboard) await follow(); }, sent = () => live?.answer?.asked === asked ? live.answer : kept;
 // Whether the page takes the answers ("take"), or why not. A server that ended without a word leaves its port behind: one that wrote nothing for two minutes is silent.
 const mode = () => old || live?.asked && live.asked !== asked ? "old" : sent() ? "sent" : live?.ended || (!live ? "read" : !live.asked ? "form" : P.runtime === "claude-app" && location.protocol === "file:" ? "file" : !live.port ? "read" : Date.now() - live.at < 120000 ? "take" : "silent");
 // The questions as ticket.js takes them, in the order of the file, which is the order of the page. The name of a setting stands over its question, that of a decision under its number.
 const ORDER = ["settings", "made", "yours", "rest"], over = q => q.group === "settings" || q.group === "made", all = P.questions.map((q, i) => ({ ...q, n: i + 1, title: q.ask, name: over(q) && q.name, kd: over(q) ? "" : q.name, ask: q.group !== "rest" }));
 const PAGE = {
-  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2" },
+  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", plan: "M4 5h16M4 12h10M4 19h6M17 15l2 2 3-4" },
   groups: ORDER.map(g => all.filter(q => q.group === g)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: () => "", draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
   given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : null; },
-  ready: () => heard, sees: () => [mode(), sent()?.id], draw: () => staffed(dialed(page())), alert: () => fail, line: ".how",
-  door: () => live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send() },
+  ready: () => heard, sees: () => [mode(), sent()?.id, planned()], grows: ".pl", draw: () => staffed(dialed(page())), alert: () => fail, line: ".how",
+  door: () => S ? L?.walk || {} : live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send(), plan: k => approve(k === "go") },
 };
 <!--TICKET_SCRIPT-->
+
+// The work plan, once state.js stands: what its decision PLAN asks about, while the developer approves it (very low and low). It is read from there alone, and the answer goes to sync.cjs as the dashboard's does, with the hash of the plan that
+// stands here. S, L: what state.js and live.js say. gave: what was sent from here, until the sync says what it holds. was, anew: the plan that was shown, and whether it changed since. slip: what went wrong. wish: what they typed.
+let S = null, L = null, gave = null, was = "", anew = false, slip = "", wish = "";
+const some = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object");
+const planOf = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).filter(i => i.status !== "merged").map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+const shownHash = (s, kind, x) => { const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+const hash = d => shownHash(S, "decision", d), names = d => [].concat(d.options ?? []).map(String); // the first option approves, and no other does
+const plan = (all = some(S?.decisions).filter(d => d.id === "PLAN")) => ["medium", "high"].includes(S?.autonomy) ? null : all.find(d => d.status === "open" && !S.closed) || all.findLast(d => d.status === "answered") || null;
+const reply = d => some(L?.answers).find(a => a.kind === "decision" && a.ref === "PLAN" && a.shownHash === hash(d)) || (gave?.of === hash(d) && !(Date.parse(L?.at) > gave.at) ? gave : null);
+// Where the plan stands: "yes" once the hub wrote so, "sent" and "words" while the answer is with the hub, "take" while the sync takes one, else why it does not.
+const step = (d = plan()) => !d ? "" : d.status === "answered" ? "yes" : reply(d) ? reply(d).option ? "sent" : "words" : S.runtime === "claude-app" && location.protocol === "file:" ? "file" : !d.chat && L?.walk && !L.ended && Date.now() - Date.parse(L.at) < 120000 ? "take" : "chat";
+const follow = async () => {
+  const [s, l] = await Promise.all([load("state.js", "HUB_STATE"), load("live.js", "HUB_LIVE")]); S = s || S; L = l || L;
+  const d = plan(), of = d?.status === "open" ? hash(d) : ""; if (of && was && of !== was) { anew = true; slip = ""; } was = of || was;
+};
+// Each item of the plan once, as [id, title, why]: the ones that start with the approval, as many as may run at a time, and the ones that wait, each with the hub's own sentence or else with what state.js says of it.
+function sorted() {
+  const W = T.plan, lanes = some(S.lanes), of = new Map(lanes.flatMap(l => some(l.items)).map(i => [String(i.id), i.status])), asks = new Set(some(S.decisions).filter(d => d.status === "open" && d.id !== "PLAN").flatMap(d => d.items || []).map(String)), now = [], wait = [];
+  for (const l of lanes.filter(l => l.countsAsPr)) some(l.items).forEach((i, k, all) => {
+    const behind = [...new Set([k ? all[k - 1].id : [], i.after || []].flat().map(String))].filter(id => of.get(id) !== "merged"), free = i.status === "todo" && !i.hold && !behind.length && !asks.has(String(i.id)) && now.length < (Number(S.workerCap) || Infinity);
+    if (i.status !== "merged") (free ? now : wait).push([i, i.ext || (free ? "" : behind.length ? W.after(behind.join(", ")) : asks.has(String(i.id)) ? W.ask : W.place)]);
+  });
+  return [[W.now, now], [W.wait, wait], [W.other, lanes.filter(l => !l.countsAsPr).flatMap(l => some(l.items)).filter(i => i.status !== "merged").map(i => [i, i.ext])]];
+}
+// Over the ticket stands one block in every state, so that the page finds the ticket again and turns it over. typed: what stands in the field.
+function planned(typed = "", d = plan(), k = step(d), W = T.plan) {
+  if (!d) return "";
+  const own = some(S.lanes).filter(l => l.countsAsPr).flatMap(l => some(l.items)), [go, change] = names(d), base = S.baseBranch || "main", fit = id => `<b${id.length > 4 ? ` style="font-size: ${(4.4 / id.length).toFixed(2)}em"` : ""}>${esc(id)}</b>`, says = k === "take" && anew ? W.says.anew : W.says[k];
+  const way = (to, name, text, tag = "") => `<button type="button" class="opt${tag && " rec"}" data-do="plan" data-k="${to}"${busy ? " disabled" : ""}><span><span class="on-l">${rich(name)}${tag}</span><span class="eff">${text}</span></span></button>`;
+  return sec("plan", own.length, `<div class="pl">${k === "yes" ? "" : `<p class="none">${[S.workerCap && W.cap(S.workerCap), base !== "main" && W.into(esc(base))].filter(Boolean).join(" ")}</p>`}${(k === "yes" ? [[W.all, own.map(i => [i])]] : sorted()).filter(([, all]) => all.length).map(([name, all]) => band(name, String(all.length)) + rows(all.map(([i, why]) => [fit(String(i.id)), rich(i.title), [rich(why)]]))).join("")}</div>
+<ol class="todo todo"><li class="tn-ask dz open${k === "yes" ? " ans" : ""}" data-n="0"><span class="stub"><b>${own.length}</b><small class="kd">PR</small></span><div class="request-body"><div class="q" tabindex="-1">${rich(d.text)}</div>${k === "yes" ? `<div class="got"><span>${rich(d.answer || go)}</span></div>` : ""}<p class="what" role="status">${says}</p>${told(slip)}
+${k === "take" ? `<div class="opts" role="group" aria-label="${WORDS.opts}">${way("go", go || W.ok, W.go, d.recommend === go ? `<i class="tag">${WORDS.tag}</i>` : "")}${way("change", change || W.change, W.to)}</div><textarea class="own" data-plan rows="1" maxlength="2000" aria-label="${W.own}" placeholder="${W.own}">${esc(typed)}</textarea>` : k === "yes" ? `<p class="what"><a href="dashboard.html">${W.dev}</a></p>` : ""}</div></li></ol>`, k === "yes" ? ' class="all-in"' : "");
+}
+document.addEventListener("input", ev => { if (ev.target.closest("[data-plan]")) wish = ev.target.value; });
+// A press on one of the two buttons. What state.js says now is what the page shows, or it is shown first and nothing is sent.
+async function approve(go) {
+  const d = plan(), text = wish.trim();
+  if (busy || held) return;
+  if (seen !== sees()) return look();
+  if (step(d) !== "take") return;
+  if (!go && !text) return turn(() => { slip = T.plan.fails.empty; }, () => ({ focus: "[data-plan]" }));
+  const of = hash(d), option = go ? names(d)[0] || "Approve" : undefined, at = Date.now(); slip = "";
+  const why = await post({ kind: "decision", ref: "PLAN", option, text, plan: planOf(S), shownHash: of }, () => step() === "take", () => ["sent", "words", "yes"].includes(step()));
+  if (!why) { if (!reply(d)) gave = { of, option, at }; wish = ""; anew = false; }
+  const key = { gone: "changed", old: "changed" }[why] || why;
+  turn(() => { slip = key && !(key === "changed" && anew) ? T.plan.fails[key] || T.plan.fails.net : ""; }, () => ({ focus: '[data-n="0"] .q' }));
+}
+// The next reading. An approval that the hub wrote turns the ticket over, as an answer does; all else is drawn where it stands.
+const tick = async () => { const from = step(); await read(); if (from && from !== "yes" && step() === "yes" && !busy && !held) turn(() => { slip = ""; }, () => ({})); else look(); lead(); };
 
 // The level. Its question is a ticket like the others, and where ticket.js draws the options as a list stands a dial with five cards below it, which says who does what at the level it shows. A press on the dial, and an arrow, only shows
 // another level; the button answers with the one that is shown, as a press on an option does. HAND: for each card the first level at which the agent has it, as LV_FROM of the dashboard and the table of references/start.md say (tests/canary-start-answer.test.cjs).
@@ -210,7 +268,7 @@ const FACTS = [
 // more: what else a cell can come to say. It is drawn unseen in the same place, so that nothing below moves when the cell changes.
 const facts = (say = (value, notes) => `<b>${esc(value)}</b>${notes.filter(Boolean).map(n => `<span>${esc(n)}</span>`).join("")}`) => `<div class="vfs">${FACTS.map((of, i) => { const [value, notes, look, more] = of(P.facts), now = say(value, notes); return `<div class="vf${look && ` ${look}`}"><small>${T.names[i]}</small>${more ? `<div class="vf-h"><div>${now}</div>${[...new Set(more.map(m => say(...m)))].map(m => `<div aria-hidden="true">${m}</div>`).join("")}</div>` : now}</div>`; }).join("")}</div>`;
 
-const line = (m = mode()) => T.lines[m] + (fail || ["take", "sent", "read", "file"].includes(m) || !asks.some(e => said[e.n]?.option && !said[e.n].open) ? "" : ` ${T.unsent}`), entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
+const due = () => plan()?.status === "open" && !reply(plan()), line = (m = mode()) => (due() && m !== "take" ? T.plan.line : T.lines[m]) + (fail || ["take", "sent", "read", "file"].includes(m) || !asks.some(e => said[e.n]?.option && !said[e.n].open) ? "" : ` ${T.unsent}`), entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
 const waits = (...gs) => gs.flatMap(g => PAGE.groups[g]).filter(e => !answer(e)).length, count = (...gs) => { const n = waits(...gs); return [gs.some(g => PAGE.groups[g].length) ? n : "", n ? "" : ' class="all-in"']; };
 // What the window shows before the hub starts: what is sent, as it stands on the page.
 const ending = (W = T.end, q = LEVEL, level = q ? answer(q).option : before("level")) => `<b id="end-t" tabindex="-1">${W.head}</b><div><p>${W.says}</p><p>${level ? `${W.level(rich(level))} ` : ""}${W.took(asks.filter(e => answer(e).by !== "self").length, asks.length)}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2><ol>${asks.map(e => `<li value="${e.n}">${esc(e.name || e.kd)}: <b>${rich(answer(e).option)}</b>${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol></section>
@@ -219,10 +277,10 @@ const ending = (W = T.end, q = LEVEL, level = q ? answer(q).option : before("lev
 function page() {
   const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`, [set, made, yours, rest] = PAGE.groups, first = PAGE.groups.find(g => g.length), how = g => g === first ? `<p class="none how" tabindex="-1">${line()}</p>${told(take ? "" : fail, ' class="none"')}` : "", at = (id, gs, body, [k, look] = count(...gs)) => body && sec(id, k, body, look);
   return `<header class="top"><div class="ticket"><div class="figs"><b class="word">${WORDS.tabs[PAGE.stage]}</b><div><span>${T.left} ${c}</span></div></div>
-<div class="about"><div class="identity"><b>${esc(P.repo)}</b>${esc(P.title)}</div><p class="lead-s">${rich(P.lead)}</p>${n ? `<a class="next" href="#${{ settings: "set", made: "made" }[left()[0].group] || "dec"}"><span>${T.next}</span>${c}</a>` : `<span class="next"><span>${T.ready[+take]}</span></span>`}</div></div><div class="prog" aria-hidden="true"></div></header>
+<div class="about"><div class="identity"><b>${esc(P.repo)}</b>${esc(P.title)}</div><p class="lead-s">${rich(P.lead)}</p>${due() && !take ? `<a class="next" href="#plan"><span>${T.plan.next}</span></a>` : n ? `<a class="next" href="#${{ settings: "set", made: "made" }[left()[0].group] || "dec"}"><span>${T.next}</span>${c}</a>` : `<span class="next"><span>${T.ready[+take]}</span></span>`}</div></div><div class="prog" aria-hidden="true"></div></header>
 <div class="duo"><div class="L">${at("env", [], band(T.env[0], T.env[1](`<time>${day(P.facts.at)}</time>`)) + facts())}${at("set", [0], (SET.length ? band(T.already) + rows(SET.map(s => ["✓", `${rich(s.name)}: ${rich(s.option)}`, [rich(s.text), kindOf(s.id) === "level" && T.dial.rm]])) : "") + how(set) + list(0, T.set))}
 ${at("made", [1], (P.made.length ? band(T.made) + entries(P.made) : "") + (P.notMade.length ? band(T.notMade) + entries(P.notMade) : "") + (made.length ? `${how(made)}<ol class="todo todo">${made.map(ticket).join("")}</ol>` : ""))}</div>
-<div class="R">${at("dec", [2, 3], how(yours) + list(2, T.yours) + how(rest) + list(3, T.rest))}${at("touch", [], P.touches.length ? band(...T.touch) + entries(P.touches, "w") : "")}</div></div>${take ? dock(n) : ""}`;
+<div class="R">${at("dec", [2, 3], how(yours) + list(2, T.yours) + how(rest) + list(3, T.rest))}${at("touch", [], P.touches.length ? band(...T.touch) + entries(P.touches, "w") : "")}</div></div>${planned(wish)}${take ? dock(n) : ""}`;
 }
 // Sends every answer once, as the window showed them. Another tab may have sent them already, or the questions changed: what start-page.js says now comes first.
 async function send() {
@@ -236,7 +294,7 @@ async function send() {
   turn(() => { fail = why && (T.fails[{ origin: "host", method: "request" }[why] || why] || T.fails.net); }, () => mode() === "take" ? { focus: ".big" } : { to: ".top", focus: ".how" });
 }
 document.title = `${P.title} · ${WORDS.tabs[PAGE.stage]}`;
-read().then(() => { begin(); lead(); setInterval(() => read().then(look).then(lead), 5000); });
+read().then(() => { begin(); lead(); setInterval(tick, 5000); });
 </script>
 </body>
 </html>
