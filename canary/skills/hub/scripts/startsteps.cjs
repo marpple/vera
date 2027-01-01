@@ -36,10 +36,10 @@ const quote = s => JSON.stringify(s).replace(/[\u2028\u2029]/g, c => `\\u${c.cha
 function written(answer, { lang, questions }, text, head = T[lang].top) {
   const W = T[lang], next = 1 + Math.max(0, ...[...text.matchAll(/^\s*[-*] S(\d+)\b/gm)].map(m => Number(m[1])));
   const lines = answer.answers.map((a, i) => {
-    const { ask, cells, options = [], of, given } = questions.find(q => q.id === a.id), off = of && options.find(o => o.name === a.option)?.does === "later", same = given && a.option === given.option && (a.text || "") === given.note;
+    const { ask, cells, options = [], of, given } = questions.find(q => q.id === a.id), off = of && options.find(o => o.name === a.option)?.does === "later", same = given && a.option === given.option && ["", given.note].includes(a.text || ""), said = a.text || (same ? given.note : "");
     const key = keyOf(a.id), value = key && a[key] !== undefined ? ` (\`${key}: ${a[key]}\`)` : "", what = a.open ? W.open : a.skipped ? `${W.skipped}${value}.` : `${W.answer} ${quote(a.option)}${value}. ${same ? W.close : W[a.by]}${given && !same ? ` ${W.swap(quote(given.option))}` : ""}${off ? ` ${W.later}` : ""}`, more = of ? `${a.open || off ? ` ${W.yours}` : ""} ${W.from(quote(of.hub), of.n)} ${W.about} ${quote(of.about)}` : "";
     const shown = first(a.id) === "defaults" ? ` ${W.shown} ${quote(cells.map(c => `${c.name}: ${c.text}`).join("; "))}` : "";
-    return `- S${next + i} (${a.id}${a.open || off ? ", open" : a.skipped ? ", skipped" : ""}): ${quote(ask)} ${what}${shown}${a.text ? ` ${W.words} ${quote(a.text)}` : ""}${more}`;
+    return `- S${next + i} (${a.id}${a.open || off ? ", open" : a.skipped ? ", skipped" : ""}): ${quote(ask)} ${what}${shown}${said ? ` ${W.words} ${quote(said)}` : ""}${more}`;
   });
   const top = answer.id ? `\n${W.head}\n\n${mark(answer.id)}\n` : text.match(/^## .*$/gm)?.at(-1) === head ? "" : `\n${head}\n\n`;
   return `${text.replace(/\n*$/, "\n")}${top}${lines.join("\n")}\n`;
@@ -121,6 +121,8 @@ function ask(file, facts, agent) {
 
 function take() {
   const { data, asked } = load(), answer = asked && answerTo(asked), done = id => fs.renameSync(at(`answers/${id}.json`), at(`answers/${id}.done.json`));
+  const late = lang => { try { carry(lang); return true; } catch (e) { fail([`spec.md cannot be written: ${flat(e)}`]); } };
+  if (!over() && !asked && there(CHAT) && there(SPEC) && !late(load(CHAT).data?.lang)) return; // a document that came after the chat took over
   if (over() || !asked) return console.log(where());
   const old = saved(".json").filter(a => a.asked !== asked);
   for (const a of old) done(a.id);
@@ -129,7 +131,7 @@ function take() {
     let text;
     try { text = fs.readFileSync(SPEC, "utf8"); if (!holds(text, answer.id)) put(SPEC, written(answer, data, text)); } catch (e) { return fail([`spec.md cannot be ${text === undefined ? "read" : "written"}: ${flat(e)}`]); }
     if (!answer.handled) done(answer.id);
-    try { carry(data.lang); } catch (e) { return fail([`spec.md cannot be written: ${flat(e)}`]); }
+    if (!late(data.lang)) return;
   }
   console.log(where());
 }

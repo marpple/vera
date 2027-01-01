@@ -33,7 +33,7 @@ function handed(hub, lang) {
     for (const e of doc.entries.filter(e => e.state !== "none")) {
       const url = [link(e.n), e.issue].find(said) || "", { option = "", note = "" } = e.answer || {}, places = [...new Set(list(e.found).map(f => f.place).filter(said))].join(" · ");
       if (url || e.state === "work" && FILE.includes(option)) { filed.push({ title: e.title, option, note, url }); continue; }
-      const work = e.state === "work", cells = [...[e.when, e.leave, e.size, e.evidence].map((text, i) => ({ name: W.cells[i], text, ...(i === 3 && said(e.mark) && { mark: e.mark }) })), { name: W.place, text: places }, { name: W.note, text: work ? "" : note }];
+      const work = e.state === "work", cells = [...[e.when, e.leave, e.size, e.evidence].map((text, i) => ({ name: W.cells[i], text, ...(i === 3 && said(e.mark) && { mark: e.mark }) })), { name: W.place, text: places }, { name: W.note, text: note }];
       all.questions.push({ id: `left-${id}-n${e.n}`, group: "left", name: W.kinds[e.group === "bug" && e.mark === "seen" ? "seen" : e.group] || W.other, ask: e.title, text: `${W[e.state]} ${e.text || ""}`.trim(), cells: cells.filter(c => said(c.text)),
         options: e.options, recommend: e.recommend, why: e.why, words: true, bulk: !work, of: { hub: from, n: e.n, state: e.state, about: [e.text, places, e.evidence].filter(said).join(" · ") }, ...(work && { given: { option, note } }) });
     }

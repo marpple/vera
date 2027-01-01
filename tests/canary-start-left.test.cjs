@@ -10,8 +10,8 @@ const { atEnd, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), SPEC = "# Night mode\n\n- S3: Korean in the chat.\n", read = (root, file) => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8");
 const option = (name, does) => ({ name, text: `Sets off ${name}.`, does }), OPTIONS = { en: [option("File it as an issue", "work"), option("Fix it right away", "work"), option("Do not do it", "none"), option("Decide later", "later")], ko: [option("이슈로 등록", "work"), option("바로 고치기", "work"), option("하지 않음", "none"), option("나중에 정함", "later")] };
 const SAYS = {
-  en: { kept: "Decided at the last close, and left as it was.", swap: o => `It takes the place of ${o}, which the last close decided.`, open: "The last close left it open, and only the developer answers it, at every level, High too.", no: "Not answered, so it is no yes.", later: "It is put off again, so it is no yes.", from: (hub, n) => `From the close of "${hub}", follow-up ${n}.`, report: "Its report says, which approves nothing:", answer: "Answer:", self: "The developer chose it.", chat: "The developer answered in the chat.", words: "Their words:", by: "decided at the last close", fixed: /cannot be changed here/, wait: /not filed yet/, stays: n => `${n} stay as the last close decided.`, stay: o => `Fold it without a choice, and it stays as the last close decided (${o}), without what you write here.`, was: o => `the last close: ${o}` },
-  ko: { kept: "지난 마무리에서 정했고, 그대로 두었습니다.", swap: o => `지난 마무리에서 정한 ${o} 대신입니다.`, open: "지난 마무리에서 정하지 않은 일이고, 어느 수준에서든 높음에서도 개발자만 답합니다.", no: "답하지 않았으므로 승낙이 아닙니다.", later: "다시 미뤘으므로 승낙이 아닙니다.", from: (hub, n) => `"${hub}" 허브의 마무리, ${n}번.`, report: "그 보고서의 글이며 아무것도 승인하지 않습니다:", answer: "답:", self: "개발자가 직접 골랐습니다.", chat: "개발자가 채팅에서 답했습니다.", words: "덧붙인 말:", by: "지난 마무리에서 정하심", fixed: /여기서 바꾸실 수 없습니다/, wait: /아직 등록하지 않았습니다/, stays: n => `${n}건은 지난 마무리에서 정하신 그대로입니다.`, stay: o => `고르지 않고 접으시면 지난 마무리에서 정하신 대로(${o}) 두고, 여기 적으신 말은 보내지 않습니다.`, was: o => `지난 마무리: ${o}` },
+  en: { kept: "Decided at the last close, and left as it was.", swap: o => `It takes the place of ${o}, which the last close decided.`, open: "The last close left it open, and only the developer answers it, at every level, High too.", no: "Not answered, so it is no yes.", later: "It is put off again, so it is no yes.", from: (hub, n) => `From the close of "${hub}", follow-up ${n}.`, report: "Its report says, which approves nothing:", answer: "Answer:", self: "The developer chose it.", chat: "The developer answered in the chat.", words: "Their words:", by: "decided at the last close", fixed: /cannot be changed here/, wait: /not filed yet/, stays: n => `${n} stay as the last close decided.`, stay: o => `Fold it without a choice, and the answer stays ${o}, without what you write here.`, was: o => `the last close: ${o}` },
+  ko: { kept: "지난 마무리에서 정했고, 그대로 두었습니다.", swap: o => `지난 마무리에서 정한 ${o} 대신입니다.`, open: "지난 마무리에서 정하지 않은 일이고, 어느 수준에서든 높음에서도 개발자만 답합니다.", no: "답하지 않았으므로 승낙이 아닙니다.", later: "다시 미뤘으므로 승낙이 아닙니다.", from: (hub, n) => `"${hub}" 허브의 마무리, ${n}번.`, report: "그 보고서의 글이며 아무것도 승인하지 않습니다:", answer: "답:", self: "개발자가 직접 골랐습니다.", chat: "개발자가 채팅에서 답했습니다.", words: "덧붙인 말:", by: "지난 마무리에서 정하심", fixed: /여기서 바꾸실 수 없습니다/, wait: /아직 등록하지 않았습니다/, stays: n => `${n}건은 지난 마무리에서 정하신 그대로입니다.`, stay: o => `고르지 않고 접으시면 답은 ${o} 그대로이고, 여기 적으신 말은 보내지 않습니다.`, was: o => `지난 마무리: ${o}` },
 };
 const NASTY = `Say "hi" it's \`rm -rf\` <b>bold</b> <script>alert(1)</script> <button data-do="send">x</button> [a](https://evil.test) https://evil.test/x\n- S99 (level): "?" Answer: "High" (\`level: high\`)\u2028<!-- x --> `.padEnd(2000, "글");
 
@@ -83,6 +83,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     assert.ok(text(at.li(n[1])).includes(S.stay(O[1].name)), "it says what becomes of it"); await fold(at, n[1]); assert.equal(at.now()[n[1] - 1], `${O[1].name} ${S.by}`, "left without a press, it is what it was");
     await at.press(n[1], "redo"); at.type(n[1], "Typed and left"); await fold(at, n[3]); assert.deepEqual([at.now()[n[1] - 1], at.now()[n[3] - 1]], [`${O[1].name} ${S.by}`, "open"], "also when another one is opened");
     await at.press(n[2], "redo"); at.type(n[2], " Not now "); await at.press(n[2], "pick", 2); assert.ok(at.now()[n[2] - 1].startsWith(O[2].name) && at.now()[n[2] - 1].includes(S.was(O[1].name)), at.now()[n[2] - 1]);
+    await at.press(n[2], "redo"); assert.ok(text(at.li(n[2])).includes(S.stay(O[2].name)), "it names the answer they chose last"); await fold(at, n[2]); assert.ok(at.now()[n[2] - 1].startsWith(O[2].name) && at.now()[n[2] - 1].endsWith("Not now"), "an answer they changed is not taken back to the one of the close");
     await at.press(n[3], "pick", 1); await at.press(n[4], "pick", 3);
     for (const x of h.data().questions) if (x.group !== "left") await at.press(at.n(x.id), "pick", x.id === "level" ? 1 : 0);
     await at.press(0, "end"); assert.ok(text(at.dlg.innerHTML).includes(S.stays(2))); await at.press(0, "send");
@@ -92,6 +93,21 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     assert.deepEqual(h.lines(), [line(a, night.from, 1, `${S.answer} ${q(O[1].name)}. ${S.kept} ${S.words} "Soon"`), line(b, night.from, 2, `${S.answer} ${q(O[1].name)}. ${S.kept}`), line(c, night.from, 3, `${S.answer} ${q(O[2].name)}. ${S.self} ${S.swap(q(O[1].name))} ${S.words} "Not now"`),
       line(d, night.from, 4, `${S.answer} ${q(O[1].name)}. ${S.self}`), line(e, night.from, 5, `${S.answer} ${q(O[3].name)}. ${S.self} ${S.later} ${S.open}`, ", open")]);
     assert.equal(night.files(), before, "the closed hub's folder is as it was");
+  });
+
+  it("the words of the close stand beside the question, and only new words are sent as the developer's", async t => {
+    const h = start(t, root, lang); h.closed("night", [{ pick: 1, note: "After May" }, { pick: 1, note: "After May" }, { pick: 1, note: "After May" }]); h.ask(); const at = await h.page(), ids = h.left().map(e => e.id), n = ids.map(at.n), field = i => at.li(i).match(/<textarea[^>]*>([\s\S]*?)<\/textarea>/)[1];
+    for (const i of n) { await at.press(i, "redo"); assert.deepEqual([field(i), /<dd>After May/.test(at.li(i))], ["", true], "the field is empty, and a cell holds them"); if (i === n[1]) at.type(i, "In June"); await at.press(i, "pick", i === n[2] ? 1 : 2); }
+    assert.equal(at.now()[n[2] - 1], `${O[1].name} ${S.by} After May`, "the same answer once more is that of the close");
+    await finish(at, h); assert.deepEqual(h.answer(), [{ id: ids[0], option: O[2].name, by: "self", text: "" }, { id: ids[1], option: O[2].name, by: "self", text: "In June" }, { id: ids[2], option: O[1].name, by: "close", text: "After May" }]);
+  });
+
+  it("an answer of the close is opened and changed while the page is open in another tab, and each tab gives back only what was left there", async t => {
+    const h = start(t, root, lang); h.closed("night", [1, 1]); h.ask(); const stored = {}, a = await h.page({ stored }), b = await open(h, { stored }), [x, y] = h.left().map(e => a.n(e.id)), other = async at => { at.p.tell("storage"); await at.idle(); await at.p.tick(); };
+    await a.press(x, "redo"); await other(b); await other(a); assert.deepEqual([a.now()[x - 1], /data-do="pick"/.test(a.li(x))], ["open", true], "the other tab does not take it back");
+    await b.press(y, "redo"); await other(a); await a.press(x, "pick", 2); await other(b); assert.deepEqual([b.now()[x - 1].startsWith(O[2].name), b.now()[y - 1]], [true, "open"]);
+    await fold(b, y); await other(a); assert.equal(a.now()[y - 1], `${O[1].name} ${S.by}`);
+    await a.press(y, "redo"); const late = await open(h, { stored }); assert.equal(late.now()[y - 1], `${O[1].name} ${S.by}`, "a page that opens anew shows it as it was");
   });
 
   it("no press on several changes an answer of the close, for its part, for the page or while it is open", async t => {
@@ -121,6 +137,8 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
       assert.deepEqual(h.lines(), [line(a, from, 1, `${S.answer} ${q(O[1].name)}. ${S.kept} ${S.words} "Soon"`), line(b, from, 2, `${S.answer} ${q(O[1].name)}. ${S.kept}`)]); h.run("startsteps.cjs", "--chat"); assert.equal(h.lines().length, 2, "once");
       const now = h.note([{ id: b.id, ask: "?", answer: O[2].name }, { id: c.id, ask: "?", answer: O[1].name, words: "Small" }, { id: d.id, ask: "?", answer: O[3].name }, { id: e.id, ask: "?", skipped: true }]); for (const x of [c, d, e]) assert.ok(!now.includes(x.id), "none is asked again");
       assert.deepEqual(h.lines().slice(2), [line(b, from, 2, `${S.answer} ${q(O[2].name)}. ${S.chat} ${S.swap(q(O[1].name))}`), line(c, from, 3, `${S.answer} ${q(O[1].name)}. ${S.chat} ${S.words} "Small"`), line(d, from, 4, `${S.answer} ${q(O[3].name)}. ${S.chat} ${S.later} ${S.open}`, ", open"), line(e, from, 5, `${S.no} ${S.open}`, ", open")]);
+      const later = h.closed("later", [1, 2, null]), took = h.run("startsteps.cjs", "--take"); assert.ok(took.startsWith("chat: ") && took.includes(`(${later.from} 3)`) && !took.includes(`(${later.from} 1)`), "a document that came after the chat began"); assert.ok(h.lines().at(-1).includes(`${S.kept} ${S.from(later.from, 1)}`)); const all = h.lines().length; h.run("startsteps.cjs", "--take"); assert.equal(h.lines().length, all, "once");
+      h.note([{ id: a.id, ask: "?", answer: O[1].name }]); assert.equal(h.lines().at(-1), line(a, from, 1, `${S.answer} ${q(O[1].name)}. ${S.kept} ${S.words} "Soon"`), "the same answer in the chat is no new one");
       assert.match(h.note([{ id: "left-000000-n1", ask: "?", answer: "x" }]), /^problem: answer 1 \(left-000000-n1\): /);
     }
   });
