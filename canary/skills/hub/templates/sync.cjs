@@ -887,7 +887,7 @@ function runsFrom({ skill }) {
   try {
     const place = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), "vera-canary@mco".split("@")[0]), name = path.basename(path.dirname(skill)), at = path.join(place, name, "hub");
     const { files } = JSON.parse(fs.readFileSync(path.join(at, "..", "origin.json"), "utf8")), inside = fs.readdirSync(at, { recursive: true, withFileTypes: true }), sum = f => crypto.createHash("sha256").update(fs.readFileSync(path.join(at, f))).digest("hex");
-    if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && fs.realpathSync(skill) === path.join(fs.realpathSync(place), name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
+    if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && fs.realpathSync(path.dirname(path.dirname(skill))) === fs.realpathSync(place) && fs.realpathSync(skill) === path.join(fs.realpathSync(place), name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
       return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
   } catch { /* it is gone, or a file of it */ }
   return " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";

@@ -185,9 +185,9 @@ for (const { name, root } of copies(FEATURE)) {
     const update = doc(root, "references/update.md"), part = t => update.split(`\n## ${t}\n`)[1].split("\n## ")[0], HERE = '[own-copy.md](own-copy.md), "When an update was installed"';
     for (const t of ["After the update", "An update asked for on the dashboard"]) assert.ok(part(t).includes(HERE), t);
     // A session cut off in between leaves no record of an install whose hub still names the old copy.
-    assert.match(update, /^2\. \*\*Update\.\*\* .*\n {3}\*\*Once it is verified, and before step 4 records it, when `state\.js` has a `skill`\*\*, .*gives the move up later, write the old one back.*\n3\. /m);
+    assert.match(update, /^2\. \*\*Update\.\*\* .*\n {3}\*\*Once it is verified, and before step 4 records it, when `state\.js` has a `skill`\*\*, .*gives the move up later, write the old one back, and copy the templates of that copy again, as Resume does\.\n3\. /m);
     const text = doc(root, "references/own-copy.md").split("\n## When an update was installed\n")[1];
-    assert.match(text, /^Write the old value of `skill` into the log line of the update/m), assert.match(text, /When no new session takes the hub and you go on with it, .*copy the templates as "Resume" .* does/);
+    assert.match(text, /^2\. In one edit of `state\.js`, write the old value of `skill` into the log line of the update, unless one is logged there already, and change `skill`/m), assert.match(text, /When no new session takes the hub and you go on with it, .*copy the templates as "Resume" .* does/);
   });
 
   test(`${name}: a script of an older and of a newer version does nothing for the hub and prints the same command with the right folder`, async t => {

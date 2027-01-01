@@ -305,8 +305,8 @@ test("each notice names the folder a hub with a copy of its own runs from, or sa
     fs.mkdirSync(path.join(d, "scripts"), { recursive: true }), fs.writeFileSync(path.join(d, "SKILL.md"), ""), fs.writeFileSync(path.join(d, "scripts/a.cjs"), "a");
     fs.writeFileSync(path.join(d, "../origin.json"), JSON.stringify({ files: { "SKILL.md": sha(""), "scripts/": "", "scripts/a.cjs": sha("a") } }));
     return d;
-  }, other = v => copied(copy.replace("0.1.0", v)), changed = other("0.3.0"), missing = other("0.4.0"), added = other("0.5.0"), alias = copy.replace("0.1.0", "0.6.0"), theirs = copied(copy.replace("vera-canary", "vera")), link = path.join(top, "link");
-  copied(copy), copied(out), fs.writeFileSync(path.join(changed, "scripts/a.cjs"), "b"), fs.rmSync(path.join(missing, "scripts/a.cjs")), fs.writeFileSync(path.join(added, "b"), ""), fs.symlinkSync(path.dirname(path.dirname(copy)), link), fs.symlinkSync(path.dirname(copy), path.dirname(alias));
+  }, other = v => copied(copy.replace("0.1.0", v)), changed = other("0.3.0"), missing = other("0.4.0"), added = other("0.5.0"), alias = copy.replace("0.1.0", "0.6.0"), theirs = copied(copy.replace("vera-canary", "vera")), link = path.join(top, "link"), one = path.join(top, "elsewhere/0.1.0");
+  copied(copy), copied(out), fs.writeFileSync(path.join(changed, "scripts/a.cjs"), "b"), fs.rmSync(path.join(missing, "scripts/a.cjs")), fs.writeFileSync(path.join(added, "b"), ""), fs.symlinkSync(path.dirname(path.dirname(copy)), link), fs.symlinkSync(path.dirname(copy), path.dirname(alias)), fs.symlinkSync(path.dirname(copy), one);
   process.env.VERA_SKILLS_DIR = path.join(top, "copies");
   const h = await undone(t);
   if (was === undefined) delete process.env.VERA_SKILLS_DIR; else process.env.VERA_SKILLS_DIR = was;
@@ -314,14 +314,14 @@ test("each notice names the folder a hub with a copy of its own runs from, or sa
   const LOST = " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
   await h.see(3);
   const plain = body(h.wakes()[0]);
-  for (const [m, skill, says] of [[8, copy, HERE], [18, copy.replace("0.1.0", "0.2.0"), LOST], [38, out, LOST], [78, `${top}/copies/vera-canary/../../elsewhere/vera-canary/0.1.0/hub`, LOST], [138, changed, LOST], [198, missing, LOST], [258, added, LOST], [318, `${link}/0.1.0/hub`, HERE], [378, alias, LOST], [438, theirs, LOST]]) {
+  for (const [m, skill, says] of [[8, copy, HERE], [18, copy.replace("0.1.0", "0.2.0"), LOST], [38, out, LOST], [78, `${top}/copies/vera-canary/../../elsewhere/vera-canary/0.1.0/hub`, LOST], [138, changed, LOST], [198, missing, LOST], [258, added, LOST], [318, `${link}/0.1.0/hub`, HERE], [378, alias, LOST], [438, theirs, LOST], [498, `${one}/hub`, LOST]]) {
     h.write({ ...STATE, skill });
     await h.see(m);
     assert.equal(body(h.wakes().at(-1)), plain.replace(" This is a local notice", `${says} This is a local notice`), skill);
   }
   const notices = () => h.calls().filter(c => c.includes(": page answer --body ")).map(body), BEFORE = "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed.";
   for (const [n, skill, says] of [[1, undefined, ""], [2, copy, HERE], [3, changed, LOST]]) {
-    h.write({ ...HANDLED, ...decision(`Q${n}`), skill }), h.page("answers", n, 438, YES(`Q${n}`));
+    h.write({ ...HANDLED, ...decision(`Q${n}`), skill }), h.page("answers", n, 498, YES(`Q${n}`));
     await h.next();
     await until("the notice of an answer", () => notices().length === n);
     assert.equal(notices().at(-1), BEFORE + says);
