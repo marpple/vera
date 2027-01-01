@@ -82,6 +82,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     await at.press(n[1], "redo"); assert.equal(at.now()[n[1] - 1], "open");
     assert.ok(text(at.li(n[1])).includes(S.stay(O[1].name)), "it says what becomes of it"); await fold(at, n[1]); assert.equal(at.now()[n[1] - 1], `${O[1].name} ${S.by}`, "left without a press, it is what it was");
     await at.press(n[1], "redo"); at.type(n[1], "Typed and left"); await fold(at, n[3]); assert.deepEqual([at.now()[n[1] - 1], at.now()[n[3] - 1]], [`${O[1].name} ${S.by}`, "open"], "also when another one is opened");
+    for (const [one, then] of [[1, 0], [0, 1]]) { await at.press(n[one], "redo"); await at.press(n[then], "redo"); assert.deepEqual([at.now()[n[one] - 1].startsWith(`${O[1].name} ${S.by}`), at.now()[n[then] - 1]], [true, "open"], "also when that one is of the close, before it or after it"); await fold(at, n[then]); }
     await at.press(n[2], "redo"); at.type(n[2], " Not now "); await at.press(n[2], "pick", 2); assert.ok(at.now()[n[2] - 1].startsWith(O[2].name) && at.now()[n[2] - 1].includes(S.was(O[1].name)), at.now()[n[2] - 1]);
     await at.press(n[2], "redo"); assert.ok(text(at.li(n[2])).includes(S.stay(O[2].name)), "it names the answer they chose last"); await fold(at, n[2]); assert.ok(at.now()[n[2] - 1].startsWith(O[2].name) && at.now()[n[2] - 1].endsWith("Not now"), "an answer they changed is not taken back to the one of the close");
     await at.press(n[3], "pick", 1); await at.press(n[4], "pick", 3);

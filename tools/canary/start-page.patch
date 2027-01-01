@@ -9,7 +9,7 @@ index c35cae7..8f1ddfe 100644
  
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 00000000..d7810288
+index 00000000..59af598a
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
 @@ -0,0 +1,328 @@
@@ -268,14 +268,14 @@ index 00000000..d7810288
 +});
 +
 +// What was decided at the last close. While such a ticket is open, the answer it had waits in `was` and the field holds new words alone. Folded without a choice, it has that answer again, and what was typed there waits for the next time in `typed`.
-+// Only the tab where it was opened gives it back, since the tabs share the draft; a page that opens gives back what an earlier one left open. The same answer with no new words is still that of the close. Its ticket says where the answer is from, and while it is open what becomes of it without a choice.
++// Of the tabs that are open, only the one where it was opened gives it back, since they share the draft; a page that opens gives back every one that stands open there, also one that another tab is changing. The same answer with no new words is still that of the close. Its ticket says where the answer is from, and while it is open what becomes of it without a choice.
 +let mine = 0, begun = false;
 +const stays = () => {
-+  if (!PAGE.takes()) return;
++  if (!PAGE.takes()) return; const opened = mine; // as it was before this reading, since the loop sets it for the next
 +  for (const e of all.filter(e => e.answer)) {
 +    const s = said[e.n], { was, typed, ...kept } = s || {}, here = now === e.n;
 +    if (!s) continue;
-+    if (s.open && (!begun || mine === e.n && !here)) { keep({ [e.n]: { ...(was || e.answer), typed: s.note, open: false } }); if (here) now = next(); }
++    if (s.open && (!begun || opened === e.n && !here)) { keep({ [e.n]: { ...(was || e.answer), typed: s.note, open: false } }); if (here) now = next(); }
 +    else if (s.open && here) { mine = e.n; if (!was) keep({ [e.n]: { ...s, was: { option: s.option, by: s.by, note: s.note }, note: typed || (s.by === "close" ? "" : s.note) } }); }
 +    else if (!s.open && was) keep({ [e.n]: s.option === e.answer.option && !s.note.trim() ? { ...e.answer } : kept });
 +  }
