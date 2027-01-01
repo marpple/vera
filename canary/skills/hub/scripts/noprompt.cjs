@@ -79,10 +79,19 @@ function mayName(rule, line, roots, dirs) {
   if (!/^(read|edit|write|notebookedit|multiedit)$/i.test(tool)) return false; // a rule for another tool reaches no command
   return body === undefined || mayReach(body, line, roots, dirs);
 }
+// The names that a name with groups in it, such as {a,b} or (a|b), stands for, or null for more than 64 of them.
+function written(name, group, sign) {
+  let all = [name];
+  for (let m; (m = all[0].match(group));) {
+    if (all.length * m[1].split(sign).length > 64) return null;
+    all = all.flatMap(one => one.match(group)[1].split(sign).map(part => one.replace(group, () => part)));
+  }
+  return all;
+}
 // The names in the line that hold a pattern (*, ?, [ab] or {a,b}), quoted or not, since a program may read a quoted one itself. Each is cut at what the
-// pattern, or a variable in it, leaves open. Arithmetic and the last branch of a case hold a * that is no name.
+// pattern, or a variable in it, leaves open; a command inside ${…} is read. Arithmetic and the last branch of a case hold a * that is no name.
 const SIGNS = /[\s/;&|()<>`{},$=]+/;
-const patterns = said => said.replace(/\(\([\w\s$=<>+*%-]*\w\s*\)\)|(?<=case \S+ in |;; ?)\(?\*\)/g, " ").replace(/\$(\{[^{}]*\}|\w+|[?*@#!$-])/g, "\0").replace(/\{[^{}\s]*\}/g, g => /,|\.\./.test(g) ? "*" : g)
+const patterns = said => said.replace(/\(\([\w\s$=<>+*%-]*\w\s*\)\)|(?<=case \S+ in |;; ?)\(?\*\)/g, " ").replace(/\$(\{((?!\$\(|`)[^{}])*\}|\w+|[?*@#!$-])/g, "\0").replace(/\{[^{}\s]*\}/g, g => /,|\.\./.test(g) ? "*" : g)
   .replace(/\[[^\s[\]]+\]|\?/g, "*").split(SIGNS).filter(w => w.includes("*")).map(w => w.split(/[*\0[\]]/));
 // Whether a name of a rule and one of the line can be the same: their starts and their ends agree, and the one without a * holds the parts of the other.
 // A * at the start stands for no name that begins with a dot, as in the shell. A name with a blank or a sign is cut in the line, so a pattern may be it.
@@ -91,16 +100,18 @@ const fits = (rule, name) => name.length > 1 && !name[0] && rule[0].startsWith("
 // A rule for files may reach the line when each folder and file it names stands in the line, fits a pattern there or is a folder the session is in; or
 // when an rm in the line names one of them. Letters count in either case. In doubt it does.
 function mayReach(body, line, roots, dirs) {
-  const said = plain(line).toLowerCase(), far = body.startsWith("//") ? ["/"] : body.startsWith("~") ? [os.homedir()] : null;
-  let rules = [plain(body.replace(/\\[^]/g, "*").replace(/\[[^\]/]*\]|\?/g, "*")).toLowerCase()];
-  for (const group = /\{([^{}]*)\}/; group.test(rules[0]) && rules.length <= 64;) rules = rules.flatMap(r => r.match(group)[1].split(",").map(one => r.replace(group, () => one)));
-  if (rules.length > 64 || /[[\]{}]/.test(rules[0])) return true; // too many names, or a pattern that this does not read
+  // A dot before a pattern that begins a name in quotes is one of a regular expression.
+  const text = plain(line.replace(/(?:'[^']*|"(?:\\[^]?|[^"\\])*)(['"]?)/g, (q, end) => end ? q.replace(/(?<![^\s/;&|()<>`{},$=:'"\\])\\*\.(?=[*?[])/g, "") : q)).toLowerCase();
+  const apart = text.split(" ").map(word => written(word, /\(([^\s()|]*\|[^\s()]*)\)/, "|")), more = [text, ...apart.filter(Boolean).filter(names => names.length > 1).flat()].join(" ");
+  const said = plain(line).toLowerCase() + " " + more, far = body.startsWith("//") ? ["/"] : body.startsWith("~") ? [os.homedir()] : null;
+  const rules = written(plain(body.replace(/\\[^]/g, "*").replace(/\[[^\]/]*\]|\?/g, "*")).toLowerCase(), /\{([^{}]*)\}/, ",");
+  if (!rules || apart.includes(null) || /[[\]{}]/.test(rules[0])) return true; // too many names, or a pattern that this does not read
   // A folder counts by its names below the place the rule counts from: the root, the home folder, or one of the session's. Where the shell stands outside
   // all of these, or the rule goes up with .., each name of the folder counts. The line may go back to a folder the session was in.
   const forms = dir => { try { return [dir, fs.realpathSync(dir)]; } catch { return [dir]; } }, from = (far || roots).flatMap(forms), whole = dir => dir.split(path.sep), cwd = forms(dirs.at(-1)).at(-1);
   const below = dir => from.map(root => whole(path.relative(root, dir))).filter(way => way[0] !== "..").flat(), up = /(^|\/)\.\.(\/|$)/.test(body);
   const folders = [...dirs.flatMap(forms).flatMap(up ? whole : below), ...(far || below(cwd).length ? [] : whole(cwd))].map(name => [plain(name).toLowerCase()]);
-  const open = patterns(said), words = /\brm\b/.test(said) ? [...said.split(SIGNS).map(word => [word]), ...open] : [];
+  const open = patterns(more), words = /\brm\b/.test(said) ? [...said.split(SIGNS).map(word => [word]), ...open] : [];
   return rules.map(r => r.split("/").map(n => n.split("*")).filter(parts => parts.some(p => /[^.~]/.test(p)))).some(names =>
     names.every(n => n.every(p => said.includes(p)) || [...folders, ...open].some(name => fits(n, name))) || names.some(n => words.some(word => fits(n, word))));
 }
