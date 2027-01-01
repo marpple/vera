@@ -141,6 +141,7 @@ test("after a compaction the hub checks the protocol hash, and resumes fully onl
   // #980: the sync ends by itself once the hub's session was gone for long, so each way a hub goes on starts it, also one that does nothing else of step 1. The hook's words: compacted.test.cjs.
   assert.doesNotMatch(m[0], /skip the rest of step 1 \([^)]*\bsync\b/);
   assert.match(read("references/handover.md"), /\n\*\*A new terminal\.\*\*[^\n]* Then start the sync, `node <hub>\/sync\.cjs --start`: it ends by itself once the hub's session was gone for a while, and the command changes nothing while one runs\.\n/);
+  assert.match(read("references/claude-app.md"), /\n\*\*Waking the hub\.\*\* Before each wait, run `node <hub>\/sync\.cjs --start`: it changes nothing while a sync runs, /);
   // The paragraph must stay within what a compaction keeps of this file.
   assert.ok(skill.indexOf("Otherwise the skill changed") < skill.indexOf("## Loop"));
 });

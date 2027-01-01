@@ -1369,10 +1369,10 @@ test("a hub that waits at its close and whose session is gone is late and then s
   await h.see(31);
   assert.deepStrictEqual([await h.see(34), await h.see(43, 59), await h.notices()], [late(0, 0, gone(31)), late(0, 0, gone(31)), []]);
   assert.deepStrictEqual([await h.see(44), h.wakes().length], [stalled(0, 0, gone(31)), 0]);
-  h.is(done(45));
+  h.is({ ...done(45), paneKey: "tab:hub" });
   assert.deepStrictEqual([(await h.see(45)).state, (await h.see(90)).state, h.wakes().length], ["waiting", "waiting", 0], "the session is there again, and is not woken for it");
-  // An answer that comes meanwhile starts no clock of its own: the developer reads the same as before it.
-  h.is(OTHER);
+  // An answer that comes meanwhile starts no clock of its own: the developer reads the same as before it. This time the tab stays, and with it the row of the session, without an address.
+  h.is({ ...done(45), paneKey: "tab:hub", address: undefined });
   await h.see(91);
   h.page("answers", 1, 100, YES("Q1"));
   h.write({ ...waits, ...decision("Q1") });
