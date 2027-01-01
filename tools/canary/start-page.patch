@@ -9,7 +9,7 @@ index c35cae7..8f1ddfe 100644
  
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 00000000..59af598a
+index 00000000..8b062f0a
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
 @@ -0,0 +1,328 @@
@@ -314,7 +314,7 @@ index 00000000..59af598a
 +const due = () => plan()?.status === "open" && !reply(plan()), line = (m = mode()) => (due() && m !== "take" ? T.plan.line : T.lines[m]) + (fail || ["take", "sent", "read", "file"].includes(m) || !asks.some(e => said[e.n]?.option && !said[e.n].open) ? "" : ` ${T.unsent}`), entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
 +const waits = (...gs) => gs.flatMap(g => PAGE.groups[g]).filter(e => !answer(e)).length, count = (...gs) => { const n = waits(...gs); return [gs.some(g => PAGE.groups[g].length) ? n : "", n ? "" : ' class="all-in"']; };
 +// What the window shows before the hub starts: what is sent, as it stands on the page.
-+const ending = (W = T.end, q = LEVEL, level = q ? answer(q).option : before("level")) => `<b id="end-t" tabindex="-1">${W.head}</b><div><p>${W.says}</p><p>${level ? `${W.level(rich(level))} ` : ""}${W.took(asks.filter(e => !["self", "close"].includes(answer(e).by)).length, asks.length)}${asks.some(e => answer(e).by === "close") ? ` ${T.past.kept(asks.filter(e => answer(e).by === "close").length)}` : ""}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2><ol>${asks.map(e => `<li value="${e.n}">${esc(e.name || e.kd)}: <b>${rich(answer(e).option)}</b>${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol></section>
++const ending = (W = T.end, q = LEVEL, level = q ? answer(q).option : before("level")) => `<b id="end-t" tabindex="-1">${W.head}</b><div><p>${W.says}</p><p>${level ? `${W.level(rich(level))} ` : ""}${W.took(asks.filter(e => !["self", "close"].includes(answer(e).by)).length, asks.length)}${asks.some(e => answer(e).by === "close") ? ` ${T.past.kept(asks.filter(e => answer(e).by === "close").length)}` : ""}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2><ol>${asks.map(e => `<li value="${e.n}">${e.of ? rich(e.title) : esc(e.name || e.kd)}: <b>${rich(answer(e).option)}</b>${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol></section>
 +<div class="pair"><button type="button" data-do="stay">${W.stay}</button><button type="button" class="big" data-do="send">${W.send}</button></div></div>`;
 +// The page. A section, and a band in it, stands only where it holds something, and the line that says how to answer stands over the first question.
 +function page() {

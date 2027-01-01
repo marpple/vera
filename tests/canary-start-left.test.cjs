@@ -35,8 +35,10 @@ function start(t, root, lang, own) {
   const note = answers => { fs.writeFileSync(h.at("note.json"), JSON.stringify({ lang, answers })); return h.run("startsteps.cjs", "--note", h.at("note.json")); };
   return { ...h, closed, ask, data, left, lines, page, note, answer: () => JSON.parse(fs.readFileSync(h.at("answers", h.saved()[0]), "utf8")).answers.filter(a => a.id.startsWith("left-")) };
 }
-// Answers what is not of the close and has no answer yet, and sends.
-const finish = async (at, h) => { for (const q of h.data().questions) if (q.group !== "left" && ["", "open"].includes(at.now()[at.n(q.id) - 1])) await at.press(at.n(q.id), "pick", q.id === "level" ? 1 : 0); await at.press(0, "end"); await at.press(0, "send"); };
+// Answers what is not of the close and has no answer yet, and sends. The last view before that names what was handed over by its title: several are of one kind.
+const finish = async (at, h) => { for (const q of h.data().questions) if (q.group !== "left" && ["", "open"].includes(at.now()[at.n(q.id) - 1])) await at.press(at.n(q.id), "pick", q.id === "level" ? 1 : 0); await at.press(0, "end");
+  for (const q of h.left()) assert.ok(at.dlg.innerHTML.includes(`<li value="${at.n(q.id)}">${at.li(at.n(q.id)).match(/class="ask-q"[^>]*>([\s\S]*?)<\/button>/)[1]}: <b>`), `the last view names ${q.ask}`);
+  await at.press(0, "send"); };
 // A press on a question itself, which folds the one that is open.
 const fold = async (at, n) => { at.p.press({ closest: s => s === ".dz" ? { dataset: { n: String(n) } } : s === ".ask-q" ? {} : null }); await at.idle(); };
 const part = at => (at.p.html().match(/<section class="sec" id="left"[\s\S]*?<\/section>/) || [""])[0];
