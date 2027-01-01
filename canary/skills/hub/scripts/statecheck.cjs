@@ -198,14 +198,26 @@ function shared(S) {
   return [...used].filter(([, n]) => n > 1);
 }
 
-// What ends a shared id, for the hub that does just that. The limit goes by the numbers of the CUT-<k>, so a record that gets the
-// highest one must not bring back a limit that a record after it in `decisions` has set since. The newest record keeps its own.
-function apart(S, A, id) {
-  const fixed = id === "PLAN" ? "plan" : id.startsWith("CODE-") ? "change that waits for its commit" : "";
+// What ends a shared id, for the hub that does just that. Which CUT-<k> keeps the number is found by trying: the limit goes by the
+// numbers, so each record in turn keeps it while the others go above the highest, with their own limit or else with the one in force,
+// and the first edit that this script's own checks of the limit pass is the one named. `copy` is the saved copy and its file, or nothing.
+function apart(S, A, dir, copy, id) {
+  const fixed = id === "PLAN" ? "plan" : id.startsWith("CODE-") ? "change that waits for its commit" : "", rows = list(S.decisions);
   if (!CUT.test(id)) return `an answer to one of them on the page counts for the first: ${fixed ? `keep the current one open, and set each other one to answered, with an answer that says it was replaced: ${id} is a fixed name, and under another id it is no ${fixed} to the pages` : "give each an id of its own"}`;
-  const rows = list(S.decisions).filter(isObj), since = plan.records(S, A).filter(r => r.k > Number(id.slice(4)) && r.status === "answered" && plan.whole(r.limit)).pop();
-  const old = since && rows.slice(0, Math.max(0, rows.findIndex(d => d.id === since.id))).filter(d => d.id === id).length > 1;
-  return `the last one hides the others: the one that was written first keeps its number, and each later one gets a number of its own, above the highest that state.js and archive.js hold${old ? `. A later one that has a limit gets ${since.limit} as its limit, which ${since.id} has set since, and planLimit stays as it is` : ""} ${READ}`;
+  const all = plan.records(S, A), since = all.filter(r => r.k > Number(id.slice(4)) && r.status === "answered" && plan.whole(r.limit)).pop();
+  const force = S.planLimit ?? (copy && copy[0].planLimit) ?? (since && since.limit), at = rows.flatMap((d, n) => isObj(d) && d.id === id ? [n] : []);
+  const limited = n => rows[n].status === "answered" && rows[n].limit !== undefined, passes = (own, keeps) => {
+    let k = all[all.length - 1].k;
+    const T = { ...S, planLimit: force, decisions: rows.map((d, n) => !at.includes(n) || n === keeps ? d : { ...d, id: `CUT-${++k}`, ...(own || !limited(n) ? {} : { limit: force }) }) }, before = problems.length;
+    if (copy) kept(T, ...copy, A);
+    return !problems.splice(before).length && !plan.limit(T, A, dir).problems.length;
+  };
+  // A limit over the one in force is a decision that planLimit never got: no edit named here may take it out of the record.
+  const over = at.some(n => limited(n) && rows[n].limit > force), tries = at.flatMap(n => [[true, n], [false, n]]);
+  const found = passes(true, at[0]) ? tries[0] : over ? undefined : tries.find(t => passes(...t));
+  if (!found) return `the last one hides the others: no numbering of them passes with planLimit at ${show(force)}: ask the developer which one holds, and change no record and no limit before they answer ${READ}`;
+  const [own, n] = found, r = rows[n], what = [VERDICT.includes(r.verdict) ? r.verdict : "no verdict", ...(r.by === "hub" ? ["by the hub"] : []), ...(plan.whole(r.limit) ? [`limit ${r.limit}`] : [])].join(", ");
+  return `the last one hides the others: decisions[${n}] (${what}) keeps its number, and each other one, in the order they stand, gets a number of its own, above the highest that state.js and archive.js hold${own ? "" : `, and ${force} in place of a limit it has, so that planLimit stays`} ${READ}`;
 }
 
 // The plan against the saved copy P, the newest that runs, of whatever run: a planLimit that went, an answered CUT-<k> that
@@ -464,8 +476,9 @@ function main() {
     if ("by" in d && d.by !== "hub") problem(d.id, "by", d.by, '"hub", or absent for what the developer decided');
     if (d.status === "answered" && [].concat(d.items ?? []).length) problems.push(`problem: ${d.id}: it is answered and its items is ${show(d.items)}: an answered CUT-<k> has items: [], so that archive.cjs leaves it in state.js ${READ}`);
   });
-  const A = plan.archive(dir), twice = shared(S);
-  for (const [id, n] of twice) problems.push(`problem: ${id}: id is used by ${n} ${CUT.test(id) ? "" : "open "}decisions: ${apart(S, A, id)}`);
+  // The plan's own checks read the newest copy that runs, whatever its run.
+  const A = plan.archive(dir), twice = shared(S), copy = GOOD.map(f => { try { return [run(fs.readFileSync(path.join(dir, f), "utf8")).HUB_STATE, f]; } catch { return []; } }).find(([P]) => isObj(P));
+  for (const [id, n] of twice) problems.push(`problem: ${id}: id is used by ${n} ${CUT.test(id) ? "" : "open "}decisions: ${apart(S, A, dir, copy, id)}`);
   // The newest copy's bytes, and its state when it is of the same run (its runId, or its hubSession on the Claude app):
   // a copy that is missing, does not run, or is of another run compares nothing.
   let saved = null, G = null;
@@ -476,12 +489,7 @@ function main() {
   } catch {}
   // While two records share a number, the one that is hidden may hold the limit: what the others give is no word on planLimit.
   if (!twice.some(([id]) => CUT.test(id))) for (const [where, why] of plan.limit(S, A, dir).problems) problems.push(`problem: ${where}: ${why}`);
-  // The plan's own checks read the newest copy that runs, whatever its run.
-  for (const file of GOOD) {
-    let P;
-    try { P = run(fs.readFileSync(path.join(dir, file), "utf8")).HUB_STATE; } catch {}
-    if (isObj(P)) { kept(S, P, file, A); break; }
-  }
+  if (copy) kept(S, ...copy, A);
   const had = new Set(G ? standing(G, saved.toString("utf8"), A, dir) : []);
   warnings.push(...standing(S, buffer.toString("utf8"), A, dir).filter(w => resume || !had.has(w)), ...(G ? emptied(S, G) : []));
   warnings.push(...behind(S, dir), ...owed(S));
