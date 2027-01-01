@@ -136,7 +136,8 @@ both("a session that is there and idle never counts as lost: the loop goes on pa
   assert.ok(r.ok, String(r.status));
   assert.match(h.cli("--feedback"), /"ref": ?"K1"/);
   const THERE = [["the list was cut short", { cut: true }], ["it is in a tab that nobody sees", { closed: true, hub: true, row: { address: undefined } }], ["an Orca that does not say which process lives", { hub: true, row: { hasLivePty: undefined }, terms: [{}] }],
-    ["its row has no address, and only its terminal names its pane", { hub: true, row: { address: undefined, paneKey: "tab:moved" }, terms: [{ leafId: "moved" }] }]];
+    ["its row has no address, and only its terminal names its pane", { hub: true, row: { address: undefined, paneKey: "tab:moved" }, terms: [{ leafId: "moved" }] }],
+    ["the same, started as a worker", { hub: true, row: { address: undefined, parentPaneKey: "tab:other" }, terms: [{}] }]];
   await Promise.all(THERE.map(async ([why, says]) => {
     const h = await hub(t, file);
     await h.says(says);
@@ -164,10 +165,12 @@ both("with no answer from Orca the loop ends after the longer limit and not afte
   // A terminal that is connected and has the agent's name, and no row: only where its row was seen under the same run of Orca did that session end.
   const UNKNOWN = [["Orca started again, and it is in the middle of its turn", { run: "o2", terms: [{}] }], ["the same, with Codex at a prompt", { run: "o2", terms: [{ agentIdentity: "codex" }] }], ["the same, typed into a plain shell", { run: "o2", terms: [{ agentIdentity: undefined }] }],
     ["Orca opened it again in its pane, where it has not begun", { terms: [{ handle: "term_new" }] }], ["the same, and the Run names no terminal", { closed: true, terms: [{ handle: "term_new" }] }],
+    ["the same, in a tab that nobody had opened", { run: "o2", terms: [{ handle: "term_new" }], before: { hub: true, row: { address: undefined }, run: "o2" } }],
     ["the Run names nobody, and nothing of it was ever seen", { closed: true, never: true }], ["no answer about its terminal", { fail: { list: "runtime_unavailable" } }], ["a chat that Orca does not list", { ...chat, hub: false }], ["a chat in which nothing happens", chat], ["Orca put it to sleep", { terms: [sleeps] }],
     ["the same, and its row stays", { hub: true, row: { hasLivePty: undefined }, terms: [sleeps] }], ["the Run cannot be read, and another agent is in its worktree", { hub: true, row: { address: "term_other", paneKey: "tab:other" }, fail: { "run-show": "runtime_unavailable" } }]];
   await Promise.all(UNKNOWN.map(async ([why, says]) => {
     const h = await hub(t, file, { first: says.id ? chat : says.never ? says : { hub: true } });
+    if (says.before) await h.says(says.before);
     await h.says(says);
     for (let k = 0; k < 2; k++) assert.equal((await h.pass(GONE_S + 20)).ended, undefined, "no proof: " + why);
     if (says === chat) { await h.says(chat); assert.equal((await h.pass(SILENT_S - 40)).ended, undefined, "it did something, and the time runs from there"); }
@@ -300,7 +303,7 @@ both("--start says that a loop runs only of one that still owns sync.pid a momen
   const h = await hub(t, file), pid = path.join(h.dir, "sync.pid");
   h.cli("--stop");
   // Stands for a loop that ends just then: it gives its pid up once --start saw it.
-  const ending = spawn(process.execPath, ["-e", "const fs = require('fs'), at = () => fs.statSync(process.argv[2]).mtimeMs; fs.writeFileSync(process.argv[2], String(process.pid)); const was = at(), look = setInterval(() => { if (at() !== was) { clearInterval(look); fs.unlinkSync(process.argv[2]); } }, 10); setTimeout(() => {}, 60000);", path.join(h.dir, "sync.cjs"), pid], { stdio: "ignore", env: { ...process.env } });
+  const ending = spawn(process.execPath, ["-e", "const fs = require('fs'), at = () => fs.statSync(process.argv[2]).mtimeMs; fs.writeFileSync(process.argv[2], String(process.pid)); const was = at(), look = setInterval(() => { if (at() !== was) { clearInterval(look); fs.unlinkSync(process.argv[2]); } }, 10); setTimeout(() => process.exit(0), 60000);", path.join(h.dir, "sync.cjs"), pid], { stdio: "ignore", env: { ...process.env } });
   atEnd(t, () => ending.kill("SIGKILL"));
   await until("its pid", () => fs.existsSync(pid) && fs.readFileSync(pid, "utf8"));
   assert.match(h.start(), /^started sync \(pid \d+\)/);

@@ -2744,7 +2744,7 @@ function signOf(S, ps, answered) { // answered: Orca said whom the Run names
   if (!ps) return "";
   const known = hubAt() || wakes.pane, its = x => x.address && x.address === hubAt() || wakes.pane && x.paneKey === wakes.pane && !x.parentPaneKey;
   const agents = rows(result(ps).worktrees).flatMap(w => rows(w.agents).filter(x => known || w.path === S.hubWorktree)).filter(lives), own = known ? agents.filter(its) : agents, live = own.find(x => x.hasLivePty);
-  livePanes = agents.filter(x => x.hasLivePty && !x.parentPaneKey).map(x => x.paneKey);
+  livePanes = agents.filter(x => x.hasLivePty).map(x => x.paneKey);
   if (live && known) keep("seen", `${ps._meta?.runtimeId} ${live.address || live.paneKey}`);
   if (live) return "here";
   if (own.length) return changed("acted", Math.max(...own.map(x => x.updatedAt || 0))) ? "here" : "listed";
@@ -2756,7 +2756,7 @@ async function lastLook() {
   if (lastS?.runtime === "claude-app" || hubAt() && !hubAt().startsWith("term_")) return "";
   try {
     const said = await run("orca", ["terminal", "list", "--limit", "1000", "--json"]), { terminals, truncated } = result(said);
-    const open = terminals.filter(t => t.connected && (t.handle === hubAt() || paneOf(t) === wakes.pane)), seen = t => [t.handle, paneOf(t)].some(at => wakes.seen === `${said._meta?.runtimeId} ${at}`);
+    const open = terminals.filter(t => t.connected && (t.handle === hubAt() || paneOf(t) === wakes.pane)), seen = t => [t.handle, t.handle === hubAt() && paneOf(t)].some(at => at && wakes.seen === `${said._meta?.runtimeId} ${at}`); // the pane alone says nothing of a new terminal in it
     if (open.some(t => t.handle === hubAt() && livePanes.includes(paneOf(t)) || sign === "listed" && t.ptyId && t.agentIdentity)) return "here";
     return truncated || open.some(t => !t.ptyId || !seen(t)) ? "" : "gone"; // open without a process: it sleeps
   } catch { return ""; }
