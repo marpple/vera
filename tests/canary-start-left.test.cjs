@@ -221,6 +221,12 @@ for (const { name, root } of copies(NAME)) {
     for (const [file, all] of [["ready.md", []], ["taken.md", [1, 2, 4, 5]], ["state.js", [1, 2, 4, 5]]]) { fs.writeFileSync(h.at(file), ""); assert.deepEqual(h.ns(h.run("startsteps.cjs")), all, file); fs.rmSync(h.at(file)); }
   });
 
+  it("an issue the developer chose in the chat before the page is not named while the page is open or waits, and is once it was submitted", async t => {
+    const h = filing(t, root, [3, 0]); h.asks(2); const [a] = h.left().map(e => e.id); h.note([{ id: a, ask: "?", answer: FILE }]); h.asks(1); assert.match(h.lines()[0], /Answer: "File it as an issue"/);
+    const none = state => { assert.match(h.run("startsteps.cjs"), new RegExp(`^${state}: [^\\n]*$`)); assert.match(h.file([a]), new RegExp(`^problem: ${a} asks for no issue`)); assert.deepEqual(h.gh(), { calls: [], issues: [] }); };
+    none("open"); assert.deepEqual(h.ns(await h.sent(async () => none("waits"))), [1, 2]);
+  });
+
   it("the chat names the same once the developer answered there, also where no page was ever written, and nothing before", async t => {
     for (const written of [true, false]) {
       const h = filing(t, root, [0, 0, 1, 3, { pick: 0, note: "Soon" }]); h.asks(5); const [, b, c, d] = h.left().map(e => e.id); if (!written) fs.rmSync(h.at("start-page.json"));
@@ -240,7 +246,7 @@ for (const { name, root } of copies(NAME)) {
     const h = filing(t, root, [0, 1, 0]); h.asks(3); const id = h.left()[0].id; await h.sent(); const says = h.file(), [one, two] = h.gh().issues; assert.equal(h.gh().issues.length, 2, "two are filed");
     assert.equal(says.replace(/^(settled): .*/m, "$1"), `filed: ${id}: ${one.url}\nfiled: ${id.replace(/1$/, "3")}: ${two.url}\nsettled`); assert.deepEqual([one.title, one.body, one.repo, two.title], ["Issue 1", `What is wrong.\n\n${MARK(1)}\n`, "acme/app", "Issue 3"]);
     assert.deepEqual(h.links(), [one.url, "", two.url]); for (const f of ["report.md", "closing.html"]) assert.ok([one, two].every(i => fs.readFileSync(h.night.at(f), "utf8").includes(i.url)), f);
-    assert.match(h.file([id]), /^problem: .*asks for no issue/); assert.equal(h.gh().issues.length, 2);
+    assert.ok([one, two].every(i => fs.readFileSync(h.at("start-page.html"), "utf8").includes(i.url)), "the start page is built again"); assert.match(h.file([id]), /^problem: .*asks for no issue/); assert.equal(h.gh().issues.length, 2);
     const at = await open(h), li = at.li(at.n ? at.n(id) : h.data().questions.findIndex(x => x.id === id) + 1); assert.ok(li.includes(`<a href="${one.url}">`), "opened again"); assert.ok(!text(li).includes(SAYS.en.after) && !li.includes('data-do="redo"'));
   });
 
@@ -253,8 +259,11 @@ for (const { name, root } of copies(NAME)) {
   });
 
   it("a start that is cut after the last link names it until the closed hub's report shows it, and files none for it", async t => {
-    const h = filing(t, root, [0]), old = ["report.md", "closing.html"].map(n => [n, fs.existsSync(h.night.at(n)) ? fs.readFileSync(h.night.at(n)) : "old"]); h.asks(1); await h.sent(); h.file(); const [url] = h.links(); for (const [n, text] of old) fs.writeFileSync(h.night.at(n), text);
-    const says = h.run("startsteps.cjs"); assert.deepEqual(h.ns(says), [1]); assert.ok(says.includes(`, filed as ${url}, which the report there does not show`)); assert.deepEqual([h.ns(h.file([])), h.filed()], [[], ["Issue 1"]]); assert.ok(fs.readFileSync(h.night.at("report.md"), "utf8").includes(url));
+    const h = filing(t, root, [0]); h.asks(1); await h.sent(); h.file(); const [url] = h.links();
+    for (const old of [["report.md", "closing.html"], ["report.md"], ["closing.html"]]) {
+      for (const n of old) fs.writeFileSync(h.night.at(n), "old"); const says = h.run("startsteps.cjs"); assert.deepEqual(h.ns(says), [1], q(old)); assert.ok(says.includes(`, filed as ${url}, which the report there does not show`));
+      assert.deepEqual([h.ns(h.file([])), h.filed()], [[], ["Issue 1"]]); for (const n of old) assert.ok(fs.readFileSync(h.night.at(n), "utf8").includes(url), n);
+    }
   });
 
   it("one that gh refuses is said and named again, the others are filed, and a search that fails files none", async t => {
