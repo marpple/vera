@@ -95,6 +95,8 @@ A stage's state is not written in the table, because a hub from an older version
 
 ## Starting a stage
 
+**The newest Vera first.** Before you ask, write or take anything for a later stage, run the preflight and `updatefirst.cjs` of [SKILL.md](../SKILL.md), "Start or resume", step 1. With a newer Vera out, the session that starts on it starts the stage: its line names this stage's folder ([update.md](update.md), "Before a new hub starts").
+
 A stage can start when every stage it needs is closed and its hub folder does not exist yet or holds no `state.js`, and no other stage of the project is running (unless the developer asks to run both). Stage 1 starts in the session that cut the project, once the developer confirms the stages: that session prepares it and hands it over ([handover.md](handover.md)). If that session ends before stage 1's folder exists, stage 1 starts like a later stage. Start every later stage only in a new session: the developer opens it, or you open it for them when they ask ([Closing a stage](#closing-a-stage)).
 
 **What was handed over to it.** Before you hold this stage against that, take what other stages of the project left for it: `node <this skill's folder>/scripts/takeover.cjs <root>/_hub-canary/ <this stage's folder name> --project <project file> --take`. It goes by what is in their folders and not by `Order:`: it takes the document of the hub that hands over to this stage, and each one that a closed stage left and nobody took. It can take more than one: act on the first word of each, one after the other, as [handover.md](handover.md), "Taking over from a closed hub", says, but for this:

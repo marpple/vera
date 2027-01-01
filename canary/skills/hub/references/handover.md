@@ -15,7 +15,7 @@ The first row that fits decides:
 | A new hub, and the invocation is the first message of this session | Stay: you are the fresh session. Go on with step 4 of [start.md](start.md) |
 | You took a handover, or you resumed a hub that has a `state.js` | Stay, however long the run gets: you are the hub |
 | A later stage of a project | Stay. Its session is a new one already: the developer opened it, or a session opened it when they asked ([staging.md](staging.md), "Closing a stage") |
-| The developer wants the hub in this session | Stay, and write their answer as an S line in `spec.md` |
+| The developer wants the hub in this session | Stay, and write their answer as an S line in `spec.md`. Run `updatefirst.cjs` before step 4 of [start.md](start.md). With a newer Vera out this session would run the hub on the old text: prepare it and hand it over after all, and say why |
 | A new hub, and this conversation held anything before the developer invoked this skill (a discussion, other work, a summary of either) | Prepare it, then hand it over, at every autonomy level |
 
 ## Preparing the hub
@@ -24,7 +24,7 @@ You have done steps 2-3 of [start.md](start.md), so `<hub>/spec.md` is written a
 
 1. Read `spec.md` as someone who saw none of this conversation: with only that file and the repo, could they plan every item, write its worker's spec, and answer the developer about it? Add what is missing: the developer's answers from step 3, the standing choices (S lines), and the notes for the plan (H lines), above all for the items that will start last. Copy a file that only this session can reach (a draft in a temp folder) into the hub folder and name it in the line that needs it; describe in words an image that exists only in the chat.
 2. Write `<hub>/ready.md`, last, and only when the folder holds neither it nor `taken.md` (with `taken.md` there, a session took the hub already: go to 4). While `ready.md` exists, the spec is complete and confirmed, and no session is the hub yet. It holds one line each for `Feature:` (its name in the developer's words), `Runtime:` (`orca` or `claude-app`), `Language:` (the developer's language) and `PR language:` ([SKILL.md](../SKILL.md), "Language"), `Invocation:` (the line from "Launching the session"), and `Prepared:` (the time, and the workspace's path).
-3. Launch the session, and check that it took the hub ("Launching the session").
+3. Install a newer Vera first when one is out ([update.md](update.md), "Before a new hub starts"): while that fails, launch nothing. Then launch the session, and check that it took the hub ("Launching the session").
 4. Tell the developer in two or three sentences that the hub now runs in the new session, where it is ("in the new tab of this workspace, which names itself 'Hub · Notification settings'"), and that everything about this feature goes there from now on. End your turn. You are not the hub ("One hub session at a time").
 
 ## Launching the session

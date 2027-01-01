@@ -1,10 +1,36 @@
 # Answering an update notice
 
-Read this when `latest.cjs` prints an `update:` line, at a new hub's start or at a resume ([SKILL.md](../SKILL.md), "A newer Vera"), and when `sync.cjs --feedback` lists an answer of the kind `update` ("An update asked for on the dashboard" below). The line names a newer version of this skill and the commands that update this install. It never blocks the hub.
+Read this when `latest.cjs` prints an `update:` line at a resume ([SKILL.md](../SKILL.md), "A newer Vera"), before a new hub starts ("Before a new hub starts" below), and when `sync.cjs --feedback` lists an answer of the kind `update` ("An update asked for on the dashboard" below). The line names a newer version of this skill and the commands that update this install. It never blocks a hub that has a `state.js`.
 
 Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 
+## Before a new hub starts
+
+A hub that has no `state.js` starts on the newest version: you install it first, tell the developer, and ask nothing, at every level. `node <this skill's folder>/scripts/updatefirst.cjs <root>/_hub-canary/`, run in the repo's folder, says what to do. When it prints nothing, no newer version is out or none could be looked up: start. In Codex, run it and what it names outside the sandbox ([codex.md](codex.md), "The sandbox").
+
+**This session holds more than the skill's line** (a discussion, other work, a summary of either): no file holds that, so install nothing yet. Prepare the hub first ([handover.md](handover.md), "Preparing the hub"), and run the script once `ready.md` is written. A session that was started with that line alone runs the script at once, before it asks, writes or takes anything.
+
+| First word | What you do |
+|---|---|
+| `install:` | Say in one sentence which version you install, and that you do it first so that the hub starts on the newest one. Then run the command after `run:` as it is written and no other, and after it the one after `then:`, whatever the first one printed: only its `installed:` proves an install |
+| `installed:` | Open the new session, as below |
+| `failed:` | Start nothing, and do what "When the update failed" below says |
+| `ask:` | Ask as "Asking" says, and say the reason it names. Then go on by "After the update" or "A no, or a failed update". A session that hands the hub over leaves the question to the one that takes it, and launches that one |
+
+**The new session.** You hold the old text, so you start nothing any more: no spec, no plan, no Run, no worker. Read [handover.md](handover.md), "Launching the session", before you run the commands, since Codex takes this skill's folder away with the update, and launch one session as it says for Orca or for the Claude app.
+
+- A session that was started with the skill's line alone passes on that line, word for word (an apostrophe in it as `'\''` for the shell), with the slug of the hub or the stage when the developer chose one here. On the Claude app, `title` is "Hub" and `name` is `hub` when no feature is named yet, and `background` says that the newest Vera was installed first and that this line starts a hub. Then run the command after `then:`. `started:`: tell the developer in one sentence where the hub goes on, and end your turn. `failed:`: the new session says so itself, so end your turn. `no sign:`: look at what it shows, and tell the developer what waits there or which line to type where, as "Launching the session" says of a `ready.md` that is still there. Launch no second one.
+- A session that prepared the hub passes on the `Invocation:` line of `ready.md`, and waits for `ready.md` in place of the command after `then:`.
+
+In Codex the new session asks for the developer's trust in Vera's compaction hook again (`Hooks need review`): say so, and leave it to them.
+
+**When the update failed**, no hub starts: write no `spec.md`, create no Run, start no worker and launch nothing. Tell the developer in their terms what went wrong, by that line and by what the commands printed, that nothing was started, and that what they prepared is kept. Then ask whether to try again. On their yes run `updatefirst.cjs` with `--again` after the folder; when this skill's folder is gone, another try is a new session with the same line.
+
+With each failure also say what they can do themselves: run the commands after `by hand:` in a terminal and then open a new session with the same line, have the installs checked with `/vera-canary:hub doctor`, or set `VERA_UPDATE_CHECK=0`, with which a hub starts on the version they have. The last one is theirs: never set it, and never start without the update, for them.
+
 ## Asking
+
+This is for a resume, and for a start where `updatefirst.cjs` printed `ask:`.
 
 When `needs` in `state.js` already holds an `update:` entry, replace it with this line and go on without asking. Otherwise relay the line in the developer's language and ask whether to update now, and run the commands only on their yes. On Claude Code and the Claude app, then run `claude plugin list --json` and repeat the update with `--scope <scope>` for each `vera-canary@mco` entry still at the old version.
 
