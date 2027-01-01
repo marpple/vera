@@ -5,7 +5,7 @@ require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), { spawnSync } = require("node:child_process");
-const { atEnd, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = require("./channel.cjs"), { FACTS, level, question, form, text, hub, open } = require("./start.cjs");
+const { atEnd, until, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = require("./channel.cjs"), { FACTS, level, question, form, text, hub, open } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), SPEC = "# Night mode\n\n- S3: Korean in the chat.\n", read = (root, file) => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8");
 const option = (name, does) => ({ name, text: `Sets off ${name}.`, does }), OPTIONS = { en: [option("File it as an issue", "work"), option("Fix it right away", "work"), option("Do not do it", "none"), option("Decide later", "later")], ko: [option("이슈로 등록", "work"), option("바로 고치기", "work"), option("하지 않음", "none"), option("나중에 정함", "later")] };
@@ -123,6 +123,14 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
       assert.ok(!/data-do=|<textarea/.test(part(after)) && !after.takes(), "it takes nothing"); assert.ok(says.includes("Feature night") && says.includes("Feature other")); assert.doesNotMatch(says, S.asks, "and no heading asks for an answer or a change");
       assert.equal((says.match(S.heard) || []).length, how === "chat" ? 2 : 0, `${how}: each hub's heading says that a change made in the chat is not here`); assert.ok(!text(after.p.html()).includes(S.unsent), "an answer of the close that was opened and folded is no choice of theirs");
     }
+  });
+
+  it("the heading of what was handed over asks only while the page waits for answers, and names the chat only after a start that was settled there", async t => {
+    const made = () => { const h = start(t, root, lang); h.closed("night", [1, null]); h.ask(); return h; }, runs = h => { h.run("startserve.cjs", "--stop"); fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n"); }, of = { state: { lang }, live: {} }, built = h => ({ ...h, run: () => "ok: start-page.html" });
+    const is = (at, mode, asks, heard) => { const says = text(part(at)); assert.deepEqual([at.p.run("mode()"), S.asks.test(says), says.match(S.heard)?.length || 0], [mode, asks, heard]); };
+    const h = made(), at = await h.page(), left = h.left()[1].id; is(at, "take", true, 0); await at.press(at.n(left), "pick", 0); await finish(at, h); is(at, "sent", false, 0); runs(h); is(await open(h, { of }), "sent", false, 0);
+    const two = made(), early = await two.page(); two.ask({ questions: [level(lang), question("other", "made")] }); await until("the new questions", () => two.live()?.asked && two.live().asked !== early.p.run("asked")); const old = fs.readFileSync(two.at("start-page.html")); const now = await two.page(); await now.press(now.n(two.left()[1].id), "pick", 0); await finish(now, two); fs.writeFileSync(two.at("start-page.html"), old); runs(two); is(await open(built(two), { of }), "old", false, 0);
+    const chat = made(); await chat.page(); chat.run("startsteps.cjs", "--chat"); runs(chat); is(await open(built(chat), { of }), "started", false, 1);
   });
 
   it("words that were typed beside an answer of the close are there again after a look at another page", async t => {
