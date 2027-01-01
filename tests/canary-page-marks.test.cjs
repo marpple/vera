@@ -44,11 +44,10 @@ test("the work flow has one icon on both pages, and every icon is drawn", () => 
 
 test("the walkthrough page: the last section ends with its rail, and a narrow window keeps the marks clear of the stub", () => {
   assert.match(WALK, /\.sec:last-of-type > \.sec-b \{ padding-bottom: 0; \}/);
-  const wide = WALK.indexOf(".sec:last-of-type > .sec-b"), narrow = WALK.match(/@media \(max-width: 600px\) \{ main[\s\S]*?\n\}/);
+  const wide = WALK.indexOf(".sec:last-of-type > .sec-b"), narrow = WALK.match(/@media \(max-width: 37\.5em\) \{ main[\s\S]*?\n\}/);
   assert.ok(narrow && wide > 0);
-  assert.match(narrow[0], /\.in \{ padding: 12px 14px 12px 25px; \}/);
-  const left = Number(WALK.match(/\.pf > summary::before \{ content: "✓"; position: absolute; left: -(\d+)px;/)[1]);
-  assert.ok(22 - left >= 8, "the mark has room between the dashed edge and its line");
+  assert.match(narrow[0], /\.in \{ padding: 12px 14px 12px calc\(\.875rem \+ 11px\); \}/);
+  assert.match(WALK, /\.pf > summary::before \{ content: "✓"; position: absolute; left: -\.875rem;/, "so the mark keeps 11px between the dashed edge and its line, whatever the text size");
   assert.ok(narrow[0].includes(".figs > b + span { border-top: 0; }"), "no line over the first figure, under the dashed one");
 });
 

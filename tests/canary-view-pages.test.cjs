@@ -106,9 +106,10 @@ for (const { name, root } of copies(NAME)) for (const file of [root + WALK, root
     assert.deepEqual(rules.filter(r => !viewsOf(r) && !/^html\[data-motion="(mid|off)"\]/.test(r.selector)).map(r => r.selector), [], "the levels of motion are all that Regular shares");
     assert.deepEqual(VIEWS.map(v => { const n = views.filter(r => viewsOf(r).includes(v)).length; return n > 20 || n; }), [true, 0, true, true], "not one rule for Regular");
     assert.deepEqual(views.filter(r => HIDES.test(r.body) || /(?:^|[\s;])(?:order|position|float|display|visibility|inset|grid-area|grid-row|grid-column|transform|margin-top: -)/.test(r.body)).map(r => `${r.selector} { ${r.body} }`), []);
-    const steps = css => Object.fromEntries(cssRules(css).filter(r => /--f13:/.test(r.body)).map(r => [viewsOf(r)[0], r.body.match(/--f1[3-7]: \d+px/g).join()]));
+    const inPx = v => v.replace(/([\d.]+)rem/, (_, n) => n * 16 + "px"); // these pages follow the text size of the browser; the dashboard does not yet
+    const steps = css => Object.fromEntries(cssRules(css).filter(r => /--f13:/.test(r.body)).map(r => [viewsOf(r)[0], r.body.match(/--f1[3-7]: [\d.]+(?:px|rem)/g).map(inPx).join()]));
     assert.deepEqual([Object.keys(steps(css)), steps(css)], [["s", "r", "l"], steps(other.match(/<style>\n\/\* The display settings, in a sheet of its own[\s\S]*?<\/style>/)[0].slice(7, -8))]);
-    for (const r of views) for (const [, px] of r.body.matchAll(/font(?:-size)?: [^;}]*?([\d.]+)px/g)) assert.ok(+px >= 13, `${r.selector}: ${px}px is smaller than any word of its view`);
+    for (const r of views) for (const [, px] of r.body.matchAll(/font(?:-size)?: [^;}]*?([\d.]+rem)/g)) assert.ok(parseFloat(inPx(px)) >= 13, `${r.selector}: ${px} is smaller than any word of its view`);
   });
 }
 
@@ -166,3 +167,8 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(await moved({ calm: true }), []);
   });
 }
+
+test("no view of the preview lays out the bar at the top in its own way: its room decides what stands in it", () => {
+  const page = fs.readFileSync(path.join(__dirname, "../canary/skills/hub/templates/walkthrough.html"), "utf8");
+  assert.doesNotMatch(page, /data-view[^{}]*\] \.mini[^{}]*\{[^}]*(gap|display|flex)/);
+});

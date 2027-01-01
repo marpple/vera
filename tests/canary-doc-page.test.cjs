@@ -151,7 +151,7 @@ test("the page names the other documents by their kind, and an item it does not 
   const other = await open("notes/plan.md", { docs: { "notes/plan.md": "" } });
   assert.ok(other.html.includes('<b style="">DOC</b>') && other.html.includes('<p class="calm">This document is empty.</p>'));
   const gone = await open("specs/OLD-1234567.md", { docs: { "specs/OLD-1234567.md": "## A\nx\n" } });
-  assert.ok(gone.html.includes('<b style="font-size:27px">OLD-1234567</b>'), "a long id is written smaller, as on the walkthrough page");
+  assert.ok(gone.html.includes('<b style="font-size:1.6875rem">OLD-1234567</b>'), "a long id is written smaller, as on the walkthrough page");
   assert.ok(gone.html.includes('<div class="act"><a href="doc.html?f=spec.md">Feature spec</a><a href="doc.html?f=protocol.md">Worker protocol</a></div>'), "no card, walkthrough or PR of an item state.js does not hold");
 });
 

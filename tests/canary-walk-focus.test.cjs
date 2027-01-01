@@ -268,7 +268,7 @@ test("the guide's code has one column of line numbers, and the whole diff of a f
   assert.ok(sectionOf((await open(walk(), { page: STABLE })).html, 4).includes('<div class="cd ex">'), "Stable draws them the same");
   await page.press({ f: "app.js" });
   assert.match(page.section(4), /<div class="cd">/, "the file's own diff");
-  assert.match(rule(".cd.ex .r"), /grid-template-columns: 42px 16px minmax\(0, 1fr\)/);
+  assert.match(rule(".cd.ex .r"), /grid-template-columns: 2\.625rem 1rem minmax\(0, 1fr\)/);
   assert.match(rule(".cd.ex .r > .o"), /display: none/);
   assert.ok(!/\.cd\.ex [^{]*\.add/.test(CSS), "an added line keeps its colour there");
 });
@@ -354,7 +354,7 @@ test("an edge case in the lanes is one card in both channels, shown as one line 
   assert.match(flow, /<button class="ifc" data-e="0"><small>[^<]+<\/small><b>No number<\/b><span>It answers zero/);
   assert.match(rule(".lrow .ifc"), /border: 0; background: none;/, "no box");
   assert.equal(rule(".lrow .ifc.on").trim(), "background: none;", "chosen, it loses the box's colour and keeps its place: a narrow page moves the card with a rule this one must not outweigh");
-  assert.match(flow, /@container \(max-width: \d+px\) \{.*\.lrow \.ifc, \.lanes\.one \.lrow \.ifc \{ min-width: 0; max-width: calc\(100% - 42px\); margin-left: 42px; \}/, "beside the one line of a narrow page");
+  assert.match(flow, /@container \(max-width: [\d.]+rem\) \{.*\.lrow \.ifc, \.lanes\.one \.lrow \.ifc \{ min-width: 0; max-width: calc\(100% - 42px\); margin-left: 42px; \}/, "beside the one line of a narrow page");
   assert.ok(CSS.includes("@media (hover: none) { .lrow .ifc > span { max-height: none; } }"), "where no pointer can rest on a card, as on a touch screen, its steps are in sight");
   assert.match(rule(".lrow .ifc > span"), /max-height: 0; overflow: hidden;/, "its steps are closed, and still part of what the button says");
   assert.match(rule(".lrow .ifc:is(:focus-visible, .on) > span"), /max-height: none/, "open once it is chosen or has the focus");
@@ -679,7 +679,7 @@ test("the bar is fixed at the foot of the window under the sheet, and the page a
   assert.ok(z("#toTop") < z("#reviewDock") && z("#reviewDock") < z("#composer") && z("#composer") < z("#tip"), "the sheet lies over the bar, and a tip over the sheet");
   assert.match(rule("main"), /margin: 0 auto var\(--dock, 0px\);/, "the page's last lines end above them");
   assert.match(rule("#toTop"), /bottom: calc\(20px \+ var\(--dock, 0px\)\);/);
-  assert.match(rule("html"), /scroll-padding: 74px 0 var\(--dock, 0px\);/, "what takes the focus is scrolled to above them, never under");
+  assert.match(rule("html"), /scroll-padding: calc\(var\(--bar\) \+ 18px\) 0 var\(--dock, 0px\);/, "what takes the focus is scrolled to above them, never under");
   assert.ok(!CSS.includes("::backdrop") && !CSS.includes("#000b"), "nothing is drawn over the page while the sheet is open");
   assert.match(rule("#composer"), /max-height: 82vh;[^}]*overflow: auto;/, "a long form scrolls inside the sheet, which leaves the top of the page in sight");
   // A button of the sheet has a display of its own, which would show a hidden one: the rule for hidden comes after it.
@@ -687,10 +687,10 @@ test("the bar is fixed at the foot of the window under the sheet, and the page a
   assert.ok(CSS.indexOf("#composer [hidden] {") > CSS.indexOf("#composer .go {") && CSS.indexOf("#composer [hidden] {") > CSS.indexOf("#composer .x {"), "after the rules that give the buttons their display");
   // The list of what waits opens from the bar's own edge, as wide as the bar lets it: it never leaves the window.
   assert.match(rule("#reviewDock .strip"), /position: relative;/);
-  assert.match(rule("#reviewDock .mail > div"), /position: absolute; left: 12px; bottom: calc\(100% \+ 5px\); width: min\(520px, calc\(100% - 24px\)\);/);
+  assert.match(rule("#reviewDock .mail > div"), /position: absolute; left: 12px; bottom: calc\(100% \+ 5px\); width: min\(32\.5rem, calc\(100% - 24px\)\);/);
   assert.ok(!/#reviewDock \.mail \{[^}]*position/.test(CSS), "and not from the count, which stands wherever the line of the reading ends");
   // In a narrow window the buttons take the bar's width, and the count of the reading gives way to them.
-  const narrow = CSS.split("\n").find(l => l.startsWith("@media (max-width: 600px)") && l.includes("#reviewDock .strip"));
+  const narrow = CSS.split("\n").find(l => l.startsWith("@media (max-width: 37.5em)") && l.includes("#reviewDock .strip"));
   assert.ok(narrow.includes("#reviewDock .meter > a.rd { display: none; }") && narrow.includes("#reviewDock .commands button { flex: 1"));
   // The sheet moves only for who did not ask for less motion.
   const moves = CSS.split("\n").filter(l => l.includes("m-sheet"));
