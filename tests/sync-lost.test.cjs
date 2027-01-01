@@ -19,7 +19,7 @@ const both = (title, fn) => test(title, { concurrency: 2, timeout: 120000 }, asy
 
 // A hub folder with a running loop. orca(o): what Orca says from now on, in the forms read from 1.4.328; null: it gives no answer.
 // hub: its session is listed, and row: with these fields in place of a live one's. id: its address. closed: the Run names no terminal. terms: the terminals in its
-// pane, each as one in which an agent runs. cut: the list was cut short. workers: each one's state, what it runs, and how long it is quiet. fail: the code with which
+// pane, each as one in which an agent runs. cut: the list was cut short. workers: the state of each and what it runs. fail: the code with which
 // a command is refused. run: the run of Orca that answers. hang(name): that command of orca, or `claude`, never ends, takes no SIGTERM and has a process of its own; hung(): those that run.
 async function hub(t, file, { env = { ...LIMITS, ...NO_NAP }, state = {}, first = { hub: true } } = {}) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-lost-")));
@@ -39,7 +39,7 @@ fs.existsSync = file => { if (String(file).endsWith("state.js") && read("throws"
   const row = (address, o) => ({ address, paneKey: "tab:" + address, hasLivePty: true, state: "done", stateStartedAt: now(), updatedAt: now(), mainAgent: { state: o?.state || "done", stateStartedAt: now() }, ...o });
   const orca = o => {
     const { id = "term_hub", workers = [], terms = [], fail = {}, run = "o1" } = o || {};
-    const says = { ps: { worktrees: [{ path: repo, agents: o?.hub ? [row(id, o.row)] : [] }, ...workers.map((w, k) => ({ path: `/w/n${k + 1}`, agents: [row(`term_n${k + 1}`, { state: w.state, updatedAt: now() - (w.quiet || 0) * 1000, ...(w.tool ? { toolName: "Bash", toolInput: w.tool } : {}) })] }))], truncated: !!o?.cut },
+    const says = { ps: { worktrees: [{ path: repo, agents: o?.hub ? [row(id, o.row)] : [] }, ...workers.map((w, k) => ({ path: `/w/n${k + 1}`, agents: [row(`term_n${k + 1}`, { state: w.state, ...(w.tool ? { toolName: "Bash", toolInput: w.tool } : {}) })] }))], truncated: !!o?.cut },
       "run-show": { run: { id: "run_1", coordinator_handle: o?.closed ? null : id } }, "worker-list": { workers: [] }, "task-list": { tasks: [] }, inbox: { messages: [] },
       list: { terminals: terms.map(x => ({ handle: "term_hub", tabId: "tab", leafId: "term_hub", connected: true, ptyId: "pty", agentIdentity: "claude", ...x })), truncated: false } };
     for (const [name, result] of Object.entries(says)) put(at(name + ".json"), !o ? "" : JSON.stringify(fail[name] ? { ok: false, error: { code: fail[name] } } : { result, _meta: { runtimeId: run } }));
@@ -87,7 +87,8 @@ both("once Orca says that the session is gone and no worker works, the loop ends
   const killed = { terms: [{}] }, again = { hub: true, row: { address: "term_new", paneKey: "tab:term_hub" } };
   const GONE = [["its terminal was closed", { closed: true }], ["its terminal ended, and the tab stays with its row", { closed: true, hub: true, row: { address: undefined, hasLivePty: undefined }, terms: [{ connected: false, ptyId: null }] }],
     ["Orca started again and knows its terminal no more", { run: "o2" }], ["Orca has no such Run", { fail: { "run-show": "run_not_found" } }],
-    ["it was killed, and its shell stays with the agent's name", killed], ["the same, and the Run names it no more", { ...killed, closed: true }], ["the same, after Orca started again and listed it", { hub: true, run: "o2" }, { ...killed, run: "o2" }],
+    ["it was killed, and its shell stays with the agent's name", killed], ["the same, and the Run names it no more", { ...killed, closed: true }], ["the same, and its shell has no name", { terms: [{ agentIdentity: undefined }] }],
+    ["the same, after Orca started again and listed it", { hub: true, run: "o2" }, { ...killed, run: "o2" }], ["the same, in a tab that nobody opened since", { hub: true, row: { address: undefined }, run: "o2" }, { ...killed, run: "o2" }],
     ["Orca opened it again in its pane, and then it was killed", again, { terms: [{ handle: "term_new" }] }]];
   await Promise.all(GONE.map(async ([why, ...says]) => {
     const h = await hub(t, file), { port } = h.live().walk;
@@ -98,20 +99,21 @@ both("once Orca says that the session is gone and no worker works, the loop ends
   }));
 });
 
-both("a worker at work keeps the loop of a hub that is gone; once it stopped, or gave no sign for the longer limit, the loop ends", async (t, file) => {
-  const work = { workers: [{ state: "working" }] }, ends = [["it stopped", { state: "done" }], ["it waits at a prompt", { state: "waiting" }], ["no sign of it", { state: "working", quiet: SILENT_S + 60 }]];
-  await Promise.all(ends.map(async ([why, then]) => {
+both("a worker at work keeps the loop of a hub that is gone past the shorter limit, and never past the longer", async (t, file) => {
+  const work = { workers: [{ state: "working" }] };
+  await Promise.all([["it stopped", "done", "gone"], ["it waits at a prompt", "waiting", "gone"], ["it works on without a pause", "working", "silent"]].map(async ([why, state, ended]) => {
     const h = await hub(t, file);
     await h.says(work);
-    for (let k = 0; k < 2; k++) { assert.equal((await h.pass(SILENT_S - 40)).ended, undefined, why); await h.says(work); }
-    await h.says({ workers: [then] }); // its limit begins only now
-    await h.ended("gone", 3 * SILENT_S);
+    assert.equal((await h.pass(2 * GONE_S)).ended, undefined, why);
+    await h.says({ workers: [{ state }] }); // the shorter limit begins only now
+    assert.equal((await h.pass(GONE_S - 20)).ended, undefined, why);
+    await h.ended(ended, state === "working" ? SILENT_S + 20 : 3 * GONE_S + 20);
   }));
 });
 
 // A worker repeats its ask until the hub answers. Orca lists it as working with a fresh time, and for some seconds between two of them with no tool.
 both("workers that wait for the hub's answer do not keep its loop, also in the moment between two asks; one that goes on does", async (t, file) => {
-  const ASK = { state: "working", tool: "orca orchestration ask --resume msg_1 --timeout-ms 540000", quiet: -4 * SILENT_S }, h = await hub(t, file), env = { ...LIMITS, ...NO_NAP, VERA_LOST_MS: "200000" };
+  const ASK = { state: "working", tool: "orca orchestration ask --resume msg_1 --timeout-ms 540000" }, h = await hub(t, file), env = { ...LIMITS, ...NO_NAP, VERA_LOST_MS: "200000", VERA_SILENT_MS: "1e9" };
   const four = [ASK, ASK, ASK, { ...ASK, tool: `cd ${"/long".repeat(20)}; ${ASK.tool}` }];
   await h.says({ workers: four });
   for (let k = 0; k < 4; k++) { // at each look another of the four is between two asks
@@ -133,7 +135,8 @@ both("a session that is there and idle never counts as lost: the loop goes on pa
   const { port, token } = h.live().walk, r = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", body: JSON.stringify({ token, kind: "decision", ref: "K1", option: "Ten", shownHash: shownNow(h.dir, { kind: "decision", ref: "K1" }) }) });
   assert.ok(r.ok, String(r.status));
   assert.match(h.cli("--feedback"), /"ref": ?"K1"/);
-  const THERE = [["the list was cut short", { cut: true }], ["it is in a tab that nobody sees", { closed: true, hub: true, row: { address: undefined } }], ["an Orca that does not say which process lives", { hub: true, row: { hasLivePty: undefined }, terms: [{}] }]];
+  const THERE = [["the list was cut short", { cut: true }], ["it is in a tab that nobody sees", { closed: true, hub: true, row: { address: undefined } }], ["an Orca that does not say which process lives", { hub: true, row: { hasLivePty: undefined }, terms: [{}] }],
+    ["its row has no address, and only its terminal names its pane", { hub: true, row: { address: undefined, paneKey: "tab:moved" }, terms: [{ leafId: "moved" }] }]];
   await Promise.all(THERE.map(async ([why, says]) => {
     const h = await hub(t, file);
     await h.says(says);
@@ -159,12 +162,12 @@ both("with no answer from Orca the loop ends after the longer limit and not afte
   // Nothing proves that it is gone, and nothing shows that it lives. That counts on the longer limit alone, and has an end too.
   const chat = { id: "orca_session_id:1", hub: true, row: { hasLivePty: undefined } }, sleeps = { ptyId: null };
   // A terminal that is connected and has the agent's name, and no row: only where its row was seen under the same run of Orca did that session end.
-  const UNKNOWN = [["Orca started again, and it is in the middle of its turn", { run: "o2", terms: [{}] }], ["the same, with Codex at a prompt", { run: "o2", terms: [{ agentIdentity: "codex" }] }],
+  const UNKNOWN = [["Orca started again, and it is in the middle of its turn", { run: "o2", terms: [{}] }], ["the same, with Codex at a prompt", { run: "o2", terms: [{ agentIdentity: "codex" }] }], ["the same, typed into a plain shell", { run: "o2", terms: [{ agentIdentity: undefined }] }],
     ["Orca opened it again in its pane, where it has not begun", { terms: [{ handle: "term_new" }] }], ["the same, and the Run names no terminal", { closed: true, terms: [{ handle: "term_new" }] }],
-    ["no answer about its terminal", { fail: { list: "runtime_unavailable" } }], ["a chat that Orca does not list", { ...chat, hub: false }], ["a chat in which nothing happens", chat], ["Orca put it to sleep", { terms: [sleeps] }],
+    ["the Run names nobody, and nothing of it was ever seen", { closed: true, never: true }], ["no answer about its terminal", { fail: { list: "runtime_unavailable" } }], ["a chat that Orca does not list", { ...chat, hub: false }], ["a chat in which nothing happens", chat], ["Orca put it to sleep", { terms: [sleeps] }],
     ["the same, and its row stays", { hub: true, row: { hasLivePty: undefined }, terms: [sleeps] }], ["the Run cannot be read, and another agent is in its worktree", { hub: true, row: { address: "term_other", paneKey: "tab:other" }, fail: { "run-show": "runtime_unavailable" } }]];
   await Promise.all(UNKNOWN.map(async ([why, says]) => {
-    const h = await hub(t, file, { first: says.id ? chat : { hub: true } });
+    const h = await hub(t, file, { first: says.id ? chat : says.never ? says : { hub: true } });
     await h.says(says);
     for (let k = 0; k < 2; k++) assert.equal((await h.pass(GONE_S + 20)).ended, undefined, "no proof: " + why);
     if (says === chat) { await h.says(chat); assert.equal((await h.pass(SILENT_S - 40)).ended, undefined, "it did something, and the time runs from there"); }
@@ -190,11 +193,16 @@ both("the time a computer slept does not count", async (t, file) => {
 
 both("on the Claude app a live --wait or a written state.js is the sign of the hub; without one the loop ends after the longer limit, and its page reads that first", async (t, file) => {
   const h = await hub(t, file, { state: { runtime: "claude-app" }, env: { ...LIMITS, ...NO_NAP, VERA_CYCLE_MS: "600" } }); // it serves the end for five cycles
+  const ps = body => h.put(h.at("ps"), "#!/bin/sh\n" + body, 0o755), asked = () => fs.readFileSync(h.at("asked"), "utf8").length;
+  ps("exit 1\n"); // from before the wait on: no answer whether it is one
   const wait = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--wait"], { env: { ...process.env, ...h.env }, stdio: "ignore" });
   atEnd(t, () => wait.kill("SIGKILL"));
   await until("the wait", () => fs.existsSync(path.join(h.dir, "wait.pid")));
+  await h.pass(SILENT_S - 40);
+  fs.rmSync(h.at("ps"));
+  await h.next();
   for (let k = 0; k < 2; k++) assert.equal((await h.pass(SILENT_S + 20)).ended, undefined, "a wait runs");
-  h.put(h.at("ps"), "#!/bin/sh\nexit 1\n", 0o755);
+  ps("exit 1\n");
   assert.equal((await h.pass(SILENT_S + 20)).ended, undefined, "ps did not say whether it runs");
   fs.rmSync(h.at("ps"));
   await h.next();
@@ -202,12 +210,17 @@ both("on the Claude app a live --wait or a written state.js is the sign of the h
   wait.kill("SIGKILL"); // leaves its wait.pid
   await until("the wait to exit", () => wait.signalCode);
   await h.next();
+  const other = spawn("sleep", ["300"], { stdio: "ignore" }); // has the number of the wait that was killed
+  atEnd(t, () => other.kill("SIGKILL"));
+  ps(`printf x >> "${h.at("asked")}"; exec /bin/ps "$@"\n`);
+  h.put(path.join(h.dir, "wait.pid"), String(other.pid));
   assert.equal((await h.pass(SILENT_S - 40)).ended, undefined, "the wait ran until just now");
+  assert.equal(asked(), 1, "ps is asked once of a process that is no wait");
   h.write();
   await h.next();
   assert.equal((await h.pass(SILENT_S - 40)).ended, undefined, "the hub wrote state.js");
   const { port } = h.live().walk;
-  h.put(h.at("ahead"), String(7 * SILENT_S));
+  h.put(h.at("ahead"), String(8 * SILENT_S));
   await until("ended in live.js", () => h.live().ended);
   assert.match(await (await fetch(`http://127.0.0.1:${port}/live.js`)).text(), /"why": "silent"/, "the page that is served there can still read it");
   await until("its pid file to go", () => !fs.existsSync(path.join(h.dir, "sync.pid")), 1500); // before the process: a resumed hub starts one at once

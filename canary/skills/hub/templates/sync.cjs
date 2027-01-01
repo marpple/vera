@@ -63,8 +63,8 @@
    newest, and live.js carries a newer one as `update` (references/update.md, "An update asked for on the dashboard"). It
    installs nothing: the dashboard's button is an answer of the kind `update`, and the hub runs the update.
    The loop of a hub that is gone for good ends by itself: 30 minutes (VERA_LOST_MS) after Orca showed that the hub's session is gone, with no worker
-   at work (one that waits for the hub is not), or 6 hours (VERA_SILENT_MS) with no sign of a live one: Orca gives no answer or no proof, a chat in which
-   nothing happens, or, on the Claude app, no --wait. A session that is there and idle is never gone, a state.js written or a --start run since is a sign
+   at work (one that waits for the hub is not), or 6 hours (VERA_SILENT_MS) with no sign of a live one, whatever the workers do: Orca gives no answer or
+   no proof, a chat in which nothing happens, or, on the Claude app, no --wait. A session that is there and idle is never gone, a state.js written or a --start run since is a sign
    too, and time the computer slept does not count. Before it decides, the loop gives up sync.pid and looks once more. live.js then keeps ended:
    { at, why: "gone" | "silent" } until a sync starts again. An end that was asked for (--stop, closed: true) leaves none. What the loop started ends
    with it, however it ended (GUARD), and a talk after 10 minutes (VERA_TALK_MS). An error in a cycle stands in errors, and the next cycle runs.
@@ -594,7 +594,7 @@ async function syncWorkers(S, ps, discovered, errors) {
       say: null,
       tool: toolOf(a),
       wait: a.agentWait || null,
-      ...(/\borca orchestration ask\b/.test(a.toolInput) ? { asks: true } : {}) // it waits for the hub's answer
+      ...(/\borca orchestration ask\b/.test(a.toolInput) ? { asks: true } : {}) // it waits for the hub's answer. Orca gives the first 160 characters, so a long command before it hides it
     };
     let said = saidLast(a);
     if (waiting.length) {
@@ -1259,10 +1259,10 @@ function waitLines(S, workers, vera, now = Date.now()) {
 // One wait per hub folder: a new one replaces the one wait.pid names, which leaves with exit 3 and prints nothing,
 // so a hub that started a second wait (after a compaction, or in a new session) is woken once per message.
 // A wait of this hub: never the sync loop, which a stale pid in wait.pid could name after a reboot.
-function isWait(pid) {
+function isWait(pid, unread = false) { // unread: what it says when ps gives no answer
   if (!isSync(pid)) return false;
   try { return /\s--wait(\s|$)/.test(execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000 })); }
-  catch { return false; } // without ps, end nothing: a stale pid may name something else
+  catch { return unread; } // without ps, end nothing: a stale pid may name something else
 }
 const ownsWait = () => { try { return fs.readFileSync(WAIT_PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 function waitForWorkers(now) {
@@ -2801,60 +2801,64 @@ const lostFor = { at: 0, gone: 0, silent: 0 }; // the last cycle, and the time a
 const mtime = file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
 const changed = (key, at) => { const is = !!at && at !== lostFor[key]; if (is) lostFor[key] = at; return is; }; // since it was last asked
 
-// What Orca answers of the hub's own session, and the clock that runs then. Every state but the first has an end.
-//   its row has hasLivePty, however long it is idle                                      "here"     none: both start again
-//   its row has an address alone: an Orca chat, or a terminal that sleeps                "listed"   the longer, from the last thing it did
-//   no such row, and no terminal of it is open, or none with the agent's name            "gone"     the shorter
-//   no such row, and an open terminal has the name: its row was seen there (wakes.seen)  "gone"     the shorter: it ended, and its shell stays
-//   the same, and its row was not seen there under this run of Orca                      "gone"     the longer: Orca started again and shows it only once it acts, or it has not begun
-//   no such row, and its terminal sleeps, it is a chat, or Orca does not list terminals  "gone"     the longer
-//   no answer, or a list that was cut short                                              ""         the longer
+// What Orca answers of the hub's own session, and the clock that runs then. The longer one runs in every state but the first and never stops, so each of them has an end.
+//   its row has hasLivePty, however long it is idle: also where only its terminal names its pane           neither: both start again
+//   its row has an address alone: an Orca chat, or a terminal that sleeps                                  the longer, from the last thing it did
+//     the same in an older Orca, which has no hasLivePty, and its open terminal has the agent's name       neither: both start again
+//   no such row, and no terminal of it is open                                                             the shorter, while no worker is at work
+//   no such row, and its row was seen at its open terminal under this run of Orca (wakes.seen)             the shorter, as above: it ended, and its shell stays
+//   no such row, and it was not seen there: Orca started again and lists it once it acts, or it has not begun     the longer
+//   no such row, and its terminal sleeps, it is a chat, or the list of terminals is cut short or not given        the longer
+//   no answer, a list that is cut short, or a Run that names nobody while nothing of the hub was ever seen        the longer
 // Its row is the one at its address or in its last pane. Only while neither was ever seen is it any in the hub's worktree, where other sessions can be.
-let sign = "", lostEnd = null, lastS = null, waiting = 0; // the state.js read last; the --wait that ps named
-const hubAt = () => hubHandle || wakes.holder || "", seenAt = (said, handle) => `${said._meta?.runtimeId} ${handle}`;
+let sign = "", lostEnd = null, lastS = null, wait = {}, livePanes = []; // sign: "here", "listed" for an address alone, "gone" for no such row, or "". lastS: the state.js read last. wait: what ps said of wait.pid
+const hubAt = () => hubHandle || wakes.holder || "", paneOf = t => `${t.tabId}:${t.leafId}`;
 function signOf(S, ps, answered) { // answered: Orca said whom the Run names
-  if (S.runtime === "claude-app") { // a --wait that runs. ps is asked once for each: a stale wait.pid can name something else
+  if (S.runtime === "claude-app") { // a --wait that runs. wait.pid can be stale and name something else, so ps is asked, once for each
     let pid = 0; try { pid = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
-    if (pid !== waiting || !alive(pid)) waiting = pid && isWait(pid) ? pid : 0;
-    return waiting ? "here" : "";
+    if (!pid || !alive(pid)) wait = {};
+    else if (pid !== wait.pid || wait.is === null) wait = { pid, is: isWait(pid, null) };
+    return wait.is ? "here" : "";
   }
+  livePanes = [];
   if (!ps) return "";
   const known = hubAt() || wakes.pane, its = x => x.address && x.address === hubAt() || wakes.pane && x.paneKey === wakes.pane && !x.parentPaneKey;
-  const own = rows(result(ps).worktrees).flatMap(w => rows(w.agents).filter(x => known ? its(x) : w.path === S.hubWorktree)).filter(lives), live = own.find(x => x.hasLivePty);
-  if (live?.address) keep("seen", seenAt(ps, live.address));
+  const agents = rows(result(ps).worktrees).flatMap(w => rows(w.agents).filter(x => known || w.path === S.hubWorktree)).filter(lives), own = known ? agents.filter(its) : agents, live = own.find(x => x.hasLivePty);
+  livePanes = agents.filter(x => x.hasLivePty && !x.parentPaneKey).map(x => x.paneKey);
+  if (live && known) keep("seen", `${ps._meta?.runtimeId} ${live.address || live.paneKey}`);
   if (live) return "here";
   if (own.length) return changed("acted", Math.max(...own.map(x => x.updatedAt || 0))) ? "here" : "listed";
   return answered && known && !result(ps).truncated ? "gone" : "";
 }
 
-// Asked only before an end: whether the hub's open terminals say "here" (an older Orca, which has no hasLivePty), "gone", or "", as above.
+// Asked only before an end: what the hub's terminals say of it, as above.
 async function lastLook() {
   if (lastS?.runtime === "claude-app" || hubAt() && !hubAt().startsWith("term_")) return "";
   try {
     const said = await run("orca", ["terminal", "list", "--limit", "1000", "--json"]), { terminals, truncated } = result(said);
-    const open = terminals.filter(t => t.connected && (t.handle === hubAt() || `${t.tabId}:${t.leafId}` === wakes.pane)), named = open.filter(t => t.ptyId && t.agentIdentity);
-    if (sign === "listed" && named.length) return "here";
-    return truncated || open.some(t => !t.ptyId) || named.some(t => seenAt(said, t.handle) !== wakes.seen) ? "" : "gone"; // open without a process: it sleeps
+    const open = terminals.filter(t => t.connected && (t.handle === hubAt() || paneOf(t) === wakes.pane)), seen = t => [t.handle, paneOf(t)].some(at => wakes.seen === `${said._meta?.runtimeId} ${at}`);
+    if (open.some(t => t.handle === hubAt() && livePanes.includes(paneOf(t)) || sign === "listed" && t.ptyId && t.agentIdentity)) return "here";
+    return truncated || open.some(t => !t.ptyId || !seen(t)) ? "" : "gone"; // open without a process: it sleeps
   } catch { return ""; }
 }
 
-// A worker works while it can go on without the hub: not at a prompt, not with no sign for the longer limit, and not while it repeats `orca orchestration ask`. Between
-// two of those Orca names no tool for some seconds, so it works again once it ran something else, or for two minutes no ask. waits: the time awake since its last one.
+// A worker at work holds the shorter clock, never the longer. It works while it can go on without the hub: not at a prompt, and not while it repeats `orca orchestration ask`. Between
+// two of those Orca can name no tool for some seconds, so it works again once it ran something else, or for two minutes no ask. waits: the time awake since its last one.
 const waits = {}, ASK_MS = 2 * 60000;
 const works = (id, w, awake) => {
   waits[id] = w.asks ? 0 : w.tool ? ASK_MS : (waits[id] ?? ASK_MS) + awake;
-  return w.state === "working" && Date.now() - ms(w.at) < SILENT_MS && waits[id] >= ASK_MS;
+  return w.state === "working" && waits[id] >= ASK_MS;
 };
 
-// Only a sign of a live process sets the clocks back. All else runs on the longer one, which always ends the loop: no answer, no error, and no "gone" that nothing confirms.
+// Only a sign of a live hub sets the longer clock back: no answer, no error, no worker and no "gone" that nothing confirms does.
 const there = () => { lostFor.gone = lostFor.silent = 0; return ""; };
 async function lostWhy() {
   const now = Date.now(), gap = lostFor.at ? Math.max(0, now - lostFor.at) : 0, awake = gap > NAP_MS ? CYCLE_MS : gap;
   lostFor.at = now;
-  const signs = [sign === "here", changed("wrote", mtime(STATE)), changed("asked", mtime(PID)), ...(prev.workersStale ? [] : Object.entries(prev.workers).map(([id, w]) => works(id, w, awake)))]; // --start touches sync.pid
+  const signs = [sign === "here", changed("wrote", mtime(STATE)), changed("asked", mtime(PID))], busy = prev.workersStale ? [] : Object.entries(prev.workers).filter(([id, w]) => works(id, w, awake)); // --start touches sync.pid
   if (signs.includes(true)) return there();
   lostFor.silent += awake;
-  if (sign === "gone") lostFor.gone += awake;
+  lostFor.gone = busy.length ? 0 : lostFor.gone + (sign === "gone" ? awake : 0);
   if (lostFor.gone < LOST_MS && lostFor.silent < SILENT_MS) return "";
   const last = await lastLook();
   if (last === "here") return there();
