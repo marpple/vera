@@ -1,6 +1,7 @@
 // allow.cjs writes the permission rules an autonomy level gives a Claude Code or Codex worker into
 // that worker's worktree only, and removes them so the worktree is as it was.
 require("./git-env.cjs");
+require("./real-git.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

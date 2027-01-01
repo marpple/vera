@@ -1,8 +1,10 @@
 // .github/scripts/sandboxcheck.cjs, the sandbox check: a pull request that changes a file under skills/ or hooks/
 // needs a run before its merge when it is a release, a promotion or changes what is always risky: then it passes only when
 // its body names, under "### Sandbox run", a commit whose changes there are the pull request's own. Any other change runs
-// at the next release, with or without a part (AGENTS.md, "Check"). Each test builds a git repo in a temp folder and runs the script in it as the workflow does.
+// at the next release, with or without a part (AGENTS.md, "Check"). Each test has a git repo of its own in a temp folder, most of them a copy of one that is built once,
+// and calls the script's main for it in this process; the tests that say `start` run the script as the workflow does.
 require("./git-env.cjs");
+require("./real-git.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -11,7 +13,7 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 
 const script = path.join(__dirname, "..", ".github", "scripts", "sandboxcheck.cjs");
-const RISKY = require(script).RISKY || [];
+const { main, RISKY = [] } = require(script);
 // A file whose change always runs before the merge: the tests of how a part is read change it, since a change that is not
 // risky passes without a part.
 const ALLOW = "skills/hub/scripts/allow.cjs";
@@ -21,32 +23,92 @@ const gitEnv = { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1",
 const made = [];
 test.after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }); });
 
-// A repo with a main branch and a pull request branch "pr" cut from it. Returns helpers bound to that repo.
-function repo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-sandboxcheck-"));
-  made.push(dir);
+const scriptEnv = { PATH: process.env.PATH, HOME: os.tmpdir(), ...gitEnv };
+const temp = (name = "vera-sandboxcheck-") => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), name)); made.push(dir); return dir; };
+
+// A git for the script that keeps what git said of commits named by their full hash: that cannot change, in this repo or in
+// a copy of it. What it says of a name (main, HEAD) can, so that is asked each time, and so is any failure but git's own
+// "no" (exit 1): a commit that is not there can be fetched. Whether a commit is there, and the tree merge-tree writes, are
+// one repo's own.
+const FULL = /^(--merge-base=)?[0-9a-f]{40}(\^|\^\{commit\}|\.\.[0-9a-f]{40}|:.*)?$/;
+const LASTING = ["diff", "log", "ls-tree", "merge-base", "rev-list", "show"], OWN = ["cat-file", "merge-tree"];
+const said = new Map();
+const keeping = (dir) => (args, options) => {
+  const key = JSON.stringify([args, options.encoding, OWN.includes(args[0]) && dir]), known = said.get(key);
+  if (known) { if (known.error) throw known.error; return known.out; }
+  const named = args.slice(1, args.includes("--") ? args.indexOf("--") : args.length).filter((arg) => !arg.startsWith("-") || arg.startsWith("--merge-base="));
+  const keep = (answer) => { if ([...LASTING, ...OWN].includes(args[0]) && named.every((arg) => FULL.test(arg))) said.set(key, answer); };
+  try {
+    const out = execFileSync("git", args, { ...options, cwd: dir, env: scriptEnv });
+    keep({ out });
+    return out;
+  } catch (error) {
+    if (error.status === 1) keep({ error });
+    throw error;
+  }
+};
+
+// Helpers bound to the repo in a folder.
+function bound(dir) {
   const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...gitEnv } }).trim();
   const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
-  const commit = (msg) => { git("add", "-A"); git("commit", "-q", "-m", msg); return git("rev-parse", "HEAD"); };
-  git("init", "-q", "-b", "main");
-  write("skills/hub/SKILL.md", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n");
-  write("hooks/hooks.json", "{}\n");
-  write("tests/a.test.cjs", "// a\n");
-  commit("base");
-  git("checkout", "-q", "-b", "pr");
-  // body: the PR body as PR_BODY, or { event } to hand the script an event file instead, as the workflow does.
-  const run = (body, base = git("rev-parse", "main"), head = git("rev-parse", "HEAD")) => {
-    const env = { PATH: process.env.PATH, HOME: os.tmpdir(), ...gitEnv, BASE_SHA: base, HEAD_SHA: head };
-    if (body && typeof body === "object") {
+  // Files by name: a text, [text, mode], or null for a file to delete.
+  const put = (files) => {
+    for (const [file, now] of Object.entries(files)) {
+      const [text, mode] = [].concat(now);
+      if (text === null) fs.rmSync(path.join(dir, file)); else write(file, text);
+      if (mode) fs.chmodSync(path.join(dir, file), mode);
+    }
+  };
+  // The commit a branch or HEAD is at now, read from git's own files; git is asked where they do not say (a packed branch).
+  const at = (name) => {
+    const ref = name === "HEAD" ? fs.readFileSync(path.join(dir, ".git", "HEAD"), "utf8").trim() : `ref: refs/heads/${name}`;
+    try { return ref.startsWith("ref: ") ? fs.readFileSync(path.join(dir, ".git", ref.slice(5)), "utf8").trim() : ref; } catch { return git("rev-parse", name); }
+  };
+  const commit = (msg) => { git("add", "-A"); git("commit", "-q", "-m", msg); return at("HEAD"); };
+  const ask = keeping(dir);
+  // What the check answers for a body: its exit code and what it prints.
+  const run = (text, base = at("main"), head = at("HEAD")) => {
+    const lines = [], code = main({ BASE_SHA: base, HEAD_SHA: head, PR_BODY: text }, (line) => lines.push(`${line}\n`), ask);
+    return { code, out: lines.join("") };
+  };
+  // The same from the script started in the repo. text: the body as PR_BODY, or { event } to hand the script an event file
+  // instead, as the workflow does.
+  const start = (text, base = at("main"), head = at("HEAD")) => {
+    const env = { ...scriptEnv, BASE_SHA: base, HEAD_SHA: head };
+    if (text && typeof text === "object") {
       env.GITHUB_EVENT_PATH = path.join(dir, "..", `${path.basename(dir)}-event.json`);
-      fs.writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(body.event));
+      fs.writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(text.event));
       made.push(env.GITHUB_EVENT_PATH);
-    } else env.PR_BODY = body;
+    } else env.PR_BODY = text;
     const r = spawnSync(process.execPath, [script], { cwd: dir, encoding: "utf8", env });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
-  return { dir, git, write, commit, run };
+  return { dir, git, write, put, commit, at, run, start };
 }
+
+// The repo that make(r, ...args) makes of a copy of `from`, made once for each args. Every call gives a copy of its own, so
+// no case sees what another changed; the hashes make returns hold in each copy.
+const once = (make, from = () => repo()) => {
+  const built = new Map();
+  return (...args) => {
+    const key = JSON.stringify(args), dir = temp();
+    if (!built.has(key)) { const r = from(); built.set(key, { dir: r.dir, hashes: make(r, ...args) }); }
+    fs.cpSync(built.get(key).dir, dir, { recursive: true, verbatimSymlinks: true });
+    return { ...bound(dir), ...built.get(key).hashes };
+  };
+};
+
+// A repo with a main branch and a pull request branch "pr" cut from it.
+const repo = once((r) => {
+  r.git("init", "-q", "-b", "main", "--template=");
+  r.git("config", "maintenance.auto", "false");
+  r.write("skills/hub/SKILL.md", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n");
+  r.write("hooks/hooks.json", "{}\n");
+  r.write("tests/a.test.cjs", "// a\n");
+  r.commit("base");
+  r.git("checkout", "-q", "-b", "pr");
+}, () => bound(temp()));
 
 const body = (...lines) => ["## What", "", "A change.", "", "## Verification", "", ...lines, "", "## Checklist", "", "- [x] One concern."].join("\n");
 
@@ -54,7 +116,7 @@ test("a pull request that changes nothing under skills/ or hooks/ passes without
   const r = repo();
   r.write("tests/a.test.cjs", "// a changed\n");
   r.commit("tests only");
-  const res = r.run(body("`node --test` → pass"));
+  const res = r.start(body("`node --test` → pass"));
   assert.strictEqual(res.code, 0, res.out);
   assert.match(res.out, /no sandbox run is needed/);
 });
@@ -144,6 +206,11 @@ test("a change under skills/ pushed after the run needs a new run", () => {
   assert.strictEqual(res.code, 1, res.out);
   assert.match(res.out, /differ/);
   assert.match(res.out, /run the hub again/);
+  // By a name as by a hash: a branch that moved is judged where it is now, and not as it was when git was asked of it before.
+  for (const [to, code] of [[ran, 0], [head, 1]]) {
+    r.git("branch", "-f", "moves", to);
+    assert.strictEqual(r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."), r.at("main"), "moves").code, code, "a branch that moved");
+  }
   // A second line naming the new head is enough; the stale one stays as history.
   res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, `Ran on: ${head}`, "The hub merged it."));
   assert.strictEqual(res.code, 0, res.out);
@@ -173,9 +240,12 @@ test("a commit that cannot be found, or that is on main, does not count", () => 
 
 test("the check refuses to judge without the base and the head", () => {
   const r = repo();
-  const res = r.run(body("x"), "", "");
+  const res = r.start(body("x"), "", "");
   assert.strictEqual(res.code, 1, res.out);
   assert.match(res.out, /BASE_SHA/);
+  const said = [];
+  assert.strictEqual(main({ GITHUB_ACTIONS: "true" }, (line) => said.push(line)), 1);
+  assert.match(said.join("\n"), /^::error title=sandbox::BASE_SHA/, "in GitHub Actions the failure is marked for its page");
 });
 
 test("a line moved after the run, or a change of spaces only, needs a new run", () => {
@@ -329,14 +399,14 @@ const versioned = (root, v) => ({
 
 test("a release may name a run on a commit that differs from its head only in the version, in each channel", () => {
   for (const [root, heading] of [["", "Sandbox run"], ["canary/", "Canary sandbox run"]]) {
-    const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) r.write(file, text); };
+    const r = repo();
     r.git("checkout", "-q", "main");
-    put(versioned(root, "1.0.0"));
+    r.put(versioned(root, "1.0.0"));
     r.write(`${root}skills/hub/SKILL.md`, "the last pull request before the release\n");
     const ran = r.commit("Change the skill (#12)");
     r.git("checkout", "-q", "-B", "pr");
     const release = versioned(root, "1.1.0"), run = () => r.run(body(...evidence(heading, ran)));
-    put(release);
+    r.put(release);
     r.commit("Release 1.1.0");
     const res = run();
     assert.strictEqual(res.code, 0, `${heading}: ${res.out}`);
@@ -359,10 +429,10 @@ test("the body comes from the event file when PR_BODY is not set, and an empty b
   const r = repo();
   r.write(ALLOW, "changed\n");
   const head = r.commit("change");
-  let res = r.run({ event: { pull_request: { body: null } } });
+  let res = r.start({ event: { pull_request: { body: null } } });
   assert.strictEqual(res.code, 1, res.out);
   assert.match(res.out, /no "### Sandbox run" part/);
-  res = r.run({ event: { pull_request: { body: body("### Sandbox run", `Ran on: ${head}`, "The hub merged it.") } } });
+  res = r.start({ event: { pull_request: { body: body("### Sandbox run", `Ran on: ${head}`, "The hub merged it.") } } });
   assert.strictEqual(res.code, 0, res.out);
 });
 
@@ -372,6 +442,7 @@ test("a part GitHub hides behind an unclosed comment does not count, and a level
   const head = r.commit("change");
   let res = r.run(body("<!-- a note never closed", "### Sandbox run", `Ran on: ${head}`, "The hub merged it."));
   assert.strictEqual(res.code, 1, res.out);
+  assert.strictEqual(r.run(body("<!-- a note never closed", "", "### Sandbox run", `Ran on: ${head}`, "The hub merged it.")).code, 1, "a blank line does not end a comment that opens a line");
   res = r.run(body("### Sandbox run", `Ran on: ${head}`, "#### What the hub printed", "merged #12"));
   assert.strictEqual(res.code, 0, res.out);
 });
@@ -393,8 +464,11 @@ test("a commit the clone lacks is fetched from origin before it is judged", () =
   og("push", "-q", "origin", "HEAD:refs/heads/run");
   r.git("remote", "add", "origin", origin);
   assert.throws(() => r.git("cat-file", "-e", ran));
-  const res = r.run(body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it."));
+  const named = body("### Sandbox run", "", `Ran on: ${ran}`, "The hub merged it.");
+  assert.strictEqual(bound(other).run(named, r.at("main"), r.at("HEAD")).code, 0, "the clone that made the commit holds it");
+  const res = r.run(named);
   assert.strictEqual(res.code, 0, res.out);
+  assert.strictEqual(r.git("cat-file", "-t", ran), "commit", "it was fetched, whatever was known of it from the other clone");
 });
 
 test("a clean rebase over main's rename of the file, or over the same delete or add on main, keeps the run valid", () => {
@@ -492,7 +566,7 @@ test("a folder named Skills counts as skills, a head the clone lacks is fetched,
   r.git("reflog", "expire", "--expire=now", "--all");
   r.git("gc", "-q", "--prune=now");
   assert.throws(() => r.git("cat-file", "-e", head));
-  res = r.run(body("### Sandbox run", `Ran on: ${head}`, "The hub merged it."), r.git("rev-parse", "main"), head);
+  res = r.start(body("### Sandbox run", `Ran on: ${head}`, "The hub merged it."), r.git("rev-parse", "main"), head);
   assert.strictEqual(res.code, 0, res.out);
 });
 
@@ -513,7 +587,7 @@ test("an event file that cannot be read fails the check with a message, not a st
   const r = repo();
   r.write("skills/hub/SKILL.md", "changed\n");
   r.commit("change");
-  const env = { PATH: process.env.PATH, HOME: os.tmpdir(), ...gitEnv, BASE_SHA: r.git("rev-parse", "main"), HEAD_SHA: r.git("rev-parse", "HEAD"),
+  const env = { ...scriptEnv, BASE_SHA: r.git("rev-parse", "main"), HEAD_SHA: r.git("rev-parse", "HEAD"),
     GITHUB_EVENT_PATH: path.join(r.dir, "no-such-event.json") };
   const res = spawnSync(process.execPath, [script], { cwd: r.dir, encoding: "utf8", env });
   assert.strictEqual(res.status, 1, res.stdout + res.stderr);
@@ -643,14 +717,16 @@ const shared = (change = {}, preview = {}) => {
   const text = (now) => WORDS.map((word) => `${now[word] ?? word}\n`).join("");
   return { [ALLOW]: text(change), [`canary/${ALLOW}`]: text({ two: "two\nthe experiment's line", six: "six, as the experiment has it", ...change, ...preview }) };
 };
-// A pull request from a main that holds both copies: `change` are the words it changes in both, `preview` in the preview's alone.
-const copies = (change, preview, also = () => {}) => {
-  const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) r.write(file, text); };
+const onMain = once((r) => {
   r.git("checkout", "-q", "main");
-  put(shared());
+  r.put(shared());
   r.commit("both copies on main");
   r.git("checkout", "-q", "-B", "pr");
-  put(shared(change, preview));
+});
+// A pull request from a main that holds both copies: `change` are the words it changes in both, `preview` in the preview's alone.
+const copies = (change, preview, also = () => {}) => {
+  const r = onMain();
+  r.put(shared(change, preview));
   also(r);
   return { ...r, head: r.commit("a shared change") };
 };
@@ -733,15 +809,17 @@ test("the check prints the line AGENTS.md quotes where the preview repeats the r
 
 // Three pull requests stacked on one another, #1 under #2 under #3, each one line of the same file, and one hub that ran
 // the tip. Returns the head of each and a run of the check for the one asked, whose base is main unless `on` names another.
-const stack = (root = "") => {
-  const r = repo(), file = `${root}skills/hub/SKILL.md`;
-  const text = (now) => WORDS.map((word) => `${now[word] ?? word}\n`).join("");
+const inWords = (now) => WORDS.map((word) => `${now[word] ?? word}\n`).join("");
+const threeStacked = once((r, root, file) => {
   r.git("checkout", "-q", "main");
-  if (root) { r.write(file, text({})); r.commit("the preview's file on main"); }
+  if (root) { r.write(file, inWords({})); r.commit("the preview's file on main"); }
   r.git("checkout", "-q", "-B", "pr");
-  const heads = [{ one: "ONE" }, { one: "ONE", four: "FOUR" }, { one: "ONE", four: "FOUR", seven: "SEVEN" }].map((now, k) => { r.write(file, text(now)); return r.commit(`#${k + 1}`); });
+  return { heads: [{ one: "ONE" }, { one: "ONE", four: "FOUR" }, { one: "ONE", four: "FOUR", seven: "SEVEN" }].map((now, k) => { r.write(file, inWords(now)); return r.commit(`#${k + 1}`); }) };
+});
+const stack = (root = "") => {
+  const file = `${root}skills/hub/SKILL.md`, r = threeStacked(root, file);
   const heading = root ? "Canary sandbox run" : "Sandbox run";
-  return { ...r, file, text, heads, tip: heads[2], heading, check: (head, ...lines) => r.run(body(`### ${heading}`, ...lines, "One hub ran the three together."), r.git("rev-parse", "main"), head) };
+  return { ...r, file, text: inWords, tip: r.heads[2], heading, check: (head, ...lines) => r.run(body(`### ${heading}`, ...lines, "One hub ran the three together."), r.git("rev-parse", "main"), head) };
 };
 
 test("a run of several pull requests together stands for each one whose changes the commit holds, when the part names the others", () => {
@@ -873,8 +951,7 @@ test("a change that is not risky passes with a Run at release line, with a part 
 
 // main: a release, then pull requests #12 and #15 into Stable, #13 into Canary alone and #14 into neither. The release
 // under test follows them.
-const released = (subjects = ["Change the skill (#12)", "Change the preview (#13)", "Change a test (#14)", "Change a hook (#15)"]) => {
-  const r = repo();
+const released = once((r, subjects = ["Change the skill (#12)", "Change the preview (#13)", "Change a test (#14)", "Change a hook (#15)"]) => {
   r.git("checkout", "-q", "main");
   r.write("skills/hub/VERSION", "1.0.0");
   r.write("canary/skills/hub/VERSION", "0.1.0");
@@ -884,8 +961,7 @@ const released = (subjects = ["Change the skill (#12)", "Change the preview (#13
     r.commit(subject);
   }
   r.git("checkout", "-q", "-B", "pr");
-  return r;
-};
+});
 
 test("a release whose part names every pull request since the last release of its channel needs no run of its own", () => {
   const r = released();
@@ -973,26 +1049,24 @@ const PROFILE = "tools/canary/profile.json", SEEN = [`canary/${PAGE}`, "canary/s
 // The dashboard's reference in the preview: the section on what the page shows, then the hub's steps for an answer.
 const guide = (shows, steps = "Write it down first.") => `# Dashboard\n\n## What the page shows, and from which field\n\n${shows}\n\n## When an answer arrives\n\n${steps}\n`;
 const profile = (features, more = {}) => JSON.stringify({ version: "1.0.0", features, ...more }, null, 2);
-const experiments = () => {
-  const r = repo();
+const twoOnMain = once((r) => {
   r.git("checkout", "-q", "main");
   r.write(PROFILE, profile(["a", "b"]));
   for (const file of [SEEN[0], SEEN[1], PAGE]) r.write(file, "one\n");
   r.write(SEEN[2], guide("The plan."));
-  const main = r.commit("two experiments on main");
-  return (text, files = [SEEN[0]], also = () => {}) => {
-    r.git("checkout", "-q", "-f", "--detach", main);
-    r.git("branch", "-f", "main", main);
-    r.git("checkout", "-q", "-B", "pr");
-    if (text !== null) r.write(PROFILE, text);
-    for (const file of files) r.write(file, file === SEEN[2] ? guide("The plan, as rows.") : "changed\n");
-    also(r);
-    return { ...r, head: r.commit("an experiment") };
-  };
+  r.commit("two experiments on main");
+  r.git("checkout", "-q", "-B", "pr");
+});
+const experiment = (text, files = [SEEN[0]], also = () => {}) => {
+  const r = twoOnMain();
+  if (text !== null) r.write(PROFILE, text);
+  for (const file of files) r.write(file, file === SEEN[2] ? guide("The plan, as rows.") : "changed\n");
+  also(r);
+  return { ...r, head: r.commit("an experiment") };
 };
 
 test("a new experiment that is only seen may wait for the release, and only with a line that says so", () => {
-  const line = body(...later("Canary sandbox run")), experiment = experiments();
+  const line = body(...later("Canary sandbox run"));
   for (const [name, text, files, also] of [
     ["at the end", profile(["a", "b", "new"])],
     ["in the middle", profile(["a", "new", "b"])],
@@ -1024,7 +1098,7 @@ test("a new experiment that is only seen may wait for the release, and only with
 });
 
 test("any other change to the profile, and a new experiment that changes more than what is seen, keep the run before the merge", () => {
-  const plus = profile(["a", "b", "new"]), experiment = experiments();
+  const plus = profile(["a", "b", "new"]);
   for (const [name, text, files, also] of [
     ["a name removed", profile(["a"])],
     ["a name removed beside a new one", profile(["a", "new"])],
@@ -1082,14 +1156,16 @@ const patch = (own, around = "one") => `--- a/skills/hub/templates/sync.cjs\n+++
 const SYNC = "skills/hub/templates/sync.cjs", PATCH_A = "tools/canary/a.patch";
 // The pull request that added the experiment: its name, its patch and what the patch makes of the preview's sync.
 const ADDED = ["Add the experiment a (#21)", { [PROFILE]: profile(["a", "b"]), [PATCH_A]: patch("talk()"), [`canary/${SYNC}`]: "one\ntalk()\ntwo\n" }];
-const promotion = (history = [ADDED], change = {}) => {
-  const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) text === null ? fs.rmSync(path.join(r.dir, file)) : r.write(file, text); };
+const withHistory = once((r, history) => {
   r.git("checkout", "-q", "main");
-  put({ [PROFILE]: profile(["b"]), "tools/canary/b.patch": patch("other()"), [SYNC]: "one\ntwo\n", [`canary/${SYNC}`]: "one\ntwo\n" });
+  r.put({ [PROFILE]: profile(["b"]), "tools/canary/b.patch": patch("other()"), [SYNC]: "one\ntwo\n", [`canary/${SYNC}`]: "one\ntwo\n" });
   r.commit("Start the preview (#20)");
-  for (const [subject, files] of history) { put(files); r.commit(subject); }
+  for (const [subject, files] of history) { r.put(files); r.commit(subject); }
   r.git("checkout", "-q", "-B", "pr");
-  put({ [PROFILE]: profile(["b"]), [PATCH_A]: null, [SYNC]: "one\ntalk()\ntwo\n", ...change });
+});
+const promotion = (history = [ADDED], change = {}) => {
+  const r = withHistory(history);
+  r.put({ [PROFILE]: profile(["b"]), [PATCH_A]: null, [SYNC]: "one\ntalk()\ntwo\n", ...change });
   r.commit("Promote a");
   return { ...r, part: (...lines) => r.run(body("### Sandbox run", ...lines)) };
 };
@@ -1154,13 +1230,15 @@ test("the line of a promotion is refused where the history cannot show a run of 
 const DRAWS = 'const { draw, DASHBOARDS } = require("./page.cjs");\n// draws the page\n', READS = 'const page = read("skills/hub/templates/dashboard.html");\n';
 const CARD = "tests/hub-card.test.cjs";
 // A pull request that changes the dashboard of the given channels and whatever `also` writes, from a main that holds the test.
-const pageChange = (roots = ["", "canary/"], also = { [CARD]: DRAWS + "// one more case\n" }) => {
-  const r = repo(), put = (files) => { for (const [file, text] of Object.entries(files)) text === null ? r.git("rm", "-q", "-f", file) : r.write(file, text); };
+const pageOnMain = once((r) => {
   r.git("checkout", "-q", "main");
-  put({ [PAGE]: "one\ntwo\n", [`canary/${PAGE}`]: "one\nthe experiment\ntwo\n", [CARD]: DRAWS, "tests/text.test.cjs": READS, [PROFILE]: profile(["a", "b"]) });
+  r.put({ [PAGE]: "one\ntwo\n", [`canary/${PAGE}`]: "one\nthe experiment\ntwo\n", [CARD]: DRAWS, "tests/text.test.cjs": READS, [PROFILE]: profile(["a", "b"]) });
   r.commit("the page and its test on main");
   r.git("checkout", "-q", "-B", "pr");
-  put({ ...Object.fromEntries(roots.map((root) => [root + PAGE, root ? "one\nthe experiment\nTWO\n" : "one\nTWO\n"])), ...also });
+});
+const pageChange = (roots = ["", "canary/"], also = { [CARD]: DRAWS + "// one more case\n" }) => {
+  const r = pageOnMain();
+  r.put({ ...Object.fromEntries(roots.map((root) => [root + PAGE, root ? "one\nthe experiment\nTWO\n" : "one\nTWO\n"])), ...also });
   return { ...r, head: r.commit("change what the page says") };
 };
 const drawn = (heading, test = CARD) => [`### ${heading}`, `Page test: ${test}`];
@@ -1264,17 +1342,19 @@ test("a release names the pull requests a page test showed apart from the ones t
 // A Canary release after a Stable one from the same main. main holds: the last Canary release (#11), #12 (a line of both
 // copies), #13 (an experiment), #14 (the page of both, with a test that draws it), #15 (the line of #12 again, in both),
 // `more` commits, and the Stable release (#16), whose branch a Stable hub ran before the squash merge: `ran`.
-// A file is given as its text, or as [text, mode].
-const bothReleased = ({ more = [], after = [] } = {}) => {
-  const r = repo(), put = (files) => { for (const [file, now] of Object.entries(files)) { const [text, mode] = [].concat(now); text === null ? r.git("rm", "-q", "-f", file) : r.write(file, text); if (mode) fs.chmodSync(path.join(r.dir, file), mode); } };
-  const merge = ([subject, files]) => { put(files); return r.commit(subject); };
+const merged = (r) => ([subject, files]) => { r.put(files); return r.commit(subject); };
+const upToFifteen = once((r) => {
+  const merge = merged(r);
   r.git("checkout", "-q", "main");
   merge(["Start both channels (#10)", { ...shared(), "skills/hub/VERSION": "1.0.0\n", "canary/skills/hub/VERSION": "0.0.9\n", [PROFILE]: profile(["a"]) }]);
   merge(["Release Vera Canary 0.1.0 (#11)", { "canary/skills/hub/VERSION": "0.1.0\n" }]);
   merge(["Change a shared line (#12)", shared({ four: "FOUR" })]);
   merge(["Add the experiment b (#13)", { "canary/skills/hub/templates/doc.html": "b\n", [PROFILE]: profile(["a", "b"]), "tools/canary/b.patch": patch("b") }]);
   merge(["Say more on the page (#14)", { [PAGE]: "more\n", [`canary/${PAGE}`]: "more\n", [CARD]: DRAWS }]);
-  const fifteen = merge(["Change the shared line again (#15)", shared({ four: "FOUR, and more" })]);
+  return { fifteen: merge(["Change the shared line again (#15)", shared({ four: "FOUR, and more" })]) };
+});
+const bothReleased = ({ more = [], after = [] } = {}) => {
+  const r = upToFifteen(), merge = merged(r);
   more.forEach(merge);
   r.git("checkout", "-q", "-b", "release");
   const ran = merge(["Release 1.1.0", { "skills/hub/VERSION": "1.1.0\n" }]);
@@ -1283,7 +1363,7 @@ const bothReleased = ({ more = [], after = [] } = {}) => {
   after.forEach(merge);
   r.git("checkout", "-q", "-B", "pr");
   const head = merge(["Release Vera Canary 0.2.0", { "canary/skills/hub/VERSION": "0.2.0\n" }]);
-  return { ...r, ran, head, fifteen, part: (...lines) => r.run(body("### Canary sandbox run", `Ran on: ${head}`, "The preview hub merged a feature.", ...lines)) };
+  return { ...r, ran, head, part: (...lines) => r.run(body("### Canary sandbox run", `Ran on: ${head}`, "The preview hub merged a feature.", ...lines)) };
 };
 
 test("a Canary release names the Stable run for the pull requests whose files both copies share, beside its own run", () => {

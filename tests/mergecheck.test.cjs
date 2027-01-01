@@ -4,6 +4,7 @@
 // `cannot check:` (exit 2). After `ok:` come its `note:` lines, and only in a run made for the merge, with nothing to do
 // first, a `merge:` line. `gh` is a script first on PATH that logs each call, and origin is a local repo.
 require("./git-env.cjs");
+require("./real-git.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -31,13 +32,23 @@ const PASS = { __typename: "CheckRun", name: "test (18)", status: "COMPLETED", c
 // An "origin" whose main has app.js; a clone whose pushed branch `feature` changes it; a hub folder whose state.js holds N1
 // as ready on that branch with the hash of its lines; and a gh that answers for PR 41 at that head. The hub folder's own
 // diffhash.cjs always prints the reviewed hash: a script that ran it would call changed lines reviewed.
+// All of it is built once for the file, and each test gets a copy of its own, whose clone names the copy's origin.
+let built;
+test.after(() => built && fs.rmSync(built.root, { recursive: true, force: true }));
 function setup(t) {
+  built = built || build(lab(fs.mkdtempSync(path.join(os.tmpdir(), "mergecheck-built-"))));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "mergecheck-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.cpSync(built.root, root, { recursive: true, verbatimSymlinks: true });
+  const config = path.join(root, "wt", ".git", "config"), text = fs.readFileSync(config, "utf8");
+  assert.ok(text.includes(`url = ${built.origin}\n`), text);
+  fs.writeFileSync(config, text.replace(built.origin, path.join(root, "origin")));
+  return Object.assign(lab(root), { first: built.first, reviewed: built.reviewed });
+}
+// The paths of such a folder and what a test does with it.
+function lab(root) {
   const h = { root, origin: path.join(root, "origin"), wt: path.join(root, "wt"), hub: path.join(root, "hub"), bin: path.join(root, "bin"),
     log: path.join(root, "gh.log"), answer: path.join(root, "gh.json") };
-  for (const d of [h.origin, h.hub, h.bin]) fs.mkdirSync(d);
-  fs.writeFileSync(path.join(h.bin, "gh"), GH, { mode: 0o755 });
   h.commit = (dir, file, text) => { fs.writeFileSync(path.join(dir, file), text); git(dir, "add", "-A"); git(dir, "commit", "-qm", file); return git(dir, "rev-parse", "HEAD"); };
   // GitHub's answer is written from this clone's origin/feature: a push from it moves both, a push from another clone neither.
   h.gh = (over = {}) => fs.writeFileSync(h.answer, JSON.stringify({ state: "OPEN", baseRefName: "main", headRefName: "feature",
@@ -45,18 +56,8 @@ function setup(t) {
   h.list = (prs = [], base) => fs.writeFileSync(`${h.answer}.list${base ? `.${base}` : ""}`, JSON.stringify(prs));
   h.repo = (over = {}) => fs.writeFileSync(`${h.answer}.repo`, JSON.stringify({ nameWithOwner: "acme/app", url: "https://github.com/acme/app", squashMergeAllowed: true,
     mergeCommitAllowed: true, rebaseMergeAllowed: false, ...over }));
-  h.list();
-  h.repo();
   h.push = dir => { git(dir, "push", "-qf", "origin", "feature"); h.gh(); };
-  git(h.origin, "init", "-q", "-b", "main");
-  h.commit(h.origin, "app.js", "const a = 1;\nmodule.exports = a;\n");
-  git(root, "clone", "-q", h.origin, h.wt);
-  git(h.wt, "checkout", "-qb", "feature");
-  h.first = h.commit(h.wt, "app.js", "const a = 2;\nmodule.exports = a;\n");
-  h.push(h.wt);
   h.hash = () => execFileSync(process.execPath, [DIFFHASH, h.wt, "origin/main", "origin/feature"], { env, encoding: "utf8" }).trim();
-  h.reviewed = h.hash();
-  fs.writeFileSync(path.join(h.hub, "diffhash.cjs"), `console.log("${h.reviewed}");\n`);
   // `head` is a commit that was never the branch's: the script must not read it.
   h.state = (item = {}, top = {}, more = []) => fs.writeFileSync(path.join(h.hub, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, hashForm: 2, repo: "acme/app", autonomy: "low", ...top,
     lanes: [{ items: [{ id: "N0", status: "merged", branch: "feature-0", pr: 40 }, { id: "N1", status: "ready", base: "main", branch: "feature", pr: 41, head: "0000000",
@@ -76,6 +77,21 @@ function setup(t) {
   h.oldGit = () => h.fake("git", `case " $* " in *" merge-tree "*) echo "usage: git merge-tree <base-tree> <branch1> <branch2>" >&2; exit 129;; esac\nexec "${REAL_GIT}" "$@"`);
   // The developer's approval as codereview.cjs records it: here the branch's commits accepted as they are.
   h.accept = () => execFileSync(process.execPath, [CODEREVIEW, "accept", h.hub, "N1", h.wt, "origin/main"], { env, encoding: "utf8" });
+  return h;
+}
+function build(h) {
+  for (const d of [h.origin, h.hub, h.bin]) fs.mkdirSync(d);
+  fs.writeFileSync(path.join(h.bin, "gh"), GH, { mode: 0o755 });
+  h.list();
+  h.repo();
+  git(h.origin, "init", "-q", "-b", "main");
+  h.commit(h.origin, "app.js", "const a = 1;\nmodule.exports = a;\n");
+  git(h.root, "clone", "-q", h.origin, h.wt);
+  git(h.wt, "checkout", "-qb", "feature");
+  h.first = h.commit(h.wt, "app.js", "const a = 2;\nmodule.exports = a;\n");
+  h.push(h.wt);
+  h.reviewed = h.hash();
+  fs.writeFileSync(path.join(h.hub, "diffhash.cjs"), `console.log("${h.reviewed}");\n`);
   h.state();
   return h;
 }

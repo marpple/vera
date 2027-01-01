@@ -156,7 +156,8 @@ for (const { name, root } of copies(NAME)) {
       h.kid.kill("SIGSTOP");
       h.write({ closing: OPENING }); const between = h.feedback(); if (unread) h.run("sync.cjs", "--answered", between[0]?.id);
       h.write(); h.kid.kill("SIGCONT");
-      const now = await failure(id);
+      // Stopped between its two reads of a failure's id, the sync first names the old time with the new number: the cycle after that one names it whole.
+      await failure(id); const now = (await h.next()).failed;
       assert.deepEqual([between.map(a => [a.kind, !!a.closed]), await say("again"), listed()], [unread ? [["handover", true]] : [], [409, "changed"], []], `an open answer: ${open}`);
       id = now;
     }

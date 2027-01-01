@@ -58,7 +58,11 @@ const inWatched = (channel, file) => channel.paths.some((path) => {
 });
 const MAX_NAMED = 10;
 
-const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 });
+// What this script takes from around it besides main's env: a git that runs in the folder it stands in, and whether GitHub
+// Actions prints what it says. main sets both, so a test judges a repo of its own in its own process.
+const gitHere = (args, options) => execFileSync("git", args, options);
+let runGit = gitHere, inActions = false;
+const git = (args, encoding = "utf8") => runGit(args, { encoding, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 });
 const has = (sha) => { try { git(["cat-file", "-e", `${sha}^{commit}`]); return true; } catch { return false; } };
 // A commit the clone lacks is fetched from origin: a run on a commit later rebased away, or a head pushed after the
 // workflow's own fetch.
@@ -81,7 +85,7 @@ const sameButVersion = (a, b, channel) => changedFiles(a, b, watched(channel)).e
   const place = channel.versions[file.toLowerCase().slice(channel.root.length)];
   const kind = (commit) => git(["ls-tree", commit, "--", file]).split(/\s/).slice(0, 2).join(" ");
   if (!place || !/^100\d{3} blob$/.test(kind(a)) || kind(a) !== kind(b)) return false;
-  const text = (commit) => execFileSync("git", ["show", `${commit}:${file}`], { encoding: "latin1", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 }).replace(place, "");
+  const text = (commit) => git(["show", `${commit}:${file}`], "latin1").replace(place, "");
   return text(a) === text(b);
 });
 
@@ -401,7 +405,9 @@ function sharedRun(from, head, said, runs) {
     "A reader checks that a Stable hub ran there and what it reached, and that the preview's own run reached its experiments, its command, its hook, its hub folder and the version its pages show." };
 }
 
-function main(env, say) {
+function main(env, say, askGit = gitHere) {
+  runGit = askGit;
+  inActions = Boolean(env.GITHUB_ACTIONS);
   const { BASE_SHA = "", HEAD_SHA = "" } = env;
   if (!BASE_SHA || !HEAD_SHA) return fail(say, "BASE_SHA and HEAD_SHA must name the pull request's base and head.");
   for (const sha of [BASE_SHA, HEAD_SHA]) if (!fetched(sha)) return fail(say, `${sha} is not in this clone, and origin does not give it.`);
@@ -647,7 +653,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
 }
 
 function fail(say, text) {
-  say(process.env.GITHUB_ACTIONS ? `::error title=sandbox::${text.split("\n")[0]}\n${text}` : text);
+  say(inActions ? `::error title=sandbox::${text.split("\n")[0]}\n${text}` : text);
   return 1;
 }
 
