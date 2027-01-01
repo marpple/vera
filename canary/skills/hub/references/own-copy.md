@@ -22,8 +22,10 @@ Say nothing to the developer about a copy that was made.
 
 - **Once `state.js` is there**, [start.md](start.md), step 5, writes the copy into it as `skill` and has the script note that this hub holds it. Until then your session holds it, for three days.
 - **After a compaction before that**, run the line above again. It names the same copy.
-- **When this skill's folder is gone** while you work, run from the newest version folder of your client, and go on.
-- **A hub that resumes** runs from the folder its text came from, as before. Leave `skill` as it is. A hub whose `state.js` has no `skill` was started before this, or without a copy: make none for it.
+- **When you go on** after a compaction, in a session that was opened again, under another account or in the other client, this skill's folder is the one `state.js` names as `skill`, also when the text or the skill of your session names another. When the `VERSION` there is not that of the text you hold, read its `SKILL.md` whole first. What the client it came from needs, such as its update command, stands in `origin.json` beside that folder, and the scripts read it there.
+- **`wrong folder:`** from a script: you ran it from another folder than that one, and it did nothing. Run the line it gives, and stay in that folder. This reaches you also where no hook reminds you, as in Codex before the developer trusted it.
+- **When the copy is missing or damaged**, the scripts say so. Run from the newest version folder of your client, leave `skill` as it is, tell the developer once in one sentence, and ask nothing.
+- **A hub whose `state.js` has no `skill`** was started before this, or without a copy: make none for it. It runs from the folder its text came from, as before.
 - **At the close**, the last paragraph of [cleanup.md](cleanup.md) gives the copy back.
 
 Never delete a copy yourself, and never change one: another hub may run from it.

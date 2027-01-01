@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index f21a21d..196648c 100644
+index c35cae7..bd543a8 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -139,8 +139,8 @@ The developer picks a level when the hub starts (default `low`) and may change i
@@ -8,20 +8,20 @@ index f21a21d..196648c 100644
     - Finish what a cut left half done: the marks of dashboard.md, "Cut off between 2 and 3".
 -   - Protocol, after the worker list is reconciled. Run `node <this skill's folder>/scripts/protocolhash.cjs` (with `--runtime claude-app` on the Claude app). When it prints the `protocolFrom` in `state.js`, go on; a `cannot hash:` line is not a hash: tell the developer its reason and go on. Otherwise the worker protocol in this skill changed since `protocol.md` was written, or the hub predates `protocolFrom`. Do these in order, so a resume cut short sends again rather than never:
 -     1. Write `<hub>/protocol.new.md` as step 5 in [start.md](references/start.md) writes `protocol.md`, from the slots `protocol.md` filled, except the autonomy level, which comes from `state.js`; fill a slot `protocol.md` lacks as that step does.
-+   - Protocol, after the worker list is reconciled. Run `node <this skill's folder>/scripts/protocolhash.cjs` (with `--runtime claude-app` on the Claude app). When it prints the `protocolFrom` in `state.js`, and `protocol.md` holds the line `allow.cjs turn` prints now (an update can move this skill's folder), go on; a `cannot hash:` line is not a hash: tell the developer its reason and go on. Otherwise the worker protocol in this skill changed since `protocol.md` was written, or the hub predates `protocolFrom`. Do these in order, so a resume cut short sends again rather than never:
-+     1. Write `<hub>/protocol.new.md` as step 5 in [start.md](references/start.md) writes `protocol.md`, from the slots `protocol.md` filled, except the autonomy level, which comes from `state.js`, and `<turn line>`, which `allow.cjs turn` prints; fill a slot `protocol.md` lacks as that step does.
++   - Protocol, after the worker list is reconciled. Run `node <this skill's folder>/scripts/protocolhash.cjs` (with `--runtime claude-app` on the Claude app). When it prints the `protocolFrom` in `state.js`, and `protocol.md` holds the line `allow.cjs turn <hub>` prints now (an update can move this skill's folder), go on; a `cannot hash:` line is not a hash: tell the developer its reason and go on. Otherwise the worker protocol in this skill changed since `protocol.md` was written, or the hub predates `protocolFrom`. Do these in order, so a resume cut short sends again rather than never:
++     1. Write `<hub>/protocol.new.md` as step 5 in [start.md](references/start.md) writes `protocol.md`, from the slots `protocol.md` filled, except the autonomy level, which comes from `state.js`, and `<turn line>`, which `allow.cjs turn <hub>` prints; fill a slot `protocol.md` lacks as that step does.
       2. When `cmp -s <hub>/protocol.new.md <hub>/protocol.md` says they differ, `send` each live worker: a `workers` row whose tone is not `done` and whose dispatch is not `released` (on the Claude app, whose session is not archived), including a `support` worker waiting with its PR open, since it follows the protocol when you reopen it. Send the full text with "This replaces the Hub protocol section of your spec. Where they differ, this one holds. No reply needed: carry on with what you were doing. If an ask of yours has no reply yet and no command of yours waits for it, do not send it again: wait for its reply as rule 8 says.", and replace the protocol part of every live worker's `specs/<id>.md` with the same text. A worker that had already sent worker_done wakes for this `send` under a new dispatch id: record it ("Loop"); it has nothing to carry on with, so its turn ends without a new message and the `escalation` that follows (on the Claude app, a `stopped` line) needs nothing. A worker that waits on your answer to its ask or question inside its `ask` reads this `send` there and waits on (protocol rule 8). One that ended its turn to wait, as every worker on the Claude app does and a worker on an earlier protocol did, wakes for it: on Orca it then waits as rule 8 says or ends its turn once more, and that `escalation` (on the Claude app, a `stopped` line) is handled by the `escalation` row, while an ask or question it waited on still waits for your answer.
       3. `mv <hub>/protocol.new.md <hub>/protocol.md`, then set `protocolFrom` to the hash it printed.
     - Hash form, after the templates are copied and the worker list is reconciled. No `hashForm: 2` in `state.js`: convert its hashes by [references/upgrade.md](references/upgrade.md), "From hashes in the old form", which ends by setting `hashForm: 2`.
 diff --git a/skills/hub/references/allow-list.md b/skills/hub/references/allow-list.md
-index 15ab005..453e85d 100644
+index 320905b..1706466 100644
 --- a/skills/hub/references/allow-list.md
 +++ b/skills/hub/references/allow-list.md
 @@ -12,6 +12,8 @@ These rules can cause irreversible loss, including outside the worktree. They re
  
  **The body of its own pull request.** A worker edits the body of its own PR by its own judgment (protocol rule 6d), with `gh pr edit --body-file <name>`: with no number, `gh` edits the PR of the worktree's branch. Below `high`, Claude Code allows `Bash(gh pr edit --body-file *)` and asks, since ask outranks allow, for a second word after the name (a number, a URL, `--title`, `--base`, a label), for a name that starts with `/`, `~`, `$`, `-` or a quote, and for one that holds `..`. Every other `gh pr edit` has no rule and asks as before: a number first, `--body`, `-F`, `--body-file=<name>`. A name with a folder in it, or one that is a link, still runs. Codex gets no such rule and asks as before: its format cannot end a command, so the rule would also let a title or another pull request through. At `high` a Claude Code worker runs every `gh pr edit` already. No rule refuses the rest, and no script sees a worker's command: a title, a base and a label stay with the protocol's own words.
  
-+**The turn of a full check.** Below `high`, `write` allows a Claude Code worker one more line, the exact command `allow.cjs turn` prints, with no wildcard: `node "<this skill's folder>/scripts/checkturn.cjs"`, the first part of the line a full check starts with (protocol rule 5). The script takes no command and runs none, so the rule lets nothing else through: with an argument, or with the path spelled another way, the line asks as before, and the check after the `;` keeps its own rules. Where the path of this skill's folder holds anything but letters, digits, spaces and `. / _ - @ + = , %`, there is no line and no rule, and `allow.cjs turn` prints `none:`: a `*` in a Bash rule is a wildcard, and the rule would allow more than the script. At `high` the bare `Bash` covers it. Codex gets no such rule, since a prefix rule cannot end a command: a Codex worker's line follows its own approval settings, and in a sandbox that keeps the script from the cache folder it says so and the check runs without a turn. A reviewer you start as a subagent has your session's rules, not these. After an update that moved this skill's folder, the resume gives each live worker the new line ([SKILL.md](../SKILL.md), "Start or resume") before it writes the rule for it.
++**The turn of a full check.** Below `high`, `write` allows a Claude Code worker one more line, the exact command `allow.cjs turn <hub>` prints, with no wildcard: `node "<this skill's folder>/scripts/checkturn.cjs"`, the first part of the line a full check starts with (protocol rule 5). The script takes no command and runs none, so the rule lets nothing else through: with an argument, or with the path spelled another way, the line asks as before, and the check after the `;` keeps its own rules. Where the path of this skill's folder holds anything but letters, digits, spaces and `. / _ - @ + = , %`, there is no line and no rule, and `allow.cjs turn` prints `none:`: a `*` in a Bash rule is a wildcard, and the rule would allow more than the script. At `high` the bare `Bash` covers it. Codex gets no such rule, since a prefix rule cannot end a command: a Codex worker's line follows its own approval settings, and in a sandbox that keeps the script from the cache folder it says so and the check runs without a turn. A reviewer you start as a subagent has your session's rules, not these. After an update that moved this skill's folder, the resume gives each live worker the new line ([SKILL.md](../SKILL.md), "Start or resume") before it writes the rule for it.
 +
  Existing rules in the local Codex file stay in effect alongside Vera’s additions. If it changes during the run, cleanup and rewrite stop. Keep the record and reconcile edits before retrying. Never replace the user’s changes.
  
@@ -69,14 +69,14 @@ index 9a18cc2..fff91a0 100644
  
  A finding is blocking only when it is one of these:
 diff --git a/skills/hub/references/worker-spec.md b/skills/hub/references/worker-spec.md
-index 8d110a8..b9a9537 100644
+index 8f18df9..fe8f462 100644
 --- a/skills/hub/references/worker-spec.md
 +++ b/skills/hub/references/worker-spec.md
 @@ -10,6 +10,8 @@ Fill the `<…>` slots from the repo (`package.json` scripts, `AGENTS.md`/`CLAUD
  
  After the block, append the walkthrough template (the `js` block in [walkthrough.md](walkthrough.md), "What the worker hands you") under the heading `## Walkthrough template`: rule 6 points to it.
  
-+`<turn line>` is the line that `node <this skill's folder>/scripts/allow.cjs turn` prints, copied as it is, quotes included: `allow.cjs write` allows exactly that string below `high`, so any other spelling of it asks the developer. When it prints `none:`, leave rule 5 out from `TURNS.` on.
++`<turn line>` is the line that `node <this skill's folder>/scripts/allow.cjs turn <hub>` prints, copied as it is, quotes included: `allow.cjs write` allows exactly that string below `high`, so any other spelling of it asks the developer. When it prints `none:`, leave rule 5 out from `TURNS.` on.
 +
  ```markdown
  ## Hub protocol (from the hub, on behalf of <developer name>)
@@ -91,18 +91,19 @@ index 8d110a8..b9a9537 100644
     a. When rule 5 passes, commit locally and do NOT push yet. Write `<hub>/walkthroughs/<item-id>-w<n>.js` (n = 1, then +1 each round) in the shape of "Walkthrough template" at the end of this protocol, every part of it filled as its comments say. Run `node <hub>/walkcheck.cjs <that file> <your worktree's absolute path> origin/<base>` and fix every line it prints until it prints `ok`. A line starting `note:` under `ok` names sentences to write again as it says: do so, and run it again. A line starting `cannot check:` is about the command, not the file: run `git fetch origin`, check the path and base, and run it again. The hub writes `review` and adds to `qa`: whenever you write a walkthrough file again, load it first and keep both as they are.
     b. `orca orchestration ask --question "<item-id>: ready for review: <path>. Head <sha>."`, and wait for the reply (rule 8). An independent reviewer reads your commits and the walkthrough; once it passes, the hub walks <the developer> through it (at medium and high the hub approves it itself: rule 13). The walkthrough file is outside your worktree; if writing it needs a permission prompt, send `--phase approval` (rule 7) first.
 diff --git a/skills/hub/scripts/allow.cjs b/skills/hub/scripts/allow.cjs
-index 24ad661..99a3eed 100644
+index aea7884..c791b08 100644
 --- a/skills/hub/scripts/allow.cjs
 +++ b/skills/hub/scripts/allow.cjs
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
  //   node allow.cjs remove <worktree>
  //   node allow.cjs check <worktree>                      exit 1 while anything it wrote is still there
  //   node allow.cjs explain <worktree> <file>             what a refused line was refused for; the file holds the line
-+//   node allow.cjs turn                                  the first part of the line a full check starts with, or "none:" and exit 1
++//   node allow.cjs turn <hub>                            the first part of the line a full check starts with, or "none:" and exit 1
++// write takes --hub <hub> too: a hub that runs from a copy of its own has a line of its own (hubcopy.cjs), and the copy asks which hub it is.
  // It writes only <worktree>/.claude/settings.local.json, <worktree>/.codex/rules/vera-hub.rules, a
  // .gitignore in each of .claude and .codex that keeps them out of git, and a record in the worktree's git
  // dir. It never sets a permission mode and never writes user settings; only explain reads them. write exits 1 only when it
-@@ -87,7 +88,12 @@ const RULES = { "very-low": LOW, low: LOW, medium: MEDIUM, high: HIGH };
+@@ -93,7 +95,19 @@ const RULES = { "very-low": LOW, low: LOW, medium: MEDIUM, high: HIGH };
  const wrongName = (b) => (/^(origin|refs)\//.test(b) ? "starts with origin/ or refs/: pass the bare branch name, such as develop"
    : !/^[\p{L}\p{N}_][\p{L}\p{M}\p{N}._/@+=,%-]*$/u.test(b) || ["HEAD", "origin"].includes(b) ? "could change what a rule means: a name starts with "
      + "a letter, a digit or _, holds nothing else but . / - @ + = , and %, and is not HEAD or origin" : "");
@@ -110,18 +111,26 @@ index 24ad661..99a3eed 100644
 +// Below high, the first part of the line a full check takes its turn with (checkturn.cjs, protocol rule 5) runs without a prompt: the exact
 +// command, with no wildcard, so an argument or another spelling still asks. The script runs no command, so the rule lets nothing else through.
 +// High allows Bash already. Codex gets none: a prefix rule cannot end a command.
-+const TURN = require("./checkturn.cjs").LINE;
++const own = (() => { try { return require("./hubcopy.cjs"); } catch { return null; } })(), at = process.argv.indexOf("--hub");
++const HUB = process.argv[2] === "turn" ? process.argv[3] : at > 0 ? process.argv[at + 1] : undefined;
++if (own && ["turn", "write"].includes(process.argv[2])) {
++  if (HUB) own.guard(HUB);
++  else if (own.COPIED) { console.error("usage: this is a hub's own copy of Vera, so name the hub: allow.cjs turn <hub>, or allow.cjs write ... --hub <hub>"); process.exit(2); }
++}
++if (at > 0) process.argv.splice(at, 2);
++const OWN = own && HUB ? own.turnLine(HUB) : undefined, TURN = OWN ?? require("./checkturn.cjs").LINE;
 +const claudeRules = (level, base) => (base ? { ...RULES[level], deny: [...RULES[level].deny, ...PUSHES.flatMap((p) => pushTo(p, base))] }
 +  : level !== "high" && TURN ? { ...RULES[level], allow: [...RULES[level].allow, `Bash(${TURN})`] } : RULES[level]);
  const KEYS = ["allow", "ask", "deny"];
  // Codex prefix_rule syntax (developers.openai.com/codex/rules, measured on Codex CLI 0.166.0): a rule
  // matches a command whose argument list starts with its pattern, each position a literal or a list of
-@@ -226,6 +232,10 @@ const IGNORE = "# vera hub allow.cjs: removed with its allow list\nsettings.loca
+@@ -232,6 +246,11 @@ const IGNORE = "# vera hub allow.cjs: removed with its allow list\nsettings.loca
  const CODEX_IGNORE = "# vera hub allow.cjs: removed with its allow list\nrules/vera-hub.rules\n.gitignore\n";
  
  const [cmd, arg, level, given] = process.argv.slice(2);
 +if (cmd === "turn") {
-+  console.log(TURN || "none: the path of this folder holds a character that the shell or a permission rule could read as more than itself, so no line names checkturn.cjs and full checks take no turns");
++  console.log(TURN || (OWN === "" ? "none: the path of the copies or of the hub holds a character that the shell or a rule could read as more than itself, or what stands beside the copies as checkturn.cjs is not Vera's, so full checks take no turns"
++    : "none: the path of this folder holds a character that the shell or a permission rule could read as more than itself, so no line names checkturn.cjs and full checks take no turns"));
 +  process.exit(TURN ? 0 : 1);
 +}
  if (!arg || !["write", "remove", "check", "explain"].includes(cmd) || (cmd === "write" && !Object.hasOwn(RULES, level)) || (cmd === "explain" && !level)) {
@@ -129,10 +138,10 @@ index 24ad661..99a3eed 100644
    process.exit(2);
 diff --git a/skills/hub/scripts/checkturn.cjs b/skills/hub/scripts/checkturn.cjs
 new file mode 100644
-index 0000000..ae0feff
+index 0000000..9c1b70b
 --- /dev/null
 +++ b/skills/hub/scripts/checkturn.cjs
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,93 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Lets the full checks of workers and reviewers take turns on one machine. An agent runs one line of two parts,
@@ -155,11 +164,8 @@ index 0000000..ae0feff
 +
 +// The first part of the line, for the protocol and for the rule allow.cjs writes: one string, and none for a path that holds anything but
 +// these plain characters: inside double quotes the shell reads $ ` \ and ", and a Bash rule reads a * as a wildcard and would allow other paths.
-+// In a hub's own copy of the skill (latest.cjs: ORIGIN) it names this file in the plugin's folder of Claude Code, which keeps that one for two weeks:
-+// the protocol and the rule hold one string then, also once the hub runs from that folder again. Codex deletes it at the next release.
-+const AT = (() => { try { const { root, client } = require("./latest.cjs").ORIGIN, f = path.join(root, "skills", "hub", "scripts", "checkturn.cjs"); return client !== "codex" && fs.existsSync(f) ? f : __filename; } catch { return __filename; } })();
-+const LINE = /^[\p{L}\p{M}\p{N}_ .\/@+=,%-]+$/u.test(AT) ? `node "${AT}"` : "";
-+if (require.main !== module) return void (module.exports = { LINE });
++// A hub that runs from a copy of its own has another line, without a version in it (hubcopy.cjs: turnLine), which leads to turn() below.
++const LINE = /^[\p{L}\p{M}\p{N}_ .\/@+=,%-]+$/u.test(__filename) ? `node "${__filename}"` : "";
 +
 +const PLACES = Math.max(1, Math.floor(Number(process.env.VERA_CHECK_PLACES)) || 1), LONGEST = (Number(process.env.VERA_CHECK_TURN_MINUTES) > 0 ? Number(process.env.VERA_CHECK_TURN_MINUTES) : 30) * 60000;
 +const xdg = process.env.XDG_CACHE_HOME, dir = path.join(process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg
@@ -227,7 +233,8 @@ index 0000000..ae0feff
 +    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
 +  }
 +}
-+try { main(); } catch (e) { say(`cannot keep the places (${e.code || e.message}); the check runs without a turn`); }
++const turn = () => { try { main(); } catch (e) { say(`cannot keep the places (${e.code || e.message}); the check runs without a turn`); } };
++if (require.main === module) turn(); else module.exports = { LINE, turn };
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
 index eb05568..fda7bbb 100644
 --- a/skills/hub/templates/dashboard.html

@@ -10,7 +10,7 @@ Fill the `<…>` slots from the repo (`package.json` scripts, `AGENTS.md`/`CLAUD
 
 After the block, append the walkthrough template (the `js` block in [walkthrough.md](walkthrough.md), "What the worker hands you") under the heading `## Walkthrough template`: rule 6 points to it.
 
-`<turn line>` is the line that `node <this skill's folder>/scripts/allow.cjs turn` prints, copied as it is, quotes included: `allow.cjs write` allows exactly that string below `high`, so any other spelling of it asks the developer. When it prints `none:`, leave rule 5 out from `TURNS.` on.
+`<turn line>` is the line that `node <this skill's folder>/scripts/allow.cjs turn <hub>` prints, copied as it is, quotes included: `allow.cjs write` allows exactly that string below `high`, so any other spelling of it asks the developer. When it prints `none:`, leave rule 5 out from `TURNS.` on.
 
 ```markdown
 ## Hub protocol (from the hub, on behalf of <developer name>)

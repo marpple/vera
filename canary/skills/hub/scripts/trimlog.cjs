@@ -26,6 +26,7 @@ const refuse = why => {
 };
 const args = process.argv.slice(2);
 if (args.length !== 1) refuse("usage: trimlog.cjs <hub folder>");
+require("./hubcopy.cjs").guard(args[0], true);
 const statePath = path.join(args[0], "state.js");
 const mdPath = path.join(args[0], "log.md");
 

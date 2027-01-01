@@ -433,6 +433,7 @@ function main() {
     else refuse(USAGE);
   }
   if (dir === undefined) refuse(USAGE);
+  require("./hubcopy.cjs").guard(dir);
   const [S, buffer] = load(path.join(dir, "state.js"));
   if (S.v !== 2) finish("state.js runs, and nothing else was checked: it has no v: 2, so upgrade it first (references/upgrade.md)");
   for (const k of ["lanes", "workers", "decisions", "log"]) if (!Array.isArray(S[k])) problem(k, "it", S[k], "a list");

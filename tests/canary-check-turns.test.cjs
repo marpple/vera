@@ -229,7 +229,7 @@ for (const { name, root } of copies(FEATURE)) {
       const odd = path.join(dir, folder);
       fs.cpSync(skill, path.join(odd, "scripts"), { recursive: true });
       const none = spawnSync(process.execPath, [path.join(odd, "scripts/allow.cjs"), "turn"], { encoding: "utf8" });
-      assert.deepEqual([none.status, none.stdout.slice(0, 5)], [1, "none:"], `${folder}: a path of other characters than plain ones gets no line`);
+      assert.deepEqual([none.status, none.stdout], [1, "none: the path of this folder holds a character that the shell or a permission rule could read as more than itself, so no line names checkturn.cjs and full checks take no turns\n"], `${folder}: a path of other characters than plain ones gets no line`);
       assert.equal(spawnSync(process.execPath, [path.join(odd, "scripts/allow.cjs"), "write", wt, "low"]).status, 0);
       assert.deepEqual(own(), [], `${folder}: and no rule`);
     }
@@ -241,20 +241,20 @@ for (const { name, root } of copies(FEATURE)) {
     assert.match(five, /A single test file or a quick check takes no turn: run it as before\./);
     assert.match(five, /run the line with the longest time limit your tool gives one command, or in the background where your tool has that, and wait for its end\. When it was cut off before the check ended, run the whole line again/);
     assert.match(five, /If you started before this rule reached you, start your next full check this way\./);
-    assert.match(spec, /`<turn line>` is the line that `node <this skill's folder>\/scripts\/allow\.cjs turn` prints, copied as it is, quotes included: `allow\.cjs write` allows exactly that string below `high`/);
+    assert.match(spec, /`<turn line>` is the line that `node <this skill's folder>\/scripts\/allow\.cjs turn <hub>` prints, copied as it is, quotes included: `allow\.cjs write` allows exactly that string below `high`/);
     assert.match(reviewer, /## The full check\n(?:(?!## )[^\n]*\n)*[^\n]*When you run the item's full check, the commands of rule 5 of the protocol at the end of the task spec that run the whole suite, start it as that rule says: as the one line whose first part is `checkturn\.cjs`/);
     assert.match(reviewer, /A single test file or a quick check takes no turn\./);
     assert.match(text(root, "references/review.md"), /^A full check you run takes its turn among the full checks of this machine: reviewer\.md, "The full check"\.$/m);
-    assert.match(text(root, "references/allow-list.md"), /\*\*The turn of a full check\.\*\* Below `high`, `write` allows a Claude Code worker one more line, the exact command `allow\.cjs turn` prints, with no wildcard/);
-    assert.match(text(root, "SKILL.md"), /When it prints the `protocolFrom` in `state\.js`, and `protocol\.md` holds the line `allow\.cjs turn` prints now \(an update can move this skill's folder\), go on/);
+    assert.match(text(root, "references/allow-list.md"), /\*\*The turn of a full check\.\*\* Below `high`, `write` allows a Claude Code worker one more line, the exact command `allow\.cjs turn <hub>` prints, with no wildcard/);
+    assert.match(text(root, "SKILL.md"), /When it prints the `protocolFrom` in `state\.js`, and `protocol\.md` holds the line `allow\.cjs turn <hub>` prints now \(an update can move this skill's folder\), go on/);
   });
 }
 
 test("Stable names no turn and ships no script for one, until the feature is promoted", () => {
   const all = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? all(path.join(dir, e.name)) : [path.join(dir, e.name)]);
   const naming = root => all(path.join(ROOT, root, "skills/hub")).filter(f => /checkturn|<turn line>|"The full check"/.test(fs.readFileSync(f, "utf8")) || f.endsWith("checkturn.cjs")).map(f => path.relative(path.join(ROOT, root, "skills/hub"), f)).sort();
-  const files = ["SKILL.md", "references/allow-list.md", "references/review.md", "references/reviewer.md", "references/worker-spec.md", "scripts/allow.cjs", "scripts/checkturn.cjs", "templates/sync.cjs"];
-  assert.deepEqual(naming("canary/"), files);
+  const files = ["SKILL.md", "references/allow-list.md", "references/review.md", "references/reviewer.md", "references/worker-spec.md", "scripts/allow.cjs", "scripts/checkturn.cjs", "templates/sync.cjs"], copy = ["hubcopy", "owncopy", "turnline"].map(f => `scripts/${f}.cjs`); // those of own-copy lead to it
+  assert.deepEqual(naming("canary/").filter(f => !copy.includes(f)), files);
   assert.deepEqual(naming(""), stableHas(FEATURE) ? files : []);
   // One folder for both channels: the packager gives the preview a cache folder of its own, and the places are not in it.
   assert.match(text("canary/", "scripts/checkturn.cjs"), /"vera-check-turns"/);

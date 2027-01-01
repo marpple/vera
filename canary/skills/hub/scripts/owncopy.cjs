@@ -22,6 +22,7 @@
 //   a copy nobody uses         any start and any close; a damaged one, the start that needs it. It is moved aside in one step to .old-<pid>-<12 letters>-
 //                              <copy>, looked at again there, and put back when anybody uses it by now
 //   .new-, .old- of a dead run any start and any close, in the same way
+//   checkturn.cjs              any start and any close, once it stands there alone: the line of a worker names it (turnline.cjs, hubcopy.cjs)
 //   an empty folder            any start and any close
 // What this script did not write (another folder, a link, a file somebody added) stays, and so does the copy it is in.
 // Exit 0; 2 with refused: and the usage.
@@ -35,6 +36,8 @@ const { topFields } = require("./statefile.cjs");
 const PLUGIN = "vera-canary@mco", SKILL = path.join(__dirname, ".."), START_MS = 3 * 24 * 60 * 60 * 1000;
 const PLACE = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), PLUGIN.split("@")[0]);
 const NAME = /^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/, MARK = /^\.used-(.+)-[0-9a-f]{12}$/, CUT = /^\.(new|old)-(\d+)-[0-9a-f]{12}(?:-(\d+\.\d+\.\d+(?:-[0-9a-f]{8})?))?$/;
+const LINE = path.join(PLACE, "checkturn.cjs"), LINE_TEXT = (() => { try { return fs.readFileSync(path.join(__dirname, "turnline.cjs")); } catch { return ""; } })(); // read now: a close deletes the copy this runs from
+const isLine = () => { try { return fs.lstatSync(LINE).isFile() && fs.readFileSync(LINE).equals(LINE_TEXT); } catch { return false; } };
 const sha = data => createHash("sha256").update(data).digest("hex"), real = (p, of = fs.realpathSync) => { try { return of(p); } catch { return path.resolve(p); } };
 const onDisk = hub => real(hub, fs.realpathSync.native); // in the letter case of the disk; a root stays as its client names it, for the turn line
 const list = dir => { try { return fs.readdirSync(dir).sort(); } catch (e) { if (/^(ENOENT|ENOTDIR)$/.test(e.code)) return []; throw e; } }; // it throws in doubt
@@ -125,6 +128,7 @@ function sweep() {
       else if (NAME.test(name) && ours(dir) && !used(name) && drop(dir, name)) went.push(path.join(dir, "hub"));
     } catch { /* the next start or close looks again */ }
     for (const file of marks()) if (gone(path.join(PLACE, path.basename(file).match(MARK)[1])) && !holds(file)) fs.rmSync(file, { force: true });
+    if (list(PLACE).join() === path.basename(LINE) && isLine()) fs.rmSync(LINE, { force: true });
     for (const dir of [PLACE, path.dirname(PLACE), ...(process.env.VERA_SKILLS_DIR ? [] : [path.join(os.homedir(), ".vera")])]) fs.rmdirSync(dir); // only an empty one goes
   } catch { /* so here */ }
   return went;
@@ -207,6 +211,7 @@ function close(hub) {
   say(0, ...(lines.length ? lines : ["ok: this hub had no copy of its own"]));
 }
 const [first, second, ...more] = process.argv.slice(2);
-if (first && !first.startsWith("-") && !second) start(first);
+if (require.main !== module) module.exports = { PLACE, SKILL, LINE, NAME, ORIGIN, onDisk, real, isFolder, json, whole, client, nameOf, own, isLine, LINE_TEXT };
+else if (first && !first.startsWith("-") && !second) start(first);
 else if (["--named", "--closed"].includes(first) && second && !more.length) try { (first === "--named" ? hold : close)(path.resolve(second)); } catch (e) { say(2, `refused: ${e.message}`); }
 else { console.error("usage: node owncopy.cjs <the folder the text came from> | --named <hub> | --closed <hub>"); process.exitCode = 2; }

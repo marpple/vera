@@ -19,7 +19,13 @@ const path = require("node:path");
 const { isatty } = require("node:tty");
 const { execFileSync } = require("node:child_process");
 
-const SKILL = path.resolve(__dirname, "..", "SKILL.md"), HANDOVER = path.resolve(__dirname, "..", "references", "handover.md");
+// The folder a hub reads from, which its state.js names (hubcopy.cjs), else this one. It is loaded here for the same reason as the reader below.
+function placeOf(hub) {
+  let at = { folder: path.resolve(__dirname, "..") };
+  try { at = require("./hubcopy.cjs").inForce(hub); } catch { /* this folder */ }
+  return { SKILL: path.join(at.folder, "SKILL.md"), HANDOVER: path.join(at.folder, "references", "handover.md"),
+    says: at.copy ? [`This hub runs from a copy of Vera of its own: ${at.folder} is this skill's folder, also where the text or the skill of this session names another one.`] : at.lost ? [require("./hubcopy.cjs").lostLine(at)] : [] };
+}
 
 // The hook's JSON, {} without any. A client may write late, in parts, or never close the pipe: the input counts as soon as it
 // is whole, and after 5 s it is not waited for. With git's 5 s below that stays well inside the 30 s hooks.json gives.
@@ -55,13 +61,14 @@ const startSync = hub => `start the sync (node "${path.join(hub, "sync.cjs")}" -
 
 // The block for one hub: after a session that was opened again when `resumed`, else after a compaction.
 function blockOf(hub, resumed) {
+  const { SKILL, HANDOVER, says } = placeOf(hub);
   if (resumed) return [
-    `Vera hub: this session was opened again, and this folder has an open hub: ${hub}`,
+    `Vera hub: this session was opened again, and this folder has an open hub: ${hub}`, ...says,
     `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${HANDOVER}: bind the Run to this terminal, ${startSync(hub)}, then the inbox reconcile.`,
     "If this session is not the hub (another session in the same folder), or you were just asked to resume the hub with the skill, which does the same, ignore this."
   ].join("\n") + "\n";
   return [
-    `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`,
+    `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`, ...says,
     `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
     `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs, archive.cjs and statecheck.cjs yourself (this hook runs none of them), read ${path.join(hub, "state.js")} and ${path.join(hub, "spec.md")}, then ${startSync(hub)}, then the inbox reconcile and protocolhash.cjs.`,
     "If this session is not the hub (another session in the same folder), ignore this."

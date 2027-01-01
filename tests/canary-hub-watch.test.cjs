@@ -296,6 +296,32 @@ test("the wake says what is overdue, since when, and what to do, and counts as n
   assert.deepStrictEqual([(await h.see(20)).state, h.live().hub.count, h.wakes().length], ["waiting", 0, 1]);
 });
 
+test("each notice names the folder a hub with a copy of its own runs from, or says that the copy is missing, and is as before for a hub without one", { timeout: 120000 }, async t => {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-hub-watch-copies-"))), was = process.env.VERA_SKILLS_DIR;
+  t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  const copy = path.join(top, "copies/vera-canary/0.1.0/hub"), out = path.join(top, "elsewhere/vera-canary/0.1.0/hub");
+  for (const d of [copy, out]) fs.mkdirSync(d, { recursive: true }), fs.writeFileSync(path.join(d, "SKILL.md"), "");
+  process.env.VERA_SKILLS_DIR = path.join(top, "copies");
+  const h = await undone(t);
+  if (was === undefined) delete process.env.VERA_SKILLS_DIR; else process.env.VERA_SKILLS_DIR = was;
+  const body = c => c.replace(/^.* --body /, "").replace(/ --retry-request \S+$/, ""), HERE = ` This hub runs from its own copy of Vera: this skill's folder is ${copy}.`;
+  const LOST = " This hub's own copy of Vera is missing: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
+  await h.see(3);
+  const plain = body(h.wakes()[0]);
+  for (const [m, skill, says] of [[8, copy, HERE], [18, copy.replace("0.1.0", "0.2.0"), LOST], [38, out, LOST], [78, `${top}/copies/vera-canary/../../elsewhere/vera-canary/0.1.0/hub`, LOST]]) {
+    h.write({ ...STATE, skill });
+    await h.see(m);
+    assert.equal(body(h.wakes().at(-1)), plain.replace(" This is a local notice", `${says} This is a local notice`), skill);
+  }
+  const notices = () => h.calls().filter(c => c.includes(": page answer --body ")).map(body), BEFORE = "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed.";
+  for (const [n, skill, says] of [[1, undefined, ""], [2, copy, HERE], [3, out, LOST]]) {
+    h.write({ ...HANDLED, ...decision(`Q${n}`), skill }), h.page("answers", n, 78, YES(`Q${n}`));
+    await h.next();
+    await until("the notice of an answer", () => notices().length === n);
+    assert.equal(notices().at(-1), BEFORE + says);
+  }
+});
+
 test("no wake goes to a hub in a turn, at a prompt or a question, not listed, on the Claude app or without a Run; one goes out once its turn is over", { timeout: 120000 }, async t => {
   const h = await undone(t), agentWait = { source: "hook", since: min(1) };
   let m = 10;
