@@ -4,9 +4,9 @@
    --left names, by its path from the top of the worktree, one untracked file that a refused rm left over. The hub alone decides that one
    passes. It covers the one entry git prints, and never a change to a file git tracks. A folder that is a git repository of its own is
    such an entry: it is named with the slash at its end (clone/) and passes as a whole.
-   Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok", and under it at most one line "note: ..." about the
-   writing, which is no problem of the file. Exit 2: the check could not run (wrong arguments, or the
-   data file, the worktree path, or the base ref is unusable): it prints one line "cannot check: <reason>" and writes nothing. That line is
+   Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok", and under it a line "note: ..." for each
+   listed test that its file does not seem to hold, and at most one about the writing. A note is no problem of the file.
+   Exit 2: the check could not run (wrong arguments, or the data file, the worktree path, or the base ref is unusable): it prints one line "cannot check: <reason>" and writes nothing. That line is
    about how it was run, not about the walkthrough. It never changes the worktree.
    On "ok" it also writes <id>-w<n>.diff.js beside the data file: the per-file diff and the lines of the code guide the page shows,
    taken from git. */
@@ -136,144 +136,69 @@ arr(D.injections).forEach((e, i) => {
   if (!Array.isArray(e.red)) problems.push(`injections[${i}].red: not a list`);
   else for (const r of e.red) if (!isTest(r)) problems.push(`injections[${i}]: red ${JSON.stringify(r)} is no test of this round: write the name as it stands in tests, whole or cut before a space, or add that test to tests`);
 });
-// Each row of tests names a test that its file holds (#950). A right name that is stopped costs a worker more than a wrong one that is missed, and
-// helpers, wrappers and runners differ, so the check does not ask who makes a test of a text. A name is a problem only when no text of its file
-// accounts for it. What code fills in (a template literal, "+", %i, an escape) is a gap in a text. A text accounts for a name that holds its fixed
-// parts in their order, as whole words,
-// - at the end of the name, after any words, such as a describe or a channel;
-// - at its start, before at most FEW words, or any number where the text ends in a gap;
-// - or anywhere, when they are a third of its letters or more: a helper adds a channel or a case, and that is seldom twice as long as the title.
-// Past a " > " a test of a group stands, which the text of the group does not account for. A text that begins or ends in a gap needs a part of three
-// letters, and at most FEW words in front. The first argument of test() is a title as it stands: it takes words in front, a bracket behind, and any
-// number of words in its gaps. A row may also leave out the gaps at the ends of a text.
-// The check says nothing about a file that is not JavaScript or TypeScript, one that calls no test, one that calls a test whose title is a gap
-// alone (a variable, a function), nor about a mechanical round, whose rows are a suite. It also says nothing when it fails itself, or needs
-// more than STEPS to read a file: texts that nothing closes, one in the other, double the work each time.
-const GAP = "\0", LETTER = /[\p{L}\p{N}]/u, LETTERS = /[\p{L}\p{N}]{3}/u, FEW = 5, STEPS = 3e7, flat = s => s.replace(/\s+/g, " ").trim();
-const wordsOf = s => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-let steps = 0;
-const count = () => { if (++steps > STEPS) throw Error("too long to read"); };
-// The place of the first of `stops` from i on that stands in no text and in no bracket, or -1.
-const until = (s, i, stops) => {
-  for (let deep = 0; i < s.length; i++) {
-    count();
-    if (!deep && stops.includes(s[i])) return i;
-    const t = /["'`]/.test(s[i]) && readText(s, i);
-    if (t) i = t.end - 1;
-    else if ("([{".includes(s[i])) deep++;
-    else if (")]}".includes(s[i]) && --deep < 0) return -1;
-  }
-  return -1;
-};
-// The text whose opening quote stands at i, with a GAP for what code fills in, or null when nothing closes it.
+// A row of tests whose name no text of its file accounts for gets a note under "ok" (#950), and is no problem: code makes names in more ways than can
+// be read here. So the check does not ask who makes a test of a text. What code fills in (a template literal, "+", %i, an escape) is a GAP in it,
+// and a text accounts for a name when
+// - a part between its gaps is half of the letters of the name: rows often leave out a channel or a case that the code puts in;
+// - or its parts stand in the name in their order, with at most FEW words before them and FEW behind them, or any number behind a
+//   text that ends in a GAP. Only the words after the last " > " count, since the ones before it name a group.
+// So a right name gets a note when its text is in another file or is made by code, as of describe(Service.name), when code adds more words than
+// that, or when the row leaves out the channel of a short title.
+// A wrong name gets none when it is a right one with a few words more. Only JavaScript and TypeScript are read, no file without a
+// call of test(), it() or specify(), whose row is no automatic test, and no mechanical round, whose rows are a suite. An error in here ends in silence: it must not stop a worker.
+const GAP = "\0", GROUP = / [>\u203a] /, TEST = /(?<![\w$.])(?:test|it|specify)\s*[.(<`]/, FEW = 5, missing = [], filesRead = new Map();
+const flat = s => s.replace(/\s+/g, " ").trim(), bare = s => s.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+const wordsOf = s => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), size = s => wordsOf(s).join("").length;
+// The text whose opening quote stands at i, or null when nothing closes it in the next 2000 characters.
 const readText = (s, i) => {
-  for (let text = "", q = s[i], k = i + 1; k < s.length && (q === "`" || s[k] !== "\n"); k++) {
-    count();
-    if (s[k] === q) return { text, end: k + 1 };
-    if (s[k] === "\\") {
+  for (let text = "", deep = 0, k = i + 1; k < Math.min(s.length, i + 2000); k++) {
+    if (deep) deep += s[k] === "{" ? 1 : s[k] === "}" ? -1 : 0;
+    else if (s[k] === s[i]) return { text, end: k + 1 };
+    else if (s[k] === "\n" && s[i] !== "`") return null;
+    else if (s[k] === "\\") {
       const own = s.slice(k + 1, k + 10).match(/^(?:u\{\w+\}|u\w{4}|x\w\w|[^])/)?.[0] ?? "";
       text += /["'`$]/.test(own) ? own : GAP; k += own.length;
     }
-    else if (q === "`" && s.startsWith("${", k)) { k = until(s, k + 2, "}"); text += GAP; if (k < 0) return null; }
+    else if (s[i] === "`" && s.startsWith("${", k)) { text += GAP; deep = 1; k++; }
     else text += s[k];
   }
   return null;
 };
-// The same with what "+" puts before it and behind it. `end` is where it stops, or 0 where something else than a text follows a "+".
-const readSum = (s, i) => {
-  let t = readText(s, i), text = (/\+\s*$/.test(s.slice(Math.max(0, i - 40), i)) ? GAP : "") + (t?.text ?? "");
-  let end = t?.end;
-  while (t) {
-    const plus = s.slice(t.end, t.end + 200).match(/^\s*\+\s*/);
-    if (!plus) break;
-    const k = t.end + plus[0].length;
-    t = /["'`]/.test(s[k]) ? readText(s, k) : null;
-    text += t ? t.text : GAP;
-    end = t ? t.end : 0;
-  }
-  return { title: flat(text), end };
-};
-// The fixed parts of a title, between its gaps: %i and $name stand for a case of test.each.
-const partsOf = title => title.split(/\0|%[\w#$%]|\$[\w#.]+/).map(p => p.trim());
-// A call of test(), with a dot before it in $1. After a space it is one only where a statement begins: "without it (the page)" is prose.
-const CALL = /(?:(\.)|(?<![\w$.])(?:Deno\.)?)(?:test|it|specify)(?:\s*\.\s*(?!before|after|use\b|extend\b|configure\b|describe\b|setTimeout\b|mock\b)\w+)*(?:(?=[(`<])|(?<=(?:^|[;{}()>]|\b(?:await|return|else))[ \t]*[\w.]+)\s+(?=\())/gm;
+// The texts of a file with a part of three letters, each with what "+" puts behind it. A line that is commented out holds none.
 const readFile = L => {
-  const src = L.map(l => /^\s*\/\//.test(l) ? "" : l).join("\n"), tests = []; // a test that is commented out is none
-  // The place after the type arguments of TypeScript and white space.
-  const skip = i => {
-    for (let deep = 0; i < src.length && (deep || src[i] === "<"); i++) if (src[i] === "<") deep++; else if (src[i] === ">" && src[i - 1] !== "=") deep--;
-    while (/\s/.test(src[i] ?? "")) i++;
-    return i;
-  };
-  for (const m of src.matchAll(CALL)) {
-    let i = skip(m.index + m[0].length);
-    if (/\.\s*(?:each|for|\w*[iI]f)\s*$/.test(m[0])) { // its cases or its condition come first, then the title
-      const end = src[i] === "`" ? readText(src, i)?.end : until(src, i + 1, ")") + 1;
-      i = end ? skip(end) : src.length;
-      if (src[i] !== "(") { tests.push({ title: GAP, at: m.index }); continue; }
-    }
-    if (src[i] !== "(") continue;
-    const end = until(src, i + 1, ",)"), arg = src.slice(i + 1, end), q = arg.search(/["'`]/);
-    if (m[1] && src[end] === ")" && !/^\s*(?:\{|async\b|function\b)|=>/.test(arg)) continue; // /x/.test(text) is a pattern
-    const sum = readSum(src, i + 1 + q), plus = until(src, i + 1, "+,)");
-    // A title that begins with no text and no "+", or goes on after its text, is made by code that is not read here.
-    const read = q >= 0 && (!arg.slice(0, q).trim() || plus < i + 1 + q) && (!sum.end || !src.slice(sum.end, end).trim());
-    tests.push({ title: end < 0 || !read ? GAP : sum.title, at: m.index, text: i + 1 + q });
+  const src = L.map(l => /^\s*\/\//.test(l) ? "" : l).join("\n"), texts = new Map();
+  for (const { index: at } of src.matchAll(/["'`]/g)) {
+    let t = readText(src, at), title = t?.text ?? "";
+    for (let plus; t && t.end < at + 2000 && (plus = src.slice(t.end, t.end + 200).match(/^\s*\+\s*/)); title += t?.text ?? GAP) t = /["'`]/.test(src[t.end + plus[0].length]) ? readText(src, t.end + plus[0].length) : null;
+    title = flat(title);
+    const parts = title.split(/\0|%[\w#$%]|\$[\w#.]+/).map(p => p.trim()); // %i and $name stand for a case of test.each
+    if (!texts.has(title) && parts.some(p => size(p) > 2)) texts.set(title, { title, at, parts, words: new Set(wordsOf(title)) });
   }
-  const direct = new Set(tests.map(x => x.text)), others = [...src.matchAll(/["'`]/g)].filter(m => !direct.has(m.index));
-  return { src, tests, texts: [...new Set(others.map(m => readSum(src, m.index).title))].map(partsOf).filter(p => p.some(x => LETTER.test(x))) };
+  return { src, texts: [...texts.values()] };
 };
-// Where the fixed parts stand in the name in their order, as what is before and behind them, or null. With `last` they end the name.
-const find = (parts, name, last) => {
-  const own = parts.filter(Boolean), free = k => !LETTER.test(name[k] ?? "");
-  let k = 0, from = -1;
-  return own.every((p, i) => {
-    for (let at = name.indexOf(p, k); at >= 0; at = name.indexOf(p, at + 1)) {
-      const end = at + p.length, edge = i === own.length - 1;
-      if ((i || !parts[0] || free(at - 1)) && (!edge || (last ? end === name.length : !parts.at(-1) || free(end)))) { k = end; if (!i) from = at; return true; }
-    }
-    return false;
-  }) ? [name.slice(0, from), name.slice(k)] : null;
-};
-const size = s => s.replace(/[^\p{L}\p{N}]/gu, "").length, few = s => wordsOf(s).length <= FEW;
-const accounts = (parts, name, test) => {
-  const at = find(parts, name), [first, last] = [parts[0], parts.at(-1)];
-  if (!at || !test && !(first && last) && !parts.some(p => LETTERS.test(p))) return false;
-  const [front, behind] = at;
-  if (test && !last || find(parts, name, true) && (first || test || few(front))) return true;
-  if (test) return /^\s*[(\[].*[)\]]$/.test(behind);
-  if (/[>\u203a]/.test(behind)) return false;
-  return 3 * size(parts.join("")) >= size(name) || !LETTER.test(front) && few(behind) || !last && few(front);
-};
-const trim = (p, side) => p.replace(side ? /[^\p{L}\p{N}]+$/u : /^[^\p{L}\p{N}]+/u, "");
-// Whether the name is the title without what stands outside one of its gaps, at one end or at both.
-const shortened = (parts, name) => {
-  const own = trim(trim(name), 1), n = parts.length - 1;
-  for (let i = 0; i <= n; i++) {
-    const from = trim(parts[i]);
-    if (i && !from || !own.startsWith(trim(from, 1))) continue;
-    for (let j = n; j >= i; j--) {
-      const cut = parts.slice(i, j + 1), to = trim(parts[j], 1);
-      if (!i && j === n || j < n && !to) continue;
-      cut[0] = from; cut[j - i] = i === j ? trim(from, 1) : to;
-      const at = LETTERS.test(cut.join(" ")) && find(cut, own, !!cut.at(-1));
-      if (at && !at[0] && (!cut.at(-1) || !at[1])) return true;
-    }
+const accounts = (parts, name) => {
+  const few = s => wordsOf(s).length <= FEW;
+  if (parts.length > 1 && parts.some(p => 2 * size(p) >= size(name) && name.includes(bare(p)))) return true;
+  let from = -1, k = 0;
+  for (const p of parts) if (p) {
+    const at = name.indexOf(p, k);
+    if (at < 0) return false;
+    if (from < 0) from = at;
+    k = at + p.length;
   }
-  return false;
+  return few(name.slice(0, from)) && (!parts.at(-1) || few(name.slice(k)));
 };
-const filesRead = new Map();
 if (D.kind !== "mechanical") arr(D.tests).forEach((t, i) => {
   if (!isObj(t) || !said(t.test) || !/\.[cm]?[jt]sx?$/.test(t.file || "") || !fileLines(t.file)) return;
   try {
-    if (!filesRead.has(t.file)) { steps = 0; filesRead.set(t.file, null).set(t.file, readFile(fileLines(t.file))); } // null, and so silent, when reading fails
-    const { src, tests, texts } = filesRead.get(t.file), titles = tests.map(x => partsOf(x.title)), name = flat(t.test);
-    if (!tests.length || titles.some(p => accounts(p, name, true) || shortened(p, name)) || texts.some(p => accounts(p, name) || shortened(p, name))) return;
+    if (!filesRead.has(t.file)) filesRead.set(t.file, readFile(fileLines(t.file)));
+    const { src, texts } = filesRead.get(t.file), name = flat(t.test), last = name.split(GROUP).at(-1);
+    if (!TEST.test(src) || texts.some(x => accounts(x.parts, last) || GROUP.test(x.title) && accounts(x.parts, name))) return;
     // The closest is the one that shares most words with the name, and none when that is under a third of them.
-    const mine = new Set(wordsOf(name)), near = x => { const w = new Set(wordsOf(x.title)); return 2 * [...w].filter(y => mine.has(y)).length / (w.size + mine.size || 1); };
-    const best = tests.reduce((a, b) => near(b) > near(a) ? b : a), closest = `; the closest there is ${JSON.stringify(best.title.replaceAll(GAP, "…"))} (line ${src.slice(0, best.at).split("\n").length})`;
-    problems.push(`tests[${i}]: ${JSON.stringify(t.test)} is no test of ${t.file} at the head${near(best) < 1 / 3 ? "" : closest}. Write the name as that file has it, or give the file that holds the test`);
-  } catch { /* a fault of this check stops nobody */ }
+    const mine = new Set(wordsOf(name)), near = x => 2 * [...x.words].filter(w => mine.has(w)).length / (x.words.size + mine.size);
+    const best = texts.reduce((a, b) => a && near(a) >= near(b) ? a : b, null);
+    missing.push(`note: tests[${i}]: ${JSON.stringify(t.test)} is not in ${t.file} at the head${best && near(best) >= 1 / 3 ? `; the closest there is ${JSON.stringify(best.title.replaceAll(GAP, "…"))} (line ${src.slice(0, best.at).split("\n").length})` : ""}. Write the name as that file has it, or give the file that holds the test. Leave it when code makes that name.`);
+  } catch { /* silence, as said above */ }
 });
 // Two steps of the flow with one name at one line are one step written twice.
 arr(D.flow).forEach((f, i) => { const j = arr(D.flow).findIndex(g => isObj(f) && isObj(g) && f.title && f.file && g.title === f.title && g.file === f.file && Number(g.line) === Number(f.line)); if (j >= 0 && j < i) problems.push(`flow[${i}]: the same title at the same line as flow[${j}] (${f.file}:${f.line}): leave one out, or say what differs`); });
@@ -455,4 +380,5 @@ try {
   fs.renameSync(`${out}.${process.pid}.tmp`, out);
 } catch (e) { cannot(`the diff file ${out} cannot be written (${e.code || e.message})`); }
 console.log("ok");
+missing.forEach(m => console.log(m));
 if (plain.length) console.log(`note: ${plain.length} text${plain.length > 1 ? "s hold" : " holds"} a Korean sentence that ends in the plain form ("-da"), where the template asks for the formal polite one ("-mnida"): ${plain.slice(0, 8).join("; ")}${plain.length > 8 ? `; and ${plain.length - 8} more` : ""}. Write each again in the polite form, unless it ends in words it quotes.`);
