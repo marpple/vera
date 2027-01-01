@@ -247,6 +247,8 @@ html[data-form="pages"] { #app { min-height: calc(100vh - var(--bar) - var(--doc
 #pgName { font: 800 var(--f15, .9375rem)/1.3 var(--sans); text-align: center; text-wrap: balance; } #pgName:focus { outline: none; } #pgName small { display: block; font: 400 var(--f13, .8125rem)/1.4 var(--sans); color: var(--text-3); }
 .pgm { display: flex; flex-wrap: wrap; justify-content: center; } #pages .pgm button { flex: 1 1 24px; max-width: 38px; min-width: 24px; min-height: 24px; padding: 0 1px; border: 0; background: none; } .pgm button::before { content: ""; display: block; height: 5px; background: var(--perf); } .pgm .rd::before { background: var(--text-2); } .pgm [aria-current]::before { height: 9px; background: var(--clay); } .pgm button:hover::before { background: var(--text); }
 .pgn { margin-bottom: 7px; padding: 12px var(--pad); background: var(--card); border-left: 3px solid var(--amber); } .pgend { display: flex; justify-content: flex-end; margin-top: 14px; } .pgend button { padding: 12px 18px; font-size: var(--f15, .9375rem); } .pgend p { padding: 12px 0; font-weight: 600; } div.chh:hover { background: none; }
+/* A code word on a yellow button, and the code beside a name: the button's own ink on a ground a little darker than the button. */
+:is(button.main, .fcs.on) :is(code.q, .tm small) { background: #10111024; color: inherit; }
 @media (max-width: 62.5em) { html[data-form="pages"] { #pages :is(.home, [data-form]) { min-width: 2.5rem; padding: 0 9px; justify-content: center; > span { display: none; } } } }
 @media (max-width: 47.5em) { html[data-form="pages"] { #pgw { display: contents; } #pgName { grid-area: 1 / 3; } .pgm { grid-area: 2 / 1 / auto / -1; } #pages [data-go="1"] { grid-area: 1 / 4; } #pages [data-form] { grid-area: 1 / 5; } } }
 @media (max-width: 37.5em) { #pages { padding-inline: 12px; } html[data-form="pages"] { .pgb { gap: 5px 4px; padding: 7px; } #pgName { font-size: .875rem; } #pages [data-go] { min-width: 2.5rem; padding: 0 9px; > span { display: none; } } } .pgend button { flex: 1; } }
@@ -1174,18 +1176,23 @@ function go(by) {
   if (READ.size > said) { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} if (page[0] === "c") { repaint(4); updateDock(); } }
   turn(to.key);
 }
-// An element of a part that is drawn again is the one of its kind and its words, at its place among equals, in the nearest part with a name.
+// An element of a part that is drawn again is the one of its kind and its words, at its place among equals: in its own file of the list, whose lines a chapter or another file may hold
+// too, and only then in the nearest part with a name.
 const alikes = (box, was) => [...box.querySelectorAll(was.tag)].filter(x => x.textContent === was.text);
-const trace = e => { const box = e.closest("[id]"), was = { id: box.id, tag: e.tagName, text: e.textContent }; return { ...was, n: alikes(box, was).indexOf(e) }; };
-const again = was => { const box = document.getElementById(was.id); return was.n < 0 ? box : box && alikes(box, was)[was.n]; };
+const trace = e => { const box = e.closest("[id]"), own = e.closest(".fi[data-file]"), was = { id: box.id, file: own?.dataset.file, tag: e.tagName, text: e.textContent }; return { ...was, k: own ? alikes(own, was).indexOf(e) : -1, n: alikes(box, was).indexOf(e) }; };
+const again = was => {
+  const box = document.getElementById(was.id), own = box && was.k >= 0 && [...box.querySelectorAll(".fi[data-file]")].find(x => x.dataset.file === was.file);
+  return own && alikes(own, was)[was.k] || (was.n < 0 ? box : box && alikes(box, was)[was.n]);
+};
 function keepFocus(box, then) { const had = document.activeElement, was = had && had !== box && box.contains?.(had) && trace(had); then(); if (was) again(was)?.focus({ preventScroll: true }); }
-// The other form, with what stood under the bar at the top as far under it as before. The bar of the long page comes on with the scroll, so its height counts whether it is there yet or
-// not. On a page only what is the page's own says where the reader is, not the head of the guide, which its pages share, and nowhere a box that holds several parts. What stood at the top of a form stands at the top of the other where
+// The other form, with what stood under the bar at the top as far under it as before. The place is measured from the bar that is on (placeOf). The bar of the
+// long page comes on with the scroll, so the scroll alone (setForm) counts its height whether it is there yet or not.
+// On a page only what is the page's own says where the reader is, not the head of the guide, which its pages share, and nowhere a box that holds several parts. What stood at the top of a form stands at the top of the other where
 // it can. A part that is not drawn there, as the words of a closed chapter, gives way to the part that holds it. Who changes back before scrolling is where they were (stood).
 let stood = null;
 function placeOf() {
   if (stood && stood.page === page && Math.abs(stood.y - scrollY) < 1) return stood;
-  const end = Math.max(paged() || document.querySelector(".mini.on") ? barHeight() : 0, nav.getBoundingClientRect?.().bottom || 0), ours = e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend") && !e.querySelector?.("[id]") && (!paged() || e.closest("[data-p]")?.dataset.p === page);
+  const end = Math.max(paged() || document.querySelector(".mini.on") ? barHeight() : 0, nav.getBoundingClientRect?.().bottom || 0), ours = e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend") && !e.querySelector?.("[id]") && !e.matches?.("div[data-p]:not([class])") && (!paged() || e.closest("[data-p]")?.dataset.p === page);
   for (let y = end + 24; y < innerHeight; y += 16) { const e = document.elementsFromPoint?.(innerWidth / 2, y).find(ours); if (e) return { ...trace(e), under: e.getBoundingClientRect().top - end }; }
 }
 function setForm(to, keep) {
