@@ -186,7 +186,8 @@ test("walkcheck names a Korean sentence that ends in the plain form in a note un
   assert.equal(bad.code, 1); assert.ok(!bad.out.includes("note:") && !bad.out.includes("ok"), bad.out);
   // The worker and the hub are told what the line is.
   assert.match(read("references/worker-spec.md"), /until it prints `ok`\. A line starting `note:` under `ok` names sentences to write again as it says: do so, and run it again\./);
-  assert.match(read("references/walkthrough.md"), /\n- Under `ok`, walkcheck may print one line starting `note:`\.[^\n]*it is no problem of the file: send the texts it names as `FIX-DOC`, unless each ends in words it quotes\.\n/);
+  assert.match(read("references/walkthrough.md"), /\n- Under `ok`, walkcheck may print lines starting `note:`\. One names texts with a Korean sentence[^\n]*it is no problem of the file: send the texts it names as `FIX-DOC`, unless each ends in words it quotes\.\n/);
+  assert.match(read("references/walkthrough.md"), /\n- A line `note: tests\[<i>\]: \.\.\.` names a listed test[^\n]*Look for the name in that file yourself, and send `FIX-DOC` only when the test is not there/);
 });
 
 test("a code that terms explains counts with its name, as the page draws it, and the line says how much of the width the names are", () => {
