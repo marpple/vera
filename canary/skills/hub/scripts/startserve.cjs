@@ -31,7 +31,7 @@
 //   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
 //
 // What the page sends, all at once: POST /answer { token, asked, answers }, with each question once, and no content type of its own (a file: page would have to ask first).
-//   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. text: their words, or ""
+//   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. "level" is answered by "self" alone. text: their words, or ""
 //   { id, open: true, text }   nobody answered it: it is no yes, whatever the words say
 // It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 //   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
@@ -178,6 +178,7 @@ function held(questions, given) {
     const left = open === true;
     if (left ? option !== undefined || by !== undefined : !options.some(o => o.name === option) || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
     if (by === "bulk" && !bulk) return { why: "bulk", id };
+    if (id === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
     if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
     answers.push(left ? { id, open, text } : { id, option, by, text, ...(id === "level" && { level: options.find(o => o.name === option).level }) });
   }

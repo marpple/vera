@@ -144,7 +144,7 @@ function dial() {
 const dialed = html => !LEVEL ? html : html.replace(new RegExp(`(<li [^>]*data-n="${LEVEL.n}">[^]*?)<div class="(?:opts|ways)"[^]*?(?=</div></li>)`), (_, before) => before.replace(/<\/div><button [^>]*data-do="rec">[^<]*<\/button>/, () => ` · ${D.line}</div>`) + dial());
 // Draws what the developer looks at now, while the level is theirs to decide and nothing else moves. It is no change of what is asked or answered, so a press right after it counts; one that began before it does not.
 function see(next) {
-  if (!taken() || now !== LEVEL.n || held || end) return false;
+  if (!taken() || now !== LEVEL.n || busy || held || end) return false;
   const until = quiet; eye = { ...eye, ...next }; draw(); quiet = Math.max(until, next.at === undefined ? 0 : performance.now());
   return true;
 }

@@ -1,6 +1,6 @@
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 0000000..02e8420
+index 0000000..d46b27f
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
 @@ -0,0 +1,210 @@
@@ -150,7 +150,7 @@ index 0000000..02e8420
 +const dialed = html => !LEVEL ? html : html.replace(new RegExp(`(<li [^>]*data-n="${LEVEL.n}">[^]*?)<div class="(?:opts|ways)"[^]*?(?=</div></li>)`), (_, before) => before.replace(/<\/div><button [^>]*data-do="rec">[^<]*<\/button>/, () => ` · ${D.line}</div>`) + dial());
 +// Draws what the developer looks at now, while the level is theirs to decide and nothing else moves. It is no change of what is asked or answered, so a press right after it counts; one that began before it does not.
 +function see(next) {
-+  if (!taken() || now !== LEVEL.n || held || end) return false;
++  if (!taken() || now !== LEVEL.n || busy || held || end) return false;
 +  const until = quiet; eye = { ...eye, ...next }; draw(); quiet = Math.max(until, next.at === undefined ? 0 : performance.now());
 +  return true;
 +}
@@ -224,10 +224,10 @@ index 71b2c69..55f50b0 100644
  const WORK = /\.(patch|bundle)$/i;
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 0000000..1c6a76e
+index 0000000..ed68712
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,304 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -261,7 +261,7 @@ index 0000000..1c6a76e
 +//   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
 +//
 +// What the page sends, all at once: POST /answer { token, asked, answers }, with each question once, and no content type of its own (a file: page would have to ask first).
-+//   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. text: their words, or ""
++//   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. "level" is answered by "self" alone. text: their words, or ""
 +//   { id, open: true, text }   nobody answered it: it is no yes, whatever the words say
 +// It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 +//   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
@@ -408,6 +408,7 @@ index 0000000..1c6a76e
 +    const left = open === true;
 +    if (left ? option !== undefined || by !== undefined : !options.some(o => o.name === option) || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
 +    if (by === "bulk" && !bulk) return { why: "bulk", id };
++    if (id === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
 +    if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
 +    answers.push(left ? { id, open, text } : { id, option, by, text, ...(id === "level" && { level: options.find(o => o.name === option).level }) });
 +  }

@@ -168,6 +168,13 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
     assert.equal(await tap(at, HOW.Enter, at.near(1, "pick", 3), clock + 60), true); assert.ok(at.now()[0].startsWith(LEVELS[lang][3]));
   });
 
+  it("a level that another tab opens again while the answers are on their way cannot be moved here, and what the window showed is what is saved", async t => {
+    const h = hub(t, root, { lang }), stored = {}; let during = () => {}, tried; const b = await open(h, { stored }), a = await open(h, { stored, live: v => { during(); return v; }, wire: send => { const was = a.p.html(); a.level.press(3); a.level.point(0); tried = [a.now()[0], a.p.html() === was]; return send(); } });
+    await decide(a); b.p.tell("storage"); await b.idle(); a.p.press({ ".dz": { dataset: { n: "1" } }, ".ask-q": {} }); await a.press(0, "end");
+    during = () => { during = () => {}; b.p.press(b.near(1, "redo")); a.p.tell("storage"); }; await a.press(0, "send");
+    assert.deepEqual([tried, h.saved().length, h.list()[0].answers], [["open", true], 1, decided(S)]);
+  });
+
   it("pointing at a level tilts the cards that would change, lights its part and says it, up and down, and leaving puts everything back; a press, which is all a finger has, says what changed", async t => {
     const at = await open(hub(t, root, { lang })), { has } = table(root, lang), name = k => LEVELS[lang][k];
     assert.equal(at.dial().moves, S.hint);
