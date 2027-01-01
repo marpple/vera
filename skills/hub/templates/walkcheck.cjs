@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /* Checks a walkthrough data file against the worker's committed head, before anyone shows it to the developer.
    Usage: node <hub>/walkcheck.cjs <hub>/walkthroughs/<id>-w<n>.js <worktree path> origin/<base> [--left <untracked path>]...
-   --left names, by its path from the top of the worktree, one untracked file that a refused rm left over. The hub alone decides that one
-   passes. It covers the one entry git prints, and never a change to a file git tracks. A folder that is a git repository of its own is
-   such an entry: it is named with the slash at its end (clone/) and passes as a whole.
+   --left names, by its path from the top of the worktree, one untracked file that a refused rm left over or that the
+   developer said stays. The hub alone decides that one passes, and a worker passes none on its own. It covers the one entry git prints,
+   and never a change to a file git tracks. A folder that is a git repository of its own is such an entry: it is named with the slash at
+   its end (clone/) and passes as a whole.
    Exit 1: it prints one line per problem in the walkthrough. Exit 0: it prints "ok", and under it a line "note: ..." for each
    listed test that its file does not seem to hold, and at most one about the writing. A note is no problem of the file.
    Exit 2: the check could not run (wrong arguments, or the data file, the worktree path, or the base ref is unusable): it prints one line "cannot check: <reason>" and writes nothing. That line is
@@ -88,7 +89,7 @@ const dirty = gitWith(["status.showUntrackedFiles=all", "diff.ignoreSubmodules=n
   .map(e => ({ path: e.slice(3), untracked: e.startsWith("?? ") })).filter(e => !(e.untracked && left.includes(e.path)));
 if (dirty.length) {
   const names = dirty.slice(0, 10).map(e => (/^[\w@%+=:,.\/-]+$/.test(e.path) ? e.path : JSON.stringify(e.path)) + (e.untracked ? " (untracked)" : "")).join(", ");
-  problems.push(`the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again: ${names}${dirty.length > 10 ? `, and ${dirty.length - 10} more` : ""}${dirty.some(e => e.untracked) ? ". A worker commits an untracked file or tells the hub, never passes it: the hub alone names one (--left <path>), if a refused rm left it over" : ""}`);
+  problems.push(`the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again: ${names}${dirty.length > 10 ? `, and ${dirty.length - 10} more` : ""}${dirty.some(e => e.untracked) ? ". A worker commits an untracked file, deletes a scratch file of its own that no refused rm left over, or tells the hub, and passes none on its own: the hub alone names one (--left <path>), if a refused rm left it over or the developer said that it stays" : ""}`);
 }
 const head = git("rev-parse", "HEAD").trim();
 if (!/^[0-9a-f]{7,40}$/.test(String(D.head || "")) || !head.startsWith(String(D.head))) problems.push(`head ${D.head} is not the worktree's head ${head.slice(0, 7)}`);
