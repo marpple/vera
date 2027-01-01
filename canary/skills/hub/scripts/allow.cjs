@@ -21,9 +21,10 @@ const { spawnSync } = require("node:child_process");
 // bare or with anything after it, because the hub runs every merge (a merge through gh api, a gh alias, or a
 // wrapper such as env X=y gh pr merge is not caught). Ask outranks allow, so a gh pr create
 // aimed at another repo (--repo, -R with or without a
-// space; --base stays allowed for stacked PRs), or one whose body comes from a file outside the worktree
-// (--body-file or -F with a path that starts with /, ~ or $, or holds ..: gh would post that file to GitHub), still prompts. Rules match command text: a best-effort
-// limit, not a boundary.
+// space; --base stays allowed for stacked PRs), or one that posts a file outside the worktree
+// (--body-file, -F or --attach with a path that starts with /, ~ or $, or holds ..: gh would put that file on GitHub), still prompts. Rules match command
+// text: a best-effort limit, not a boundary. Claude Code compares a line as it is written and also without its quotes (tried on 2.1.358), so a quoted
+// path needs no rule here. Not seen: a link in the worktree to a file outside, and -F behind two or more other short flags (-dfF).
 // Protect common literal targets. Never translate the Codex literal "*" into a Claude wildcard.
 // A folder is the same target with a slash after it: an rm of the home folder written with that slash is refused as one without it is. A
 // glob (a root or a home folder with a star) cannot be named here, as the star of a rule is a wildcard: Claude Code's own check of a
@@ -40,13 +41,18 @@ const EDIT = "gh pr edit --body-file";
 const EDIT_ALLOW = [`Bash(${EDIT} *)`];
 const EDIT_ASK = [`Bash(${EDIT} * *)`, ...["/", "~", "$", "-", '"', "'"].map((p) => `Bash(${EDIT} ${p}*)`), `Bash(${EDIT} *..*)`];
 const LOW = { allow: ["Bash(rm *)", ...EDIT_ALLOW], ask: EDIT_ASK, deny: RM_DENY };
+// A file outside the worktree, after the flag of gh pr create that posts it: with a space or an =, and for a short flag also glued to it (a glued ~
+// is no home folder: the shell leaves it as it is).
+const OUTSIDE = [" /", " ~", " $", "=/", "=~", "=$", "*.."], GLUED = ["/", "$"];
+// -F glued to its path, -F behind another short flag that takes no value (gh pr create -h), and --attach, each only where a word starts: a title that
+// holds "A-F/G-Z" runs.
+const POSTS = [...GLUED.map((p) => `-F${p}`), ...["d", "e", "f", "w"].flatMap((c) => [...OUTSIDE, ...GLUED].map((p) => `-${c}F${p}`)), ...OUTSIDE.map((p) => `--attach${p}`)];
 const MEDIUM = {
   allow: ["Bash(git push)", "Bash(git push -u origin HEAD)", "Bash(git push --force-with-lease)",
     "Bash(gh pr create *)", "Bash(rm *)", ...EDIT_ALLOW],
   ask: [...EDIT_ASK, "Bash(gh pr create --repo *)", "Bash(gh pr create * --repo *)", "Bash(gh pr create --repo=*)",
     "Bash(gh pr create * --repo=*)", "Bash(gh pr create -R*)", "Bash(gh pr create * -R*)",
-    ...["--body-file", "-F"].flatMap((f) => ["/", "~", "$", "=/", "=~", "=$"].map((p) => `Bash(gh pr create *${f}${p.startsWith("=") ? p : ` ${p}`}*)`)
-      .concat([`Bash(gh pr create *${f}*..*)`]))],
+    ...["--body-file", "-F"].flatMap((f) => OUTSIDE.map((p) => `Bash(gh pr create *${f}${p}*)`)), ...POSTS.map((p) => `Bash(gh pr create* ${p}*)`)],
   deny: [...RM_DENY, "Bash(git push --force *)", "Bash(git push * --force)", "Bash(git push * --force *)",
     "Bash(git push -f *)", "Bash(git push * -f)", "Bash(git push * -f *)", "Bash(git push * +*)",
     "Bash(gh pr merge)", "Bash(gh pr merge *)"],

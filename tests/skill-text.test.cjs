@@ -372,11 +372,11 @@ test("protocol rule 13 tells a worker the gh pr create form that runs without a 
   assert.ok(rule, "worker-spec.md has no rule 13");
   const runs = rule[1].match(/these run without a prompt unless [^:]*: (.*?) At medium, as a Claude Code worker,/);
   assert.ok(runs, "rule 13 has no list of what runs without a prompt");
-  assert.ok(runs[1].includes("`gh pr create …` with its body in a file in the root of your worktree, passed by its name alone as `--body-file <name>`, last in a command of its own, with no `..`, ` -R`, or `--repo` in its title, and with no `--repo` and no `-R` flag (your worktree's repo is already the target)."),
+  assert.ok(runs[1].includes("`gh pr create …` with its body in a file in the root of your worktree, passed by name alone as `--body-file <name>`, last in a command of its own, with no `..`, ` -F`, ` -R`, `--attach`, or `--repo` in its title, and with no `--repo` or `-R` flag (your worktree's repo is the target)."),
     "the list of what runs does not give the gh pr create form");
   assert.ok(runs[1].includes("Delete that body file with `rm <name>` right after `gh pr create` returns, whether or not the PR opened, and never commit it."), "the body file is not deleted");
   const asks = rule[1].match(/At medium, as a Claude Code worker, every other push form asks [^;]*;/);
-  assert.ok(asks && !asks[0].includes("`rm`") && asks[0].includes("and so do a `gh pr create` whose body file path has `/`, `~`, or `$` first (a temp folder, a shell variable) or that holds `..` anywhere after `--body-file` or after any `-F`")
+  assert.ok(asks && !asks[0].includes("`rm`") && asks[0].includes("and so do a `gh pr create` whose body file or `--attach` path has `/`, `~`, or `$` first (a temp folder, a shell variable) or that holds `..` anywhere after `--body-file` or after any `-F`")
     && asks[0].includes("which is why the flag goes last and the title holds no `..`") && asks[0].includes("and one that names a repo, a title with ` -R` or `--repo` in it included;"), "the forms that ask are not in the Claude Code sentence");
 });
 
@@ -384,9 +384,9 @@ test("protocol rule 13 tells a worker the gh pr create form that runs without a 
 // A worker that started under the old rule 13 uses the forms it lists, which still run, so the rule holds for it too.
 test("protocol rule 13 tells a worker at high what runs and what is refused, and keeps the forms it lists", () => {
   const rule = read(path.join(refDir, "worker-spec.md")).match(/\n13\. AUTONOMY: ([^\n]*)/)[1];
-  assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused and never asked: `gh pr merge` (`-R` or `--repo` before `pr` included), a push to `main`, `master`, or the hub's base branch (`<hub base branch>`), a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), and each of these pushes as `git -C <path> push` too."),
+  assert.ok(rule.includes("At high, as a Claude Code worker, every command and edit runs without a prompt unless <the developer>'s own settings ask, except these, which are refused, never asked: `gh pr merge` (`-R` or `--repo` before `pr` included), a push to `main`, `master`, or the hub's base branch (`<hub base branch>`), a plain force push (`-f` alone or in a two-letter bundle such as `-fu`, `--force`, a `+<ref>`), and each of these pushes as `git -C <path> push` too."),
     "rule 13 does not give the high case");
-  assert.ok(rule.includes("Push, open the PR, and delete its body file with the forms above all the same: they are the forms the hub expects at every level."), "rule 13 lets a worker at high drop the listed forms");
+  assert.ok(rule.includes("Push, open the PR, and delete its body file with the forms above all the same: the hub expects them at every level."), "rule 13 lets a worker at high drop the listed forms");
   assert.ok(rule.includes("As a Codex worker at high, what asks at medium is refused, and so is a push to the hub's base branch; a `gh pr create` that names a repo runs, and a command no rule names follows Codex's own approval settings."),
     "rule 13 does not give the Codex case at high");
   // An rm runs at every level, so the worker itself checks what it deletes: the rules match text and refuse only a few literal targets.
