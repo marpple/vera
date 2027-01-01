@@ -39,6 +39,7 @@
 //                          the subheading of "Carried forward" that holds its number, its number stands in the line `Order:`
 //                          above the table, and its folder does not exist.
 //   holds(row, id)         true when a cell of that row names the item, as a word of its own.
+//   project(hub)           the project file that the first line of spec.md names: { name, file, text }, or { why } without one.
 // What stagecheck.cjs reads of a project file, with no hub to start from:
 //   sheet(text)            the stage table: { above, rows, unnumbered }, or { why } for a text with no table row. It is the
 //                          table with the most cells that are a hub folder's name, `<project-slug>-s<n>-<stage-slug>`,
@@ -262,4 +263,4 @@ function destination(hub, to) {
 }
 const holds = (row, id) => row.cells.some((c, k) => k !== row.num && k !== row.col && word(id).test(c));
 
-module.exports = { LIMIT, RAISE, archive, counts, records, limit, moves, leaving, review, destination, holds, whole, sheet, order, carried, saysDropped, cells, word };
+module.exports = { LIMIT, RAISE, archive, counts, records, limit, moves, leaving, review, destination, holds, project, whole, sheet, order, carried, saysDropped, cells, word };

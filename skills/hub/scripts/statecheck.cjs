@@ -12,11 +12,15 @@
 // After either first line, one "warn: <id or field>: <sentence>" line for each warning; a warning changes neither the
 // first line nor the exit code. One that state.good.js of the same run already had is printed again only with --resume:
 // a parked item, for one, stays todo with its phases for the rest of the run. --resume also ends the copies' generation,
-// so only the Resume step passes it. The one about HIGH-TOLD is printed on every run until it is done. It warns about:
+// so only the Resume step passes it. The one about HIGH-TOLD, and the one about a stageOrder that is not the line Order:,
+// are printed on every run until they are done. It warns about:
 //   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
 //     a mergeApproved that is not the item's reviewedDiff;
-//   - a stageOrder that is no list of whole numbers from 1 to stages, each once and the hub's own stage among them;
+//   - a stageOrder that is no list of whole numbers from 1 to stages (a whole number), each once and the hub's own stage among them;
+//   - in an open stage hub, a stageOrder that is not the line Order: of the project file, or is missing where that line gives
+//     this stage another place than its number: not while STAGE-REVIEW marks a move, which writes the two one after the other,
+//     and not by a line that no list can copy, such as one without this stage, which was dropped;
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
 //   - an item in todo with an empty ext that a free place could take (capacity in templates/sync.cjs, by state.js alone);
 //   - the plan (references/staging.md, "Stage review"; counted as scripts/stageplan.cjs does): more PR items planned through
@@ -193,12 +197,27 @@ function shared(S) {
   return [...used].filter(([, n]) => n > 1);
 }
 
+// What ends a shared id, for the hub that does just that. The limit goes by the numbers of the CUT-<k>, so the edit for them is one
+// for the whole file, every record with its own limit, and it is named only when this script's own checks of the limit pass it on a
+// copy of S and the limit stays. `copy` is the saved copy and its file, or nothing.
+function apart(S, A, dir, copy, id) {
+  const fixed = id === "PLAN" ? "plan" : id.startsWith("CODE-") ? "change that waits for its commit" : "", rows = list(S.decisions);
+  if (!CUT.test(id)) return `an answer to one of them on the page counts for the first: ${fixed ? `keep the current one open, and set each other one to answered, with an answer that says it was replaced: ${id} is a fixed name, and under another id it is no ${fixed} to the pages` : "give each an id of its own"}`;
+  const all = plan.records(S, A), last = all.filter(d => d.status === "answered" && d.limit !== undefined).pop();
+  const planLimit = S.planLimit ?? (copy && copy[0].planLimit), force = planLimit ?? (last && last.limit), before = problems.length;
+  let k = all[all.length - 1].k;
+  const T = { ...S, planLimit, decisions: rows.map((d, n) => isObj(d) && CUT.test(d.id) && rows.findIndex(o => isObj(o) && o.id === d.id) < n ? { ...d, id: `CUT-${++k}` } : d) }, L = plan.limit(T, A, dir);
+  if (copy) kept(T, ...copy, A);
+  const safe = !problems.splice(before).length && !L.problems.length && (force === undefined || L.limit === force);
+  return `the last one hides the others: ${safe ? "of each such number the first record in decisions keeps it, and every later one, in the order they stand, gets a number of its own, above the highest that state.js and archive.js hold" : "following a rule is not safe here: change no record and no limit, and ask the developer which record holds"} ${READ}`;
+}
+
 // The plan against the saved copy P, the newest that runs, of whatever run: a planLimit that went, an answered CUT-<k> that
 // changed or went, and a base the hub wrote alone where the limit was already kept.
 function kept(S, P, file, A) {
   if (P.planLimit !== undefined && S.planLimit === undefined) problems.push(`problem: planLimit: it was ${show(P.planLimit)} in ${file} and is missing now: put it back, since the limit moves only with a record ${READ}`);
   const now = new Map(plan.records(S, A).map(r => [r.id, r])), was = plan.records(P).filter(r => r.status === "answered");
-  const twice = new Set(shared(P).map(([id]) => id)); // a copy with two records of one number: no telling which of them kept it
+  const twice = new Set([...shared(P), ...shared(S)].map(([id]) => id)); // two records of one number, there or here: no telling which of them kept it
   for (const old of was.filter(r => !twice.has(r.id))) {
     const r = now.get(old.id), k = r && ["status", "verdict", "limit", "by"].find(k => JSON.stringify(r[k]) !== JSON.stringify(old[k]));
     if (!r) problems.push(`problem: ${old.id}: it was answered in ${file} and is in neither state.js nor archive.js now: put it back, since an answered CUT-<k> does not change ${READ}`);
@@ -263,6 +282,20 @@ function movedOut(dir, S, G, A, ids, moved, gone) {
   }
 }
 
+// True for a list that can be a run order with stage `own` in it: whole numbers from 1, each once.
+const runs = (v, own) => Array.isArray(v) && v.every((n, k) => Number.isInteger(n) && n >= 1 && v.indexOf(n) === k) && v.includes(own);
+
+// A stageOrder that the project file's line Order: has left behind, or that was never written. It is the other file that changed, so
+// the saved copy of state.js holds the same old list: this is printed on every run and not only when it is new.
+function behind(S, dir) {
+  const has = S.stageOrder, n = S.stages;
+  if (S.closed === true || !S.project || !Number.isInteger(n) || !(S.stage <= n) || !(has === undefined || runs(has, S.stage)) || list(S.decisions).some(d => isObj(d) && d.id === "STAGE-REVIEW")) return [];
+  const P = plan.project(dir), T = P.why ? P : plan.sheet(P.text), line = T.why ? null : plan.order(T.above);
+  if (!runs(line, S.stage) || line.some(k => k > T.rows.length) || (has ? String(has) === String(line) : line.indexOf(S.stage) + 1 === S.stage)) return [];
+  const more = line.some(k => k > n) ? ` and set stages (${n}) to ${T.rows.length}, the rows of its table` : "";
+  return [`warn: stageOrder: it is ${has ? JSON.stringify(has) : "missing"}, and the line Order: of ${P.name} gives ${JSON.stringify(line)}: copy that line into stageOrder${more}, since the page's header says this stage's place from it (references/staging.md, "The project file")`];
+}
+
 // The warnings a state has by itself, each one line: run over state.js, and over the saved copy for what it already had.
 function standing(S, src, A, dir) {
   const out = [], objs = v => list(v).filter(isObj), T = topFields(src, ["closed", "hubWorktree"]);
@@ -276,8 +309,9 @@ function standing(S, src, A, dir) {
       : `warn: ghUser: it is ${show(S.ghUser)}, not a GitHub login: name an account that gh auth status lists`);
   }
   // The dashboard leaves the same lists out (stageOrder in templates/dashboard.html).
-  const order = S.stageOrder, fits = (n, k) => Number.isInteger(n) && n >= 1 && !(n > S.stages) && order.indexOf(n) === k;
-  if (order !== undefined && !(Array.isArray(order) && order.every(fits) && order.includes(S.stage))) out.push(`warn: stageOrder: it is ${show(order)}, not the numbers of the line Order: of the project file, as a list with each of them once, this stage's (${show(S.stage)}) among them and none over stages (${show(S.stages)}): the page's header leaves this stage's place out (references/staging.md, "The project file")`);
+  const order = S.stageOrder, listed = runs(order, S.stage);
+  if (listed && !Number.isInteger(S.stages)) out.push(`warn: stageOrder: stages is ${show(S.stages)}, not a whole number, and the page's header leaves this stage out without one: set stages to the number of rows in the project file's table (references/staging.md, "The project file")`);
+  else if (order !== undefined && !(listed && order.every(n => n <= S.stages))) out.push(`warn: stageOrder: it is ${show(order)}, not the numbers of the line Order: of the project file, as a list with each of them once, this stage's (${show(S.stage)}) among them and none over stages (${show(S.stages)}): the page's header leaves this stage's place out (references/staging.md, "The project file")`);
   const live = new Set(objs(S.workers).filter(w => w.tone !== "done").map(w => String(w.item)));
   const own = new Set(objs(S.lanes).filter(lane => lane.countsAsPr).flatMap(lane => objs(lane.items))); // another owner's item has no merge row
   for (const item of objs(S.lanes).flatMap(lane => objs(lane.items)).filter(item => named(item.id))) {
@@ -417,8 +451,9 @@ function main() {
     if ("by" in d && d.by !== "hub") problem(d.id, "by", d.by, '"hub", or absent for what the developer decided');
     if (d.status === "answered" && [].concat(d.items ?? []).length) problems.push(`problem: ${d.id}: it is answered and its items is ${show(d.items)}: an answered CUT-<k> has items: [], so that archive.cjs leaves it in state.js ${READ}`);
   });
-  for (const [id, n] of shared(S)) problems.push(CUT.test(id) ? `problem: ${id}: id is used by ${n} decisions: the last one hides the others: give each a number of its own, above the highest that state.js and archive.js hold ${READ}`
-    : `problem: ${id}: id is used by ${n} open decisions: an answer to one of them on the page counts for the first: give each an id of its own`);
+  // The plan's own checks read the newest copy that runs, whatever its run.
+  const A = plan.archive(dir), twice = shared(S), copy = GOOD.map(f => { try { return [run(fs.readFileSync(path.join(dir, f), "utf8")).HUB_STATE, f]; } catch { return []; } }).find(([P]) => isObj(P));
+  for (const [id, n] of twice) problems.push(`problem: ${id}: id is used by ${n} ${CUT.test(id) ? "" : "open "}decisions: ${apart(S, A, dir, copy, id)}`);
   // The newest copy's bytes, and its state when it is of the same run (its runId, or its hubSession on the Claude app):
   // a copy that is missing, does not run, or is of another run compares nothing.
   let saved = null, G = null;
@@ -427,17 +462,12 @@ function main() {
     const key = S.runtime === "claude-app" ? "hubSession" : "runId", g = run(saved.toString("utf8")).HUB_STATE;
     if (isObj(g) && g[key] === S[key]) G = g;
   } catch {}
-  const A = plan.archive(dir);
-  for (const [where, why] of plan.limit(S, A, dir).problems) problems.push(`problem: ${where}: ${why}`);
-  // The plan's own checks read the newest copy that runs, whatever its run.
-  for (const file of GOOD) {
-    let P;
-    try { P = run(fs.readFileSync(path.join(dir, file), "utf8")).HUB_STATE; } catch {}
-    if (isObj(P)) { kept(S, P, file, A); break; }
-  }
+  // While two records share a number, the one that is hidden may hold the limit: what the others give is no word on planLimit.
+  if (!twice.some(([id]) => CUT.test(id))) for (const [where, why] of plan.limit(S, A, dir).problems) problems.push(`problem: ${where}: ${why}`);
+  if (copy) kept(S, ...copy, A);
   const had = new Set(G ? standing(G, saved.toString("utf8"), A, dir) : []);
   warnings.push(...standing(S, buffer.toString("utf8"), A, dir).filter(w => resume || !had.has(w)), ...(G ? emptied(S, G) : []));
-  warnings.push(...owed(S));
+  warnings.push(...behind(S, dir), ...owed(S));
   const mark = resume && plan.review(S, A, dir).mark;
   if (mark) warnings.push(`warn: STAGE-REVIEW: a stage review was cut off${mark.state === "answered" ? `, and ${mark.cut} is answered: finish it, and decide nothing again` : mark.state === "open" ? `, and ${mark.cut} is open: it waits for the developer, so show the question again` : mark.cut ? `, and it has no ${mark.cut} yet: go on with the review` : ": go on with it"} ${READ}`);
   // Items that left are looked for only when every item can be found by its id: a refused lane or id is fixed first.
