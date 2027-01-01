@@ -99,11 +99,11 @@ each("the hint of an empty field is as high as its lines in a narrow window", ({
 
 each("an id wider than its place breaks at its hyphens, in smaller letters where a part is wider still, never under 11px of the usual text size, and inside a part only there", async ({ file, rules }, lang) => {
   // An id of the letters `text`, each half as wide as it is high, in a place `room` px wide, with the root at `root` px. The stand-in breaks as the page lets it: after a hyphen, and before one once the script made a place for it.
-  const fit = async (text, room, { root = 16, full = 20 } = {}) => {
+  const fit = async (text, room, { root = 16, full = 20, pad = 4 } = {}) => {
     const p = await draw(file, { state: { lang } }), size = () => parseFloat(b.style.fontSize) * (b.style.fontSize?.endsWith("rem") ? root : 1) || full;
-    const b = { style: {}, textContent: text, children: [], parentNode: { clientWidth: room + 4 }, matches: () => false, set innerHTML(h) { this.html = h; }, get innerHTML() { return this.html ?? this.textContent; },
+    const b = { style: {}, textContent: text, children: [], parentNode: { clientWidth: room + pad }, matches: () => false, set innerHTML(h) { this.html = h; }, get innerHTML() { return this.html ?? this.textContent; },
       get offsetWidth() { const parts = this.html ? this.html.split("<wbr>").map(h => h.replace(/<[^>]*>/g, "")) : this.textContent.split(/(?<=-)/); return Math.max(...(this.style.width === "min-content" ? parts : [parts.join("")]).map(x => x.length)) * size() / 2; } };
-    p.ctx.getComputedStyle = e => ({ fontSize: (e === b ? size() : root) + "px" });
+    p.ctx.getComputedStyle = e => ({ fontSize: (e === b ? size() : root) + "px", paddingLeft: pad / 2 + "px", paddingRight: pad / 2 + "px" });
     p.app.querySelectorAll = q => q.startsWith("ol.todo .stub b") ? [b] : []; p.run("fitIds()");
     return [b.style.fontSize, b.style.overflowWrap, b.innerHTML.replace(/<[^>]*>/g, m => m === "<wbr>" ? "|" : "")];
   };
@@ -116,6 +116,8 @@ each("an id wider than its place breaks at its hyphens, in smaller letters where
   for (const [text, room, full] of [["PLAN-12", 56, 20], ["SETTINGS-43", 54, 20], ["SETTINGS-43", 44, 20], ["NOTIFICATIONS-7", 44, 20]]) {
     assert.deepEqual(await fit(text, room * 2, { full: full * 2, root: 32 }), await fit(text, room, { full }), text);
   }
+  for (const [text, room] of [["NIGHTLY-DEFAULT-3", 300], ["SETTINGS-43", 44]]) assert.deepEqual(await fit(text, room, { root: 32, full: 44, pad: 28 }), await fit(text, room, { root: 32, full: 44 }), `${text}: the room is what the padding of its stub leaves, as in a window of 360px at 200%`);
+  assert.deepEqual(await fit("SETTINGS-43", 44, { pad: 7 }), await fit("SETTINGS-43", 47), "at the usual size 4px are taken off, whatever the padding, so that no id there changes its size");
   const p = await draw(file, { state: { lang } }), marks = ["ul.decs .did", ".chip"].map(q => ({ q, style: {}, children: [], textContent: "AB", clientWidth: 60, parentNode: { clientWidth: 60 }, offsetWidth: 80, matches: s => q.endsWith(s) }));
   p.ctx.getComputedStyle = e => ({ fontSize: marks.includes(e) ? "20px" : "16px" });
   p.app.querySelectorAll = q => q === "ul.decs .did, .chip" ? marks : [];
@@ -132,14 +134,17 @@ each("where the browser's text is larger than usual, a line that is shortened at
   const large = px => { size = px; p.run("fitIds()"); return "large" in root.dataset; };
   assert.deepEqual([16, 20, 32, 16, 12].map(large), [false, true, true, false, false], "the page says so with each draw, and takes it back");
   const own = rules.filter(r => r.selector.startsWith(":root:root[data-large]")), whole = own.find(r => /white-space: normal;/.test(r.body));
-  // Every text of the page that one line may cut, but for the name in the bar at the top, which the header says whole, and the last words of a talk that is folded.
-  const cut = rules.filter(r => /text-overflow: ellipsis/.test(r.body) && !/\.mini|\.qa-|summary|data-view|\.fd-s/.test(r.selector)).map(r => r.selector);
+  // Every text of the page that is cut after a line or two, but for the name in the bar at the top, which the header says whole, and the last words of a talk that is folded.
+  const cut = rules.filter(r => /text-overflow: ellipsis|-webkit-line-clamp: \d/.test(r.body) && !/\.mini|\.qa-|summary|data-view|\.fd-s/.test(r.selector)).map(r => r.selector);
   if (/^canary/.test(file)) assert.deepEqual(says(rules, ":root[data-large] .fd-s", "white-space"), ["normal"], "the line of a folded section, which fold-sections adds");
-  assert.deepEqual(cut, [".about .pulse:not(:has(.pill)) .sync", ".about .next span", ".hnow .w", ".facts .lives > * > :is(span, b)", ".nw-p", ".nw-f span", ".sr-t span", ".sr-l > span", ".bk-l label span", ".bk-l li > div span"], "a new one belongs in the rule below");
+  assert.deepEqual([...cut].sort(), [".hb-say", "ol.todo li:has(.sent:not(.fail)) .q", ".nw-t span", ".about .pulse:not(:has(.pill)) .sync", ".about .next span", ".hnow .w", ".facts .lives > * > :is(span, b)", ".nw-p", ".nw-f span", ".sr-t span", ".sr-l > span", ".bk-l label span", ".bk-l li > div span"].sort(), "a new one belongs in a rule below");
   for (const s of [".sync", ".next span", ".hnow .w", ".facts span", ".facts b", ".nw-p", ".nw-f span", ".sr-t span", ".sr-l > span", ".bk-l label span", ".bk-l li > div span", ".wn-text > *"]) assert.ok(whole?.selector.match(/is\((.*)\)/)[1].split(", ").includes(s), s);
-  assert.ok(own.some(r => r.selector.includes(".sr-t span") && r.body.includes("-webkit-line-clamp: none;")), "nor is a title of a summarized row cut after two lines, as At a glance has it in a narrow window");
+  const more = own.find(r => r.body.includes("-webkit-line-clamp: none;")).selector.match(/is\((.*)\)$/)[1];
+  for (const s of [".hb-say", ".sr-t span", ".nw-t span", "ol.todo li:has(.sent:not(.fail)) .q"]) assert.ok(more.split(", ").includes(s), `${s}: nor after two lines`);
   if (/^canary/.test(file)) assert.match(rules.find(r => r.selector.includes("[data-large]") && r.selector.endsWith(".wn-text")).body, /flex: 1 1 10em;/, "At a glance: how long a worker has been at it goes under a text that it leaves too little room");
-  for (const r of own) assert.deepEqual(r.at, []);
+  // Send's word stands upright between the two folds of its column, three letters high in Korean with its sign under it: a low ticket is as high as both.
+  const [low, ...rest] = own.filter(r => r.at.length);
+  assert.deepEqual([low?.at, low?.selector, low?.body.trim(), rest], [["@media (28.75em < width <= 56.25em)"], ":root:root[data-large] ol.todo.todo > li:has(button.send) > .request-body", "min-height: calc(4.3rem + 18px);", []]);
 });
 
 each("on a phone the header's words take a second line in place of an ellipsis", ({ rules }) => {

@@ -163,12 +163,13 @@ for (const file of DASHBOARDS) {
     assert.equal(one.body.trim(), "grid-template-columns: minmax(0, 1fr);");
     const says = (end, text) => assert.ok(here.some(r => r.selector.endsWith(end) && r.body.includes(text)), `${end} { ${text} }`);
     says("ol.todo.todo button.send", "left: 0;"); says(".bk button", "flex: 0 1 auto;"); says(".stage .what", "grid-area: auto / 2;"); says(".node > .st", "position: static;");
-    says(".hb .plan :is(div, dd, dd span)", "display: block;"); says(".tablewrap tr", "repeat(8, minmax(0, 1fr))"); says(".lv-k", "grid-column: 1 / -1 !important;"); says(".rows", "display: block;"); says(".up-steps", "display: grid;"); says(".tree", "--in: calc(.5rem + 10px);"); // the square on the line of the workers, 9px wide, ends before their words
+    says(".hb .plan :is(div, dd, dd span)", "display: block;"); says(".tablewrap tr", "repeat(8, minmax(0, 1fr))"); says(".lv-k", "grid-column: 1 / -1 !important;"); says(".rows", "display: block;"); says(".up-steps", "display: grid;"); says(".tablewrap thead th", "position: static;"); says(".sr-t", "flex: 1 1 66%;"); says(".sr-t b", "font-size: 1rem;"); says(".nw-g", "flex-wrap: wrap;"); says(".bk-l label", "flex-wrap: wrap;"); says(".bk-l label span", "flex: 1 1 60%;"); says(".nw-l li", "grid-template-columns: 1rem minmax(0, 1fr);"); says(".nw-l .nw-m", "grid-column: 2;"); says(".tree", "--in: calc(.5rem + 10px);"); // the square on the line of the workers, 9px wide, ends before their words
     assert.ok(here.some(r => r.selector === ":root:root:root .track"), "over the rule for English steps, which names a view and a language");
-    if (file.startsWith("canary/")) { says(".ph > ol", "flex-wrap: wrap;"); says("#vw:nth-child(n) .vw-r", "grid-template-columns: minmax(0, 1fr);"); says(".td-nav", "display: none;"); }
+    if (file.startsWith("canary/")) { says(".ph > ol", "flex-wrap: wrap;"); says("#vw:nth-child(n) .vw-r", "grid-template-columns: minmax(0, 1fr);"); says(".td-nav", "display: none;"); says(".fd-c > small", "grid-area: 2 / 1 / auto / -1;"); }
     // At every width: the line of what runs now gives up the reason at its end, then takes a second line, and the reason of a prompt is as wide as its ticket.
     assert.match(body(".hnow"), /flex-wrap: wrap;/); assert.match(body(".hnow .w"), /flex: 1 1 0; min-width: 0; max-width: max-content;/);
     assert.match(body("ol.todo .prompt-info"), /grid-template-columns: minmax\(0, 1fr\);/);
+    assert.match(body(".lv-two"), /flex-wrap: wrap;/, "the two buttons that answer for the highest level stand under each other before one leaves the window"); assert.match(body(".lv-confirm"), /grid-template-columns: minmax\(0, 1fr\);/);
     assert.match(body(".mini > .line > .sync", "@media (max-width: 37.5em)"), /max-width: none; white-space: normal;/, "how old the page is takes a second line of the bar before it is cut");
   });
 }
