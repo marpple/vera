@@ -320,9 +320,9 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: a folded stub keeps its sign, its name and its number as they stand unfolded, and only its foot is shorter`, () => {
-    const stub = cssRules(sheet.slice(7, -8)).filter(r => /\.folded/.test(r.selector) && /\.rail-[ht]|h2|\.fd-m|svg/.test(r.selector)), narrow = "@media (max-width: 460px) ";
+    const stub = cssRules(sheet.slice(7, -8)).filter(r => /\.folded/.test(r.selector) && /\.rail-[ht]|h2|\.fd-m|svg/.test(r.selector)), narrow = "@media (max-width: 28.75em) ";
     assert.deepEqual(stub.map(r => `${[...r.at, r.selector].join(" ")} { ${r.body} }`).sort(), [".folded .fd-m::before { top: 5.5px; left: 4px; transform: rotate(-45deg); }", ".sec.folded > .rail-h { padding-bottom: 0; }", ".folded > .rail-h .rail-t { padding-bottom: 0; }",
-      ...["::before", "::after", " > i", " h2::after"].map(s => `.sec.folded > .rail-h${s} { display: none; }`), ".sec.folded > .rail-h h2 { padding-bottom: 5px; }", ".sec.folded > .rail-h .fd-m { margin-top: 2px; }", `${narrow}.sec.folded > .rail-h h2 { gap: 6px; font-size: 14px; }`].sort(), "the narrow stub, where the name runs down it, has it smaller");
+      ...["::before", "::after", " > i", " h2::after"].map(s => `.sec.folded > .rail-h${s} { display: none; }`), ".sec.folded > .rail-h h2 { padding-bottom: 5px; }", ".sec.folded > .rail-h .fd-m { margin-top: 2px; }", `${narrow}.sec.folded > .rail-h h2 { gap: 6px; font-size: .875rem; }`].sort(), "the narrow stub, where the name runs down it, has it smaller");
   });
 
   test(`${name}: what the folded lines say stands on one set of columns: a chip has no width of its own, and a sentence has a row of its own under the chips`, async () => {
@@ -330,7 +330,7 @@ for (const { name, root } of copies(NAME)) {
     assert.match(of(".fd-l > div"), /display: grid; grid-template-columns: repeat\(auto-fill, minmax\(var\(--fd\), 1fr\)\);/);
     assert.match(of(".fd-c"), /display: grid; grid-template-columns: minmax\(0, 1fr\) auto; grid-auto-flow: column;/);
     assert.deepEqual(rules.filter(r => /\.fd-c(?![\w-])[^ ]*$/.test(r.selector) && /(?:^|[; ])(?:(?:min-|max-)?width|flex|justify-self): (?!0)/.test(r.body)).map(r => r.selector), [".fit > .fd-c"], "only while it is measured");
-    assert.deepEqual(rules.filter(r => /--fd: /.test(r.body)).map(r => `${r.selector} ${r.body.match(/--fd: (\w+)/)[1]}`), [".fd-l > div 124px", 'html[data-view="s"] .fd-l > div 100px'], "one width in every window, and a narrower one at a glance");
+    assert.deepEqual(rules.filter(r => /--fd: /.test(r.body)).map(r => `${r.selector} ${r.body.match(/--fd: ([\w.]+)/)[1]}`), [".fd-l > div 7.75rem", 'html[data-view="s"] .fd-l > div 6.25rem'], "one width in every window, and a narrower one at a glance");
     assert.match(of(".fd-c:has(> small:not([hidden]))"), /^grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, max-content\) auto;$/, "what is short of room is that of the ids, never the name");
     assert.deepEqual([of(".fd-c > small"), of(".fd-c > .fd-p"), of(".fd-c > b")].map(s => s.match(/order: \d/)?.[0]), ["order: 1", "order: 1", "order: 2"], "the number stands last in every chip, and is read out right after the name");
     assert.match(of(".fd-s"), /^grid-column: 1 \/ -1;/);
@@ -587,8 +587,8 @@ for (const { name, root } of copies(NAME)) {
     const same = await open(file, { lang, state: { decisions: [question("N3"), question("N3", "And which one here?")] } });
     assert.deepEqual([...list(same)[2].matchAll(/aria-label="([^"]*)"/g)].map(m => m[1]), [`${w.to("N3")}, ${w.kinds[0]}`, `${w.to("N3")}, ${w.kinds[0]} (2)`, `${w.to("N3")}, ${w.kinds[1]}`]);
     for (const decisions of [[question("Q1")], []]) assert.equal(list(await open(file, { lang, state: { decisions, lanes: [lanes[0]] } })), null, `${decisions.length} to-dos: no list`);
-    assert.match(sheet, /\.td-nav button \{[^}]*min-height: 24px;/);
-    assert.match(sheet, /\.rail-t \{ position: sticky; z-index: 1; top: 60px;/);
+    assert.match(sheet, /\.td-nav button \{[^}]*min-height: 1\.5rem;/);
+    assert.match(sheet, /\.rail-t \{ position: sticky; z-index: 1; top: calc\(3\.625rem \+ 2px\);/);
     assert.match(sheet, /\.folded \.td-nav \{ display: none; \}/);
     assert.match(sheet, /\.rail-h h2 \{ pointer-events: none; \}/);
     assert.match(sheet, /\.td-nav \{[^}]* pointer-events: auto; \}/, "beside the name, which leaves the press to the stub under it, a chip takes its own");
@@ -750,11 +750,11 @@ for (const { name, root } of copies(NAME)) {
     // Without the rules of its own parts, of a section that is folded or on its way, and of the panel: what is left stands the same as without it, which was measured.
     const own = /\.(?:fd-\w|td-nav|rail-t|folded|folding)(?![\w-])|^#vw(?![\w-])/, bare = s => s.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "");
     assert.deepEqual(rules.filter(r => !own.test(bare(r.selector))).map(r => `${[...r.at, r.selector].join(" ")} { ${r.body} }`), [
-      ".rail-h h2 { pointer-events: none; }", "@media (min-width: 461px) .rail-h h2 { display: flex; flex-direction: column; }", ".sec > .sec-b { grid-area: 1 / 2; }"]);
+      ".rail-h h2 { pointer-events: none; }", "@media (width > 28.75em) .rail-h h2 { display: flex; flex-direction: column; }", ".sec > .sec-b { grid-area: 1 / 2; }"]);
   });
 
-  test(`${name}: the sheet sets no word of a line or of the list under 13px, and what is hidden is out of reach`, () => {
-    const css = sheet.replace(/\/\*[\s\S]*?\*\//g, ""), sizes = [...css.matchAll(/font(?:-size)?: [^;}]*?([\d.]+)px/g)].map(m => +m[1]).filter(n => n);
+  test(`${name}: the sheet sets no word of a line or of the list under 13px at the usual text size, and what is hidden is out of reach`, () => {
+    const css = sheet.replace(/\/\*[\s\S]*?\*\//g, ""), sizes = [...css.matchAll(/font(?:-size)?: [^;}]*?([\d.]+)rem/g)].map(m => 16 * m[1]).filter(n => n);
     assert.ok(sizes.length > 5 && Math.min(...sizes) >= 13, String(sizes));
     assert.match(css, /\.sec\.folded:not\(\.folding\) > \.sec-b \{ display: none; \}/, "not in the way of Tab, nor read out");
   });

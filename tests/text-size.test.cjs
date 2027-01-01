@@ -8,7 +8,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { draw, cssRules } = require("./page.cjs");
+const { draw, cssRules, DASHBOARDS } = require("./page.cjs");
 
 const PAGES = ["walkthrough.html", "doc.html"], ALL = ["", "canary/"].flatMap(root => PAGES.map(name => [root ? "the preview" : "Stable", root, name]));
 const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8"), sheets = html => [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].flatMap(m => cssRules(m[1]));
@@ -102,5 +102,17 @@ for (const root of ["", "canary/"]) {
       assert.deepEqual(all.filter(r => /\.rest\b/.test(r.selector) && !r.selector.startsWith(".mini .rest")).map(r => r.selector), [], "the bar's own class stands in no rule outside it");
       assert.ok(all.some(r => /^\.toc$/.test(r.selector) && /flex: 1 1 calc\(6rem - 96px\);/.test(r.body)), "the links keep a strip that is nothing at the usual text size, where no number may leave that had room");
     }
+  });
+}
+
+// The dashboard, in both copies, with the four views and the experiments of the preview. Its words have the same units as those of the two pages above.
+for (const file of DASHBOARDS) {
+  const html = read(file), rules = sheets(html), what = file.startsWith("canary/") ? "the preview" : "Stable";
+
+  test(`${what}, dashboard.html: no text has a size or a line in px, in the page's sheets, a view's or an experiment's`, () => {
+    const sizes = rules.flatMap(r => [...r.body.matchAll(/(?:^|[;\s])(?:font(?:-size)?|line-height|--f1\d): ?([^;]+)/g)].map(m => [r.selector, m[1]]));
+    assert.deepEqual(sizes.filter(([, v]) => /[1-9]px/.test(v)), []);
+    assert.ok(sizes.filter(([, v]) => /[\d.]+rem/.test(v)).length > 150, "the scan reads the sheets");
+    assert.doesNotMatch(html, /font(?:-size)?: ?(?:\d|\$\{)[^;"`]*px/, "nor in what the script writes");
   });
 }

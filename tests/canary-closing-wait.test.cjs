@@ -105,7 +105,7 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([dashboard, template].map(html => count(html, nav)), [1, 1]);
     assert.deepEqual([count(dashboard, "\nnav.ph { display: flex;"), /\.ph\b/.test(own)], [1, false], "the closing page takes the sheet from the dashboard and has no rule of its own for them");
     // The strip holds the update's button and note too (live.js update): the button keeps its sign, and the note its words that break and, on a narrow page, its width.
-    for (const rule of [".ph #vc > i { display: none; }", ".ph .up-note { white-space: normal; }", "@media (max-width: 560px) { .ph .up-note { left: 8px; right: 8px; } }", '@media (max-width: 460px) { html[data-view="l"] .ph > ol > li > * { font-size: 14px; } }']) assert.ok(dashboard.includes(rule), rule);
+    for (const rule of [".ph #vc > i { display: none; }", ".ph .up-note { white-space: normal; }", "@media (max-width: 35em) { .ph .up-note { left: 8px; right: 8px; } }", '@media (max-width: 28.75em) { html[data-view="l"] .ph > ol > li > * { font-size: .875rem; } }']) assert.ok(dashboard.includes(rule), rule);
     assert.doesNotMatch(dashboard.match(/\nnav\.ph \{[\s\S]*?<\/style>/)[0], /\.ph (?!\{|> ol\b|:is\(#vc|#vc|\.up-note)/, "no rule of the tabs reaches the steps in that note");
     assert.match(dashboard, /<script id="ph-mark">[^<]*\.append\(document\.getElementById\("vc"\)/, "the name and the version of a preview move beside the tabs");
   });

@@ -263,7 +263,7 @@ test("the foot holds what happened just now, its time apart, and which items occ
 });
 
 test("on a narrow card the foot's parts are rows of a label and its content with a thin rule over each, and side by side where there is room; what the hub runs takes two lines at most, and a usage limit as many as it needs", () => {
-  const all = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]), narrow = "@container (max-width: 470px)";
+  const all = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]), narrow = "@container (max-width: 29.375rem)";
   assert.deepEqual(all(".hb .tk-foot", "container-type"), [["", "inline-size"]], "the card's own width decides, not the page's");
   assert.deepEqual([all(".plan", "display"), all(".hb .plan", "display")], [[["", "flex"]], [[narrow, "block"]]]);
   assert.deepEqual(["display", "grid-template-columns", "border-left", "border-top"].map(p => all(".hb .plan > div", p)), ["grid", "3em minmax(0, 1fr)", "0", "1px solid var(--line)"].map(v => [[narrow, v]]));
@@ -463,7 +463,7 @@ test("a row says the worker's sentence and age beside its dot, without the tool 
   assert.doesNotMatch(html, /class="wn-open"|class="wn[^"]*"[^>]* href="#i-/, "no control of its own, and no jump: the numbers of the status section lead to the cards");
   assert.match(html, /<span class="ids"><a class="chip" href="#i-N1">N1<\/a>/);
   assert.match(PAGE_CSS, /\n\.wn-age \{ min-width: 0; \}/, "a long age (Worker stopped 1439 min) wraps in a row of 340 px");
-  assert.match(PAGE_CSS, /\.wn-id\[data-fail\] \{ padding-bottom: 48px; \}/, "room for the three lines of the English words at 340 px");
+  assert.match(PAGE_CSS, /\.wn-id\[data-fail\] \{ padding-bottom: 3rem; \}/, "room for the three lines of the English words at 340 px");
   for (const [ok, fail, said] of [[true, undefined, "N1, open session"], [false, "Could not open", "N1, Could not open"]]) {
     const calls = [], b = { dataset: { focus: "N1" }, textContent: "N1", name: "N1, open session", matches: q => q.includes(".opens"), setAttribute(k, v) { if (k === "aria-label") this.name = v; } };
     await draw({}, session("working"), { click: b, fetch: async (url, init) => { calls.push([url, init.method]); return { ok, status: ok ? 204 : 404 }; } });
@@ -633,7 +633,7 @@ test("every first column of the page has one width, 56 px and in two steps 64 an
   for (const [what, [name, prop]] of Object.entries(places)) for (const r of RULES) if (name.test(r.name) && r.prop === prop) (last[what] ??= {})[r.at + " " + r.name] = r.value.split(/\s/)[0];
   delete last["a decision"][" li.dec"]; // of the shared list; the cards' own rule, which is stronger, follows
   assert.deepEqual(Object.entries(last).map(([what, v]) => [what, [...new Set(Object.values(v))].join(" and ")]), Object.keys(places).map(what => [what, "var(--col)"]), "a number of its own");
-  assert.deepEqual(RULES.filter(r => r.prop === "--col").map(r => [r.at, r.name, r.value]), [["", ":root", "56px"], ["@media (min-width: 601px)", ":root", "64px"], ["@media (min-width: 901px)", ":root", "72px"]]);
+  assert.deepEqual(RULES.filter(r => r.prop === "--col").map(r => [r.at, r.name, r.value]), [["", ":root", "3.5rem"], ["@media (width > 37.5em)", ":root", "4rem"], ["@media (width > 56.25em)", ":root", "4.5rem"]]);
   const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).at(-1) || "", share = v => Number((v.match(/calc\(var\(--col\) \* (\.\d+)\)/) || [])[1]);
   assert.ok(share(the(":root", "--id")) <= .5, "the large ids");
   for (const name of ["ol.todo .stub", ".node .id"]) assert.match(the(name, "font"), /^bold var\(--id\)\/1 /, name);
@@ -650,14 +650,14 @@ test("the sections' rail is a middle grey with dark words, a faint line between 
   const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => [r.at, r.value]), dots = ".rail-h::after, .rail-h h2::after";
   assert.deepEqual(["--rail-bg", "background", "color"].map(p => the(".rail-h", p)), ["#a9aba1", "var(--rail-bg)", "var(--bg)"].map(v => [["", v]]));
   assert.deepEqual([the(".rail-h::before", "opacity"), the(dots, "width"), the(dots, "background")], [[["", ".3"]], [["", "11px"]], [["", "var(--bg)"]]], "the line steps back, the points stay");
-  assert.deepEqual([...the(".rail-h h2 b", "font"), ...the(".rail-h h2 b", "font-size")], [["", "bold 26px/.8 var(--display)"]]);
+  assert.deepEqual([...the(".rail-h h2 b", "font"), ...the(".rail-h h2 b", "font-size")], [["", "bold 1.625rem/.8 var(--display)"]]);
 });
 
 test("one band heads each group: the lists of decisions and the checkpoint table, and it stays under the top bar while its own rows scroll by", async () => {
   const the = (name, prop) => RULES.filter(r => r.name === name && r.prop === prop).map(r => r.value).at(-1), band = ["--gh-bg", "--gh-ink", "--gh-edge"], h3 = ".sec-b h3", head = ".tablewrap thead th";
   assert.deepEqual(band.map(p => the(":root", p)), ["var(--idle-bg)", "var(--band)", "inset 0 0 0 1px #4a4d45"], "dark grey, words in the colour of the stubs, a thin edge");
   for (const name of [h3, head]) assert.deepEqual(["background", "color", "position", "top"].map(p => the(name, p)), ["var(--gh-bg)", "var(--gh-ink)", "sticky", "var(--bar)"], name);
-  assert.deepEqual([the(":root", "--bar"), the(h3, "box-shadow").split(", ")[0], the(head, "border-bottom"), the(h3, "margin"), the(h3, "align-items"), the(h3 + " i", "color")], ["66px", "var(--gh-edge)", "0", "0", "center", undefined], "no edge under the table's head, no gap under a heading, the count level with the words and in their colour");
+  assert.deepEqual([the(":root", "--bar"), the(h3, "box-shadow").split(", ")[0], the(head, "border-bottom"), the(h3, "margin"), the(h3, "align-items"), the(h3 + " i", "color")], ["calc(3.625rem + 8px)", "var(--gh-edge)", "0", "0", "center", undefined], "no edge under the table's head, no gap under a heading, the count level with the words and in their colour");
   assert.equal(the(h3 + " i", "flex"), "none", "a count of two digits stays in one piece beside words that take two lines");
   // Nothing around them may scroll by itself or say another place, background or colour: the head row would stick to that box, or not at all.
   // overflow-wrap is no such rule: it says where a word may break, and makes no box that scrolls.
@@ -682,7 +682,7 @@ test("the line over the flow is set apart at its arrows, and stays one line of t
   const line = async flowSummary => (flowOf(await draw({ flowSummary })).match(/<div class="lane-h">(.*?)<\/div>/) || [])[1];
   assert.equal(await line("State → Page and wake -> Release"), "<span>State</span> <span><i>→</i>Page and wake</span> <span><i>→</i>Release</span>");
   for (const [said, drawn] of [["State then page", "State then page"], ["→ Release", "→ Release"], [`${BAD} → B`, `<span>${SAFE}</span> <span><i>→</i>B</span>`], ["", undefined]]) assert.equal(await line(said), drawn, said);
-  assert.match(the(".lane-h", "font").join(), /^,800 clamp\(18px, [\d.]+vw, 22px\)/, "a headline");
+  assert.match(the(".lane-h", "font").join(), /^,800 clamp\(1\.125rem, [\d.]+vw, 1\.375rem\)/, "a headline");
   assert.deepEqual(the(".lane-h i", "color"), [["", "var(--clay)"]]);
 });
 
@@ -696,7 +696,7 @@ test("a lane is one band with its name and how many of its PRs are merged, over 
   assert.deepEqual([the(".flow", "grid-template-columns"), the(".flow", "gap"), the(".flow", "margin-top")], [[["", "minmax(0, 1fr)"]], [["", "var(--gap)"]], []], "one column, right under the band");
   assert.deepEqual([the(".lane-t", "position"), the(".lane-t", "top"), the(".lane-t", "background"), the(".lane-t", "color")], [[["", "sticky"]], [["", "var(--bar)"]], [["", "var(--gh-bg)"]], [["", "var(--gh-ink)"]]]);
   assert.deepEqual([the(".lane:last-child", "margin-bottom"), the(".lane", "overflow")], [[["", "0"]], []], "the last lane ends with the rail, and nothing keeps a band from sticking");
-  assert.deepEqual(the(".node, .node :is(a, button)", "scroll-margin-top"), [["", "64px"], ["@media (max-width: 600px)", "86px"]], "a jump to a card, or to a button in it, lands under the band: of two lines, and of three on a narrow page");
+  assert.deepEqual(the(".node, .node :is(a, button)", "scroll-margin-top"), [["", "4rem"], ["@media (max-width: 37.5em)", "5.375rem"]], "a jump to a card, or to a button in it, lands under the band: of two lines, and of three on a narrow page");
 });
 
 test("the page is one long ticket: one seam between any two pieces, and the same room on each side of the line where a section tears off", () => {
@@ -709,9 +709,9 @@ test("the page is one long ticket: one seam between any two pieces, and the same
   assert.deepEqual(the("ol.todo", "gap").at(-1), ["", "6px"], "ol.todo gap");
   assert.deepEqual(the(".sec-b", "padding"), [["", "var(--cut) 0 var(--cut) var(--gap)"]], "the strip at the left is a piece too, on a narrow page as on a wide one");
   assert.deepEqual(RULES.filter(r => /\.sec-b$/.test(r.name) && r.prop === "padding-left"), []);
-  // A band stays a seam below the bar at the top of the window: 58px, and 6px more where the page has the code strip.
-  const px = v => Number(v.match(/^(\d+)px$/)[1]), last = (name, prop) => the(name, prop).at(-1)[1], line = px(last(".mini > .line", "height")), strip = px(last(".mprog", "height")), gap = px(last(":root", "--gap"));
-  assert.deepEqual([the(":root", "--bar"), the(":root:not(:has(.mprog))", "--bar")], [[["", `${line + strip + gap}px`]], [["", `${line + gap}px`]]]);
+  // A band stays a seam below the bar at the top of the window: 3.625rem, which is 58px at the usual text size, and 6px more where the page has the code strip.
+  const px = v => Number(v.match(/^(\d+)px$/)[1]), last = (name, prop) => the(name, prop).at(-1)[1], line = last(".mini > .line", "height"), strip = px(last(".mprog", "height")), gap = px(last(":root", "--gap"));
+  assert.deepEqual([the(":root", "--bar"), the(":root:not(:has(.mprog))", "--bar")], [[["", `calc(${line} + ${strip + gap}px)`]], [["", `calc(${line} + ${gap}px)`]]]);
   // Its shadow hides what passes in that seam. A higher one would lie over the end of the piece before the band, or over the line above its section.
   for (const name of [".lane-t", ".sec-b h3", ".tablewrap thead th"]) assert.equal(last(name, "box-shadow").split(", ").at(-1), "0 calc(-1 * var(--gap)) 0 var(--bg)", name);
 });
@@ -746,7 +746,7 @@ test("the badge hangs from the card's line in the status colour, takes no height
   assert.ok(lum(tones.at(-1)) < lum("var(--text-3)"), "waiting is a darker grey than the page's quiet words");
   assert.deepEqual([the(".node.chg", "animation"), the(".node.chg > .st", "animation")].flat(), ["m-line", "m-fill"].map(name => [MOTION, name + " var(--t4) var(--ease)"]), "a changed state");
   assert.deepEqual(RULES.filter(r => /@keyframes m-(line|fill)$/.test(r.at) && r.prop).map(r => [r.name, r.value]), [["from", "var(--from)"], ["from", "var(--from)"]], "comes from the colour it had");
-  assert.deepEqual([the(".node .t", "padding-right"), the(".node .t", "padding-top")], [[["", "6.4em"], ["@media (max-width: 600px)", "0"]], [["@media (max-width: 600px)", "16px"]]], "a narrow title starts under the badge");
+  assert.deepEqual([the(".node .t", "padding-right"), the(".node .t", "padding-top")], [[["", "6.4em"], ["@media (max-width: 37.5em)", "0"]], [["@media (max-width: 37.5em)", "1rem"]]], "a narrow title starts under the badge");
 });
 
 test("the PR number, the walkthrough and the task spec are three buttons in that order, each only where there is one", async () => {
