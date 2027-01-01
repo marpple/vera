@@ -11,6 +11,7 @@
 // to its log, or from POST /api/exit, and prints one JSON line, as `plannotator review --gate --json` does; it ends by
 // itself when that folder is gone, or after five minutes. A fake `orca` records what it is asked to send.
 require("./git-env.cjs");
+require("./real-git.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

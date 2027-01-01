@@ -3,6 +3,7 @@
 // temp repo. They run right before the original is deleted, so they give back the identical tree whatever the user's git
 // settings say, and when the patch cannot be written they leave the original where it is.
 require("./git-env.cjs");
+require("./real-git.cjs");
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
