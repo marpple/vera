@@ -281,7 +281,7 @@ const closed = html => html.split(/(?=<li class="tn-ask)/).map(li => {
   const e = all[Number(li.match(/^<li [^>]*data-n="(\d+)"/)?.[1]) - 1], a = e?.answer && answer(e);
   return !e?.answer ? li : a ? li.replace(/(<div class="got"><span>[^]*?<small>)([^]*?)<\/small>/, (_, before, how) => `${before}${a.by === "close" ? T.past.by : `${how} · ${T.past.was(rich(e.answer.option))}`}</small>`) : li.replace('<dl class="brief">', () => `<p class="what">${T.past.stay(rich((said[e.n]?.was || e.answer).option))}</p>\n<dl class="brief">`);
 }).join("");
-const past = how => PAST.map((h, i) => { const g = PAGE.groups[i + 2], n = g.filter(e => !e.answer).length, name = [T.past.of(esc(h.name)), n ? T.past.some(n, g.length) : g.length ? T.past.none : ""];
+const past = how => PAST.map((h, i) => { const g = PAGE.groups[i + 2], n = g.filter(e => !e.answer).length, name = [T.past.of(esc(h.name)), running() ? "" : n ? T.past.some(n, g.length) : g.length ? T.past.none : ""];
   return !g.length && !h.filed.length ? "" : how(g) + (n ? list(i + 2, name) : band(...name) + (g.length ? `<ol class="todo todo">${g.map(ticket).join("")}</ol>` : "")) + (h.filed.length ? band(...T.past.fixed) + rows(h.filed.map(f => [f.url ? "✓" : "·", rich(f.title), [f.option && `${rich(f.option)}${f.note && ` <q>${esc(f.note)}</q>`}`, f.url ? link(f.url, f.url) : T.past.wait]])) : ""); }).join("");
 
 // The nine facts. Each gives its value and what is to be said of it, of what was read alone: what was not stands in no sentence. A fact that is not whole says so first, then what was read all the same, then why.
