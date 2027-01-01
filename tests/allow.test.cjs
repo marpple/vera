@@ -1324,6 +1324,17 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
     assert.match(reply, /^`reply` that the worker leaves the whole line undone and goes on, that while the level is `very-low` the file goes into its next commit, in place of what protocol rule 13 says, and that it names the file in the "review before commit" ask/);
     assert.doesNotMatch(leftover(), /out of (?:its|your|the worker's) commits/);
   });
+  test(`${channel}: a reply that leaves a refused line undone names each path, and keeps it out of commits and patches`, () => {
+    const lines = ref("allow-list.md").split("\n"), at = lines.findIndex((l) => l.startsWith("- **A leftover at `very-low`**"));
+    assert.strictEqual(lines[at + 1], '- **Each path**: both replies name every file left over by its path from the top of the worktree. The worker passes it to its own run of walkcheck with `--left <path>` ([walkthrough.md](walkthrough.md), "Check it, then have it reviewed").');
+    assert.match(ref("allow-list.md"), /\n- The item can go on without the line[^\n]*keeps what it would have deleted out of its commits and patches, and goes on/);
+  });
+  test(`${channel}: a change to very-low says the same of a file that stays by the developer's answer`, () => {
+    const step = ref("code-review.md").split("\n").find((l) => l.startsWith("  - **What a refused line left over**")) || "";
+    assert.match(step, /^ {2}- \*\*What a refused line left over\*\* \([^\n]*?\), \*\*and every other untracked file you passed\*\* \(\[walkthrough\.md\]\(walkthrough\.md\), "Check it, then have it reviewed"\): the worker kept it out of its commits until now\./);
+    assert.match(step, /"A leftover at `very-low`", without its words on the line for a file that no refused line left over\./);
+    assert.match(step, /A decision about a refused line that is still `open` gets its option in the words of that point, and one about another file says it in its question\./);
+  });
   test(`${channel}: a change to very-low says what happens with a leftover that git does not ignore`, () => {
     const lines = ref("code-review.md").split("\n"), at = lines.findIndex((l) => l.startsWith("- **To `very-low`** while workers run"));
     // Inside the item that SKILL.md sends the hub to at that change, and not beside it.

@@ -74,6 +74,21 @@ test("the hand-off of rule 2 saves what nobody staged, and a patch an older hub'
   assert.strictEqual(lab.tree(), before, "the old command's patch");
 });
 
+// The developer said that this file stays: rule 2's own `git add -A` would move it into the patch and its reset would delete it (#988).
+for (const [channel, skill] of [["Stable", "skills/hub"], ["Canary", "canary/skills/hub"]])
+  test(`${channel}: with the add that walkthrough.md gives, the hand-off of rule 2 leaves a file that stays where it is`, (t) => {
+    const [, add] = refs(skill)("walkthrough.md").match(/`(git add -A -- [^`]+)` where protocol rule 2 has `git add -A`/) || assert.fail("walkthrough.md gives no such add");
+    const lab = gitLab(t), run = runIn(lab), stays = "notes [1].txt", [save] = given(skill).handoff;
+    lab.work();
+    const before = lab.tree();
+    lab.write({ [stays]: "a person's\n" });
+    assert.strictEqual(run(save.replace("git add -A", add.replace("<path>", stays))).code, 0);
+    assert.strictEqual(lab.sh("git status --porcelain").out, `?? "${stays}"\n`, "it is still there, and alone");
+    fs.rmSync(path.join(lab.wt, stays));
+    run(cmd.apply);
+    assert.strictEqual(lab.tree(), before, "the patch holds the rest and not the file");
+  });
+
 test("the split of rule 14 takes out what remains and gives it back under any git setting", (t) => {
   assert.deepStrictEqual(lost(t, (lab, run) => { lab.sh("git reset -q && git add -A"); cmd.split.forEach(run); }, next), []);
 });
