@@ -66,6 +66,22 @@ test("the rules for the first stage, one stage at a time, deploy waits, growth, 
   assert.match(s, /is dropped, whatever its folder shows/);
 });
 
+// #523: the page's header says where a stage runs, and knows it only from the copy of `Order:` in state.js.
+for (const folder of ["skills", "canary/skills"]) test(`${folder}: the hub copies the line Order: into state.js wherever it writes stages, and each time the line changes`, () => {
+  const of = f => fs.readFileSync(path.join(__dirname, "..", folder, "hub", f), "utf8"), s = of("references/staging.md"), part = (from, to) => s.split(from)[1].split(to)[0];
+  const rule = part("\n## The project file\n", "\n## ").split("\n").find(l => l.startsWith("`stageOrder` in "));
+  assert.match(rule, /is the line `Order:` as a list of its numbers, such as `\[1, 4, 2, 3\]`/);
+  assert.match(rule, /Write it with `stages`, and again each time `Order:` changes while this stage runs, also when another stage is dropped/);
+  assert.match(rule, /Leave it as it is when this stage itself is dropped, and out where the file has no such line/);
+  assert.match(part("**When the table changes.**", "\n"), /when none runs, set `stageOrder` to the new `Order:`, set `stages` and `<total>` as/);
+  assert.match(part("\n## Starting a stage\n", "\n## "), /`stage` \(this stage's number\), `stages` \(the number of stages, both integers\), and `stageOrder` \("The project file"\) to `state\.js`/);
+  assert.match(part("\n### Moving the items\n", "\n### ").split("\n").find(l => l.startsWith("4. ")), /^4\. \*\*The rest\.\*\* For a new stage, .* Set `stageOrder` to the new `Order:`\. .*remove `STAGE-REVIEW`\.$/);
+  // A hub that becomes stage 1 writes `stage` and `stages` before its project file holds the new stage's row, and ends with that step 4.
+  assert.match(part("\n### A hub that is not part of a project\n", "\n### "), /and `stages` to `state\.js`\. Only then go on with step 2, where the new stage is row 2\./);
+  assert.match(part("\n### Taking a move back\n", "\n### ").split("\n").find(l => l.startsWith("2. ")), /^2\. \*\*`state\.js`, in one edit:\*\* a new stage's number out of `stageOrder`;/);
+  assert.match(of("templates/state.js"), /\/\/ project, stage, stages, stageOrder: only in a stage hub [^\n]* such as \[1, 4, 2, 3\]/);
+});
+
 // In a real project of 21 PRs the hub asked "is this scope and stage split right?" with a question tool: one paragraph, the
 // PRs as "A1-A12" without a title, and three questions that depended on the cut in the same call. Claude Code cuts the top
 // off a question that long, so the stages are a message that ends the turn, as the plan and the walkthrough are.

@@ -327,6 +327,20 @@ const WARNS = [
   ["the two choices of approvals", S => { S.approvals = "chat"; }]
 ];
 
+// The run order of a project's stages, which the page's header reads to say where this stage runs (tests/stage-place.test.cjs): the same lists are
+// refused there, and a hub is told here, in both copies.
+for (const script of [SCRIPT, path.join(HUB, "..", "..", "canary", "skills", "hub", "scripts", "statecheck.cjs")]) {
+  test(`${path.relative(path.join(HUB, "..", ".."), script)}: a stageOrder that is not the run order of this stage's project warns, and never refuses`, () => {
+    const lines = o => { const r = node(script, hub(state({ ...plan(), ...o }))); return [r.status, ...r.stdout.split("\n").filter(Boolean)]; };
+    const stage = { project: "Night mode", stage: 4, stages: 4 };
+    for (const o of [{}, stage, { ...stage, stageOrder: [1, 4, 2, 3] }, { ...stage, stageOrder: [1, 2, 3, 4] }, { ...stage, stageOrder: [1, 4, 3] }]) assert.deepStrictEqual(lines(o), [0, PLAN], JSON.stringify(o));
+    for (const stageOrder of [[], [1, 4, 2, 2], [1, "4", 2, 3], [0, 4, 2, 3], [1, 4, 2.5], [1, 2, 3], [1, 4, 2, 5], "1 → 4 → 2 → 3", 4, null]) {
+      assert.deepStrictEqual(lines({ ...stage, stageOrder }), [0, PLAN, `warn: stageOrder: it is ${JSON.stringify(stageOrder)}, not the numbers of the line Order: of the project file, as a list with each of them once, this stage's (4) among them and none over stages (4): the page's header leaves this stage's place out (references/staging.md, "The project file")`]);
+    }
+    assert.match(lines({ stageOrder: [1, 2] })[2], /^warn: stageOrder: it is \[1,2\], .*this stage's \(missing\) among them/, "a hub that is no stage has none");
+  });
+}
+
 test("each warning is one line after the first, and changes neither the first line nor the exit code", async t => {
   for (const [name, change, ...warns] of WARNS) await t.test(name, () => {
     const S = plan();

@@ -16,6 +16,7 @@
 //   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
 //     a mergeApproved that is not the item's reviewedDiff;
+//   - a stageOrder that is no list of whole numbers from 1 to stages, each once and the hub's own stage among them;
 //   - an open PLAN decision beside a live worker row; a worker row without tone; an approvals that is not a known choice;
 //   - an item in todo with an empty ext that a free place could take (capacity in templates/sync.cjs, by state.js alone);
 //   - the plan (references/staging.md, "Stage review"; counted as scripts/stageplan.cjs does): more PR items planned through
@@ -272,6 +273,9 @@ function standing(S, src, A, dir) {
       ? `warn: ghUser: this hub asks GitHub as ${S.ghUser}, not as gh's active account: run preflight.cjs with --gh-user ${S.ghUser}, and start each gh command of yours with its token (references/start.md, "Another gh account")`
       : `warn: ghUser: it is ${show(S.ghUser)}, not a GitHub login: name an account that gh auth status lists`);
   }
+  // The dashboard leaves the same lists out (stageOrder in templates/dashboard.html).
+  const order = S.stageOrder, fits = (n, k) => Number.isInteger(n) && n >= 1 && !(n > S.stages) && order.indexOf(n) === k;
+  if (order !== undefined && !(Array.isArray(order) && order.every(fits) && order.includes(S.stage))) out.push(`warn: stageOrder: it is ${show(order)}, not the numbers of the line Order: of the project file, as a list with each of them once, this stage's (${show(S.stage)}) among them and none over stages (${show(S.stages)}): the page's header leaves this stage's place out (references/staging.md, "The project file")`);
   const live = new Set(objs(S.workers).filter(w => w.tone !== "done").map(w => String(w.item)));
   const own = new Set(objs(S.lanes).filter(lane => lane.countsAsPr).flatMap(lane => objs(lane.items))); // another owner's item has no merge row
   for (const item of objs(S.lanes).flatMap(lane => objs(lane.items)).filter(item => named(item.id))) {
