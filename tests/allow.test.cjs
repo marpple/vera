@@ -1324,10 +1324,27 @@ for (const [channel, script] of Object.entries(CHANNELS)) {
     assert.match(reply, /^`reply` that the worker leaves the whole line undone and goes on, that while the level is `very-low` the file goes into its next commit, in place of what protocol rule 13 says, and that it names the file in the "review before commit" ask/);
     assert.doesNotMatch(leftover(), /out of (?:its|your|the worker's) commits/);
   });
+  test(`${channel}: a reply that leaves a refused line undone names each path, and keeps it out of commits and patches`, () => {
+    const lines = ref("allow-list.md").split("\n"), at = lines.findIndex((l) => l.startsWith("- **A leftover at `very-low`**"));
+    assert.strictEqual(lines[at + 1], '- **Each path**: both replies name every file left over by its path from the top of the worktree. The worker passes it to its own run of walkcheck with `--left <path>` ([walkthrough.md](walkthrough.md), "Check it, then have it reviewed").');
+    assert.match(ref("allow-list.md"), /\n- The item can go on without the line[^\n]*keeps what it would have deleted out of its commits and patches, and goes on/);
+  });
+  // A change of level does not cancel a decision of the developer: a real hub twice put their answer above a step that did, and never offered the commit.
+  const atChange = () => { const l = ref("code-review.md").split("\n"), at = l.findIndex((x) => x.startsWith("  - **What a refused line left over**")); return l.slice(at, at + 4); };
+  for (const [what, n, line] of [
+    ["asks the developer again about a file they said stays out, with no commit before the answer", 1, "    - **The developer answered that it stays out of the pull request**: that answer holds until they change it. Ask them in the message that confirms the level, as an `open` decision: the file goes into the worker's next commit, where they see it in the change before they approve it, or they delete it or move it out of the worktree themselves. Until they answer, the worker goes on but makes no commit: that `send` says so, and you answer none of its asks with `COMMIT`. Then give it the answer, for the first option with the reply of [allow-list.md](allow-list.md), \"A leftover at `very-low`\", without its words on the line."],
+    ["tells the developer of a file they gave no such answer for", 2, "    - **No such answer of theirs** (you let the worker leave the line undone, or they chose that). Tell the developer which file it is and that it now goes into the worker's next commit, where they see it in the change they approve, unless they delete it themselves first. In that `send`, give the worker the reply of [allow-list.md](allow-list.md), \"A leftover at `very-low`\"."],
+    ["gives an open decision about a file the same options", 3, "    - A decision about a refused line that is still `open` gets its option in the words of \"A leftover at `very-low`\", and one about another file gets the two options of the first case."],
+  ]) test(`${channel}: a change to very-low ${what}`, () => assert.strictEqual(atChange()[n], line));
+  test(`${channel}: a change to very-low covers every file the hub passed, and leaves no other add and no exclude file`, () => {
+    assert.match(atChange()[0], /^ {2}- \*\*What a refused line left over\*\* \([^\n]*?\), \*\*and every other untracked file you passed\*\* \(\[walkthrough\.md\]\(walkthrough\.md\), "Check it, then have it reviewed"\): the worker kept it out of its commits until now\./);
+    assert.ok(atChange()[0].endsWith(" The tree the developer approves is made with a plain `git add -A`, so no commit at this level leaves it out: give the worker no other add, and write no exclude file for it."), atChange()[0]);
+    assert.doesNotMatch(atChange().join("\n"), /earlier answer/);
+  });
   test(`${channel}: a change to very-low says what happens with a leftover that git does not ignore`, () => {
     const lines = ref("code-review.md").split("\n"), at = lines.findIndex((l) => l.startsWith("- **To `very-low`** while workers run"));
     // Inside the item that SKILL.md sends the hub to at that change, and not beside it.
-    const step = lines[at + 1];
+    const step = lines.slice(at + 1, at + 5).join("\n");
     assert.match(step, /^ {2}- \*\*What a refused line left over\*\*[^\n]*Before that `send`, look in `log`, in `<hub>\/log\.md` when it exists, and in the decisions [^\n]*`git -C <worktree path> status --porcelain --untracked-files=all -- <file>` prints/);
     assert.match(step, /Tell the developer[^\n]*goes into the worker's next commit, where they see it in the change they approve, unless they delete it themselves first/);
     assert.match(step, /In that `send`, give the worker the reply of \[allow-list\.md\]\(allow-list\.md\), "A leftover at `very-low`"/);
