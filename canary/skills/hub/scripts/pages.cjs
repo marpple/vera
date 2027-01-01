@@ -16,7 +16,7 @@
 //   <!--TICKET_SCRIPT-->   pages/ticket.js, inside the template's own <script> and after its PAGE: the questions of a page and what answers them. Its head says what it takes from the page
 //   <!--DATA <files>-->    one JSON object of what the page needs of the hub folder. The place names the files, or none, and the page gets of each:
 //                          state.js: lang and repo, the hub's language and its repo
-//                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), dashboard, whether the folder holds one, and answer, what was answered to it
+//                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), with links, the link of each issue by the id of its question, dashboard, whether the folder holds one, and answer, what was answered to it
 //                          a name that ends in .html: there, whether the folder holds that page, which it need not
 //                          report.json: asked and report, the hash of what the page asks (asked.cjs), and the whole of the file (report.cjs)
 // Exit 0: "ok: <page>.html".
@@ -66,7 +66,9 @@ function data(hub, needs) {
 function starting(hub) {
   const { load, answerTo } = require("./startserve.cjs"), { data: start, wrong, asked } = load(path.join(hub, "start-page.json"));
   if (wrong.length) cannot(`start-page.json does not fit: ${wrong.join("; ")}`);
-  return { lang: start.lang, asked, start, dashboard: fs.existsSync(path.join(hub, "dashboard.html")), answer: answerTo(asked) };
+  // What a closed hub handed over and has its issue by now: the page shows each link, also of one that was filed after the questions were written.
+  const links = start.questions.some(q => q.of) ? Object.fromEntries(require("./startleft.cjs").handed(hub).all.filter(e => e.url).map(e => [e.id, e.url])) : undefined;
+  return { lang: start.lang, asked, start: { ...start, links }, dashboard: fs.existsSync(path.join(hub, "dashboard.html")), answer: answerTo(asked) };
 }
 // A finished report. project: the hub is a stage of one, and its report says what comes next.
 function reported(hub, project) {

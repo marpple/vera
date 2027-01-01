@@ -247,7 +247,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: another command, or a folder that is none, is a wrong use`, t => {
-    const h = folder(t, root), said = "usage: node startsteps.cjs <hub> [--ask <own file> <facts file> claude|codex | --take | --chat | --note <file>]";
+    const h = folder(t, root), said = "usage: node startsteps.cjs <hub> [--ask <own file> <facts file> claude|codex | --take | --chat | --note <file> | --file <file>]";
     for (const args of [["--start"], ["--take", "x"], ["--note"], ["--ask", "a", "b"], ["--ask", "a", "b", "gpt"]]) assert.deepEqual(h.steps(...args), { code: 2, said }, args.join(" "));
   });
 

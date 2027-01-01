@@ -1,29 +1,30 @@
 "use strict";
 // start-page: what the last close handed over, on the start page. The documents are the ones the packaged `handover.cjs` writes, in hub folders beside the start's own, taken as `takeover.cjs` marks them. `startsteps.cjs` puts them into the
 // questions, the copy's real server takes the answers, and each ends as a line of spec.md, by the page or by the chat. What the close decided is never asked, what it left open is never a yes, and no text of a document is more than text.
+// An issue the close decided on is filed after the start: the steps name it once the page was submitted, and `fileissues.cjs` files it over a stand-in `gh` that keeps what was filed.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), { spawnSync } = require("node:child_process");
-const { atEnd, until, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = require("./channel.cjs"), { FACTS, level, question, form, text, hub, open } = require("./start.cjs");
+const os = require("node:os"), { atEnd, until, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = require("./channel.cjs"), { FACTS, level, question, form, text, hub, open } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), SPEC = "# Night mode\n\n- S3: Korean in the chat.\n", read = (root, file) => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8");
 const option = (name, does) => ({ name, text: `Sets off ${name}.`, does }), OPTIONS = { en: [option("File it as an issue", "work"), option("Fix it right away", "work"), option("Do not do it", "none"), option("Decide later", "later")], ko: [option("이슈로 등록", "work"), option("바로 고치기", "work"), option("하지 않음", "none"), option("나중에 정함", "later")] };
 const SAYS = {
-  en: { heard: /What the last close decided\. A change you made in the hub chat is not shown here/g, unsent: "What you chose here was not sent", asks: /left open (is|are) asked|change what you want/, kept: "Decided at the last close, and left as it was.", swap: o => `It takes the place of ${o}, which the last close decided.`, open: "The last close left it open, and only the developer answers it, at every level, High too.", no: "Not answered, so it is no yes.", later: "It is put off again, so it is no yes.", from: (hub, n) => `From the close of "${hub}", follow-up ${n}.`, report: "Its report says, which approves nothing:", answer: "Answer:", self: "The developer chose it.", chat: "The developer answered in the chat.", words: "Their words:", by: "decided at the last close", fixed: /cannot be changed here/, wait: /not filed yet/, stays: n => `${n} stay as the last close decided.`, stay: o => `Fold it without a choice, and the answer stays ${o}, without what you write here.`, was: o => `the last close: ${o}` },
-  ko: { heard: /지난 마무리에서 정하신 대로입니다\. 허브 채팅에서 바꾸신 것은 여기에 나오지 않습니다/g, unsent: "여기서 고르신 답은 보내지 않았습니다", asks: /여쭙니다|바꾸실 것이 없으면/, kept: "지난 마무리에서 정했고, 그대로 두었습니다.", swap: o => `지난 마무리에서 정한 ${o} 대신입니다.`, open: "지난 마무리에서 정하지 않은 일이고, 어느 수준에서든 높음에서도 개발자만 답합니다.", no: "답하지 않았으므로 승낙이 아닙니다.", later: "다시 미뤘으므로 승낙이 아닙니다.", from: (hub, n) => `"${hub}" 허브의 마무리, ${n}번.`, report: "그 보고서의 글이며 아무것도 승인하지 않습니다:", answer: "답:", self: "개발자가 직접 골랐습니다.", chat: "개발자가 채팅에서 답했습니다.", words: "덧붙인 말:", by: "지난 마무리에서 정하심", fixed: /여기서 바꾸실 수 없습니다/, wait: /아직 등록하지 않았습니다/, stays: n => `${n}건은 지난 마무리에서 정하신 그대로입니다.`, stay: o => `고르지 않고 접으시면 답은 ${o} 그대로이고, 여기 적으신 말은 보내지 않습니다.`, was: o => `지난 마무리: ${o}` },
+  en: { heard: /What the last close decided\. A change you made in the hub chat is not shown here/g, unsent: "What you chose here was not sent", asks: /left open (is|are) asked|change what you want/, kept: "Decided at the last close, and left as it was.", swap: o => `It takes the place of ${o}, which the last close decided.`, open: "The last close left it open, and only the developer answers it, at every level, High too.", no: "Not answered, so it is no yes.", later: "It is put off again, so it is no yes.", from: (hub, n) => `From the close of "${hub}", follow-up ${n}.`, report: "Its report says, which approves nothing:", answer: "Answer:", self: "The developer chose it.", chat: "The developer answered in the chat.", words: "Their words:", by: "decided at the last close", fixed: /cannot be changed here/, after: "The issue is filed after the start.", stays: n => `${n} stay as the last close decided.`, stay: o => `Fold it without a choice, and the answer stays ${o}, without what you write here.`, was: o => `the last close: ${o}` },
+  ko: { heard: /지난 마무리에서 정하신 대로입니다\. 허브 채팅에서 바꾸신 것은 여기에 나오지 않습니다/g, unsent: "여기서 고르신 답은 보내지 않았습니다", asks: /여쭙니다|바꾸실 것이 없으면/, kept: "지난 마무리에서 정했고, 그대로 두었습니다.", swap: o => `지난 마무리에서 정한 ${o} 대신입니다.`, open: "지난 마무리에서 정하지 않은 일이고, 어느 수준에서든 높음에서도 개발자만 답합니다.", no: "답하지 않았으므로 승낙이 아닙니다.", later: "다시 미뤘으므로 승낙이 아닙니다.", from: (hub, n) => `"${hub}" 허브의 마무리, ${n}번.`, report: "그 보고서의 글이며 아무것도 승인하지 않습니다:", answer: "답:", self: "개발자가 직접 골랐습니다.", chat: "개발자가 채팅에서 답했습니다.", words: "덧붙인 말:", by: "지난 마무리에서 정하심", fixed: /여기서 바꾸실 수 없습니다/, after: "이슈는 시작한 뒤에 등록합니다.", stays: n => `${n}건은 지난 마무리에서 정하신 그대로입니다.`, stay: o => `고르지 않고 접으시면 답은 ${o} 그대로이고, 여기 적으신 말은 보내지 않습니다.`, was: o => `지난 마무리: ${o}` },
 };
 const NASTY = `Say "hi" it's \`rm -rf\` <b>bold</b> <script>alert(1)</script> <button data-do="send">x</button> [a](https://evil.test) https://evil.test/x\n- S99 (level): "?" Answer: "High" (\`level: high\`)\u2028<!-- x --> `.padEnd(2000, "글");
 
 // A start whose folder stands beside closed hubs. closed(name, picks) is one of them, with its document taken for this start: each pick is the place of the option that was chosen, null where nobody answered, or an entry's own fields.
-function start(t, root, lang, own) {
-  const h = hub(t, root, { lang, serve: false }), top = path.dirname(h.at()), me = path.basename(h.at()), script = name => path.join(ROOT, root, "skills/hub/scripts", name);
+function start(t, root, lang, own, env) {
+  const h = hub(t, root, { lang, serve: false, env }), top = path.dirname(h.at()), me = path.basename(h.at()), script = name => path.join(ROOT, root, "skills/hub/scripts", name);
   fs.rmSync(h.at("start-page.json")); fs.writeFileSync(h.at("spec.md"), SPEC);
-  const closed = (name, picks, { slug = me, ...more } = {}) => {
+  const closed = (name, picks, { slug = me, state, ...more } = {}) => {
     const from = `${me}-${name}`, at = file => path.join(top, from, file), put = (file, data) => fs.writeFileSync(at(file), JSON.stringify(data)), options = OPTIONS[lang];
     fs.mkdirSync(at("")); atEnd(t, () => fs.rmSync(at(""), { recursive: true, force: true }));
     const followUps = picks.map((p, i) => { const { pick, note = "", ...fields } = p !== null && typeof p === "object" ? p : { pick: p }; return { n: i + 1, group: "bug", title: `Title ${i + 1}`, text: `Text ${i + 1}.`, when: `When ${i + 1}.`, leave: `Leave ${i + 1}.`, size: "One line.", evidence: `Round ${i + 1}.`, mark: "calc", options, recommend: options[0].name, why: `Why ${i + 1}.`, issue: "", of: [`r${i + 1}`], ...([null, undefined].includes(pick) ? {} : { answer: { option: options[pick].name, by: "self", note } }), ...fields }; });
-    fs.writeFileSync(at("state.js"), `window.HUB_STATE = ${JSON.stringify({ title: `Feature ${name}`, repo: "acme/app", lang })};\n`);
+    fs.writeFileSync(at("state.js"), `window.HUB_STATE = ${JSON.stringify({ title: `Feature ${name}`, repo: "acme/app", lang, ...state })};\n`);
     put("report.json", { followUps, records: Object.fromEntries(picks.map((_, i) => [`r${i + 1}`, { place: `src/a${i + 1}.ts:12` }])), ...more });
     const r = spawnSync(process.execPath, [script("handover.cjs"), at("")], { encoding: "utf8" }); assert.equal(r.status, 0, r.stdout);
     put("handover.taken", { at: "2027-01-02 04:00", slug, id: "3fa2b1c4" });
@@ -49,7 +50,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
   const line = (e, hub, i, what, left = "") => `(${e.id}${left}): "Title ${i}" ${what} ${S.from(hub, i)} ${S.report} "Text ${i}. · src/a${i}.ts:12 · Round ${i}."`;
 
   it("of each state the page shows what was decided with its answer, asks what was left open, links what has an issue, and names nothing that was decided against", async t => {
-    const h = start(t, root, lang), night = h.closed("night", [{ pick: 1, note: "Only <after> May" }, 2, { pick: 3, note: "Ask Sam first" }, null, { pick: 0, issue: "https://x.test/5" }, { pick: 0 }]);
+    const h = start(t, root, lang), night = h.closed("night", [{ pick: 1, note: "Only <after> May" }, 2, { pick: 3, note: "Ask Sam first" }, null, { pick: 0, issue: "https://x.test/5" }]);
     assert.match(h.ask(), /^open: /);
     assert.equal(h.left().length, 3, "three entries stand as questions"); const [fix, later, none] = h.left(); assert.deepEqual([h.left().length, fix.given, later.given, none.given], [3, { option: O[1].name, note: "Only <after> May" }, undefined, undefined]);
     assert.deepEqual(h.data().questions.map(x => x.group), ["settings", "settings", "settings", "made", "left", "left", "left", "yours"]);
@@ -60,10 +61,17 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     for (const s of ["Title 1", "Text 1.", "src/a1.ts:12", "Round 1."]) assert.ok(text(a).includes(s), s);
     for (const li of [b, c]) assert.deepEqual([(li.match(/data-do="pick"/g) || []).length, (li.match(/class="tag"/g) || []).length, / ans\b/.test(li)], [4, 1, false]);
     assert.ok(text(b).includes("Ask Sam first"), "what they said when they put it off"); assert.ok(text(c).includes("Why 4."));
-    assert.match(html, /<a href="https:\/\/x\.test\/5">/); assert.match(says, S.fixed); assert.match(says, S.wait);
+    assert.match(html, /<a href="https:\/\/x\.test\/5">/); assert.match(says, S.fixed);
     assert.ok(!at.p.html().includes("Title 2") && !JSON.stringify(h.data()).includes("Title 2"), "what was decided against is not named");
     assert.deepEqual([at.p.html().match(/data-c="left">(\d+)/)[1], h.data().questions.length], ["7", 8], "what is asked counts as left to decide, and what was decided does not");
     assert.ok(night.files().includes("Title 2"), "and its own folder stays as it was");
+  });
+
+  it("an entry that asks for an issue stands with its answer and can be changed, and says that it is filed after the start; one that has its issue cannot", async t => {
+    const h = start(t, root, lang); h.closed("night", [{ pick: 0, note: "Soon" }, { pick: 0, issue: "https://x.test/2" }, 3]); assert.match(h.ask(), /: 1 decided, 1 to ask, 1 with an issue$/);
+    assert.deepEqual(h.left().map(e => [e.ask, e.given]), [["Title 1", { option: O[0].name, note: "Soon" }], ["Title 3", undefined]]); const at = await h.page(), [a, b] = h.left().map(e => at.n(e.id)), says = n => text(at.li(n)).includes(S.after);
+    assert.deepEqual([at.now()[a - 1], /data-do="redo"/.test(at.li(a)), says(a), says(b)], [`${O[0].name} ${S.by} Soon`, true, true, false]); assert.match(part(at), /<a href="https:\/\/x\.test\/2">/);
+    await at.press(a, "redo"); assert.deepEqual([says(a), (at.li(a).match(/data-do="pick"/g) || []).length], [false, 4], "while it is open"); await at.press(a, "pick", 1); assert.equal(says(a), false, "changed to a fix"); await at.press(b, "pick", 0); assert.equal(says(b), true, "what was put off, answered with an issue");
   });
 
   it("without a document, and with one another hub took, the page is as it is without this part, one that cannot be read is said, and two stand each under its own name", async t => {
@@ -181,6 +189,108 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
   });
 }
 
+// A gh of the test, which keeps what was filed in gh.json. how.json says what goes wrong at the n-th `issue create`: "fails" files nothing, "cut" ends the script that asked before it files, "lost" files it and then ends that script, and `list` lets the search fail.
+const GH = `#!/usr/bin/env node
+const fs = require("fs"), at = n => require("path").join(__dirname, n), a = process.argv.slice(2), read = (n, none) => { try { return JSON.parse(fs.readFileSync(at(n), "utf8")); } catch { return none; } }, all = read("gh.json", { calls: [], issues: [] }), how = read("how.json", {}), of = k => a[a.indexOf(k) + 1];
+all.calls.push({ a, token: process.env.GH_TOKEN || "" }); const keep = () => fs.writeFileSync(at("gh.json"), JSON.stringify(all)), no = why => { keep(); console.error(why); process.exit(1); }, end = () => { keep(); process.kill(process.ppid, "SIGKILL"); process.exit(1); };
+if (a[0] === "auth") { keep(); console.log("token-of-" + of("--user")); }
+else if (a[1] === "list") { if (how.list) no("no network"); keep(); console.log(JSON.stringify(all.issues.filter(i => i.repo === of("--repo")).map(({ url, body }) => ({ url, body })))); }
+else { const n = all.calls.filter(c => c.a[1] === "create").length, what = how[n], body = fs.readFileSync(of("--body-file") === "-" ? 0 : of("--body-file"), "utf8"); if (what === "fails") no("HTTP 403: no right"); if (what === "cut") end(); const url = "https://x.test/" + of("--repo") + "/issues/" + (all.issues.length + 1); all.issues.push({ url, repo: of("--repo"), title: of("--title"), body }); if (what === "lost") end(); keep(); console.log(url); }
+`, WHOLE = { lead: "Done.", care: [], settled: [], alone: [], noCi: [], specChanges: [], offBaseline: [], kept: [], checks: [], stalls: [], span: { began: "", merged: "" } }, ISSUE = { pick: 0, of: [], undo: false };
+function filing(t, root, picks, more, lang = "en") {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "start-gh-")), at = n => path.join(bin, n); atEnd(t, () => fs.rmSync(bin, { recursive: true, force: true })); fs.writeFileSync(at("gh"), GH, { mode: 0o755 });
+  const h = start(t, root, lang, {}, { PATH: `${bin}${path.delimiter}${process.env.PATH}`, GH_TOKEN: "" }), night = h.closed("night", picks.map(p => p !== null && typeof p === "object" ? { ...ISSUE, ...p } : { ...ISSUE, pick: p }), { ...WHOLE, ...more });
+  const named = says => [...says.matchAll(/^file: (left-[a-z0-9-]+): /gm)].map(m => m[1]), gh = () => { try { return JSON.parse(fs.readFileSync(at("gh.json"), "utf8")); } catch { return { calls: [], issues: [] }; } }, links = () => JSON.parse(fs.readFileSync(night.at("report.json"), "utf8")).followUps.map(f => f.issue);
+  const file = (ids = named(h.run("startsteps.cjs")), texts = {}) => { fs.writeFileSync(h.at("texts.json"), JSON.stringify(ids.map(id => ({ id, title: `Issue ${id.match(/\d+$/)?.[0]}`, body: "What is wrong.", ...texts })))); return h.run("startsteps.cjs", "--file", h.at("texts.json")); };
+  const sent = async (press = async () => {}) => { const at = await h.page(); await press(at, h.left().map(e => at.n(e.id))); await finish(at, h); return h.run("startsteps.cjs", "--take"); };
+  const asks = n => { h.ask(); assert.equal(h.left().length, n, "each entry without an issue stands as a question"); };
+  const alone = (texts, dir = night.at("")) => { fs.writeFileSync(h.at("alone.json"), JSON.stringify(texts)); const r = spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts/fileissues.cjs"), dir, h.at("alone.json")], { encoding: "utf8", env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GH_TOKEN: "" } }); return [r.status, r.stdout.trim()]; };
+  return { ...h, asks, alone, night, named, gh, links, file, sent, how: v => fs.writeFileSync(at("how.json"), JSON.stringify(v)), ns: says => named(says).map(id => Number(id.match(/\d+$/)[0])), filed: () => gh().issues.map(i => i.title).sort() };
+}
+const MARK = n => `<!-- hand-over 3fa2b1c4, follow-up ${n} -->`;
+
+for (const { name, root } of copies(NAME)) {
+  const it = (title, fn) => test(`${name}: ${title}`, fn), q = JSON.stringify, FILE = OPTIONS.en[0].name;
+
+  for (const lang of ["en", "ko"]) it(`${lang}: once the page was submitted the steps name each entry that asks for an issue now, and no other, for every session that builds the hub`, async t => {
+    const h = filing(t, root, [0, { pick: 0, note: "Soon" }, 0, 1, 3, { pick: 0, issue: "https://x.test/9" }, null, 0], {}, lang); h.asks(7); assert.deepEqual(h.ns(h.run("startsteps.cjs")), [], "the questions are written");
+    const says = await h.sent(async (at, [, , c, d, e, f, g]) => { assert.match(h.run("startsteps.cjs"), /^waits: [^\n]*$/, "a page that waits was not submitted"); assert.match(h.run("startsteps.cjs", "--take"), /^waits: [^\n]*$/);
+      await at.press(c, "redo"); await at.press(c, "pick", 1); await at.press(d, "redo"); await at.press(d, "pick", 0); await at.press(e, "pick", 0); await at.press(f, "pick", 3); await at.press(g, "redo"); await at.press(g, "pick", 2); });
+    assert.match(says, /^settled: /); assert.deepEqual(h.ns(says), [1, 2, 4, 5]); assert.ok(says.includes(`: "Title 2" (follow-up 2 of "${h.night.from}"), their words: "Soon"`), says);
+    assert.deepEqual(h.lines().map(l => l.match(/(?:Answer|답): "(.*?)"/)[1]), [0, 0, 1, 0, 0, 3, 2].map(i => OPTIONS[lang][i].name), "what spec.md holds of each, without the one that has its issue");
+    for (const [file, all] of [["ready.md", []], ["taken.md", [1, 2, 4, 5]], ["state.js", [1, 2, 4, 5]]]) { fs.writeFileSync(h.at(file), ""); assert.deepEqual(h.ns(h.run("startsteps.cjs")), all, file); fs.rmSync(h.at(file)); }
+  });
+
+  it("the chat names the same once the developer answered there, also where no page was ever written, and nothing before", async t => {
+    for (const written of [true, false]) {
+      const h = filing(t, root, [0, 0, 1, 3, { pick: 0, note: "Soon" }]); h.asks(5); const [, b, c, d] = h.left().map(e => e.id); if (!written) fs.rmSync(h.at("start-page.json"));
+      assert.deepEqual(h.ns(h.run("startsteps.cjs", "--chat")), [], "it was not confirmed"); const said = (id, answer, more) => ({ id, ask: "?", answer, ...more });
+      assert.deepEqual(h.ns(h.note([said(b, OPTIONS.en[2].name), said(c, FILE), said(d, FILE), said("built", "That built"), said("default", "This default"), said("worker-agent", "Claude Code", { value: "claude" })])), [], "the level is still open");
+      assert.deepEqual(h.ns(h.note([said("level", "Low", { value: "low" }), said("defaults", "Start", { shown: [{ name: "Language", text: "English" }] })])), [1, 3, 4, 5]);
+    }
+  });
+
+  it("an answer that changes after the start is written down too, for an issue that is not filed yet and for nothing else", async t => {
+    const h = filing(t, root, [0, 0, 1]); h.asks(3); const [a, b, c] = h.left().map(e => e.id); await h.sent(); const change = id => h.note([{ id, ask: "?", answer: OPTIONS.en[2].name }]);
+    fs.writeFileSync(h.at("taken.md"), ""); assert.deepEqual(h.ns(change(a)), [2]); assert.equal(h.lines().length, 4); change(c); h.note([{ id: "more", ask: "?", answer: "x" }]); assert.equal(h.lines().length, 4, "the start is over for all else");
+    fs.writeFileSync(h.at("state.js"), ""); assert.deepEqual(h.ns(change(b)), []); fs.rmSync(h.at("state.js")); fs.writeFileSync(h.at("ready.md"), ""); h.note([{ id: c, ask: "?", answer: FILE }]); assert.equal(h.lines().length, 5, "and for a session that handed over");
+  });
+
+  it("each is filed once with its line, and its link stands in the report and the page of the closed hub and on the start page", async t => {
+    const h = filing(t, root, [0, 1, 0]); h.asks(3); const id = h.left()[0].id; await h.sent(); const says = h.file(), [one, two] = h.gh().issues; assert.equal(h.gh().issues.length, 2, "two are filed");
+    assert.equal(says.replace(/^(settled): .*/m, "$1"), `filed: ${id}: ${one.url}\nfiled: ${id.replace(/1$/, "3")}: ${two.url}\nsettled`); assert.deepEqual([one.title, one.body, one.repo, two.title], ["Issue 1", `What is wrong.\n\n${MARK(1)}\n`, "acme/app", "Issue 3"]);
+    assert.deepEqual(h.links(), [one.url, "", two.url]); for (const f of ["report.md", "closing.html"]) assert.ok([one, two].every(i => fs.readFileSync(h.night.at(f), "utf8").includes(i.url)), f);
+    assert.match(h.file([id]), /^problem: .*asks for no issue/); assert.equal(h.gh().issues.length, 2);
+    const at = await open(h), li = at.li(at.n ? at.n(id) : h.data().questions.findIndex(x => x.id === id) + 1); assert.ok(li.includes(`<a href="${one.url}">`), "opened again"); assert.ok(!text(li).includes(SAYS.en.after) && !li.includes('data-do="redo"'));
+  });
+
+  it("a start that is cut before the first, between two, or after one was filed and before its link was written files each once, also when another session goes on", async t => {
+    for (const [how, filed, linked] of [[{ 1: "cut" }, 0, 0], [{ 2: "cut" }, 1, 1], [{ 2: "lost" }, 2, 1]]) {
+      const h = filing(t, root, [0, 0, 0]); h.asks(3); await h.sent(); h.how(how); h.file(); assert.deepEqual([h.gh().issues.length, h.links().filter(Boolean).length], [filed, linked], q(how)); h.how({}); fs.writeFileSync(h.at("taken.md"), "");
+      const left = h.ns(h.run("startsteps.cjs")); assert.ok(left.includes(3) && left.includes(2), "what is left is named from the files"); h.file(); assert.deepEqual([h.filed(), h.links(), h.ns(h.run("startsteps.cjs"))], [["Issue 1", "Issue 2", "Issue 3"], h.gh().issues.map(i => i.url), []], q(how));
+      for (const url of h.links()) assert.ok(fs.readFileSync(h.night.at("report.md"), "utf8").includes(url), "the report shows a link that was written before the cut");
+    }
+  });
+
+  it("a start that is cut after the last link names it until the closed hub's report shows it, and files none for it", async t => {
+    const h = filing(t, root, [0]), old = ["report.md", "closing.html"].map(n => [n, fs.existsSync(h.night.at(n)) ? fs.readFileSync(h.night.at(n)) : "old"]); h.asks(1); await h.sent(); h.file(); const [url] = h.links(); for (const [n, text] of old) fs.writeFileSync(h.night.at(n), text);
+    const says = h.run("startsteps.cjs"); assert.deepEqual(h.ns(says), [1]); assert.ok(says.includes(`, filed as ${url}, which the report there does not show`)); assert.deepEqual([h.ns(h.file([])), h.filed()], [[], ["Issue 1"]]); assert.ok(fs.readFileSync(h.night.at("report.md"), "utf8").includes(url));
+  });
+
+  it("one that gh refuses is said and named again, the others are filed, and a search that fails files none", async t => {
+    const h = filing(t, root, [0, 0, 0]); h.asks(3); const two = h.left()[1].id; await h.sent(); h.how({ list: true }); const none = h.file(); assert.equal((none.match(/^failed: .*no network/gm) || []).length, 3); assert.deepEqual([h.gh().issues.length, h.links()], [0, ["", "", ""]]);
+    h.how({ 2: "fails" }); const says = h.file(); assert.match(says, new RegExp(`^failed: ${two}: .*no right`, "m")); assert.match(says, /^settled: /m, "the start goes on"); assert.deepEqual([h.filed(), h.links()[1], h.ns(says)], [["Issue 1", "Issue 3"], "", [2]]);
+    h.how({}); assert.deepEqual(h.ns(h.file()), []); assert.deepEqual([h.filed(), h.links().every(Boolean)], [["Issue 1", "Issue 2", "Issue 3"], true]);
+  });
+
+  it("nothing is filed for a page that was not submitted, for an entry that was changed away, or for a text that lacks something", async t => {
+    const h = filing(t, root, [0, 0]); h.asks(2); const [a, b] = h.left().map(e => e.id); assert.match(h.file([a]), new RegExp(`^problem: ${a} asks for no issue`)); await h.sent(async (at, [x]) => { await at.press(x, "redo"); await at.press(x, "pick", 2); });
+    for (const [ids, more] of [[[a, b]], [[b, b]], [[b], { title: " " }], [[b], { body: 1 }], [["level"]]]) assert.match(h.file(ids, more), /^problem: /, q([ids, more])); assert.deepEqual(h.gh(), { calls: [], issues: [] });
+  });
+
+  it("an issue goes into the repo of its item, as the account of the closed hub", async t => {
+    const lanes = [{ items: [{ id: "N1", title: "x", status: "merged", repo: "acme/web" }] }], h = filing(t, root, [{ of: ["N1 r1.1"] }, 0], { records: { "N1 r1.1": { item: "N1", place: "src/a.ts:1" } }, state: { ghUser: "sam", lanes } }); h.asks(2); await h.sent(); h.file();
+    assert.deepEqual(h.gh().issues.map(i => i.repo), ["acme/web", "acme/app"]); assert.ok(h.gh().calls.every(c => c.a[0] === "auth" ? c.a.includes("sam") : c.token === "token-of-sam")); assert.ok(!JSON.stringify(h.night.files()).includes("token-of"));
+  });
+
+  it("a document whose mark names no id, or a report that cannot be read, files nothing and says why", async t => {
+    const h = filing(t, root, [0]); h.asks(1); await h.sent(); const at = h.night.at("handover.taken"), was = fs.readFileSync(at, "utf8"), id = h.left()[0].id; fs.writeFileSync(at, was.replace("3fa2b1c4", "")); assert.match(h.file([id]), /^failed: .*names no id/m); fs.writeFileSync(at, was);
+    assert.equal(h.gh().issues.length, 0); h.file(); assert.equal(h.gh().issues.length, 1);
+  });
+
+  it("where no hub is built the script files what it is given by its number, once, and nothing when a text does not fit", async t => {
+    const h = filing(t, root, [0, 0]), text = (n, more) => ({ n, title: `Issue ${n}`, body: "What is wrong.", ...more });
+    for (const bad of [[], {}, [text(1), text(1)], [text("1")], [text(1, { title: "" })], [text(1), text(2, { body: "" })]]) { const [code, says] = h.alone(bad); assert.deepEqual([code, says.slice(0, 13)], [2, "cannot file: "], q(bad)); } assert.deepEqual(h.gh(), { calls: [], issues: [] });
+    h.how({ 1: "lost" }); h.alone([text(1)]); h.how({ 2: "fails" }); const [one] = h.gh().issues; assert.deepEqual(h.alone([text(1), text(2)]), [1, `found: 1: ${one.url}\nfailed: 2: HTTP 403: no right`]); h.how({}); assert.deepEqual(h.alone([text(1), text(2), text(7)]), [1, `found: 1: ${one.url}\nfiled: 2: ${h.gh().issues[1].url}\nfailed: 7: the document or the report there holds no such follow-up`]);
+    assert.deepEqual([h.links(), h.alone([text(2)])[0], h.filed()], [h.gh().issues.map(i => i.url), 0, ["Issue 1", "Issue 2"]]); assert.match(h.alone([text(1)], h.night.at("none"))[1], /^cannot file: handover\.json cannot be read/);
+  });
+
+  it("no text of an issue reaches a shell", async t => {
+    const h = filing(t, root, [0]); h.asks(1); await h.sent(); const made = h.at("made"), body = `It's "x" \`touch ${made}\` $(touch ${made})\n--title y\n; touch ${made}`; h.file(undefined, { title: `-t "a" \`touch ${made}\` $(touch ${made})\nb`, body });
+    assert.deepEqual(h.gh().issues.map(i => [i.title, i.body]), [[`-t "a" \`touch ${made}\` $(touch ${made}) b`, `${body}\n\n${MARK(1)}\n`]]); assert.ok(!fs.existsSync(made));
+  });
+}
+
 for (const { name, root } of copies(NAME)) {
   test(`${name}: the server takes the answer of the close only as it stands there, and no press on several for it`, async t => {
     const h = start(t, root, "en"); h.closed("night", [{ pick: 1, note: "Soon" }, null]); h.ask(); assert.equal(h.left().length, 2, "two entries stand as questions"); await h.page(); const { port, token, asked } = h.live(), [a, b] = h.left();
@@ -191,8 +301,11 @@ for (const { name, root } of copies(NAME)) {
 
   test(`${name}: the steps say when it goes onto the page, and what stays in the chat`, () => {
     const page = read(root, "references/start-page.md"), part = page.split("\n## What the last close handed over\n")[1]?.split("\n## ")[0] || "", take = read(root, "references/handover.md").split("\n## Taking over from a closed hub\n")[1].split("\n## ")[0];
-    for (const w of [/no question for it, and no line of it in `spec\.md`/, /`handed over:`/, /folder.*that slug/, /is no yes/, /at High too/, /asks for an issue.*step 2/, /right before you build/i]) assert.match(part, w);
-    for (const w of [/file the issues.*before/i, /`start-page\.md`/, /where the page does not open/i]) assert.match(take, w);
+    for (const w of [/no question for it, and no line of it in `spec\.md`/, /`handed over:`/, /folder.*that slug/, /is no yes/, /at High too/, /right before you build/i, /files? no issue.*"File the issues"/i]) assert.match(part, w);
+    for (const w of [/file no issue before the developer submitted it/i, /`start-page\.md`/, /where the page does not open/i]) assert.match(take, w);
+    const file = page.split("\n## File the issues\n")[1]?.split("\n## ")[0] || "", start = read(root, "references/start.md"), close = read(root, "references/cleanup.md").split("\n## Closing the hub\n")[1].split("\n1. ")[0];
+    for (const w of [/the session that builds the hub/i, /hands it over files none/i, /`file:`/, /--file <hub>\/start-page\.issues\.json/, /something else than an issue.*ask/, /holds up nothing/, /neither the slug nor a path/]) assert.match(file, w);
+    assert.ok(start.indexOf('"File the issues"') > start.indexOf("\n4. **Plan items**") && start.indexOf('"File the issues"') < start.indexOf("\n5. **Build the folder.**"), "between the plan and the folder"); assert.match(close, /"File the issues"/); assert.match(page.split("\n## After the start\n")[1].split("\n## ")[0], /"File the issues"/);
   });
 }
 
