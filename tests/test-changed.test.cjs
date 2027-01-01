@@ -207,7 +207,7 @@ test("a run that fails and one that is interrupted leave the turn free, and noth
     assert.throws(() => process.kill(waiting.pid, 0), "what waited for its turn still waits");
     b.child.kill(signal);
     assert.strictEqual(await b.code, code, b.text);
-    assert.throws(() => process.kill(c.pid(signal), 0), `its test still runs after ${signal}`);
+    await until(`its test to end after ${signal}`, () => { try { process.kill(c.pid(signal), 0); } catch { return true; } }); // the runner can be gone a moment before it
   }
   assert.ok(!c.log().some((line) => line.includes("waits")), "a run interrupted while it waited started its tests");
 });
@@ -276,5 +276,5 @@ test("AGENTS.md says once when the full check runs, and no other guide says some
   ]) assert.ok(section.includes(says), `AGENTS.md, "The full check runs once", does not say: ${says}`);
   const sends = execFileSync("git", ["ls-files", "*.md"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean).flatMap((rel) => read(rel).split("\n").filter((line) => /\br[ua]n `?node tools\/test-changed\.cjs/i.test(line)).map((line) => [rel, line]));
   for (const [rel, line] of sends) assert.match(line, /\bpush(ed)?\b/, `${rel} sends a reader to the full check at another time than the push: ${line.slice(0, 200)}`);
-  for (const [rel, says = "The full check runs once"] of [["CONTRIBUTING.md"], ["tests/AGENTS.md"], ["docs/maintaining-channels.md"], ["docs/maintaining-channels.md", "A test that failed for load alone and passes alone does not stop the push"]]) assert.ok(read(rel).includes(says), `${rel} does not say: ${says}`);
+  for (const [rel, says = "The full check runs once"] of [["CONTRIBUTING.md"], ["tests/AGENTS.md"], ["docs/maintaining-channels.md"], ["docs/maintaining-channels.md", "A test that failed for load alone, in a file the change does not touch, and passes alone does not stop the push"], [".github/PULL_REQUEST_TEMPLATE.md", "failed for load alone in a file this pull request does not touch"]]) assert.ok(read(rel).includes(says), `${rel} does not say: ${says}`);
 });
