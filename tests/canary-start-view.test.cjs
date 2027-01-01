@@ -6,7 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { draw, cssRules } = require("./page.cjs"), { copies } = require("./channel.cjs"), { FACTS, question, form } = require("./start.cjs");
+const { draw, cssRules } = require("./page.cjs"), { copies } = require("./channel.cjs"), { FACTS, question, level, form } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, "..");
 const text = html => html.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim(), all = (html, re) => [...html.matchAll(re)].map(m => text(m[1]));
@@ -99,14 +99,14 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     assert.ok(text(made).indexOf(S.bands[0]) < text(made).indexOf("made1") && text(made).indexOf("made2") < text(made).indexOf(S.bands[1]) && text(made).indexOf(S.bands[1]) < text(made).indexOf("not1") && text(made).indexOf("not2") < text(made).indexOf("ask-built?"));
     assert.ok(text(dec).indexOf(S.bands[2]) < text(dec).indexOf("ask-default?") && text(dec).indexOf("ask-default?") < text(dec).indexOf(S.bands[3]) && text(dec).indexOf(S.bands[3]) < text(dec).indexOf("ask-days?"));
     assert.deepEqual(tickets(html).map(d => [d.n, d.name, d.look.includes("t2")]), [["1", "name-level", false], ["2", "name-merge", false], ["3", "name-built", false], ["4", "name-default", false], ["5", "name-days", true]], "grey is only what the recommendation would settle");
-    const bare = await open(t, { made: [], notMade: [], touches: [], questions: form().questions.slice(0, 2) }), half = await open(t, { notMade: [], questions: form().questions.filter(q => q.group !== "yours") });
+    const bare = await open(t, { made: [], notMade: [], touches: [], questions: form({ lang }).questions.slice(0, 2) }), half = await open(t, { notMade: [], questions: form({ lang }).questions.filter(q => q.group !== "yours") });
     assert.deepEqual(Object.keys(parts(bare.html)), ["env", "set"]);
     assert.deepEqual(S.bands.map(b => text(half.html).includes(b)), [true, false, false, true], "nor is the band of an empty group");
   });
 
   it("each question stands with its options, the mark right after the recommended one, its reason and its small texts, and where no server runs nothing on the page answers or sends", async t => {
     const { html, p, files } = await open(t), all = tickets(html), { questions } = form();
-    assert.deepEqual(all.map(d => [d.ask.replace(`${d.name} `, ""), d.why, d.ways]), questions.map(q => [q.ask, `${S.why} ${q.why}`, [`This ${q.id} this-${q.id}`, `That ${q.id} ${S.tag} that-${q.id}`]]));
+    assert.deepEqual(all.map(d => [d.ask.replace(`${d.name} `, ""), d.why, d.ways]), questions.map(q => [q.ask, `${S.why} ${q.why}`, q.id === "level" ? [] : [`This ${q.id} this-${q.id}`, `That ${q.id} ${S.tag} that-${q.id}`]]));
     assert.deepEqual(all.map(d => d.cells.length), [2, 2, 2, 2, 0]);
     for (const q of questions) assert.ok(text(html).includes(q.text) && q.cells.every(c => text(html).includes(c.text)), q.id);
     assert.deepEqual(all.map(d => d.look.includes("open")), [true, false, false, false, false], "one is open");
@@ -120,12 +120,12 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
 
   it("it says how many decisions wait, and shows what was answered once an answer is saved", async t => {
     const counts = html => [Number(html.match(/<b data-c="left">(\d+)<\/b>/)?.[1]), text(html.split("<section")[0]).includes(`${S.left} ${html.match(/<b data-c="left">(\d+)</)?.[1]}`), ["set", "made", "dec"].map(k => parts(html)[k]?.match(/<h2>.*?<b[^>]*>(\d*)<\/b>/)[1])];
-    const live = given({ id: "level", option: "This level", by: "self", text: "" }, { id: "merge", option: "That merge", by: "recommended", text: "My <b>words</b>" }, { id: "built", open: true, text: "" }, { id: "default", option: "That default", by: "self", text: "" }, { id: "days", option: "That days", by: "bulk", text: "" });
+    const live = given({ id: "level", option: level(lang).options[0].name, by: "self", text: "" }, { id: "merge", option: "That merge", by: "recommended", text: "My <b>words</b>" }, { id: "built", open: true, text: "" }, { id: "default", option: "That default", by: "self", text: "" }, { id: "days", option: "That days", by: "bulk", text: "" });
     assert.deepEqual(counts((await open(t)).html), [5, true, ["2", "1", "2"]]);
     const { html, p } = await open(t, {}, { live }), got = tickets(html).map(d => d.got);
     assert.deepEqual([counts(html), tickets(html)[2].look.includes("ans")], [[1, true, ["0", "1", "0"]], false], "one that was left open still waits");
-    assert.deepEqual(got, [`This level ${S.took[0]} That level`, `That merge ${S.took[1]} My <b>words</b>`, undefined, `That default ${S.took[2]}`, `That days ${S.took[1]}`], "and how each answer came");
-    assert.deepEqual([facts(html)[0].value, facts(html)[0].look], ["This level", ""]);
+    assert.deepEqual(got, [`${level(lang).options[0].name} ${S.took[0]} ${level(lang).recommend}`, `That merge ${S.took[1]} My <b>words</b>`, undefined, `That default ${S.took[2]}`, `That days ${S.took[1]}`], "and how each answer came");
+    assert.deepEqual([facts(html)[0].value, facts(html)[0].look], [level(lang).options[0].name, ""]);
     assert.ok(!html.includes("data-do"), "and it cannot be changed here");
     assert.deepEqual(counts((await open(t, {}, { live: () => ({ asked: "other", answer: { asked: "other", answers: live().answer.answers } }) })).html)[0], 5, "an answer to other questions is none to these");
     assert.ok(p.loads.every(f => f === "start-page.js"), "and it reads no other file");
@@ -136,7 +136,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
       globalThis.scrollY = 0; globalThis.scrollTo = () => {};
       { const on = [], listen = addEventListener, load = document.head.appendChild; globalThis.addEventListener = (type, fn) => { on.push([type, fn]); listen(type, fn); };
         document.head.appendChild = e => { if (!globalThis.before) { for (const [type, fn] of on) if (type === "focus") fn({ type }); globalThis.before = [on.filter(([type]) => type === "focus").length, String(document.getElementById("app").innerHTML)]; } load(e); }; }`;
-    const { p, html } = await open(t, {}, { live: given({ id: "level", option: "That level", by: "self", text: "" }), early });
+    const { p, html } = await open(t, {}, { live: given({ id: "level", option: level(lang).recommend, by: "self", text: "" }), early });
     assert.ok(p.ctx.before[0] > 0 && tickets(html)[0].got, "the event came, and the answer stands there afterwards");
     assert.equal(tickets(p.ctx.before[1]).length, 0, "no question was drawn as open first");
   });
@@ -172,7 +172,7 @@ for (const { name, root } of copies(NAME)) {
   test(`${name}: text that holds HTML is text on the page and runs nothing`, async t => {
     const bad = '</script><img src=x onerror=alert(1)><!--SHEETS--> "&amp;\u2028\' $& `<b>`', own = { title: bad, text: bad }, plain = await page(t, root, form());
     const facts = { ...FACTS, account: { ok: true, login: bad, right: "write" }, startBranch: { ok: true, name: bad, exists: true }, head: { ...FACTS.head, subject: bad }, folder: { ...FACTS.folder, branch: bad }, ci: { ok: false, why: bad, required: [bad], lastRun: { ...FACTS.ci.lastRun, name: bad } }, vera: { ...FACTS.vera, channel: bad } };
-    const data = form({ repo: bad, title: bad, lead: bad, made: [own], notMade: [own], touches: [own], facts, questions: ["settings", "made", "yours", "rest"].map((g, i) => question(["level", "b", "c", "d"][i], g, { bulk: false, name: bad, ask: bad, text: bad, why: bad, cells: [{ name: bad, text: bad }], options: [{ name: bad, text: bad }], recommend: bad })) });
+    const data = form({ repo: bad, title: bad, lead: bad, made: [own], notMade: [own], touches: [own], facts, questions: ["settings", "made", "yours", "rest"].map((g, i) => question(["a", "b", "c", "d"][i], g, { bulk: false, name: bad, ask: bad, text: bad, why: bad, cells: [{ name: bad, text: bad }], options: [{ name: bad, text: bad }], recommend: bad })) });
     const { built, html, tabs } = await page(t, root, data);
     assert.equal(built.split("</script").length, plain.built.split("</script").length, "it ends no script");
     assert.doesNotMatch(html + tabs, /<img|<\/script|<b>`|<!--/);
@@ -183,7 +183,7 @@ for (const { name, root } of copies(NAME)) {
     const { built } = await page(t, root, form()), rules = cssRules((built.match(/<style id="start-page">([\s\S]*?)<\/style>/) || ["", ""])[1]), of = s => rules.filter(r => r.selector.includes(s)).map(r => r.body).join(" ");
     assert.match(of(":root"), /--ph: #ff8674; --ph-rail: #f2ddd1/);
     assert.match(of(".vf-ask"), /var\(--check\)/);
-    assert.deepEqual([...new Set(rules.filter(r => /--clay|#ffdc00/.test(r.body)).map(r => r.selector.split(" ").at(-1)))].sort(), [".way-r", "b"], "only what the hub recommends");
+    assert.deepEqual([...new Set(rules.filter(r => /--clay|#ffdc00/.test(r.body)).map(r => r.selector.split(" ").at(-1)))].sort(), [".way-r", "b", "i"], "only what the hub recommends");
     assert.match(built, /<html lang="en" data-phase="start">/);
   });
 }

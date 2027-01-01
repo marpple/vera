@@ -1,9 +1,9 @@
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 0000000..f18bf80
+index 0000000..e8335e0
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,209 @@
 +<!doctype html>
 +<html lang="en" data-phase="start">
 +<head>
@@ -23,6 +23,34 @@ index 0000000..f18bf80
 +html[data-view="s"] .vf { padding-block: 5px 6px; } html[data-view="l"] .vf { padding-block: 14px 15px; } @media (max-width: 560px) { .vfs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vf:last-child { grid-column: 1 / -1; } .vf { padding-inline: 10px; } }
 +/* the page's own button while a question is open: it leads there, and is not yet the one that starts. And the answers in the window, by their question */
 +.big.seek { background: var(--idle-bg); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--ph); } #end li b { color: var(--text); } @media (max-width: 600px) { html:root:root:has(.dock) { --foot: 190px; } }
++/* the level: one dial shows it, and five cards say who then does what. Only the dial can be pressed. Coral is the developer's, green the agent's, and yellow marks what the hub recommends, as everywhere on the page. --u: one px at the browser's usual text size, and every size of a text is made of it */
++.lg { --u: .0625rem; --turn: cubic-bezier(.45, .05, .2, 1); } html[data-view="s"] .lg { --u: .05625rem; } html[data-view="r"] .lg { --u: .0675rem; } html[data-view="l"] .lg { --u: .07375rem; }
++.lg svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .lg svg .f { fill: currentColor; stroke: none; }
++.lg-t { display: grid; grid-template-columns: minmax(0, calc(540 * var(--u))) minmax(0, 1fr); gap: 14px 34px; align-items: center; margin-bottom: 16px; }
++.lg-d { position: relative; user-select: none; -webkit-user-select: none; touch-action: manipulation; } .lg-d > svg { display: block; width: 100%; } .lg-d > svg * { stroke-linecap: butt; }
++.lz[data-lv] { cursor: pointer; } .lz polygon { fill: transparent; stroke: none; } .fan { fill: #fff; stroke: none; opacity: 0; transition: opacity var(--t1); } .pc { stroke-width: 34; opacity: .42; transition: opacity var(--t1), stroke-width var(--t2) var(--ease); } .pc.m { stroke: var(--ph); } .pc.a { stroke: var(--good); } .lz.hot { .fan { opacity: .09; } .pc { opacity: .85; stroke-width: 42; } } .lz.on .pc { opacity: 1; stroke-width: 46; }
++.lg-tk, .lg-nd, .lg-cap, .lg-pin, .lg-e { pointer-events: none; } .lg-d .lg-tk { stroke: #85877e; stroke-width: 1.6; } .lg-d .lg-nd { fill: #f5f4ed; stroke: none; transform-origin: 280px 232px; transform: rotate(var(--deg)); transition: transform 620ms var(--turn); } .lg-d:has(.hot) .lg-nd { transition: transform 240ms var(--ease); } .lg-d .lg-cap { fill: #f5f4ed; stroke: var(--card); stroke-width: 5; } .lg-d .lg-pin { fill: #101110; stroke: none; }
++.lg-b { position: absolute; left: 12%; top: 46%; translate: -50% -50%; display: flex; align-items: center; gap: 7px; padding: calc(7 * var(--u)) calc(13 * var(--u)); border: 1.5px solid #6f7169; border-radius: 99px; background: #2b2d27; color: var(--text); font: 800 calc(16 * var(--u))/1.3 var(--sans); letter-spacing: -.03em; white-space: nowrap; transition: background-color var(--t1), border-color var(--t1), color var(--t1); } .lg-b ~ .lg-b { left: 33.5%; top: 11.5%; } .lg-b ~ .lg-b ~ .lg-b { left: 66.5%; } .lg-b ~ .lg-b ~ .lg-b ~ .lg-b { left: 88%; top: 46%; }
++button.lg-b { cursor: pointer; } .lg-b.hot { border-color: var(--text); background: #3a3d35; } .lg-b.on { border-color: #f5f4ed; background: #f5f4ed; color: var(--on-solid); } .lg-b:focus-visible { outline: 3px solid var(--check); outline-offset: 2px; } .lg-b i { padding: 0 6px; border-radius: 2px; background: var(--clay); color: var(--on-solid); font: 700 calc(12 * var(--u))/1.5 var(--sans); letter-spacing: -.02em; }
++.lg-e { position: absolute; top: 94.5%; left: 23.6%; translate: -50% -50%; display: flex; align-items: center; gap: 5px; font: 800 calc(14 * var(--u))/1.3 var(--sans); letter-spacing: -.03em; white-space: nowrap; color: var(--ph); } .lg-e.a { left: 76.4%; } .lg-e svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); } .lg .a:not(.gc-f, .pc) { color: var(--good); }
++.lg-p { min-width: 0; padding-right: 14px; } .lg-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; } .lg-n > b { font: 900 calc(30 * var(--u))/1.25 var(--sans); letter-spacing: -.045em; } .lg-n span { display: inline-flex; align-items: baseline; gap: 5px; font: 700 calc(14 * var(--u))/1.4 var(--sans); color: var(--ph); white-space: nowrap; } .lg-n span b { font: 700 calc(24 * var(--u))/.8 var(--display); }
++.lg-s, .lg-h { display: grid; align-items: center; margin: 6px 0 0; font: 400 calc(15 * var(--u))/1.55 var(--sans); color: var(--text-2); word-break: keep-all; > * { grid-area: 1 / 1; } > [aria-hidden] { visibility: hidden; } } .lg-s { align-items: start; } .lg-h { margin: 10px 0 14px; padding: calc(9 * var(--u)) 12px; border-left: 3px solid #6f7169; background: #ffffff0a; font-weight: 500; font-size: calc(14 * var(--u)); transition: border-color var(--t1); } .lg-h.live { border-color: var(--text); color: var(--text); }
++.lg-ok { padding: calc(10 * var(--u)) calc(22 * var(--u)); border: 0; border-radius: var(--r-ctl); background: var(--check); color: var(--on-solid); font: 800 calc(16 * var(--u))/1.4 var(--sans); letter-spacing: -.03em; cursor: pointer; } .lg-ok:hover { filter: brightness(1.08); } .lg-ok:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; } .lg-ok.go { background: var(--good); }
++/* the cards lie on a board and are looked at. A card has two sides in one place, so it is as high as what either says */
++.lg-c { padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(12 * var(--u)); background: #ffffff08; cursor: default; > p { margin: 0 0 calc(9 * var(--u)); font: 700 calc(13 * var(--u))/1.45 var(--sans); color: var(--text-3); } > .lg-x { margin: calc(10 * var(--u)) 0 0; font-weight: 400; color: var(--text-2); } > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; pointer-events: none; user-select: none; -webkit-user-select: none; } }
++.gc { display: grid; perspective: 800px; } .gc-in { display: grid; transform-style: preserve-3d; transition: transform 480ms var(--turn) var(--wait, 0ms); } .gc.ag > .gc-in { transform: rotateY(180deg); } .gc.peek > .gc-in { transform: rotateY(28deg); transition: transform 240ms var(--ease); } .gc.ag.peek > .gc-in { transform: rotateY(152deg); }
++.gc-f { grid-area: 1 / 1; box-sizing: border-box; min-width: 0; min-height: calc(172 * var(--u)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; justify-items: center; padding: 0 5px calc(9 * var(--u)); border-radius: 5px; overflow: hidden; backface-visibility: hidden; text-align: center; background: var(--ph); color: #101110; > * { position: relative; } } .gc-f.a { transform: rotateY(180deg); background: #1c3d2a; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--good); } .gc-f.a::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, #85dfa12e 0 1px, transparent 1px 8px), repeating-linear-gradient(-45deg, #85dfa12e 0 1px, transparent 1px 8px); mask: linear-gradient(#000 45%, transparent 72%); }
++.gc-w { justify-self: stretch; margin: 0 -5px; padding: calc(5 * var(--u)) 2px; font: 900 calc(15 * var(--u))/1.3 var(--sans); letter-spacing: -.03em; color: #101110; box-shadow: inset 0 -1.5px 0 #101110; } .a > .gc-w { background: var(--good); box-shadow: none; } .gc-i { align-self: center; display: grid; place-items: center; width: calc(56 * var(--u)); max-width: 80%; aspect-ratio: 1; margin: 4px 0; border-radius: 50%; background: #1011101c; } .a > .gc-i { background: #1c3d2a; box-shadow: 0 0 0 1.5px var(--good); color: var(--good); } .gc-i svg { width: 64%; height: 64%; } .m > .gc-i svg :is(circle, path) { fill: currentColor; }
++.gc-f b { font: 800 calc(16 * var(--u))/1.3 var(--sans); letter-spacing: -.04em; text-wrap: balance; } .gc-f small { padding: 2px 2px 0; font: 500 calc(12.5 * var(--u))/1.35 var(--sans); letter-spacing: -.02em; word-break: keep-all; text-wrap: balance; } .a > small { color: #d3e8d8; }
++.lg.done .lg-d { opacity: .6; filter: saturate(.55); }
++@container (max-width: 56rem) { .lg-t { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px 22px; } .lg-b { font-size: calc(14.5 * var(--u)); padding: calc(6 * var(--u)) calc(10 * var(--u)); } }
++@container (max-width: 40rem) { .lg-t { grid-template-columns: minmax(0, 1fr); } .lg-p { padding: 0 12px; } .lg-d { width: 100%; max-width: 31.25rem; margin: 0 auto; } .lg-ok { width: 100%; } .lg-c { margin-inline: -4px; padding-inline: 6px; > div { gap: 4px; } } .gc-i { width: calc(40 * var(--u)); } .gc-f { min-height: calc(148 * var(--u)); } .gc-f b { font-size: calc(14 * var(--u)); } .gc-f small { font-size: calc(12 * var(--u)); } }
++/* a phone, or a large text: the ring alone is as wide as the room, with the names under it two by two, and a card is a row. What changes its height with the level stands last */
++@container (max-width: 28rem) { .lg-p { display: flex; flex-direction: column; padding: 0; } .lg-n { order: -3; gap: 4px 11px; } .lg-ok { order: -2; margin-top: 8px; } .lg-h { order: -1; margin-bottom: 4px; }
++  .lg-d { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; > svg { grid-area: 1 / 1 / auto / span 2; aspect-ratio: 356 / 272; } } .lg-b.lg-b.lg-b.lg-b { position: relative; inset: auto; translate: none; flex-wrap: wrap; justify-content: center; gap: 0 6px; padding-inline: 3px; border-radius: 8px; white-space: normal; text-align: center; } .lg-b::after { content: ""; position: absolute; inset: -8px; } .lg-b i { padding: 0 3px; font-size: calc(11 * var(--u)); }
++  .lg-e.lg-e { position: static; grid-area: 1 / 1; align-self: end; justify-self: start; translate: none; margin-left: 2%; } .lg-e.a { grid-column: 2; justify-self: end; margin: 0 2% 0 0; }
++  .lg-c > div { grid-template-columns: minmax(0, 1fr); } .gc-f { min-height: 0; grid-template: auto auto / calc(76 * var(--u)) minmax(0, 1fr); justify-items: start; column-gap: 10px; padding: calc(7 * var(--u)) 8px calc(7 * var(--u)) 0; text-align: left; } .gc-i { display: none; } .gc-w { grid-area: 1 / 1 / span 2; display: grid; place-items: center; margin: calc(-7 * var(--u)) 0; } .m > .gc-w { box-shadow: inset -1.5px 0 0 #101110; } .gc-f b { align-self: end; } .gc-f small { padding: 0; } }
++@container (max-width: 12rem) { .lg-d { grid-template-columns: minmax(0, 1fr); > svg { grid-column: 1; } } .lg-e.a { grid-column: 1; } .lg-e.lg-e { margin: 0; font-size: calc(11 * var(--u)); > svg { display: none; } } .gc-f { grid-template: none / minmax(0, 1fr); padding: 0 8px calc(7 * var(--u)); } .gc-w { grid-area: auto; margin: 0 -8px 4px; } .m > .gc-w { box-shadow: inset 0 -1.5px 0 #101110; } }
 +</style>
 +</head>
 +<body>
@@ -51,7 +79,12 @@ index 0000000..f18bf80
 +    right: { admin: "관리자 권한이 있습니다", write: "쓰기 권한이 있습니다", read: "읽기 권한만 있습니다", none: "이 저장소에 권한이 없습니다" }, noAgent: "쓸 수 있는 에이전트가 없습니다", agent: ["설치되어 있지 않습니다", "로그인이 필요합니다", "설치되어 있습니다"],
 +    into: "병합도 이 브랜치로 합니다", noBranch: "GitHub에 없는 브랜치입니다", noCommit: "커밋이 없습니다", ago: (n, unit) => `${n}${["분", "시간", "일"][unit]} 전`, bare: "작업 폴더가 없는 저장소입니다", dirty: n => `커밋하지 않은 파일 ${n}개`, clean: "모두 커밋했습니다", out: "이번 작업에는 들어가지 않습니다", unpushed: n => `푸시하지 않은 커밋 ${n}개`, on: b => `브랜치 ${b}`, loose: "브랜치 없이 커밋에 있습니다",
 +    runs: "PR에서 실행되도록 설정되어 있습니다", noCi: "PR에서 실행되는 CI가 없습니다", must: all => `통과해야 병합: ${all}`, free: "꼭 통과해야 하는 검사는 없습니다", last: (how, name) => `마지막 실행: ${how} (${name})`, how: { success: "성공", failure: "실패", cancelled: "취소됨", skipped: "건너뜀", neutral: "통과도 실패도 아님", timed_out: "시간 초과", startup_failure: "시작하지 못함", action_required: "누군가의 확인을 기다림", stale: "끝나지 않아 GitHub가 정리함" }, unknown: "이 페이지가 모르는 결과", noRun: "끝난 실행이 없습니다",
-+    prs: n => n ? `${n}건` : "없습니다", overlap: "파일이 겹치는지는 계획을 세울 때 확인합니다", newest: "최신 버전입니다", newer: v => `새 버전이 나와 있습니다: ${v}` },
++    prs: n => n ? `${n}건` : "없습니다", overlap: "파일이 겹치는지는 계획을 세울 때 확인합니다", newest: "최신 버전입니다", newer: v => `새 버전이 나와 있습니다: ${v}`,
++    dial: { name: "자율 수준 비교. 정하기 단추를 누르시기 전에는 정해지지 않습니다", who: ["나", "에이전트"], count: n => `<b>${n}</b>장`, done: name => `자율 수준: ${name}`, none: "아직 정하지 않으셨습니다.", hint: "계기판에서 수준을 비교해 보세요. 정하기 단추를 누르시기 전에는 정해지지 않습니다.", set: name => `${name}으로 정하기`,
++      cards: [["PR 계획", "시작할 때 한 번 승인", "알아서 나누고 시작"], ["기능 결정", "질문이 오면 답변", "추천안으로 결정"], ["커밋", "커밋마다 승인", "커밋하고 검토"], ["PR 열기", "PR마다 승인", "검토 후 열기"], ["PR 병합", "PR마다 승인", "CI 통과 후 병합"]],
++      says: ["PR 1건마다 3번 이상, 커밋할 때마다 그리고 열 때와 병합할 때 승인하십니다.", "PR 1건마다 2번, 열 때와 병합할 때 승인하십니다.", "PR 1건마다 1번, 병합할 때 승인하십니다. 검토를 통과한 PR은 바로 열립니다.", "승인하실 일이 없습니다. 검토와 검사를 통과한 PR은 에이전트가 병합하고, 데이터 삭제, 비용 지출, 시크릿과 권한 변경 전에만 멈추고 여쭙니다."],
++      list: l => l.length === 5 ? "다섯 가지를 모두" : l.join(", ") + ((l.at(-1).charCodeAt(l.at(-1).length - 1) - 0xac00) % 28 ? "을" : "를"), would: (name, list, up) => `${name}으로 바꾸시면 ${list} ${up ? "에이전트가 맡습니다." : "직접 하십니다."}`, did: (name, list, up) => `${name}과 비교하면 ${list} ${up ? "에이전트가 맡습니다." : "직접 하십니다."}`,
++      board: ["누가 맡는지 보여 줍니다.", " 수준에 따라 함께 뒤집힙니다."], stays: "되돌릴 수 없는 작업은 어느 수준에서든 직접 승인하십니다: 데이터 삭제, 비용 지출, 시크릿과 권한 변경." } },
 +  en: { secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know" }, left: "To decide", next: "To decide before the start ↘", ready: ["All decided.", "All decided. The button at the foot starts the hub."], soon: ["", "opens after the start", "opens once all is merged"],
 +    lines: { take: "Decide them one at a time, or take the hub's recommendation for one, a group or all that is left. The button at the foot of the page first shows what the hub starts with, and nothing is sent before you press there.", read: "This page is to read only. Answer by number in the hub chat.", sent: "The hub has your answers and goes on in its own session. To change one, say so in the hub chat.",
 +      old: "The questions changed after this page was opened. Open the page the hub gave you again.", silent: "The server that takes the answers does not respond, so this page takes none now. Answer by number in the hub chat.", form: "The hub is writing the questions, so this page takes no answer for a moment. How to go on stands here once it is done.", file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat.",
@@ -66,7 +99,12 @@ index 0000000..f18bf80
 +    right: { admin: "Is an admin of the repo", write: "May write to the repo", read: "May only read the repo", none: "Has no right on this repo" }, noAgent: "No agent can be used", agent: ["not installed", "not signed in", "installed"],
 +    into: "Merges go into it too", noBranch: "This branch is not on GitHub", noCommit: "No commit yet", ago: (n, unit) => `${n} ${["min", "h", n === 1 ? "day" : "days"][unit]} ago`, bare: "This repo has no working folder", dirty: n => `${n} file${n === 1 ? "" : "s"} not committed`, clean: "All is committed", out: "They are not part of this work", unpushed: n => `${n} commit${n === 1 ? "" : "s"} not pushed`, on: b => `on branch ${b}`, loose: "on a commit without a branch",
 +    runs: "Set up to run on pull requests", noCi: "No CI runs on a pull request", must: all => `Must pass before a merge: ${all}`, free: "No check has to pass before a merge", last: (how, name) => `Last run: ${how} (${name})`, how: { success: "passed", failure: "failed", cancelled: "cancelled", skipped: "skipped", neutral: "neither passed nor failed", timed_out: "ran out of time", startup_failure: "could not start", action_required: "waits for someone to act", stale: "never finished, and GitHub closed it" }, unknown: "a result this page does not know", noRun: "No run has finished yet",
-+    prs: n => n ? String(n) : "None", overlap: "The plan checks whether they change the same files", newest: "The newest version", newer: v => `Version ${v} is out` },
++    prs: n => n ? String(n) : "None", overlap: "The plan checks whether they change the same files", newest: "The newest version", newer: v => `Version ${v} is out`,
++    dial: { name: "Compare the autonomy levels. Nothing is set before you press the button", who: ["You", "Agent"], count: n => `<b>${n}</b>`, done: name => `Autonomy level: ${name}`, none: "Not decided yet.", hint: "Compare the levels on the dial. Nothing is set before you press the button.", set: name => `Set to ${name}`,
++      cards: [["PR plan", "you approve it once", "splits it and starts"], ["Feature decisions", "you answer each", "takes its own advice"], ["Commits", "you approve each", "commits, then a review"], ["Opening a PR", "you approve each", "opens it once reviewed"], ["Merging a PR", "you approve each", "merges it on green CI"]],
++      says: ["3 or more approvals for each PR: every commit, when it opens and when it merges.", "2 approvals for each PR: when it opens and when it merges.", "1 approval for each PR: when it merges. One that passed its review opens by itself.", "Nothing to approve. The agent merges a PR once it passed the review and the checks, and stops and asks only before deleting data, spending money, or changing secrets or permissions."],
++      list: l => l.length === 5 ? "all five" : l.join(", "), would: (name, list, up) => up ? `At ${name} the agent takes over ${list}.` : `At ${name} you do this yourself: ${list}.`, did: (name, list, up) => up ? `Compared with ${name}, the agent takes over ${list}.` : `Compared with ${name}, you do this yourself: ${list}.`,
++      board: ["Who does what.", " The cards turn with the level."], stays: "Steps nobody can undo stay yours at every level: deleting data, spending money, changing secrets or permissions." } },
 +}[lang];
 +// What start-page.js says now, and the answer these questions have. What answers others is none to these.
 +let live = null, kept = null, old = false, heard = false; // kept: what was sent from here, until start-page.js says it. old: the server said that the questions changed. heard: it was read, or is not there. Nothing is drawn before, so that no answered question is drawn as open first
@@ -80,10 +118,53 @@ index 0000000..f18bf80
 +  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2" },
 +  groups: ORDER.map(g => all.filter(q => q.group === g)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: () => "", draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
 +  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : null; },
-+  ready: () => heard, sees: () => [mode(), sent()?.id], draw: () => page(), alert: () => fail, line: ".how",
++  ready: () => heard, sees: () => [mode(), sent()?.id], draw: () => dialed(page()), alert: () => fail, line: ".how",
 +  door: () => live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send() },
 +};
 +<!--TICKET_SCRIPT-->
++
++// The level. Its question is a ticket like the others, and where ticket.js draws the options as a list stands a dial with five cards below it, which says who does what at the level it shows. A press on the dial, and an arrow, only shows
++// another level; the button answers with the one that is shown, as a press on an option does. HAND: for each card the first level at which the agent has it, as LV_FROM of the dashboard and the table of references/start.md say (tests/canary-start-answer.test.cjs).
++// eye: what the developer looks at while nothing is decided: the level shown, null for the one they chose before or the recommended one; the level it was compared with; and the one they point at.
++const LEVEL = asks.find(e => e.id === "level"), LV = ["very-low", "low", "medium", "high"], HAND = [2, 3, 1, 2, 3], NAMES = LV.map(l => LEVEL?.options.find(o => o.level === l).name), D = T.dial;
++const LOOK = { at: null, from: null, over: null }; let eye = LOOK;
++const taken = () => LEVEL && PAGE.takes() && !answer(LEVEL), stand = () => (taken() ? eye.at : null) ?? NAMES.indexOf((taken() ? said[LEVEL.n]?.option : answer(LEVEL)?.option) || LEVEL.recommend);
++const moved = (a, b) => HAND.map(h => a >= h !== b >= h), list5 = (a, b) => D.list(D.cards.filter((_, i) => moved(a, b)[i]).map(c => c[0])), would = (a, b) => D.would(NAMES[b], list5(a, b), b > a), did = (a, b) => D.did(NAMES[a], list5(a, b), b > a);
++const WHO = ['<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>', '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 9V5.5M9.5 13.6 6 15.7M14.5 13.6 18 15.7"/><circle class="f" cx="12" cy="3.6" r="1.9"/><circle class="f" cx="4.4" cy="16.7" r="1.9"/><circle class="f" cx="19.6" cy="16.7" r="1.9"/></svg>'];
++// The dial is a half circle of 180 degrees around (280, 232), 45 for each level. The fields fill its whole picture: the first lies under the three others, so that nothing is between them.
++const spot = (deg, r) => [280 - r * Math.cos(deg * Math.PI / 180), 232 - r * Math.sin(deg * Math.PI / 180)].map(v => v.toFixed(1)).join(" "), arc = (a, b, r) => `M${spot(a, r)}A${r} ${r} 0 0 1 ${spot(b, r)}`, FIELD = ["0,0 560,0 560,272 0,272", "280,232 48,0 280,0", "280,232 280,0 512,0", "280,232 512,0 560,0 560,272 280,272"];
++// A text with the others that can stand in its place, unseen: it is as high as the highest of them, so that what stands below it never moves.
++const room = (text, others, more = "") => `<span${more}>${text}</span>${others.map(t => `<span aria-hidden="true">${t}</span>`).join("")}`;
++function dial() {
++  if (answer(LEVEL)) eye = LOOK;
++  const take = taken(), at = stand(), { from, over } = take ? eye : LOOK, hot = over !== null && over !== at ? over : null, tilt = moved(at, hot ?? at), turned = moved(from ?? at, at), agent = HAND.filter(h => at >= h).length, none = !take && !answer(LEVEL);
++  const look = k => k === at ? " on" : k === hot ? " hot" : "", press = k => take ? ` data-lv="${k}"` : "", sides = k => [0, 1].map(x => [D.who[x], D.cards.filter((_, i) => (k >= HAND[i]) === !!x).map(c => c[0]).join(", ")]).filter(([, l]) => l).map(x => x.join(": ")).join(". "), tag = k => NAMES[k] === LEVEL.recommend ? `<i>${WORDS.tag}</i>` : "";
++  const ring = LV.map((_, k) => `<g class="lz${look(k)}"${press(k)}><polygon points="${FIELD[k]}"/><path class="fan" d="M${spot(k * 45 + 1, 30)}L${spot(k * 45 + 1, 180)}A180 180 0 0 1 ${spot(k * 45 + 44, 180)}L${spot(k * 45 + 44, 30)}A30 30 0 0 0 ${spot(k * 45 + 1, 30)}Z"/>${[...HAND].sort((a, b) => b - a).map((h, i) => `<path class="pc ${k < h ? "m" : "a"}" d="${arc(k * 45 + 1.8 + i * 8.3, k * 45 + 9.3 + i * 8.3, 148)}"/>`).join("")}</g>`).join("");
++  const names = NAMES.map((n, k) => take ? `<button type="button" role="radio" class="lg-b${look(k)}"${press(k)} aria-checked="${k === at}" tabindex="${k === at ? 0 : -1}" aria-label="${n}${tag(k) && `, ${WORDS.tag}`}. ${k === at ? sides(k) : would(at, k)}">${n}${tag(k)}</button>` : `<span class="lg-b${look(k)}">${n}${tag(k)}</span>`).join("");
++  const cards = D.cards.map(([name, ...does], i) => { const x = +(at >= HAND[i]); return `<div class="gc${x ? " ag" : ""}${tilt[i] ? " peek" : ""}" role="img" aria-label="${name}: ${D.who[x]}, ${does[x]}" style="--wait: ${turned[i] ? turned.slice(0, i).filter(Boolean).length * 80 : 0}ms"><span class="gc-in">${["m", "a"].map((side, x) => `<span class="gc-f ${side}" aria-hidden="true"><span class="gc-w">${D.who[x]}</span><span class="gc-i">${WHO[x]}</span><b>${name}</b><small>${does[x]}</small></span>`).join("")}</span></div>`; }).join("");
++  return `<div class="lg${take ? "" : " done"}"><div class="lg-t"><div class="lg-d" ${take ? `role="radiogroup" aria-label="${D.name}"` : `role="img" aria-label="${none ? D.none : D.done(NAMES[at])}"`}><svg viewBox="0 0 560 272" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${ring}${Array.from({ length: 17 }, (_, i) => `<path class="lg-tk" d="M${spot(i * 11.25, 118)}L${spot(i * 11.25, i % 4 ? 113 : 106)}"/>`).join("")}<polygon class="lg-nd" style="--deg: ${22.5 + 45 * at + (hot === null ? 0 : Math.sign(hot - at) * 7)}deg" points="280,224 280,240 176,233 176,231"/><circle class="lg-cap" cx="280" cy="232" r="18"/><circle class="lg-pin" cx="280" cy="232" r="5"/></svg>${names}${D.who.map((w, x) => `<span class="lg-e ${"ma"[x]}">${WHO[x]}${w}</span>`).join("")}</div>
++<div class="lg-p"><div class="lg-n"><b>${NAMES[at]}</b>${D.who.map((w, x) => `<span class="${"ma"[x]}">${w} ${D.count(x ? agent : 5 - agent)}</span>`).join("")}</div><p class="lg-s">${room(D.says[at], D.says)}</p>${take || none ? `<p class="lg-h${hot === null ? "" : " live"}">${room(none ? D.none : hot !== null ? would(at, hot) : from !== null ? did(from, at) : D.hint, take ? [did(0, 3), did(3, 0), did(1, 3), did(3, 1)] : [], ' aria-live="polite"')}</p>` : ""}${take ? `<button type="button" class="lg-ok" data-do="pick" data-k="${LEVEL.options.findIndex(o => o.name === NAMES[at])}">${D.set(NAMES[at])}</button>` : ""}</div></div>
++<div class="lg-c"><p>${D.board[0]}${take ? D.board[1] : ""}</p><div>${cards}</div><p class="lg-x">${D.stays}</p></div></div>`;
++}
++const dialed = html => !LEVEL ? html : html.replace(new RegExp(`(<li [^>]*data-n="${LEVEL.n}">[^]*?)<div class="(?:opts|ways)"[^]*?(?=</div></li>)`), (_, before) => before + dial());
++// Draws what the developer looks at now, while the level is theirs to decide and nothing else moves. It is no change of what is asked or answered, so a press right after it counts; one that began before it does not.
++function see(next) {
++  if (!taken() || now !== LEVEL.n || busy || held || end) return false;
++  const until = quiet; eye = { ...eye, ...next }; draw(); quiet = Math.max(until, next.at === undefined ? 0 : performance.now());
++  return true;
++}
++const view = k => k === stand() ? see({ over: null }) : see({ from: stand(), at: k, over: null }), part = e => e?.closest?.("[data-lv]")?.dataset.lv ?? null;
++for (const [type, to] of [["pointermove", "target"], ["pointerout", "relatedTarget"]]) document.addEventListener(type, ev => { const k = part(ev[to]), over = k === null ? null : +k; if (ev.pointerType !== "touch" && over !== eye.over) see({ over }); });
++document.addEventListener("click", ev => {
++  if (part(ev.target) !== null) view(+part(ev.target));
++  else if (ev.target.closest("[data-do]")?.dataset.do === "redo" && taken() && now === LEVEL.n) app.querySelector(`.lg-b[data-lv="${stand()}"]`)?.focus({ preventScroll: true }); // the button they pressed is gone
++});
++document.addEventListener("keydown", ev => {
++  const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[ev.key], k = step && part(ev.target) !== null && !(ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) ? Math.min(3, Math.max(0, stand() + step)) : null;
++  if (k === null) return;
++  ev.preventDefault();
++  if (view(k)) app.querySelector(`.lg-b[data-lv="${k}"]`)?.focus();
++});
 +
 +// The nine facts. Each gives its value and what is to be said of it, of what was read alone: what was not stands in no sentence. A fact that is not whole says so first, then what was read all the same, then why.
 +const day = (at, d = new Date(at), two = n => String(n).padStart(2, "0")) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -142,10 +223,10 @@ index 71b2c69..55f50b0 100644
  const WORK = /\.(patch|bundle)$/i;
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 0000000..19a5104
+index 0000000..1c6a76e
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,303 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -166,9 +247,10 @@ index 0000000..19a5104
 +//     name          what the question is about, in one or two short words: it stands beside the number
 +//     ask, text     the question, and what it is about in a sentence or two
 +//     cells         [{ name, text, mark }], the small texts they judge by, or none. mark, where there is one: "seen" reproduced, "calc" calculated, "none" not confirmed, "fact" a fact
-+//     options       the answers to choose from, each with a name of its own and, in text, what it leads to
++//     options       the answers to choose from, each with a name of its own and, in text, what it leads to. Those of "level" are the four levels, each once, as { level, name } and nothing else: level is "very-low",
++//                   "low", "medium" or "high", name what LEVELS below calls it in the language of the page, which says by itself what each leads to
 +//     recommend     the name of the option the hub recommends, and in `why` the reason
-+//     words         true when words of the developer's own may stand with the answer
++//     words         true when words of the developer's own may stand with the answer. Never true for "level"
 +//     bulk          true when one press on several questions may answer it, by the recommendation. Never true for "level" and "merge"
 +//   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
 +//   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
@@ -182,7 +264,7 @@ index 0000000..19a5104
 +//   { id, open: true, text }   nobody answered it: it is no yes, whatever the words say
 +// It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 +//   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
-+// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
++// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. The one to "level" also holds the level, as its option does, for a script that reads no language. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
 +// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
 +//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody".
 +//
@@ -199,6 +281,8 @@ index 0000000..19a5104
 +const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
 +const CYCLE = Number(process.env.VERA_CYCLE_MS) || 5000, NOBODY = Number(process.env.VERA_START_NOBODY_MS) || 72 * 3600000; // the two are for the tests, as VERA_PORT is
 +const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
++// The autonomy levels, as the dashboard names them in each language.
++const LEVELS = { ko: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, en: { "very-low": "Very low", low: "Low", medium: "Medium", high: "High" } };
 +const said = v => typeof v === "string" && v.trim() !== "", isObj = v => v !== null && typeof v === "object" && !Array.isArray(v), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
 +const say = (line, code = 0) => { console.log(line); process.exitCode = code; }, sleep = ms => new Promise(done => setTimeout(done, ms));
 +const [dir, command, ...rest] = process.argv.slice(2);
@@ -229,6 +313,11 @@ index 0000000..19a5104
 +  }
 +  return wrong;
 +}
++// What is wrong with the options of the level, or "". Each has to be one of the four, once: what an answer allows hangs on the level, so neither a name of another level nor a text that the page does not show may stand there.
++function unlike(options, names) {
++  const all = Object.entries(names), is = ([level, name]) => options.filter(o => isObj(o) && o.level === level && o.name === name && Object.keys(o).length === 2).length === 1, each = all.map(([level, name]) => `"${name}" (${level})`);
++  return options.length === all.length && all.every(is) ? "" : `its options are not ${each.slice(0, -1).join(", ")} and ${each.at(-1)}, each once and with nothing but its name and its level`;
++}
 +// What does not fit the form, a sentence for each. The id of a question is named only where it is one, so that no text begins a line of its own.
 +function check(data) {
 +  if (!isObj(data)) return ["start-page.json holds no object"];
@@ -250,11 +339,14 @@ index 0000000..19a5104
 +    const names = Array.isArray(q.options) ? q.options.map(o => isObj(o) && o.name) : [];
 +    if (!names.length || !names.every(said)) no("options holds no option, or one without a name");
 +    else if (new Set(names).size < names.length) no("two of its options have one name");
-+    if (names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
++    const wanted = q.id === "level" && LEVELS[data.lang], other = wanted && names.length && unlike(q.options, wanted);
++    if (other) no(other);
++    if (q.id !== "level" && names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
 +    if (!said(q.recommend) || !names.includes(q.recommend)) no("recommend names none of its options");
 +    if (!said(q.why)) no("why says nothing");
 +    for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
 +    if (ALONE.includes(q.id) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
++    if (q.id === "level" && q.words === true) no("words has to be false: a level takes no words");
 +  });
 +  return wrong;
 +}
@@ -316,7 +408,7 @@ index 0000000..19a5104
 +    if (left ? option !== undefined || by !== undefined : !options.some(o => o.name === option) || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
 +    if (by === "bulk" && !bulk) return { why: "bulk", id };
 +    if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
-+    answers.push(left ? { id, open, text } : { id, option, by, text });
++    answers.push(left ? { id, open, text } : { id, option, by, text, ...(id === "level" && { level: options.find(o => o.name === option).level }) });
 +  }
 +  return { answers };
 +}
@@ -367,6 +459,7 @@ index 0000000..19a5104
 +    if (!["127.0.0.1", "localhost"].includes(String(req.headers.host || "").replace(/:\d+$/, ""))) return end(403, { why: "host" });
 +    let name;
 +    try { name = decodeURIComponent(new URL(`http://x${req.url}`).pathname).slice(1); } catch { return end(400, { why: "request" }); }
++    if (name === "favicon.ico") return res.writeHead(204).end(); // a browser asks for it by itself, and notes a 404 as an error
 +    return name === "answer" ? take(req, end, token) : page(req, res, name);
 +  });
 +  const leave = ended => {

@@ -7,14 +7,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), http = require("node:http"), os = require("node:os"), path = require("node:path"), vm = require("node:vm");
 const { spawn, spawnSync } = require("node:child_process");
-const { sleep, until, atEnd } = require("./helpers.cjs"), { copies, stableHas, whileExperiment } = require("./channel.cjs"), { form, question } = require("./start.cjs");
+const { sleep, until, atEnd } = require("./helpers.cjs"), { copies, stableHas, whileExperiment } = require("./channel.cjs"), { form, question, level: levels } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), script = root => path.join(ROOT, root, "skills/hub/scripts/startserve.cjs");
 const ask = (id, names, recommend, more) => question(id, "settings", { ask: `${id}?`, options: names.map(name => ({ name, text: "So it goes." })), recommend, why: "It fits.", ...more });
 // The questions of a start, by language: the level, with no words; what a merge sets off; and three that one press may answer together.
 const ASKS = {
-  en: [ask("level", ["Very low", "Low", "Medium", "High"], "Low", { words: false, bulk: false }), ask("merge", ["That is right", "It is not", "I do not know"], "That is right", { bulk: false }), ask("workers", ["Automatic", "At most 2"], "Automatic"), ask("built", ["That is it", "Something is missing"], "That is it"), ask("mail", ["Later", "With it"], "Later")],
-  ko: [ask("level", ["아주 낮음", "낮음", "중간", "높음"], "낮음", { words: false, bulk: false }), ask("merge", ["맞습니다", "다릅니다", "잘 모르겠습니다"], "맞습니다", { bulk: false }), ask("workers", ["자동", "최대 2명"], "자동"), ask("built", ["맞습니다", "빠진 것이 있습니다"], "맞습니다"), ask("mail", ["다음에", "이번에 함께"], "다음에")],
+  en: [levels("en"), ask("merge", ["That is right", "It is not", "I do not know"], "That is right", { bulk: false }), ask("workers", ["Automatic", "At most 2"], "Automatic"), ask("built", ["That is it", "Something is missing"], "That is it"), ask("mail", ["Later", "With it"], "Later")],
+  ko: [levels("ko"), ask("merge", ["맞습니다", "다릅니다", "잘 모르겠습니다"], "맞습니다", { bulk: false }), ask("workers", ["자동", "최대 2명"], "자동"), ask("built", ["맞습니다", "빠진 것이 있습니다"], "맞습니다"), ask("mail", ["다음에", "이번에 함께"], "다음에")],
 };
 const WORDS = { en: 'Only <b>"after"</b> May\n  and \'not\' ~~before~~ & then </script> ', ko: ' 5월 "이후"에만 <b>보냅니다</b>.\n\'그 전\'에는 아닙니다 🌙 \\n' };
 // An answer to each, as the page sends them: one they chose, one by the recommendation for that question, one by a press on several, one with their words, and one that is left open.
@@ -62,11 +62,13 @@ const lives = pid => { try { return process.kill(Number(pid), 0); } catch { retu
 
 for (const { name, root } of copies(NAME)) {
   test(`${name}: each thing of start-page.json that does not fit is named, all at once, and no server starts`, t => {
-    const h = hub(t, root), [level, merge, workers] = ASKS.en, BROKEN = [ // a question, and what is said of it
+    const h = hub(t, root), [level, merge, workers] = ASKS.en, with3 = more => level.options.map((o, i) => i === 3 ? { ...o, ...more } : o), BROKEN = [ // a question, and what is said of it
       [null, "it is no object"], [{ ...workers, id: "Two words\nproblem: x" }, "id is not made of small letters, digits and hyphens"], [workers], [workers, "another question has its id"],
       [{ ...workers, id: "a", ask: " " }, "ask says nothing"], [{ ...workers, id: "b", options: [] }, "options holds no option, or one without a name", "recommend names none of its options"], [{ ...workers, id: "c", options: [{ name: "Automatic", text: "x" }, { text: "x" }] }, "options holds no option, or one without a name"],
       [{ ...workers, id: "d", options: [{ name: "Automatic", text: "x" }, { name: "Automatic", text: "x" }] }, "two of its options have one name"], [{ ...workers, id: "e", recommend: "automatic" }, "recommend names none of its options"], [{ ...workers, id: "f", why: undefined }, "why says nothing"],
-      [{ ...workers, id: "g", words: undefined, bulk: "no" }, "words is neither true nor false", "bulk is neither true nor false"], ...[level, merge].map(q => [{ ...q, bulk: true }, "bulk has to be false: a press on several never answers it"])];
+      ...[level.options.slice(1), [...level.options.slice(0, 3), level.options[2]], [...level.options, level.options[0]], with3({ level: "highest" }), with3({ level: undefined }), with3({ name: "Top" }), with3({ text: "More" })].map((options, i) => [{ ...level, id: "level", options, recommend: "Low" }, ...(i ? ["another question has its id"] : []), ...(i === 1 || i === 2 ? ["two of its options have one name"] : []), 'its options are not "Very low" (very-low), "Low" (low), "Medium" (medium) and "High" (high), each once and with nothing but its name and its level']),
+      [{ ...workers, id: "g", words: undefined, bulk: "no" }, "words is neither true nor false", "bulk is neither true nor false"], [{ ...merge, bulk: true }, "bulk has to be false: a press on several never answers it"],
+      [{ ...level, bulk: true, words: true }, "another question has its id", "bulk has to be false: a press on several never answers it", "words has to be false: a level takes no words"]];
     for (const [what, data, lines] of [
       ["no JSON", "{\nno", [/^start-page\.json cannot be read: .+/]], ["a list", [], ["start-page.json holds no object"]], ["no questions", start("en", { questions: [] }), ["questions holds no question"]],
       ["another language, no runtime, and questions that are no list", start("en", { lang: "de", runtime: undefined, questions: {} }), ['lang is neither "ko" nor "en"', 'runtime is neither "orca" nor "claude-app"', "questions holds no question"]],
@@ -124,7 +126,7 @@ for (const { name, root } of copies(NAME)) {
     const before = Date.now(), { asked: list } = h.live(), [status, { id, ...more }] = await h.post();
     assert.deepEqual([status, more, h.saved()], [201, {}, [`${id}.json`]]);
     const file = h.read(`answers/${id}.json`), a = JSON.parse(file);
-    assert.deepEqual([{ ...a, at: 0 }, a.at >= before && a.at <= Date.now(), h.list()], [{ id, at: 0, kind: "start", asked: list, answers: GIVEN[lang] }, true, [a]]);
+    assert.deepEqual([{ ...a, at: 0 }, a.at >= before && a.at <= Date.now(), h.list()], [{ id, at: 0, kind: "start", asked: list, answers: GIVEN[lang].map((a, i) => i ? a : { ...a, level: "medium" }) }, true, [a]], "the level also by a value that is the same in every language");
     assert.deepEqual(h.live().answer, { ...a, handled: false }, "every open page reads that it arrived, and what it says");
     assert.deepEqual([await h.post(), await h.post({ answers: give(lang, [0, "self"], [1, "self"], [1, "self"], [0, "self"], [1, "self"]) }), h.saved()], [[409, { why: "sent" }], [409, { why: "sent" }], [`${id}.json`]], "a second one is refused");
     assert.deepEqual([h.read(`answers/${id}.json`), h.read("start-page.json")], [file, asked], "neither file is written again");
@@ -309,6 +311,7 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([await get("/"), await get("/start-page.html"), await get("/spec.md"), status200, type], [html, html, [200, "# Night mode\n", "text/plain; charset=utf-8"], 200, "text/javascript; charset=utf-8"]);
     assert.match(live, /^window\.START_PAGE = /);
     for (const [path, status, headers] of [["/start-page.json", 404], ["/start-page.pid", 404], ["/in.md", 404], ["/%2e%2e/out.md", 404], ["/no.html", 404], ["/%", 400], ["/", 403, { "sec-fetch-site": "cross-site" }]]) assert.equal((await get(path, headers))[0], status, path);
+    assert.deepEqual(await get("/favicon.ico"), [204, "", undefined], "a browser asks for it by itself, and a 404 is an error in its console");
     assert.deepEqual([await h.post(), (await h.post({}, { headers: own }))[0], h.saved().length], [[403, { why: "origin" }], 201, 1], "its page has this server's own address");
     assert.equal(orca.run("--start").code, 0);
     fs.writeFileSync(orca.at("start-page.html"), "x");
