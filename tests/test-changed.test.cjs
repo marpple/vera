@@ -7,7 +7,8 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { atEnd, until } = require("./helpers.cjs");
 
 const root = path.join(__dirname, "..");
 const script = path.join(root, "tools", "test-changed.cjs");
@@ -113,10 +114,167 @@ test("the tests it always runs exist, and it lists without running", () => {
   assert.match(none.stderr, /no merge base with no-such-branch/);
 });
 
+// The turns, which canary/skills/hub/scripts/checkturn.cjs keeps in a cache folder of the test. A clone with two worktrees (one,
+// two) and another clone (other), each with a copy of the tool and one changed test, which writes to the log when it begins and
+// ends. Between the two it waits for the file that go(<run>) writes, or runs the tool itself (INNER).
+const SLOW = `require("./git-env.cjs");
+require("node:test")("slow", async () => {
+  const fs = require("node:fs"), { OUT, RUN, INNER, NODE_TEST_CONTEXT, ...env } = process.env, log = (what) => fs.appendFileSync(OUT + "/log", RUN + " " + what + "\\n");
+  fs.writeFileSync(OUT + "/pid-" + RUN, String(process.pid)), log("began");
+  if (INNER) require("node:child_process").spawnSync(process.execPath, ["tools/test-changed.cjs", "HEAD"], { env: { ...env, OUT, RUN: INNER } });
+  else while (!fs.existsSync(OUT + "/go-" + RUN)) { if (!fs.existsSync(OUT)) process.exit(1); await new Promise((r) => setTimeout(r, 25)); }
+  log("ended");
+  if (RUN.endsWith("red")) throw Error("red");
+});
+`;
+const TURN = "canary/skills/hub/scripts/checkturn.cjs";
+function turns(t) {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "test-turns-"))), [one, two, other, cache] = ["one", "two", "other", "cache"].map((name) => path.join(tmp, name)), places = path.join(cache, "vera-check-turns");
+  atEnd(t, () => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: tmp, stdio: "pipe" });
+  for (const dir of [one, other]) {
+    for (const file of ["tests/git-env.cjs", "tools/test-changed.cjs", TURN]) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.copyFileSync(path.join(root, file), path.join(dir, file)); }
+    for (const args of [["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "base"]]) git("-C", dir, ...args);
+  }
+  git("-C", one, "worktree", "add", "-q", two);
+  for (const dir of [one, two, other]) fs.writeFileSync(path.join(dir, "tests/slow.test.cjs"), SLOW);
+  const { NODE_TEST_CONTEXT, VERA_CHECK_PLACES, VERA_CHECK_TURN_MINUTES, ...env } = process.env; // with the first, a node --test inside a test runs nothing
+  const log = () => (fs.existsSync(path.join(tmp, "log")) ? fs.readFileSync(path.join(tmp, "log"), "utf8").trim().split("\n") : []);
+  const file = () => Math.max(0, ...(fs.existsSync(places) ? fs.readdirSync(places) : []).map((name) => Number((name.match(/^turns\.(\d+)\.json$/) || [])[1] || 0)));
+  const list = () => (file() ? JSON.parse(fs.readFileSync(path.join(places, `turns.${file()}.json`), "utf8")) : []), put = (entries) => fs.writeFileSync(path.join(places, `turns.${file() + 1}.json`), JSON.stringify(entries));
+  const start = (dir, run, { args = [], inner = "", line } = {}) => {
+    const [command, rest] = line ? ["/bin/sh", ["-c", line]] : [process.execPath, ["tools/test-changed.cjs", ...args, "HEAD"]];
+    const child = spawn(command, rest, { cwd: dir, detached: Boolean(line), env: { ...env, VERA_CACHE_DIR: cache, OUT: tmp, RUN: run, INNER: inner } }), r = { child, text: "" };
+    for (const from of [child.stdout, child.stderr]) from.on("data", (d) => { r.text += d; });
+    [r.gone, r.code] = ["exit", "close"].map((event) => new Promise((done) => child.on(event, done))); // at "close" all it wrote is in text
+    r.began = () => until(`${run} to begin`, () => log().includes(`${run} began`));
+    r.waits = () => until(`${run} to wait or begin`, () => r.text.includes("turn: waiting") || log().includes(`${run} began`));
+    atEnd(t, () => { child.kill("SIGKILL"); return r.gone; });
+    return r;
+  };
+  return { one, two, other, cache, log, list, put, start, go: (...runs) => { for (const run of runs) fs.writeFileSync(path.join(tmp, `go-${run}`), ""); }, pid: (run) => Number(fs.readFileSync(path.join(tmp, `pid-${run}`), "utf8")) };
+}
+
+test("a run waits while another worktree runs its tests, then runs and ends with its own result", async (t) => {
+  const c = turns(t), a = c.start(c.one, "a");
+  await a.began();
+  const b = c.start(c.two, "b-red");
+  await b.waits();
+  assert.deepStrictEqual(c.log(), ["a began"], "the second run started its tests beside the first");
+  fs.writeFileSync(path.join(c.two, "tests/late.test.cjs"), ""); // changed while it waits
+  c.go("a", "b-red");
+  assert.deepStrictEqual([await a.code, await b.code], [0, 1], a.text + b.text);
+  assert.deepStrictEqual(c.log(), ["a began", "a ended", "b-red began", "b-red ended"]);
+  assert.deepStrictEqual(b.text.match(/turn: waiting.* in .* since/g), [`turn: waiting for the full check in ${c.one} since`], "it says once whose turn it is");
+  assert.match(b.text, /2 of 2 test files for 2 changed/, "it picks what is changed when its turn comes");
+});
+
+test("a turn whose process is gone, or whose process id another program has now, is taken over by one waiting run at a time", async (t) => {
+  const c = turns(t), a = c.start(c.one, "a");
+  await a.began();
+  const [turn] = c.list();
+  assert.strictEqual(turn?.pid, a.child.pid, "the run holds no turn");
+  a.child.kill("SIGKILL");
+  await a.gone;
+  c.go("a"); // its tests outlive a tool that was killed this way
+  await until("the tests of the killed run to end", () => c.log().includes("a ended"));
+  c.put([turn, { ...turn, pid: process.pid }]); // the second process lives, and began at another time
+  const runs = { b: c.start(c.one, "b"), c: c.start(c.two, "c"), d: c.start(c.other, "d") }, order = [];
+  while (order.length < 3) {
+    const open = await until("the next run to begin", () => c.log().slice(2).filter((line) => line.endsWith("began")).map((line) => line[0]).find((run) => !order.includes(run)));
+    order.push(open);
+    for (const run of Object.keys(runs)) if (!order.includes(run)) await runs[run].waits();
+    c.go(open);
+    assert.strictEqual(await runs[open].code, 0, runs[open].text);
+  }
+  assert.deepStrictEqual(c.log().slice(2), order.flatMap((run) => [`${run} began`, `${run} ended`]), "two ran at the same time");
+});
+
+test("a run that fails and one that is interrupted leave the turn free, and nothing of theirs goes on", async (t) => {
+  const c = turns(t), a = c.start(c.one, "a-red");
+  await a.began();
+  c.go("a-red");
+  assert.strictEqual(await a.code, 1, a.text);
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+    const b = c.start(c.one, signal);
+    await b.began();
+    assert.match(b.text, /turn: taken at once/, "the run before it left the turn taken");
+    const d = c.start(c.two, `${signal}-waits`);
+    await d.waits();
+    const waiting = c.list().find((entry) => !entry.at);
+    d.child.kill(signal);
+    assert.strictEqual(await d.code, code, d.text);
+    assert.throws(() => process.kill(waiting.pid, 0), "what waited for its turn still waits");
+    b.child.kill(signal);
+    assert.strictEqual(await b.code, code, b.text);
+    assert.throws(() => process.kill(c.pid(signal), 0), `its test still runs after ${signal}`);
+  }
+  assert.ok(!c.log().some((line) => line.includes("waits")), "a run interrupted while it waited started its tests");
+});
+
+test("--list prints at once while a turn is held, and --now runs at once and is waited for", async (t) => {
+  const c = turns(t), a = c.start(c.one, "a");
+  await a.began();
+  const list = c.start(c.two, "list", { args: ["--list"] });
+  await Promise.race([list.code, list.waits()]);
+  assert.strictEqual(list.text, "tests/slow.test.cjs\n");
+  assert.deepStrictEqual(c.list().map((entry) => entry.pid), [a.child.pid], "the run alone holds a turn");
+  const now = c.start(c.two, "now", { args: ["--now"] });
+  await Promise.race([now.code, now.waits()]);
+  assert.deepStrictEqual(c.log(), ["a began", "now began"], now.text);
+  const b = c.start(c.one, "b");
+  await b.waits();
+  c.go("a");
+  await until("b to wait for the run that went at once", () => b.text.includes(`in ${c.two} since`));
+  c.go("now", "b");
+  assert.deepStrictEqual(await Promise.all([a.code, now.code, b.code]), [0, 0, 0]);
+});
+
+test("a run does not wait for a turn that something above it holds: a run, or the shell that took it", async (t) => {
+  const c = turns(t), a = c.start(c.one, "a", { inner: "inner" });
+  await until("the inner run to begin or wait", () => c.log().includes("inner began") || c.list().length > 1);
+  assert.deepStrictEqual(c.list().map((entry) => entry.pid), [a.child.pid], "the outer run holds the turn, and the inner one asks for none");
+  c.go("inner");
+  assert.strictEqual(await a.code, 0, a.text);
+  // The line of a worker whose protocol has the turn: the shell holds it, or is the run itself, or is gone and left its group.
+  for (const [run, rest] of [["shell", "node tools/test-changed.cjs HEAD; exit $?"], ["same", "exec node tools/test-changed.cjs HEAD"], ["group", "node tools/test-changed.cjs HEAD &"]]) {
+    const r = c.start(c.one, run, { line: `node ${TURN}; ${rest}` });
+    await r.waits();
+    assert.deepStrictEqual(c.log().at(-1), `${run} began`, r.text);
+    assert.strictEqual(r.text.match(/turn: /g).length, 1, `${run} asked for a second turn: ${r.text}`);
+    c.go(run);
+    await until(`${run} to end`, () => c.log().includes(`${run} ended`));
+    assert.strictEqual(await r.code, 0, r.text);
+  }
+});
+
+test("a run that can keep no turn says so and runs", async (t) => {
+  const c = turns(t);
+  c.go("a");
+  fs.writeFileSync(c.cache, ""); // no folder can be made there
+  const a = c.start(c.one, "a");
+  assert.strictEqual(await a.code, 0, a.text);
+  assert.match(a.text, /turn: cannot keep the places/);
+});
+
 test("the rule documents send the check before a push to it, and the whole suite to CI", () => {
   const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
   for (const rel of ["AGENTS.md", "CONTRIBUTING.md", "tests/AGENTS.md", ".github/PULL_REQUEST_TEMPLATE.md"])
     assert.match(read(rel), /(`|\n)node tools\/test-changed\.cjs(`| )/, `${rel} does not name the check before a push`);
   assert.ok(read("AGENTS.md").includes("Before you push, run `node tools/test-changed.cjs`"));
   assert.ok(read("AGENTS.md").includes("The whole suite, `node --test`, is CI's to run"));
+});
+
+test("AGENTS.md says once when the full check runs, and no other guide says something else", () => {
+  const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8"), section = (read("AGENTS.md").split("### The full check runs once\n")[1] || "").split("\n#")[0];
+  for (const says of [
+    "While you build and in every review round, run the test files you changed, those that test a script or page you changed, and, when the preview is concerned, `node tools/package-canary.cjs --check`.",
+    "Run the full check once: on the final head, after the review passed and after any rebase, right before the push.",
+    "Push no changed line without a full check that passed on exactly that head.",
+    "the fix is reviewed before the push", "a review stands only for the lines it read", "run that file alone and report both results", "goes before the worker protocol of a hub", "`--now` starts at once",
+    "a test fails before its code is written", "a review reads every line", "CI runs the whole suite before a merge", "`test` and `sandbox` stay required",
+  ]) assert.ok(section.includes(says), `AGENTS.md, "The full check runs once", does not say: ${says}`);
+  const sends = execFileSync("git", ["ls-files", "*.md"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean).flatMap((rel) => read(rel).split("\n").filter((line) => /\br[ua]n `?node tools\/test-changed\.cjs/i.test(line)).map((line) => [rel, line]));
+  for (const [rel, line] of sends) assert.match(line, /\bpush(ed)?\b/, `${rel} sends a reader to the full check at another time than the push: ${line.slice(0, 200)}`);
+  for (const rel of ["CONTRIBUTING.md", "tests/AGENTS.md", "docs/maintaining-channels.md"]) assert.ok(read(rel).includes("The full check runs once"), `${rel} does not point to the rule`);
 });

@@ -10,12 +10,23 @@ Vera ships the hub skill for Claude Code and Codex as the stable plugin and a se
 
 ## Check
 
-- Before you push, run `node tools/test-changed.cjs` from the repo root: it runs the test files that changed, those that name a file you changed, those that list a folder you changed a file in, and those that read the repo as a whole. The whole suite, `node --test`, is CI's to run. Run it yourself only where CI cannot, or to look for a failure CI showed: beside the test runs of other sessions it takes many minutes and fails in tests your change never touched.
+- Before you push, run `node tools/test-changed.cjs` from the repo root: it runs the test files that changed, those that name a file you changed, those that list a folder you changed a file in, and those that read the repo as a whole. This is the full check, and "The full check runs once" below says when it runs. The whole suite, `node --test`, is CI's to run. Run it yourself only where CI cannot, or to look for a failure CI showed: beside the test runs of other sessions it takes many minutes and fails in tests your change never touched.
 - CI runs `node --test` on macOS, where the developers work, with Node 26 alone, in two halves at the same time (`node --test --test-shard`), and there is no build step. The required check, `test`, passes when both passed. No test runs on Linux.
 - Node 26 is the newest LTS line. CI does not run Node 22, the oldest version Vera supports: a second version takes as many of the few macOS runners again, and pull requests wait for them. A fault that only an older Node shows is found by a report, and it is still a bug to fix.
 - The oldest Node Vera supports is the oldest release line Node.js still maintains. `MIN_NODE` in `skills/hub/scripts/preflight.cjs` holds the number and says when it moves; `tests/agents-md.test.cjs` fails until every place that repeats it follows.
 - Many tests read the instruction text itself (`tests/skill-text.test.cjs`, `tests/readme.test.cjs`). When you reword a sentence a test quotes, change the test in the same commit and say why in the PR.
 - `tests/size-budget.test.cjs` holds a ceiling for the bytes of `skills/hub/SKILL.md` and of the largest reference, for the characters of the longest line, and for the number of lines over 1,500 characters in them. A pull request that adds text there moves it to a reference, puts a new sentence in a paragraph or bullet of its own in place of the end of a long line, or raises the number in the same pull request with the reason under `## What`. It is a ceiling and not a ratchet: a pull request that only cuts never edits a number.
+
+### The full check runs once
+
+- While you build and in every review round, run the test files you changed, those that test a script or page you changed, and, when the preview is concerned, `node tools/package-canary.cjs --check`.
+- Run the full check once: on the final head, after the review passed and after any rebase, right before the push.
+- Push no changed line without a full check that passed on exactly that head.
+- When it fails for the change, or a line changes after it, the fix is reviewed before the push, since a review stands only for the lines it read. Then the full check runs again.
+- When a test fails for load alone, in a file the change does not touch, run that file alone and report both results. If it passes alone, the full check counts as passed.
+- Where a hub of Vera develops Vera, this goes before the worker protocol of a hub, which asks for the full check before each review.
+- The full checks of one user on one computer take turns. A run that waits says for which one and starts by itself, after 30 minutes at the latest. `--list` never waits, and `--now` starts at once, for a person who knows why.
+- Nothing else is less than before: a test fails before its code is written, a review reads every line, CI runs the whole suite before a merge, and `test` and `sandbox` stay required.
 
 ### When a real hub runs
 

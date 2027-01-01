@@ -4,7 +4,7 @@
 // runner that runs nothing else; a whole `node --test` beside the runs of other sessions takes many minutes and fails in
 // tests the change never touched.
 //
-//   node tools/test-changed.cjs [--list] [<base>]
+//   node tools/test-changed.cjs [--list | --now] [<base>]
 //
 // The change is what differs from the merge base with <base> (origin/main by default), committed or not, and each file
 // git does not track yet. It picks:
@@ -18,11 +18,17 @@
 // For a file of either runtime this is a first pass. A test also reads files it never names, through a script that loads
 // another one or through the packager: in one traced run on 2026-12-25 the tests read repo files 1,111 times, and this
 // picked the reading test for 505 of them.
-// --list prints the picked files and runs nothing. It exits as `node --test` does, and 0 when it picked nothing.
+// --list prints the picked files and runs nothing. It exits as `node --test` does, 0 when it picked nothing, and 128 and
+// the signal's number when it was interrupted.
+// The full checks of one user on one computer take turns: several at once take longer than one after the other. A run that
+// would start tests first lets TURN wait for its place, in the list that the preview's hubs use too; that script says on
+// stderr what it waits for, and after 30 minutes the run goes on without a turn. The place is this process's and free once
+// it is gone. --list asks for no place. --now takes one beside the others, for a person who knows why: later runs wait for it.
 // Started by git (a hook, `git rebase --exec`), it reads this repo all the same, not the one git's variables name.
 require("../tests/git-env.cjs");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 // What these read is every guide, every template and the size of the skill: they run in a second or two.
@@ -89,24 +95,54 @@ function textOf(file) {
   return [text, ...local.map((p) => fs.readFileSync(p, "utf8"))].join("\n");
 }
 
-function main(argv) {
-  const list = argv.includes("--list");
-  const [base = "origin/main"] = argv.filter((a) => a !== "--list");
+const TURN = "canary/skills/hub/scripts/checkturn.cjs";
+// Whether this process or one above it holds a place: a run whose test started this one, or the shell of a worker's line
+// that ran TURN itself. Waiting for that place would be waiting for itself. The folder is the one TURN keeps its list in.
+function holdsTurn() {
+  const { env, platform } = process, home = os.homedir(), xdg = env.XDG_CACHE_HOME;
+  const cache = env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg : platform === "darwin" ? path.join(home, "Library", "Caches") : (platform === "win32" && env.LOCALAPPDATA) || path.join(home, ".cache"));
+  try {
+    const dir = path.join(cache, "vera-check-turns"), newest = Math.max(...fs.readdirSync(dir).map((name) => Number((name.match(/^turns\.(\d+)\.json$/) || [])[1] || 0)));
+    const held = JSON.parse(fs.readFileSync(path.join(dir, `turns.${newest}.json`), "utf8")).filter((e) => e.at);
+    // In the words TURN writes, so that `born` compares: another process can have the id of one that is gone.
+    const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,pgid=,lstart="], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...env, LC_ALL: "C", TZ: "UTC" } });
+    const all = new Map([...rows.matchAll(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/gm)].map(([, pid, parent, group, born]) => [Number(pid), { parent: Number(parent), group: Number(group), born }]));
+    const above = new Set();
+    for (let pid = process.pid; all.has(pid) && !above.has(pid); pid = all.get(pid).parent) above.add(pid);
+    // A shell that is gone holds its place for as long as its group lives, and this process can be the one that is left.
+    return held.some((e) => (all.has(e.pid) ? above.has(e.pid) && all.get(e.pid).born === e.born : e.group && all.get(process.pid).group === e.pid));
+  } catch { return false; } // no list, or no ps: TURN says what it cannot do
+}
+
+async function main(argv) {
+  const list = argv.includes("--list"), now = argv.includes("--now");
+  const [base = "origin/main"] = argv.filter((a) => a !== "--list" && a !== "--now");
   const root = path.join(__dirname, "..");
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).split("\n").filter(Boolean);
   let from;
   try { [from] = git("merge-base", base, "HEAD"); }
   catch { console.error(`test-changed: no merge base with ${base}. Fetch it, or name another base.`); return 2; }
-  const changed = [...new Set([...git("diff", "--name-only", "--no-renames", from), ...git("ls-files", "--others", "--exclude-standard")])];
-  const tests = fs.readdirSync(path.join(root, "tests")).filter((f) => f.endsWith(".test.cjs")).map((f) => [`tests/${f}`, textOf(path.join(root, "tests", f))]);
-  const { run, unnamed } = pick(changed, tests);
+  const look = () => {
+    const changed = [...new Set([...git("diff", "--name-only", "--no-renames", from), ...git("ls-files", "--others", "--exclude-standard")])];
+    const tests = fs.readdirSync(path.join(root, "tests")).filter((f) => f.endsWith(".test.cjs")).map((f) => [`tests/${f}`, textOf(path.join(root, "tests", f))]);
+    return { changed, tests, ...pick(changed, tests) };
+  };
+  let child, stopped;
+  const node = (args, env = process.env) => new Promise((done, failed) => { child = spawn(process.execPath, args, { cwd: root, env, stdio: "inherit" }); child.on("exit", done); child.on("error", failed); });
+  if (!list && look().run.length) {
+    // Always SIGTERM: the test runner ends its test files on it, and leaves them running on SIGHUP.
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => { stopped = 128 + os.constants.signals[signal]; child?.kill("SIGTERM"); });
+    if (!holdsTurn()) await node([TURN], now ? { ...process.env, VERA_CHECK_PLACES: "1000000" } : process.env); // so many places that one is free, and the run still stands in the list
+    if (stopped) return stopped;
+  }
+  const { changed, tests, run, unnamed } = look(); // again: files can change while a run waits
   if (unnamed.length) console.error(`test-changed: no test names ${unnamed.join(", ")}`);
   if (!run.length) { console.error(`test-changed: nothing changed since ${base}`); return 0; }
   if (list) { console.log(run.join("\n")); return 0; }
   console.error(`test-changed: ${run.length} of ${tests.length} test files for ${changed.length} changed file(s)`);
-  const r = spawnSync(process.execPath, ["--test", ...run], { cwd: root, stdio: "inherit" });
-  return r.status === null ? 1 : r.status;
+  const code = await node(["--test", ...run]);
+  return stopped ?? code ?? 1;
 }
 
-if (require.main === module) process.exitCode = main(process.argv.slice(2));
+if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 module.exports = { pick, textOf, within, ALWAYS, FOLDERS };
