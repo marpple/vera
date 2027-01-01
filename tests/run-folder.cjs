@@ -3,10 +3,12 @@
 // temp folder stands in one folder, <temp folder>/vera-tests/<process id>-<when the process began>, which goes at its end. A
 // signal, SIGKILL above all, leaves no time for that, and what watches the test from outside can be ended with it. So each run
 // that starts takes back what a dead one left: the processes that work in its folder or name it, and then the folder.
-// This ends processes and removes folders on a computer that others use too. So what it cannot read or judge, it leaves:
+// This ends processes and removes folders on a computer that others use too. So what it cannot read or judge, it leaves, and the
+// folder with it, since that is the only trace of it:
 // - a run is dead once no process has its id, or the one that has it began later: ids are used again;
-// - a process is of a dead run when it began after the run, its parents up to process 1 did too, and it works in the folder or
-//   its command names it. It is looked at once more, by id, start and command, right before its signal;
+// - a process is of a run when it works in the folder or its command names it, it and its parents began after the run, and they
+//   lead to the run itself or to process 1 by a topmost one that works there or names it too. An app that is younger than the
+//   run, as each is after a reboot, does not, and what was opened in it is left. It is looked at again right before its signal;
 // - a folder stays while another process works in it or names it, and nothing outside vera-tests is looked at.
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -16,14 +18,15 @@ const path = require("node:path");
 const SLACK = 2000; // ps gives whole seconds
 const YOUNG = 600000; // a run that began since is taken to live while a process has its id: that asks no other program
 const PATIENCE = 10000; // for what was ended to be gone; the next run goes on after that
-const env = { ...process.env, LC_ALL: "C", TZ: "UTC" }; // as it was before a test changed it
+const ANSWER = 5000; // for ps and lsof: one that waits for a drive holds no test
+const env = { ...process.env, LC_ALL: "C.UTF-8", TZ: "UTC" }; // as it was before a test changed it
 const wait = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const ask = (program, ...args) => { const r = spawnSync(program, args, { env, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }); return r.error ? "" : r.stdout; };
+const ask = (program, ...args) => { const r = spawnSync(program, args, { env, encoding: "utf8", maxBuffer: 1 << 28, timeout: ANSWER, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] }); return { pid: r.pid, said: r.error ? "" : r.stdout }; };
 
-// The user's own processes, or the one with an id, by id. None: ps said nothing.
+// The user's own processes, or those with these ids, by id, without the ps itself and those that ended and wait for their parent (Z). None: ps said nothing.
 function processes(...which) {
-  const rows = ask("ps", ...which, "-ww", "-o", "pid=,ppid=,lstart=,command=").matchAll(/^ *(\d+) +(\d+) +\w+ +(\w+ +\d+ [\d:]+ \d+) +(.*)$/gm);
-  return new Map([...rows].map(([, pid, parent, began, command]) => [Number(pid), { parent: Number(parent), began: Date.parse(`${began} UTC`), command }]));
+  const { pid: ps, said } = ask("ps", ...which, "-ww", "-o", "pid=,ppid=,stat=,lstart=,command="), rows = said.matchAll(/^ *(\d+) +(\d+) +[^Z\s]\S* +\w+ +(\w+ +\d+ [\d:]+ \d+) +(.*)$/gm);
+  return new Map([...rows].map(([, pid, parent, began, command]) => [Number(pid), { parent: Number(parent), began: Date.parse(`${began} UTC`), command }]).filter(([pid]) => pid !== ps));
 }
 
 function lives({ pid, began }, now) {
@@ -33,28 +36,47 @@ function lives({ pid, began }, now) {
   return !p || p.began <= began + SLACK;
 }
 
-// Who works in the folder of a run or names it: `of` the run, and how many others. `deep`: where a process works is asked too.
-function around({ folder, began }, own, deep) {
-  const all = processes("-x"), names = [folder, fs.realpathSync(folder)].map(name => new RegExp(`(?<![\\w./-])${name.replace(/[^\w/]/g, "\\$&")}(?![\\w.-])`));
-  const cwds = deep && all.size ? ask("lsof", "-w", "-a", "-u", String(process.getuid?.()), "-d", "cwd", "-Fn") : "";
-  if (!all.size || (deep && !cwds)) return null;
-  const inside = new Set([...cwds.matchAll(/^p(\d+)\n(?:f.*\n)?n(.*)$/gm)].filter(([, , cwd]) => names.some(name => name.test(cwd))).map(([, pid]) => Number(pid)));
-  const since = p => p && p.began >= began - SLACK, near = [...all].filter(([pid, p]) => pid !== process.pid && (inside.has(pid) || names.some(name => name.test(p.command))));
-  const of = near.filter(([, p]) => { for (; since(p); p = all.get(p.parent)) if (p.parent === 1 || p.parent === own) return true; return false; });
-  return { of, others: near.length - of.length };
+// Where a process comes from: `own`, or the topmost one, whose parent is process 1. None when one on the way began before the run or is not seen.
+function origin(all, pid, began, own) {
+  for (let p; (p = all.get(pid)) && p.began >= began - SLACK; pid = p.parent) if (p.parent === own || p.parent === 1) return p.parent === own ? own : pid;
 }
 
-// Ends the processes of a run. True once none is left and no other one stands in the way of the folder; null where it could not look.
-function endAll(run, own, deep) {
-  for (const end = Date.now() + PATIENCE; Date.now() < end; wait(25)) {
-    const found = around(run, own, deep);
-    if (!found || !found.of.length) return found && !found.others;
-    for (const [pid, { began, command }] of found.of) {
-      const now = processes("-p", String(pid)).get(pid);
-      if (now && now.began === began && now.command === command) try { process.kill(pid, "SIGKILL"); } catch { /* it ended by itself */ }
-    }
+// All processes, and where they work: for a run at its own end only those that can be of it, mostly none, so that lsof is not asked. Null: it could not look.
+function look(own, began) {
+  const all = processes("-x"), ids = own && [...all.keys()].filter(pid => origin(all, pid, began, own)).join(",");
+  if (!all.size) return null;
+  const { said } = ids === "" ? { said: "" } : ask("lsof", "-w", "-a", ...(own ? ["-p", ids] : ["-u", String(process.getuid?.())]), "-d", "cwd", "-Fn");
+  if (!said && (!own || (ids && processes("-p", ids).size))) return null;
+  return { all, cwds: new Map([...said.matchAll(/^p(\d+)\n(?:f.*\n)?n(.*)$/gm)].map(([, pid, cwd]) => [Number(pid), cwd])) };
+}
+
+// Who works in the folder of a run or names it: `of` the run, and how many others, a path that only ends like the folder among them.
+function around({ folder, began }, { all, cwds }, own) {
+  const text = name => name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"), real = fs.realpathSync(folder), end = "(?![\\p{L}\\p{M}\\p{N}_.-])";
+  const names = [folder, real, real.replace(/^\/private(?=\/(?:tmp|var)\/)/, "")].map(text).join("|"); // macOS has /tmp and /var as links into /private
+  const exact = new RegExp(`(?:^|file:\\/\\/|[^\\p{L}\\p{M}\\p{N}_./-])(?:${names})${end}`, "u"), alike = new RegExp(text(`/vera-tests/${path.basename(folder)}`) + end, "u");
+  const near = by => [...all].filter(([pid, p]) => pid !== process.pid && (by.test(p.command) || by.test(cwds.get(pid) || ""))).map(([pid]) => pid);
+  const sure = new Set(near(exact)), of = [...sure].filter(pid => { const from = origin(all, pid, began, own); return from && (from === own || sure.has(from)); });
+  return { of, others: near(alike).length - of.length };
+}
+
+// Ends what is left of these runs and then takes their folders, with one look at a time for all of them. `own`: the run at its own end.
+function clear(runs, own) {
+  for (const end = Date.now() + PATIENCE; ; wait(25)) {
+    const seen = runs.length && look(own, runs[0].began);
+    runs = runs.filter(run => {
+      try {
+        const { of, others } = seen ? around(run, seen, own) : { of: [], others: !own || fs.readdirSync(run.folder).length };
+        if (!of.length && !others) remove(run.folder);
+        for (const pid of of) {
+          const was = seen.all.get(pid), now = processes("-p", String(pid)).get(pid);
+          if (now && now.began === was.began && now.command === was.command) try { process.kill(pid, "SIGKILL"); } catch { /* it ended by itself */ }
+        }
+        return of.length;
+      } catch { return false; } // another run took it, or the next one looks again
+    });
+    if (!runs.length || Date.now() > end) return;
   }
-  return false;
 }
 
 // A folder that a test locked is opened first. Another run may remove the same one at this moment: then it is gone, or the next look finds it gone.
@@ -68,26 +90,26 @@ function remove(folder) {
 }
 
 function takeBack(root, now = Date.now()) {
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    const [, pid, began] = (entry.isDirectory() && /^([1-9]\d*)-([0-9a-z]+)$/.exec(entry.name)) || [];
-    const run = { folder: path.join(root, entry.name), pid: Number(pid), began: parseInt(began, 36) };
-    try { if (pid && !lives(run, now) && endAll(run, 1, true) === true) remove(run.folder); } catch { /* the next run looks again */ }
-  }
+  clear(fs.readdirSync(root, { withFileTypes: true }).flatMap(entry => {
+    const [, pid, began] = (entry.isDirectory() && /^([1-9]\d*)-([0-9a-z]+)$/.exec(entry.name)) || [], run = { folder: path.join(root, entry.name), pid: Number(pid), began: parseInt(began, 36) };
+    return pid && !lives(run, now) ? [run] : [];
+  }));
 }
 
 function begin() {
   const root = path.join(os.tmpdir(), "vera-tests"), began = Math.floor(performance.timeOrigin), folder = path.join(root, `${process.pid}-${began.toString(36)}`);
-  // A run that ends takes the empty vera-tests away, maybe between the making of the two.
-  for (let k = 0; ; k++) try { fs.mkdirSync(folder, { recursive: true, mode: 0o700 }); break; } catch (e) { if (k > 20) throw e; }
-  const at = fs.lstatSync(root);
-  if (!at.isDirectory() || (process.getuid && at.uid !== process.getuid())) throw Error(`${root} is no folder of this user: remove it, or give the tests another TMPDIR`);
+  // A run that ends takes the empty vera-tests away, maybe between the making of the two: then again.
+  for (let k = 0; ; k++) try {
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+    const at = fs.lstatSync(root);
+    if (!at.isDirectory() || (process.getuid && at.uid !== process.getuid())) throw Error(`${root} is no folder of this user: remove it, or give the tests another TMPDIR`);
+    fs.mkdirSync(folder, { mode: 0o700 });
+    break;
+  } catch (e) { if (!e.code || k > 20) throw e; }
   for (const name of process.platform === "win32" ? ["TEMP", "TMP"] : ["TMPDIR"]) process.env[name] = folder;
   process.env.VERA_TEST_RUN = folder;
   takeBack(root);
-  process.on("exit", () => {
-    // Tests that cleaned up leave it empty: then only a process that names it is looked for. Where nothing can be asked, it goes all the same.
-    try { if (endAll({ folder, began }, process.pid, fs.readdirSync(folder).length > 0) !== false) remove(folder); } catch { /* the next run looks again */ }
-  });
+  process.on("exit", () => clear([{ folder, began }], process.pid));
 }
 
 module.exports = { begin, takeBack };
