@@ -87,6 +87,10 @@ function build(dest, patches) {
     version, description: "Opt-in Vera preview with a hub that shows what it is doing and is woken when it falls behind, and with pages that are easier to read and answer" };
   fs.mkdirSync(path.join(dest, ".claude-plugin"), { recursive: true });
   fs.writeFileSync(path.join(dest, ".claude-plugin/plugin.json"), JSON.stringify(manifest, null, 2) + "\n");
+  // Codex reads this one in place of the other, and no hook then: its trust covers the whole plugin, so each release stopped every
+  // new session at a question (#985). Without the name it refuses the install, without the version it lists `local` in its place.
+  fs.mkdirSync(path.join(dest, ".codex-plugin"));
+  fs.writeFileSync(path.join(dest, ".codex-plugin/plugin.json"), JSON.stringify({ name: manifest.name, version, hooks: {} }, null, 2) + "\n");
   for (const file of ["LICENSE", "hooks", "skills/hub"])
     fs.cpSync(path.join(root, file), path.join(dest, file), { recursive: true });
   applyAll(dest, patches);

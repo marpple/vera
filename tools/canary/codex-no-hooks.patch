@@ -1,0 +1,22 @@
+diff --git a/skills/hub/references/codex.md b/skills/hub/references/codex.md
+index 45ee61b..e748fc0 100644
+--- a/skills/hub/references/codex.md
++++ b/skills/hub/references/codex.md
+@@ -82,4 +82,6 @@ Codex runs only a few agents at once, you included. When it refuses another revi
+ 
+-## After a compaction
++## After a compaction, or in a session opened again
+ 
+-The plugin's hook that reminds you of "After a compaction" ([SKILL.md](../SKILL.md)) runs in Codex only once the developer has trusted it, and has to be trusted again after an update of the plugin. So do those steps after every compaction, with or without the reminder.
++This plugin brings no hook to Codex, so nothing reminds you there. After every compaction do the steps of "After a compaction" ([SKILL.md](../SKILL.md)) by yourself, before anything else. After this session was opened again do those of "A new terminal" ([handover.md](handover.md)) the same way. Where another file says that the plugin's hook tells you something, it means Claude Code.
++
++A session that stops at `Hooks need review` all the same asks about a hook that is not Vera's: leave it to the developer.
+diff --git a/skills/hub/references/update.md b/skills/hub/references/update.md
+index 671391d..c546537 100644
+--- a/skills/hub/references/update.md
++++ b/skills/hub/references/update.md
+@@ -12,3 +12,3 @@ When `needs` in `state.js` already holds an `update:` entry, replace it with thi
+ 
+-A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do.
++A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session.
+ 

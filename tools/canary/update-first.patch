@@ -44,7 +44,7 @@ index 671391d..c42df72 100644
 -Read this when `latest.cjs` prints an `update:` line, at a new hub's start or at a resume ([SKILL.md](../SKILL.md), "A newer Vera"), and when `sync.cjs --feedback` lists an answer of the kind `update` ("An update asked for on the dashboard" below). The line names a newer version of this skill and the commands that update this install. It never blocks the hub.
 +Read this when `latest.cjs` prints an `update:` line at a resume ([SKILL.md](../SKILL.md), "A newer Vera"), before a new hub starts ("Before a new hub starts" below), and when `sync.cjs --feedback` lists an answer of the kind `update` ("An update asked for on the dashboard" below). The line names a newer version of this skill and the commands that update this install. It never blocks a hub that has a `state.js`.
  
-@@ -6,4 +6,32 @@ Quoted strings in this file are examples, in English: write the same meaning in
+@@ -6,4 +6,30 @@ Quoted strings in this file are examples, in English: write the same meaning in
  
 +## Before a new hub starts
 +
@@ -65,8 +65,6 @@ index 671391d..c42df72 100644
 +- A session that prepared the hub passes on the `Invocation:` line of `ready.md`, and waits for `ready.md` in place of the command after `then:`.
 +
 +After an update this session never takes the hub itself, also when a launch failed and the developer asks for it: it holds the old text, and in Codex its folder is gone. Say so, and give them the line for a new session instead.
-+
-+In Codex the new session asks for the developer's trust in Vera's compaction hook again (`Hooks need review`): say so, and leave it to them.
 +
 +**When the update failed**, no hub starts: write no `spec.md`, create no Run, start no worker and launch nothing. Tell the developer in their terms what went wrong, by that line and by what the commands printed, that nothing was started, and that what they prepared is kept. Then ask whether to try again. On their yes run `updatefirst.cjs` with `--again` after the folder; when this skill's folder is gone, another try is a new session with the same line.
 +

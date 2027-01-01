@@ -24,8 +24,6 @@ A hub that has no `state.js` starts on the newest version: you install it first,
 
 After an update this session never takes the hub itself, also when a launch failed and the developer asks for it: it holds the old text, and in Codex its folder is gone. Say so, and give them the line for a new session instead.
 
-In Codex the new session asks for the developer's trust in Vera's compaction hook again (`Hooks need review`): say so, and leave it to them.
-
 **When the update failed**, no hub starts: write no `spec.md`, create no Run, start no worker and launch nothing. Tell the developer in their terms what went wrong, by that line and by what the commands printed, that nothing was started, and that what they prepared is kept. Then ask whether to try again. On their yes run `updatefirst.cjs` with `--again` after the folder; when this skill's folder is gone, another try is a new session with the same line.
 
 With each failure also say what they can do themselves: run the commands after `by hand:` in a terminal and then open a new session with the same line, have the installs checked with `/vera-canary:hub doctor`, or set `VERA_UPDATE_CHECK=0`, with which a hub starts on the version they have. The last one is theirs: never set it, and never start without the update, for them.
@@ -38,7 +36,7 @@ When `needs` in `state.js` already holds an `update:` entry, replace it with thi
 
 ## After the update
 
-A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do.
+A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session.
 
 An invocation after an update keeps this session's place in [handover.md](handover.md), "Who hands over". Invoked again, the hub starts or resumes on the new copy, and a resume carries it across the change (the templates, `protocolhash.cjs`).
 

@@ -80,6 +80,8 @@ Right before you give that answer, whether or not you could write the file, run 
 
 Codex runs only a few agents at once, you included. When it refuses another reviewer, start that review once one ends.
 
-## After a compaction
+## After a compaction, or in a session opened again
 
-The plugin's hook that reminds you of "After a compaction" ([SKILL.md](../SKILL.md)) runs in Codex only once the developer has trusted it, and has to be trusted again after an update of the plugin. So do those steps after every compaction, with or without the reminder.
+This plugin brings no hook to Codex, so nothing reminds you there. After every compaction do the steps of "After a compaction" ([SKILL.md](../SKILL.md)) by yourself, before anything else. After this session was opened again do those of "A new terminal" ([handover.md](handover.md)) the same way. Where another file says that the plugin's hook tells you something, it means Claude Code.
+
+A session that stops at `Hooks need review` all the same asks about a hook that is not Vera's: leave it to the developer.

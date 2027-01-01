@@ -394,6 +394,7 @@ const versioned = (root, v) => ({
   [`${root}skills/hub/VERSION`]: `${v}\n`,
   [`${root}skills/hub/templates/sync.cjs`]: `// the sync\nconst OWN_VERSION = "${v}";\nconst other = "1.0.0";\n`,
   ...(root && { "canary/.claude-plugin/plugin.json": `{\n  "name": "vera-canary",\n  "version": "${v}",\n  "description": "The preview"\n}\n`,
+    "canary/.codex-plugin/plugin.json": `{\n  "name": "vera-canary",\n  "version": "${v}",\n  "hooks": {}\n}\n`,
     ...Object.fromEntries(["dashboard", "walkthrough", "doc"].map((page) => [`canary/skills/hub/templates/${page}.html`, `<body>\n<div id="vc"><a><span>PREVIEW ${v}</span></a></div>\n<p>1.0.0</p>\n`])) }),
 });
 
@@ -645,7 +646,8 @@ test("when more than ten commits are named, the output says that only ten were j
 const evidence = (heading, hash) => [`### ${heading}`, `Ran on: ${hash}`, "The hub resumed. No workers started."];
 
 test("risky Canary runtime changes require visible Canary evidence, not a Stable run or the template", () => {
-  for (const file of ["Canary/Skills/hub/Scripts/allow.cjs", "canary/hooks/hooks.json"]) {
+  // The last one is the manifest that keeps the preview's hooks out of Codex: nothing else would show that they came back (#985).
+  for (const file of ["Canary/Skills/hub/Scripts/allow.cjs", "canary/hooks/hooks.json", "canary/.codex-plugin/plugin.json"]) {
     const r = repo();
     r.write(file, "preview");
     const head = r.commit("package");
@@ -1002,8 +1004,8 @@ test("Each ran is read for each channel apart, and refused where the history can
   assert.strictEqual(res.code, 0, res.out);
   fails(r.run(body("### Canary sandbox run", "Each ran: #12 #15")), /leaves out #13/, "Stable's pull requests");
   assert.strictEqual(r.run(body("### Canary sandbox run", "Each ran: #13")).code, 0, "the version and the manifest are the release");
-  r.write("canary/.claude-plugin/plugin.json", "{}");
-  r.commit("the manifest");
+  for (const client of ["claude", "codex"]) r.write(`canary/.${client}-plugin/plugin.json`, "{}");
+  r.commit("the manifests");
   assert.strictEqual(r.run(body("### Canary sandbox run", "Each ran: #13")).code, 0, "the version and the manifest are the release");
   r.write("canary/skills/hub/templates/dashboard.html", "regenerated with the release");
   r.commit("a page");

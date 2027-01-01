@@ -31,14 +31,15 @@ const { execFileSync } = require("node:child_process");
 
 // Case-insensitive, as a checkout on macOS or Windows puts Skills/ and skills/ in one folder.
 const STABLE = { heading: "Sandbox run", root: "", paths: ["skills", "hooks"] };
-const CANARY = { heading: "Canary sandbox run", root: "canary/", paths: ["canary/skills", "canary/hooks", "canary/.claude-plugin/plugin.json"] };
+const CANARY = { heading: "Canary sandbox run", root: "canary/", paths: ["canary/skills", "canary/hooks", "canary/.claude-plugin/plugin.json", "canary/.codex-plugin/plugin.json"],
+  risky: ["canary/.codex-plugin/plugin.json"] }; // it keeps the hooks out of Codex, and Stable has none
 const icase = (paths) => paths.map((path) => `:(icase)${path}`);
 const watched = (channel) => icase(channel.paths);
 // Where a copy holds its own version, by the file's path under the channel's root: the whole of VERSION and one line of
-// the sync; in the preview also one line of its manifest and the version the packager writes into its three pages.
+// the sync; in the preview also one line of each manifest and the version the packager writes into its three pages.
 const NUMBER = "\\d+\\.\\d+\\.\\d+";
 STABLE.versions = { "skills/hub/version": new RegExp(`^${NUMBER}(?=\\n?$)`), "skills/hub/templates/sync.cjs": new RegExp(`^const OWN_VERSION = "${NUMBER}";$`, "m") };
-CANARY.versions = { ...STABLE.versions, ".claude-plugin/plugin.json": new RegExp(`^  "version": "${NUMBER}",?$`, "m"),
+CANARY.versions = { ...STABLE.versions, ...Object.fromEntries(["claude", "codex"].map((client) => [`.${client}-plugin/plugin.json`, new RegExp(`^  "version": "${NUMBER}",?$`, "m")])),
   ...Object.fromEntries(["dashboard", "walkthrough", "doc"].map((page) => [`skills/hub/templates/${page}.html`, new RegExp(`<span>PREVIEW ${NUMBER}</span>`)])) };
 // The files of each channel whose change always runs before the merge. It is a floor: the five points in AGENTS.md,
 // "Check", are the whole rule, and the reviewer reads the rest.
@@ -530,7 +531,7 @@ function mustRun(channel, release, from, head) {
   if (release) return "a release always runs its own files";
   if (changedFiles(from, head, icase([PROFILE])).length && !onlySeen(from, head).length)
     return `a change to ${PROFILE} is a promotion or a release, unless all it does is add an experiment and the pull request changes nothing else of a runtime than ${SEEN.join(", ")}, and of the last only the section "${SHOWS.slice(3, -1)}"`;
-  const risky = changedFiles(from, head, icase(RISKY.map((path) => channel.root + path)));
+  const risky = changedFiles(from, head, icase([...RISKY.map((path) => channel.root + path), ...(channel.risky || [])]));
   return risky.length ? `it changes what is always risky (${risky.join(", ")})` : "";
 }
 
@@ -563,7 +564,7 @@ function checkRun(channel, files, BASE_SHA, HEAD_SHA, body, say, from) {
   }
   if (release && (each.length || tested.length) && !said.some((l) => /^\s*Ran on:/i.test(l.text))) {
     // Only a release that changes nothing but its version: a file of the runtime it changes has run in no pull request.
-    const own = files.filter((file) => ![`${channel.paths[0]}/hub/version`, `${channel.root}.claude-plugin/plugin.json`].includes(file.toLowerCase())
+    const own = files.filter((file) => ![`${channel.paths[0]}/hub/version`, ...channel.paths.slice(2)].includes(file.toLowerCase())
       && !(file.toLowerCase() === `${channel.paths[0]}/hub/templates/sync.cjs` && versionLineOnly(from, HEAD_SHA, file)));
     if (own.length) return fail(say, `${changed} "Each ran:" is for a release that changes only its version, and this one changes ${own.slice(0, MAX_NAMED).join(", ")}. Run a real hub on the release and name the run with a line Ran on: <full 40-character hash>.`);
     const since = sinceRelease(channel, from);
