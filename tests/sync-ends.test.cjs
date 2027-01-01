@@ -22,7 +22,7 @@ const NO_PID = { loop: "none", detached: "1.5", wait: "1e400", follow: "42949672
 const PAUSE = 3000; // longer than the sync takes between two looks at the process it watches
 
 // Starts each way in a folder of its own, writes the pid of each into the file `pids` as soon as it has it, its own first, and
-// stays until it is ended. `value`: what VERA_TEST_PID is for them, in place of what git-env.cjs set, or for each by its name; null for none.
+// stays until it is ended, five minutes at most. `value`: what VERA_TEST_PID is for them, in place of what git-env.cjs set, or for each by its name; null for none.
 const STARTER = `"use strict";
 const { first, top, ways, value } = JSON.parse(process.argv[2]);
 require(first);
@@ -38,7 +38,7 @@ for (const [name, args] of Object.entries(ways)) {
   if (args[0] === "--start") { execFileSync(process.execPath, command, { env }); record(name, fs.readFileSync(path.join(dir, "sync.pid"), "utf8")); }
   else record(name, spawn(process.execPath, command, { env, stdio: "ignore" }).pid);
 }
-setInterval(() => {}, 1000);
+setTimeout(() => {}, 300000);
 `;
 
 // The pids a starter recorded in this folder, by name; a loop whose --start had not returned yet is named by its sync.pid.
@@ -255,8 +255,36 @@ test("no test starts a sync.cjs with an environment that leaves VERA_TEST_PID ou
   assert.deepEqual(found, [], "start the environment with ...process.env, or give it VERA_TEST_PID: process.env.VERA_TEST_PID");
 });
 
-// Two spellings are looked for, those that stood here: node with setInterval alone, and a shell that looks for a file.
-test("no test starts node -e \"setInterval(() => {}, n)\", or a shell loop that waits for a file without a limit", () => {
-  const endless = /"-e", "setInterval\(\(\) => \{\}, \d+\)"|`[^`#]*while \[ ! -e [^\]]*\]; do sleep/;
-  assert.deepEqual(fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs") && endless.test(fs.readFileSync(path.join(__dirname, name), "utf8"))), [], "let it wait with setTimeout, or count its turns");
+// The texts in quotes of a script, which is what it starts other programs with; what a template fills in stands as "$" in it.
+function texts(code) {
+  const next = /\/\/.*|\/\*[^]*?\*\/|"(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*'|(?<!\.)\b(?:return|typeof|case|of|in)\b\s*|[\w$)\]]+\s*(?:\/(?![/*]))?|\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n[])+\/\w*|[^]/y, out = [];
+  let at = 0;
+  const script = inside => {
+    for (let depth = 0; at < code.length;) {
+      next.lastIndex = at;
+      const [part] = next.exec(code);
+      at = next.lastIndex;
+      if (part === "`") template(); else if (part === "{") depth++; else if (part === "}" && !depth--) return assert.ok(inside, "a bracket too many"); else if (/^["'][^]/.test(part)) out.push(part);
+    }
+    assert.ok(!inside, "a template without an end");
+  };
+  const template = () => {
+    const from = out.push("") - 1;
+    for (; code[at] !== "`"; at++) if (code.startsWith("${", at)) { at += 2; script(true); at--; out[from] += "$"; } else out[from] += code[at] === "\\" ? code[at] + code[++at] : code[at] ?? assert.fail("a template without an end");
+    at++;
+  };
+  script();
+  return out.map(text => text.replaceAll("\\n", "\n"));
+}
+
+// What keeps a program running: a repeated timer, a server, an input it reads or is given for good, and a loop that sleeps. A node ends with
+// a timer that exits, a shell loop with a count. Each other one is named here with what ends it, also when the test was ended by SIGKILL. These names are no stand-ins.
+const SCRIPT = "a script of the folder that its #! line starts: the next run ends it (run-folder.cjs)", HOLDS = [
+  [/\bsetInterval\(|\.listen\(|process\.stdin|Atomics\.wait\(/g, /setTimeout\(\(\) => process\.exit\(\d\), \d+\)/], [/\b(?:while|until) [^;]*; do (?:\/bin\/)?sleep|\btail -f|\bsleep infinity|<>/g, / -lt \d+ /]];
+const NAMED = {
+  'answers.test.cjs: while [ -f "$" ]; do sleep': SCRIPT, "canary-update-first.test.cjs: Atomics.wait(": SCRIPT, "codereview.test.cjs: Atomics.wait(": SCRIPT, "startfacts.test.cjs: until [ -s '$' ]; do /bin/sleep": SCRIPT, 'sync-loop.test.cjs: while [ -d "$BIN" ] && [ ! -f "$BIN/go-$n" ]; do sleep': SCRIPT,
+  "run-folder.test.cjs: <>": "a node that gets it has longest-life.cjs", "statusline.test.cjs: process.stdin": "its input closes with the process that started it", "sync-ends.test.cjs: setInterval(": "GUARD: it ends once its test is gone and its folder is empty" };
+test("no stand-in of a test waits without an end, but those named here with what ends them", () => {
+  const found = fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs")).flatMap(name => texts(fs.readFileSync(path.join(__dirname, name), "utf8")).flatMap(text => HOLDS.flatMap(([waits, ends]) => ends.test(text) || /^.[\w.-]+\.cjs: /.test(text) ? [] : [...text.matchAll(waits)].map(([wait]) => `${name}: ${wait}`))));
+  assert.deepEqual(found.sort(), Object.keys(NAMED).sort(), "give it an end of its own, or name it here with what ends it");
 });

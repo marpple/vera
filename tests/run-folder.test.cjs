@@ -23,6 +23,7 @@ const APP = 'const fs = require("fs"), file = process.argv[2], { cwd, args } = J
 const RUN = `require("./git-env.cjs");
 const test = require("node:test"), fs = require("node:fs"), os = require("node:os"), path = require("node:path"), { spawn, execFileSync } = require("node:child_process");
 const [way, said] = process.argv.slice(2);
+setTimeout(() => process.exit(9), 300000).unref();
 test("a run", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "x-")), sync = path.join(dir, "sync.cjs"), put = (file, text) => { fs.writeFileSync(file + ".new", text); fs.renameSync(file + ".new", file); };
   fs.mkdirSync(path.join(dir, "locked/in"), { recursive: true }), fs.chmodSync(path.join(dir, "locked"), 0o500);
