@@ -467,20 +467,23 @@ const PART = /([ \t]+)|(&&|\|\||[;|\n])|(\d?>(?:&\d|>?[ \t]*\/dev\/null)(?![^\s;
 // The commands that run nothing else, delete nothing and move nowhere. Any other could hide an rm, so a line that holds one is unreadable too.
 const KNOWN = ["rm", "echo", "printf", "ls", "cat", "head", "tail", "wc", "pwd", "true", "false", "basename", "dirname", "mkdir", "touch"];
 // A command is read when it is one assignment that sets its own name alone, or starts with a known name that stands as such.
-// form holds one letter for each of its parts, and set the names that the line assigns.
-function readable({ words, raw, form }, set) {
+// form holds one letter for each of its parts.
+function readable({ words, raw, form }) {
   if (/^ *$/.test(form)) return true;
-  if (/^ *we[wvs]? *$/.test(form)) return setsOne(raw, form, set);
+  if (/^ *we[wvs]? *$/.test(form)) return setsOne(raw);
   return /^ *w(?![wvse])/.test(form) && KNOWN.includes(words[0]) && (words[0] !== "printf" || onlyPrints({ words, raw, form }));
 }
 // PATH, and in zsh fpath and module_path, decide what code a name runs. And the shell reads the value of a number variable as arithmetic, where
-// PATH=5 and PATH++ assign, a name stands for the text it holds, and bash runs a substitution in that text (#948). typeset -i makes any name such
-// a variable, so no value holds such a sign. The shells' own all have capital names: one is read only with a value that is plain text and names
-// nothing the line sets.
-function setsOne(raw, form, set) {
+// PATH=5 and PATH++ assign, a name stands for the text it holds, and bash runs a substitution in that text (#948). So a number variable of zsh or
+// bash takes digits alone: a name in its value can get its text in more ways than this script could follow. typeset -i makes any other name such a
+// variable, so no value holds such a sign. One limit stays: for a name that the developer's own setup made a number, a value out of a variable or
+// a substitution is read, since nothing in the line tells it from x=$(echo hi).
+const NUMBER = new RegExp("^(BAUD|BASHPID|BASH_MONOSECONDS|COLUMNS|DIRSTACKSIZE|E?GID|E?UID|EPOCHSECONDS|ERRNO|FUNCNEST|HISTCMD|HISTSIZE|KEYTIMEOUT|LINENO|LINES|LISTMAX"
+  + "|LOGCHECK|MAILCHECK|OPTIND|RANDOM|REPORTMEMORY|REPORTTIME|SAVEHIST|SECONDS|SHLVL|SRANDOM|TMOUT|TRY_BLOCK_ERROR|TRY_BLOCK_INTERRUPT|ZFTP_TMOUT|ZLE_RPROMPT_INDENT)$");
+function setsOne(raw) {
   const [, name, text] = raw.match(/^([A-Za-z_]\w*)=([^]*)$/) || [], value = text?.replace(/['"]/g, "");
-  if (!name || /^(f|module_)?path$/i.test(name) || /=|\+\+|--/.test(value)) return false;
-  return /^[a-z]/.test(name) || (!/[vs]/.test(form) && !value.split(/\W+/).some((n) => set.includes(n)));
+  if (!name || /^(f|module_)?path$/i.test(name)) return false;
+  return NUMBER.test(name) ? /^\d*$/.test(value) : !/=|\+\+|--/.test(value);
 }
 // printf assigns too: with -v, with %n, and in zsh with each number it formats, a * included, since zsh reads one as arithmetic, where PATH=5
 // assigns (#872). So its first argument is a format in plain text that asks for text alone, or for numbers too when digits are all it is given.
@@ -504,8 +507,7 @@ function commands(line) {
   }
   if (open.length) unread ??= "$(";
   for (const c of all) c.raw = c.raw.trim();
-  const set = ["_", ...all.filter((c) => /^ *we/.test(c.form)).map((c) => c.words[0])]; // _ is the last word of the command before
-  return { all, unread: unread ?? all.find((c) => !readable(c, set))?.raw };
+  return { all, unread: unread ?? all.find((c) => !readable(c))?.raw };
 }
 // The deny and ask rules that write did not add, with the file of each. Claude Code reads a worktree's local file from the main checkout.
 const found = (f, read) => { try { return read(); } catch (e) { return ["ENOENT", "ENOTDIR"].includes(e.code) ? null : unsure(`${f} cannot be read: ${e.code}`); } };

@@ -1161,13 +1161,26 @@ for (const [channel, script] of Object.entries(CHANNELS)) test(`${channel}: expl
   const l = explainLab({ script }), cases = [];
   for (const [answer, ...forms] of [
     [UNKNOWN, ...["SECONDS", "HISTSIZE", "OPTIND", "COLUMNS", "RANDOM", "REPORTTIME", "x", "_x"].map((n) => `${n}='PATH=5'`)], // typeset -i makes any name a number
-    [UNKNOWN, "OPTIND='PATH = 5'", "OPTIND=PATH+''=5", "OPTIND='PATH+=5'", "OPTIND=PATH++", "OPTIND=++PATH", "OPTIND=PATH--", "OPTIND=--PATH", "OPTIND='PATH+''+'", "OPTIND=PATH-\"-\"", 'x="PATH=$y"'],
-    // A value nobody knows: whole, in part, or through the name of a variable that the line sets.
-    [UNKNOWN, "OPTIND=$y", 'OPTIND="$y"', 'OPTIND="1 $y"', "OPTIND=$(echo PATH=5)", "_x=$y", "y=$(echo PATH=5); OPTIND=y", "y=$z; OPTIND='1, y'", "y=z; z=$(echo PATH=5); OPTIND='y b'", "x=$(y=$z; OPTIND=y)", "echo PATH=5; OPTIND=_"], // _ is the last word of the command before
+    [UNKNOWN, ...["'PATH = 5'", "PATH+''=5", "'PATH+=5'", "PATH++", "++PATH", "PATH--", "--PATH", "'PATH+''+'", 'PATH-"-"', '"PATH=$y"'].flatMap((v) => [`OPTIND=${v}`, `x=${v}`])],
+    // A number variable takes digits alone: a value can hide the assignment in what it names, and the line can set that in more ways than one.
+    [UNKNOWN, ...["$y", '"$y"', '"1 $y"', "$(echo PATH=5)", "y", "'1, y'", "'jobtexts[1]'", "1a"].map((v) => `OPTIND=${v}`), "y=$(echo PATH=5); OPTIND=y", "x=$(y=$z; OPTIND=y)", "echo PATH=5; OPTIND=_",
+      "cdpath=$(echo PATH=5); SECONDS=CDPATH", "prompt=$(echo PATH=5); SECONDS=PS1", "echo ,PATH=5 | SECONDS='jobtexts[1]'", "echo ,PATH=5 | SECONDS=jobtexts"],
+    // Those that no shell here lists: zsh holds them as text until it reads the number, or has them only once they are set, or a later bash has them.
+    [UNKNOWN, ...["REPORTTIME", "REPORTMEMORY", "DIRSTACKSIZE", "TMOUT", "BAUD", "ERRNO", "ZLE_RPROMPT_INDENT", "SRANDOM", "BASHPID", "EPOCHSECONDS", "BASH_MONOSECONDS"].map((n) => `${n}=$y`)],
     [UNKNOWN, ...["path", "fpath", "module_path"].flatMap((n) => [`${n}=.`, `${n.toUpperCase()}=.`, `${n}=$y`])], // what decides the code a later name loads
-    [WHOLE, "x=1", "x=", "x=$(echo hi)", "x=$y", 'x="a $y"', "x=a-b+c", 'NAME="a b"', "NAME=", "NAME=a-b", "NAME=-1", "COLUMNS=80", "y=1; NAME='any b'", "x=1; y=x", "y=$(echo hi); NAME=\"a b\"", "my_path=b", "IFS=m", "cdpath=b", "ENV=b", "BASH_ENV=b"],
+    [WHOLE, "x=1", "x=", "x=$(echo hi)", "x=$y", 'x="a $y"', "x=a-b+c", 'NAME="a b"', "NAME=", "NAME=a-b", "OUT=$(echo hi)", 'OUT="$y/b"', "_x=$y", "y=$(echo hi); NAME=\"a y\"", "seconds=a"],
+    [WHOLE, "COLUMNS=80", "COLUMNS='80'", "COLUMNS=", "my_path=b", "IFS=m", "cdpath=b", "ENV=b", "BASH_ENV=b"],
   ]) for (const form of forms) cases.push([answer, `rm -r a; ${form}; ls . y`]);
   await each(cases, ([answer, line]) => l.is(answer, line));
+});
+
+// Each shell here lists its number variables, zsh with its modules loaded (all but the sample one), so a later version that adds one fails here: its name goes into NUMBER.
+const LISTS = { zsh: ["-fc", 'for m in $module_path[1]/**/*.so(N); do [[ $m == */example.so ]] || zmodload ${${m#$module_path[1]/}%.so}; done 2>/dev/null; for n t in "${(@kv)parameters}"; do print -r -- "$t $n"; done'], bash: ["--noprofile", "--norc", "-c", "declare -i"] };
+for (const [shell, ask] of Object.entries(LISTS)) test(`explain knows every number variable that the ${shell} here lists`, { skip: !fs.existsSync(`/bin/${shell}`) }, async () => {
+  const lines = spawnSync(`/bin/${shell}`, ask, { encoding: "utf8", timeout: 60000 }).stdout.split("\n").filter((t) => /^(integer|float|declare -)/.test(t) && !/readonly|^declare -\w*r/.test(t));
+  const names = lines.map((t) => t.replace(/^declare -\w+ |^\S+ |=.*/g, ""));
+  assert.ok(names.includes("OPTIND"), lines.join());
+  for (const script of Object.values(CHANNELS)) { const l = explainLab({ script }); await each([...names], (n) => l.is(UNKNOWN, `rm -r a; ${n}=$(echo PATH=5); ls . y`)); }
 });
 
 // zsh appends the output of `echo hi >>&1` to a file named 1 (#948).
