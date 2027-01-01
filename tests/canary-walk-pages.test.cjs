@@ -35,7 +35,7 @@ function setup() {
   const body = k => ({ querySelectorAll: () => [], set innerHTML(v) { const html = app.innerHTML, from = html.indexOf(` id="${k}">`) + k.length + 6; app.innerHTML = html.slice(0, from) + v + html.slice(html.indexOf("</div></section>", from)); } }); // a section drawn again
   document.getElementById = k => own(k) || (/^b\d$/.test(k) && app.innerHTML.includes(` id="${k}"`) ? body(k) : null) || (app.innerHTML.includes(` id="${k}"`) || k === "pgName" ? thing("#" + k, { classList: { toggle() {}, contains: () => false }, querySelectorAll: () => [] }) : null);
   const say = how => (state, title, url) => { log.urls.push(how + " " + url); location.hash = url; };
-  Object.assign(globalThis, { scrollY: 0, innerWidth: 1000, scrollBy() {}, scrollTo: () => { log.top++; }, history: { state: null, replaceState: say("replace"), pushState: say("push") }, CSS: { escape: s => s }, getComputedStyle: e => ({ overflowX: e.over || "visible" }) });
+  Object.assign(globalThis, { scrollY: 0, innerWidth: 1000, scrollBy() {}, scrollTo: () => { log.top++; }, history: { state: null, replaceState: say("replace"), pushState: say("push") }, CSS: { escape: s => s }, getComputedStyle: e => ({ overflowX: e.over || "visible", position: "sticky" }) });
 }
 function sheet() { // the form of an answer
   const c = { html: "", parts: {}, open: false, offsetHeight: 200, classList: { add() {}, remove() {} }, setAttribute() {}, contains: () => false, querySelectorAll: () => [], show() { c.open = true; }, close() { c.open = false; },
@@ -172,17 +172,36 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     assert.equal((await at({ form: "?" })).form(), "pages");
   });
 
-  t("the other form keeps what was under the bar as far under it, where the bar is higher or lower there", async () => {
-    for (const [from, was, will] of [["long", 57, 94], ["pages", 94, 57]]) {
-      const p = await at({ hash: "#c2", form: from }), ends = { [from]: was, [from === "long" ? "pages" : "long"]: will };
-      let top = was + 5; // a line whose first 5px under the bar are free
-      const line = { id: "ch1", tagName: "LI", textContent: "a line", closest: q => q === "[id]" ? line : null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top }) }, find = p.ctx.document.getElementById;
-      p.app.contains = () => true; p.parts.pages.getBoundingClientRect = () => ({ bottom: p.form() === "pages" ? ends.pages : -500 });
-      Object.assign(p.ctx, { scrollBy: o => { top -= o.top; } });
-      Object.assign(p.ctx.document, { activeElement: null, elementsFromPoint: () => [line], querySelector: q => q === ".mini.on" && p.form() === "long" ? { offsetHeight: ends.long, getBoundingClientRect: () => ({ bottom: 0 }) } : null, getElementById: k => k === "ch1" ? line : find(k) });
-      p.press({ form: from === "long" ? "pages" : "long" });
-      assert.equal(top, will + 5, `from ${from}`);
+  t("the other form keeps what was under the bar as far under it, also where the bar comes on with that very scroll", async () => {
+    // A window with a strip of 36px, the bar of each form under it, and a line at its own place in the page of each form. On the long page the bar is on once the ticket is gone.
+    for (const [what, from, bars, places, y, under] of [
+      ["from the top of the first page after the ticket", "pages", { pages: 89, long: 57 }, { pages: 139, long: 420 }, 0, 14], ["from the top of a chapter, narrow", "pages", { pages: 94, long: 57 }, { pages: 144, long: 2400 }, 0, 14],
+      ["from the middle of the last chapter", "pages", { pages: 89, long: 57 }, { pages: 900, long: 5000 }, 800, 11], ["from the long page", "long", { pages: 89, long: 57 }, { pages: 700, long: 3000 }, 2938, 5],
+      ["from the long page, narrow", "long", { pages: 94, long: 57 }, { pages: 700, long: 3000 }, 2924, 19], ["from the ticket", "pages", { pages: 89, long: 57 }, { pages: 139, long: 99 }, 0, 14], ["from the top of the long page", "long", { pages: 89, long: 57 }, { pages: 139, long: 99 }, 0, 14]]) {
+      const p = await at({ hash: "#c2", form: from }), find = p.ctx.document.getElementById, now = () => p.form(), other = from === "long" ? "pages" : "long", starts = () => 36 + (now() === "pages" ? bars.pages : 49);
+      p.ctx.scrollY = y;
+      const end = () => Math.max(now() === "pages" ? bars.pages : p.ctx.scrollY > 300 ? bars.long : 0, starts() - p.ctx.scrollY), top = () => places[now()] - p.ctx.scrollY;
+      const line = { id: "ch1", tagName: "LI", textContent: "a line", closest: q => q === "[id]" ? line : q === "[data-p]" && now() === "pages" ? { dataset: { p: "c2" } } : null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: top() }) };
+      p.app.contains = () => true; p.app.getBoundingClientRect = () => ({ top: starts() - p.ctx.scrollY });
+      Object.defineProperty(p.parts.pages, "offsetHeight", { get: () => now() === "pages" ? bars.pages : 49 }); p.parts.pages.getBoundingClientRect = () => ({ bottom: now() === "pages" ? end() : starts() - p.ctx.scrollY });
+      p.ctx.scrollBy = o => { p.ctx.scrollY = Math.max(0, p.ctx.scrollY + o.top); };
+      Object.assign(p.ctx.document, { activeElement: null, elementsFromPoint: () => [line], querySelector: q => q === ".mini.on" && now() === "long" && p.ctx.scrollY > 300 ? { offsetHeight: bars.long } : null,
+        getElementById: k => k === "ch1" ? line : k === "mini" ? Object.assign(find(k), { offsetHeight: now() === "long" ? bars.long : 0 }) : find(k) });
+      assert.equal(top() - end(), under, `${what}: before`);
+      p.press({ form: other });
+      assert.equal(top() - end(), under, `${what}: after`);
+      p.ctx.document.elementsFromPoint = () => []; // the line is known from before: nothing was scrolled since
+      p.press({ form: from });
+      assert.deepEqual([top() - end(), p.now()], [under, "c2"], `${what}: and back`);
     }
+  });
+
+  t("what all pages of the guide share under the bar is no place: the other form opens at the chapter of the page", async () => {
+    const p = await at({ hash: "#c2" }), find = p.ctx.document.getElementById, part = (id, p, holds) => { const e = { id, tagName: "LI", textContent: id, closest: q => q === "[id]" ? e : q === "[data-p]" ? { dataset: { p } } : null, querySelector: () => holds ? {} : null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 200 }) }; return e; };
+    const head = part("s4", "c1 c2 files"), chapter = part("ch1", "c2"), list = part("b4", "c2", true);
+    p.app.contains = () => true; Object.assign(p.ctx.document, { activeElement: null, querySelector: () => null, elementsFromPoint: (x, y) => y < 120 ? [head] : y < 140 ? [list] : [chapter], getElementById: k => k === "s4" ? head : k === "b4" ? list : k === "ch1" ? chapter : find(k) });
+    p.press({ form: "long" });
+    assert.equal(p.run('typeof stood === "undefined" ? "no place" : stood.id'), "ch1");
   });
 
   t("a redraw in the middle stays on its page, and a page that came or went moves no reader", async () => {

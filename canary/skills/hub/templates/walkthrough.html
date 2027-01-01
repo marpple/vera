@@ -1157,7 +1157,8 @@ function drawNav() {
   sizeNav();
 }
 // What sticks or stops under the bar at the top is told its height; one that goes with the page covers nothing.
-function sizeNav() { const s = document.documentElement.style; if (paged()) s.setProperty?.("--bar", (getComputedStyle(nav).position === "sticky" ? nav.offsetHeight : 0) + "px"); else s.removeProperty?.("--bar"); }
+const barHeight = () => !paged() ? document.getElementById("mini")?.offsetHeight || 0 : getComputedStyle(nav).position === "sticky" ? nav.offsetHeight : 0;
+function sizeNav() { const s = document.documentElement.style; if (paged()) s.setProperty?.("--bar", barHeight() + "px"); else s.removeProperty?.("--bar"); }
 if (nav && typeof ResizeObserver === "function") new ResizeObserver(sizeNav).observe(nav);
 // A page opens at its top, with the bar where it stands: what is over the bar comes back into the window only where it was in it.
 const toHead = () => { scrollTo({ top: Math.max(0, Math.min(scrollY, app.getBoundingClientRect().top + scrollY - nav.offsetHeight)), behavior: "instant" }); document.getElementById("pgName")?.focus({ preventScroll: true }); };
@@ -1178,19 +1179,30 @@ const alikes = (box, was) => [...box.querySelectorAll(was.tag)].filter(x => x.te
 const trace = e => { const box = e.closest("[id]"), was = { id: box.id, tag: e.tagName, text: e.textContent }; return { ...was, n: alikes(box, was).indexOf(e) }; };
 const again = was => { const box = document.getElementById(was.id); return was.n < 0 ? box : box && alikes(box, was)[was.n]; };
 function keepFocus(box, then) { const had = document.activeElement, was = had && had !== box && box.contains?.(had) && trace(had); then(); if (was) again(was)?.focus({ preventScroll: true }); }
-// The other form, with what stood under the bar at the top as far under it as before: the bar is higher on a page than on the long one.
-const barEnd = () => Math.max(0, nav.getBoundingClientRect?.().bottom || 0, document.querySelector(".mini.on")?.offsetHeight || 0); // .mini slides in: where it is going counts
+// The other form, with what stood under the bar at the top as far under it as before. The bar of the long page comes on with the scroll, so its height counts whether it is there yet or
+// not. On a page only what is the page's own says where the reader is, not the head of the guide, which its pages share, and nowhere a box that holds several parts. What stood at the top of a form stands at the top of the other where
+// it can. A part that is not drawn there, as the words of a closed chapter, gives way to the part that holds it. Who changes back before scrolling is where they were (stood).
+let stood = null;
+function placeOf() {
+  if (stood && stood.page === page && Math.abs(stood.y - scrollY) < 1) return stood;
+  const end = Math.max(barHeight(), nav.getBoundingClientRect?.().bottom || 0), ours = e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend") && !e.querySelector?.("[id]") && (!paged() || e.closest("[data-p]")?.dataset.p === page);
+  for (let y = end + 24; y < innerHeight; y += 16) { const e = document.elementsFromPoint?.(innerWidth / 2, y).find(ours); if (e) return { ...trace(e), under: e.getBoundingClientRect().top - end }; }
+}
 function setForm(to, keep) {
-  const end = barEnd(), spot = document.elementsFromPoint?.(innerWidth / 2, end + 24).find(e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend")), was = spot && trace(spot), y = spot && spot.getBoundingClientRect().top;
+  const was = D && placeOf();
   form = to; document.documentElement.dataset.form = to;
   if (keep) try { localStorage.setItem(FORM_KEY, to); } catch {}
   if (!D) return;
   if (!paged() && page[0] === "c") cur = readKey(page);
   render();
-  const now = was && (again(was) || document.getElementById(was.id));
-  if (paged()) { if (now) show(now.closest("[data-p]")?.dataset.p.split(" ")[0] || page); else address(); }
-  const by = top => { scrollBy({ top, behavior: "instant" }); peek(); };
-  if (now && now !== app) { by(now.getBoundingClientRect().top - y); by(now.getBoundingClientRect().top - y - barEnd() + end); } else peek();
+  const same = was && again(was), now = same || was && document.getElementById(was.id);
+  if (paged()) { if (now && was !== stood) show(now.closest("[data-p]")?.dataset.p.split(" ")[0] || page); else address(); }
+  if (now && now !== app) {
+    const top = now.getBoundingClientRect().top, under = same ? was.under : 18;
+    scrollBy({ top: top - app.getBoundingClientRect().top <= under ? -scrollY : top - under - barHeight(), behavior: "instant" });
+  }
+  stood = was ? { ...was, page, y: scrollY } : null;
+  peek();
   if (keep) (document.querySelector(".mini.on [data-form]") || nav.querySelector("[data-form]"))?.focus({ preventScroll: true });
 }
 // The arrows turn the page where they have no other work: not in a text, a form, a list that is open over the page, or a box that scrolls sideways.

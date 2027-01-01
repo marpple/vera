@@ -12,7 +12,7 @@ index 750ffdc..5d6ac53 100644
  ```js
  /* <hub>/walkthroughs/<item-id>-w<n>.js. The page runs this file as a script, so it must be plain data: exactly
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index a31d40f..f9dc35e 100644
+index a31d40f..c694600 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -226,6 +226,21 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
@@ -90,7 +90,7 @@ index a31d40f..f9dc35e 100644
    if (merged) return line(`${prLink(i)} ${T.mergedDot}`); // merged on GitHub while its round waited
    if (hubApproves()) return line(open ? `${T.hubReviewPr} ${prLink(i)}` : gone + T.hubReview);
    if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${open ? (inbox?.ready ? T.readAskPr : T.prOpen)(prLink(i)) : gone + (inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet)}`, true);
-@@ -1042,11 +1064,98 @@ const guideCode = (f, n) => DIFF && sameHead(DIFF) ? arr(DIFF.code).find(c => c.
+@@ -1042,11 +1064,110 @@ const guideCode = (f, n) => DIFF && sameHead(DIFF) ? arr(DIFF.code).find(c => c.
  const chapters = () => arr(D.guide).length ? arr(D.guide).map(c => ({ title: c.title, text: c.text, parts: arr(c.parts).filter(p => p && p.file && Number(p.from) > 0).map(p => ({ file: p.file, code: guideCode(p.file, Number(p.from)), from: Number(p.from), to: Math.min(Math.max(Number(p.from), Number(p.to) || 0), Number(p.from) + 199), points: arr(p.notes).filter(n => n && Number(n.line) > 0 && n.text).map(n => [Number(n.line), n.text]) })) })) : arr(D.flow).filter(f => f.file && f.code).map(f => ({ title: f.title, text: f.note || "", parts: [{ file: f.file, from: Number(f.line), to: Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length - 1, code: f.code, points: [] }] }));
  const READ_KEY = "vera-read-" + location.pathname + "#" + id; // two hubs on one machine may have an item of the same name
  let READ = new Set(); try { READ = new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]")); } catch {}
@@ -137,7 +137,8 @@ index a31d40f..f9dc35e 100644
 +  sizeNav();
 +}
 +// What sticks or stops under the bar at the top is told its height; one that goes with the page covers nothing.
-+function sizeNav() { const s = document.documentElement.style; if (paged()) s.setProperty?.("--bar", (getComputedStyle(nav).position === "sticky" ? nav.offsetHeight : 0) + "px"); else s.removeProperty?.("--bar"); }
++const barHeight = () => !paged() ? document.getElementById("mini")?.offsetHeight || 0 : getComputedStyle(nav).position === "sticky" ? nav.offsetHeight : 0;
++function sizeNav() { const s = document.documentElement.style; if (paged()) s.setProperty?.("--bar", barHeight() + "px"); else s.removeProperty?.("--bar"); }
 +if (nav && typeof ResizeObserver === "function") new ResizeObserver(sizeNav).observe(nav);
 +// A page opens at its top, with the bar where it stands: what is over the bar comes back into the window only where it was in it.
 +const toHead = () => { scrollTo({ top: Math.max(0, Math.min(scrollY, app.getBoundingClientRect().top + scrollY - nav.offsetHeight)), behavior: "instant" }); document.getElementById("pgName")?.focus({ preventScroll: true }); };
@@ -158,19 +159,30 @@ index a31d40f..f9dc35e 100644
 +const trace = e => { const box = e.closest("[id]"), was = { id: box.id, tag: e.tagName, text: e.textContent }; return { ...was, n: alikes(box, was).indexOf(e) }; };
 +const again = was => { const box = document.getElementById(was.id); return was.n < 0 ? box : box && alikes(box, was)[was.n]; };
 +function keepFocus(box, then) { const had = document.activeElement, was = had && had !== box && box.contains?.(had) && trace(had); then(); if (was) again(was)?.focus({ preventScroll: true }); }
-+// The other form, with what stood under the bar at the top as far under it as before: the bar is higher on a page than on the long one.
-+const barEnd = () => Math.max(0, nav.getBoundingClientRect?.().bottom || 0, document.querySelector(".mini.on")?.offsetHeight || 0); // .mini slides in: where it is going counts
++// The other form, with what stood under the bar at the top as far under it as before. The bar of the long page comes on with the scroll, so its height counts whether it is there yet or
++// not. On a page only what is the page's own says where the reader is, not the head of the guide, which its pages share, and nowhere a box that holds several parts. What stood at the top of a form stands at the top of the other where
++// it can. A part that is not drawn there, as the words of a closed chapter, gives way to the part that holds it. Who changes back before scrolling is where they were (stood).
++let stood = null;
++function placeOf() {
++  if (stood && stood.page === page && Math.abs(stood.y - scrollY) < 1) return stood;
++  const end = Math.max(barHeight(), nav.getBoundingClientRect?.().bottom || 0), ours = e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend") && !e.querySelector?.("[id]") && (!paged() || e.closest("[data-p]")?.dataset.p === page);
++  for (let y = end + 24; y < innerHeight; y += 16) { const e = document.elementsFromPoint?.(innerWidth / 2, y).find(ours); if (e) return { ...trace(e), under: e.getBoundingClientRect().top - end }; }
++}
 +function setForm(to, keep) {
-+  const end = barEnd(), spot = document.elementsFromPoint?.(innerWidth / 2, end + 24).find(e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend")), was = spot && trace(spot), y = spot && spot.getBoundingClientRect().top;
++  const was = D && placeOf();
 +  form = to; document.documentElement.dataset.form = to;
 +  if (keep) try { localStorage.setItem(FORM_KEY, to); } catch {}
 +  if (!D) return;
 +  if (!paged() && page[0] === "c") cur = readKey(page);
 +  render();
-+  const now = was && (again(was) || document.getElementById(was.id));
-+  if (paged()) { if (now) show(now.closest("[data-p]")?.dataset.p.split(" ")[0] || page); else address(); }
-+  const by = top => { scrollBy({ top, behavior: "instant" }); peek(); };
-+  if (now && now !== app) { by(now.getBoundingClientRect().top - y); by(now.getBoundingClientRect().top - y - barEnd() + end); } else peek();
++  const same = was && again(was), now = same || was && document.getElementById(was.id);
++  if (paged()) { if (now && was !== stood) show(now.closest("[data-p]")?.dataset.p.split(" ")[0] || page); else address(); }
++  if (now && now !== app) {
++    const top = now.getBoundingClientRect().top, under = same ? was.under : 18;
++    scrollBy({ top: top - app.getBoundingClientRect().top <= under ? -scrollY : top - under - barHeight(), behavior: "instant" });
++  }
++  stood = was ? { ...was, page, y: scrollY } : null;
++  peek();
 +  if (keep) (document.querySelector(".mini.on [data-form]") || nav.querySelector("[data-form]"))?.focus({ preventScroll: true });
 +}
 +// The arrows turn the page where they have no other work: not in a text, a form, a list that is open over the page, or a box that scrolls sideways.
@@ -190,7 +202,7 @@ index a31d40f..f9dc35e 100644
  }
  function fileItem(f, told) {
    const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
-@@ -1071,10 +1180,10 @@ function fileRows(files, told) {
+@@ -1071,10 +1192,10 @@ function fileRows(files, told) {
  }
  function secGuide() {
    const files = arr(D.files), data = arr(D.data), design = arr(D.design), cs = chapters(), o = openCh(cs), told = f => cs.some(c => c.parts.some(p => p.file === f.path)), read = cs.filter((_, k) => READ.has(k)).length;
@@ -205,7 +217,7 @@ index a31d40f..f9dc35e 100644
  }
  function secReview() {
    const rs = verdicts().reverse(), of = (r, state) => r.findings.filter(f => f.state === state).length, later = r => r.findings.filter(f => f.state === "kept" && !onPage(f)).length, count = r => T.left(r.findings.length, of(r, "fixed")) + (of(r, "again") ? ` · ${T.againN(of(r, "again"))}` : "") + (later(r) ? ` · ${T.keptN(later(r))}` : "") + (of(r, "kept") - later(r) ? ` · ${T.docNoteN(of(r, "kept") - later(r))}` : "") + (of(r, "old") ? ` · ${T.oldN(of(r, "old"))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
-@@ -1108,7 +1217,7 @@ function secQa() {
+@@ -1108,7 +1229,7 @@ function secQa() {
  function includesLine(f, line) {
    return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 && line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
  }
@@ -214,7 +226,7 @@ index a31d40f..f9dc35e 100644
  const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
  const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
    mark("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M6.7 6H11q3 0 3 3t3 3", "i-draw") + mark("M6.7 18H11q3 0 3-3", "i-draw") + mark("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
-@@ -1118,7 +1227,7 @@ function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.er
+@@ -1118,7 +1239,7 @@ function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.er
  // What was open stays open when a part is drawn again: each fold is known by its section, its chapter or file, its label and its place among equals.
  // A fold that holds what the page is showing (data-hold) is open whatever it was.
  function folds(box) { const n = {}; return [...box.querySelectorAll("details")].map(d => { const own = d.closest(".ch, .fi"), t = [d.closest(".sec")?.id, own?.id || own?.dataset.file, d.querySelector("summary")?.textContent].join("|"); return [t + "#" + (n[t] = (n[t] || 0) + 1), d]; }); }
@@ -223,7 +235,7 @@ index a31d40f..f9dc35e 100644
  const SECS = [secFirst, secPromise, secFlow, secGuide, secReview, secQa];
  function repaint(n) { // one section again, so that a click neither moves the page nor restarts the rest
    const el = document.getElementById("b" + n); if (!el) return;
-@@ -1132,6 +1241,7 @@ const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefer
+@@ -1132,6 +1253,7 @@ const lessMotion = () => typeof matchMedia !== "function" || matchMedia("(prefer
  let booted = false, shutT;
  // The first drawing of a round: the ticket comes down and the sections rise in turn.
  function boot() {
@@ -231,7 +243,7 @@ index a31d40f..f9dc35e 100644
    if (booted || lessMotion() || !app.classList) return;
    booted = true;
    app.querySelectorAll(".sec").forEach((e, k) => e.style.setProperty("--k", k));
-@@ -1216,8 +1326,8 @@ const acts = () => me()?.pr ? { ...T.actions, ...T.actionsPr } : T.actions;
+@@ -1216,8 +1338,8 @@ const acts = () => me()?.pr ? { ...T.actions, ...T.actionsPr } : T.actions;
  function updateDock() {
    if (!dock) return;
    dock.hidden = !inbox;
@@ -242,7 +254,7 @@ index a31d40f..f9dc35e 100644
    const btn = a => '<button data-review="'+a+'">'+t[a]+'</button>';
    const enabled = ["very-low","low","medium"].includes(inbox.level);
    // The merge approval of this item, when this page shows its latest round and the sync takes answers (as the dashboard's Merge button).
-@@ -1237,9 +1347,11 @@ function updateDock() {
+@@ -1237,9 +1359,11 @@ function updateDock() {
    const says = late ? t.late : merging ? t.mergeSent : stop ? stop : i && i.hold ? t.held + i.hold : inbox.approved ? t.approved : between ? t.between : canMerge && i.walkApproved && i.walkApproved !== id ? t.mergeChanged : "";
    const buttons = (enabled ? btn("ask")+btn("change") : "")+(inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "");
    dock.hidden = !(buttons || says || inbox.mail.length || last); // a bar with nothing to press and nothing to say is not drawn: the count of the reading alone is no reason for it
@@ -256,7 +268,7 @@ index a31d40f..f9dc35e 100644
    if (open && dock.querySelector(".mail")) dock.querySelector(".mail").open = true;
    foot();
  }
-@@ -1393,6 +1505,7 @@ function render() {
+@@ -1393,6 +1517,7 @@ function render() {
    T = S && Object.hasOwn(L10N, String(S.lang)) ? L10N[S.lang] : L10N.ko;
    document.documentElement.lang = T.lang;
    document.title = T.pageTitle;
@@ -264,7 +276,7 @@ index a31d40f..f9dc35e 100644
    if (!ID_RE.test(id)) { app.innerHTML = `<div class="warn">${T.badAddress}</div>`; return; }
    if (!D) { app.innerHTML = `<div class="warn">${T.noWalk(esc(id))}</div>`; return; }
    document.title = T.docTitle(D.item, D.round);
-@@ -1401,20 +1514,23 @@ function render() {
+@@ -1401,20 +1526,23 @@ function render() {
    const rounds = `<span class="rounds">${T.roundL}<b>${latest > 1 ? Array.from({ length: latest }, (_, k) => k + 1 === Number(D.round) ? `<u>${k + 1}</u>` : `<a href="walkthrough.html?w=${esc(D.item)}-w${k + 1}">${k + 1}</a>`).join("") : esc(D.round)}</b></span>`;
    const name = String(D.item), size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length)) / 16}rem` : "", kind = Object.hasOwn(T.kinds, String(D.kind)) ? T.kinds[D.kind] : "";
    if (dock && app.contains(dock)) app.after(dock);
@@ -293,7 +305,7 @@ index a31d40f..f9dc35e 100644
    try { const tops = SECS.map((_, k) => document.getElementById("s" + (k + 1)).getBoundingClientRect().top); return scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? SECS.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1); }
    catch { return -1; }
  }
-@@ -1445,6 +1561,10 @@ function showCode(path, from, to, pickLine) {
+@@ -1445,6 +1573,10 @@ function showCode(path, from, to, pickLine) {
    pick = pickLine ? { key: path, line: pickLine } : null;
  }
  function toCode(path) {
@@ -304,7 +316,7 @@ index a31d40f..f9dc35e 100644
    const row = app.querySelector("#b4 .r.pick, #b4 .r.lit"), box = row || app.querySelector(`#b4 .ch.open`) || [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path);
    box?.scrollIntoView({ block: row ? "center" : "start" });
    row?.querySelector("button")?.focus({ preventScroll: true });
-@@ -1454,14 +1574,19 @@ function toCode(path) {
+@@ -1454,14 +1586,19 @@ function toCode(path) {
  // that holds the step now. Step 1, the purpose, is the ticket at the top: #1, the link that opens the page, leaves it at its top and
  // scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
  const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
@@ -326,7 +338,7 @@ index a31d40f..f9dc35e 100644
    if (path && line) return toCode(path);
    (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : guards && document.getElementById("risks") || document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
  }
-@@ -1469,10 +1594,14 @@ function navigateToStep() {
+@@ -1469,10 +1606,14 @@ function navigateToStep() {
  const used = e => { if (byeT && !composer.contains(e.target)) shut(); };
  function clicked(e) {
    used(e);
@@ -342,7 +354,7 @@ index a31d40f..f9dc35e 100644
    if (d.read != null) { // read: this chapter closes and the next unread one opens
      const k = Number(d.read), n = chapters().length;
      if (READ.has(k)) { READ.delete(k); cur = k; } else { READ.add(k); const next = [...Array(n).keys()].find(j => j > k && !READ.has(j)) ?? [...Array(n).keys()].find(j => !READ.has(j)); cur = next ?? -1; }
-@@ -1486,7 +1615,7 @@ function clicked(e) {
+@@ -1486,7 +1627,7 @@ function clicked(e) {
      const f = d.k != null ? D.flow[Number(d.k)] : edgeAt(D.edges[Number(d.e)]); if (!f?.file) return;
      at = d.k != null ? { k: Number(d.k) } : { e: Number(d.e) };
      const from = Number(f.line) || 1, n = f.code ? String(f.code).replace(/\n$/, "").split("\n").length : 1;
@@ -351,7 +363,7 @@ index a31d40f..f9dc35e 100644
    }
    else if (d.f != null) { openFiles.has(d.f) ? openFiles.delete(d.f) : openFiles.add(d.f); repaint(4); focus(`[data-f="${CSS.escape(d.f)}"]`); }
    else if (d.split) { split = !split; try { localStorage.setItem("vera-diff", split ? "two" : "one"); } catch {} if (split && !openFiles.size && D.files?.[0]) { openFiles.add(D.files[0].path); reveal = D.files[0].path; } repaint(4); focus("[data-split]"); }
-@@ -1532,7 +1661,7 @@ async function tick() {
+@@ -1532,7 +1673,7 @@ async function tick() {
    if (navigate && D) { lastKey = key; navigateToStep(); }
    else if (key !== lastKey) { lastKey = key; render(); }
  }
