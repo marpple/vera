@@ -136,6 +136,7 @@ function check(data) {
     else if (GROUPS.indexOf(q.group) < GROUPS.indexOf(data.questions[i - 1]?.group)) no("its group stands over the one before it on the page");
     for (const key of ["name", "ask", "text"]) if (!said(q[key])) no(`${key} says nothing`);
     if (!list(c => entry("name", "text")(c) && MARKS.includes(c.mark))(q.cells)) no("cells is no list of names with a text");
+    if (first(q.id) === "defaults" && Array.isArray(q.cells) && !q.cells.length) no("cells is empty, and the answer would say nothing of what the defaults are");
     const names = Array.isArray(q.options) ? q.options.map(o => isObj(o) && o.name) : [];
     if (!names.length || !names.every(said)) no("options holds no option, or one without a name");
     else if (new Set(names).size < names.length) no("two of its options have one name");

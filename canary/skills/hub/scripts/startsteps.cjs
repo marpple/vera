@@ -7,21 +7,23 @@
 //                 where claude|codex is the agent the hub runs on. It writes nothing that does not fit, and no answer under `settled` that spec.md does not hold
 //   --take        puts the saved answer into spec.md, and only then marks it as handled. An answer to questions that changed since is marked and counts for nothing. A second time changes nothing
 //   --chat        ends the page for this start: its server, and its questions, which become start-page.chat.json, so that the page can take no answer beside the terminal. An answer that came first counts
-// The last three print the same line once they are done.
+//   --note <file> puts answers of the terminal into spec.md: { lang, answers: [{ id, ask, answer, value, shown, words }] }, or { id, ask, skipped: true } for one they skipped. answer is the option or what they typed, value the level, agent or
+//                 count for a script, shown the values that stood with "defaults" as [{ name, text }], and words what they added. It writes nothing when one of them lacks something
+// The last four print the same line once they are done.
 //   write:     no questions are there, or they do not fit: why       open:      they are written, and no server takes the answers       waits:    a server takes them, and none came
 //   take:      an answer waits for --take       chat:      the terminal has to ask, and what       settled:  spec.md holds all the start waits for
 //   fix:       lines of spec.md lack what a later step takes from them, and nothing goes on before they have it
 //   prepared:  ready.md or taken.md is there, and handover.md goes on       started:   state.js is there, and the start is over
 // A line of spec.md: - S<n> (<id of the question>): "<question>" Answer: "<option>" (`level: low`). <who chose it> Their words: "<words>"      with the level, agent or count for a script where the question has one, and for "defaults" the values that stood there
-//   One that was left open is - S<n> (<id>, open): and says so, and a level that was skipped in the terminal, which is low, - S<n> (level, skipped):. The last line of an id holds. Each text stands in quotes as JSON writes it, on the one line, so that no text of a question or an answer begins a line of its own.
+//   One that was left open is - S<n> (<id>, open): and says so, and a level that was skipped in the terminal, which is low, - S<n> (level, skipped):. The last answer to an id holds, and a line that was left open takes none back. Each text stands in quotes as JSON writes it, on the one line, so that no text of a question or an answer begins a line of its own.
 // Exit 0, 1 with a `problem:` line for each thing that is wrong, and then nothing was changed, or 2 for a wrong use.
 const fs = require("node:fs"), path = require("node:path"), { execFileSync } = require("node:child_process");
 const { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, hub, ASKED } = require("./startserve.cjs");
 
 const at = name => path.join(hub, name), SPEC = path.join(hub, "spec.md"), CHAT = path.join(hub, "start-page.chat.json"), there = file => fs.existsSync(file), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
 const T = {
-  en: { head: "## Answers from the start page", answer: "Answer:", self: "The developer chose it.", recommended: "The developer took the recommendation for this question.", bulk: "The developer took the recommendation for several questions at once.", open: "Not answered, so it is no yes.", shown: "Shown with it:", words: "Their words:" },
-  ko: { head: "## 시작 화면의 답", answer: "답:", self: "개발자가 직접 골랐습니다.", recommended: "개발자가 이 질문에 허브의 추천을 골랐습니다.", bulk: "개발자가 여러 질문에 허브의 추천을 한 번에 골랐습니다.", open: "답하지 않았으므로 승낙이 아닙니다.", shown: "함께 보여 드린 값:", words: "덧붙인 말:" },
+  en: { head: "## Answers from the start page", answer: "Answer:", self: "The developer chose it.", recommended: "The developer took the recommendation for this question.", bulk: "The developer took the recommendation for several questions at once.", open: "Not answered, so it is no yes.", shown: "Shown with it:", words: "Their words:", top: "## Answers from the chat", chat: "The developer answered in the chat.", skipped: "Skipped in the chat, so the start takes the default" },
+  ko: { head: "## 시작 화면의 답", answer: "답:", self: "개발자가 직접 골랐습니다.", recommended: "개발자가 이 질문에 허브의 추천을 골랐습니다.", bulk: "개발자가 여러 질문에 허브의 추천을 한 번에 골랐습니다.", open: "답하지 않았으므로 승낙이 아닙니다.", shown: "함께 보여 드린 값:", words: "덧붙인 말:", top: "## 채팅에서 받은 답", chat: "개발자가 채팅에서 답했습니다.", skipped: "채팅에서 건너뛰었으므로 기본값으로 합니다" },
 };
 const spec = () => { try { return fs.readFileSync(SPEC, "utf8"); } catch { return ""; } }, mark = id => `<!-- start-page answer ${id} -->`, holds = (text, id) => text.split("\n").includes(mark(id));
 const quote = s => JSON.stringify(s).replace(/[\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16)}`);
@@ -30,11 +32,12 @@ const quote = s => JSON.stringify(s).replace(/[\u2028\u2029]/g, c => `\\u${c.cha
 function written(answer, { lang, questions }, text) {
   const W = T[lang], next = 1 + Math.max(0, ...[...text.matchAll(/^\s*[-*] S(\d+)\b/gm)].map(m => Number(m[1])));
   const lines = answer.answers.map((a, i) => {
-    const key = keyOf(a.id), value = key && a[key] !== undefined ? ` (\`${key}: ${a[key]}\`)` : "", what = a.open ? W.open : `${W.answer} ${quote(a.option)}${value}. ${W[a.by]}`;
+    const key = keyOf(a.id), value = key && a[key] !== undefined ? ` (\`${key}: ${a[key]}\`)` : "", what = a.open ? W.open : a.skipped ? `${W.skipped}${value}.` : `${W.answer} ${quote(a.option)}${value}. ${W[a.by]}`;
     const { ask, cells } = questions.find(q => q.id === a.id), shown = first(a.id) === "defaults" ? ` ${W.shown} ${quote(cells.map(c => `${c.name}: ${c.text}`).join("; "))}` : "";
-    return `- S${next + i} (${a.id}${a.open ? ", open" : ""}): ${quote(ask)} ${what}${shown}${a.text ? ` ${W.words} ${quote(a.text)}` : ""}`;
+    return `- S${next + i} (${a.id}${a.open ? ", open" : a.skipped ? ", skipped" : ""}): ${quote(ask)} ${what}${shown}${a.text ? ` ${W.words} ${quote(a.text)}` : ""}`;
   });
-  return `${text.replace(/\n*$/, "\n")}\n${W.head}\n\n${mark(answer.id)}\n${lines.join("\n")}\n`;
+  const top = answer.id ? `\n${W.head}\n\n${mark(answer.id)}\n` : text.match(/^## .*$/gm)?.at(-1) === W.top ? "" : `\n${W.top}\n\n`;
+  return `${text.replace(/\n*$/, "\n")}${top}${lines.join("\n")}\n`;
 }
 
 // What spec.md says to each question: "answered", "open" where it was asked and nobody answered, or { lacks } for an answer without what step 5 takes from its line: the level, the agent, the count, or the values of the defaults.
@@ -65,7 +68,7 @@ function where() {
   const past = [["state.js", "started"], ["ready.md", "prepared"], ["taken.md", "prepared"]].find(([name]) => there(at(name)));
   if (past) return `${past[1]}: ${past[0]} is there`;
   const lacks = Object.values(settledIn(spec())).flatMap(v => v.lacks || []);
-  if (lacks.length) return `fix: correct these lines of spec.md first: ${lacks.join("; ")}`;
+  if (lacks.length) return `fix: write these answers once more with --note: ${lacks.join("; ")}`;
   if (!there(ASKED) && there(CHAT)) { const { data, asked } = load(CHAT); return asked ? rest(data.questions) : chat(["Every question of it that spec.md does not answer"]); }
   const { data, wrong, asked } = load(), answer = asked && answerTo(asked);
   if (!asked) return `write: ${wrong[0]}${wrong.length > 1 ? `, and ${wrong.length - 1} more` : ""}`;
@@ -75,9 +78,10 @@ function where() {
 }
 const over = () => /^(started|prepared):/.test(where()), fail = list => { for (const why of list) console.log(`problem: ${why}`); process.exitCode = 1; };
 
+const read = name => { try { return JSON.parse(fs.readFileSync(name, "utf8")); } catch (e) { throw new Error(`${path.basename(name)} cannot be read: ${flat(e)}`); } };
+
 function ask(file, facts, agent) {
   if (over()) return console.log(where());
-  const read = name => { try { return JSON.parse(fs.readFileSync(name, "utf8")); } catch (e) { throw new Error(`${path.basename(name)} cannot be read: ${flat(e)}`); } };
   let data;
   try { data = { ...read(file), facts: read(facts) }; } catch (e) { return fail([flat(e)]); }
   const settled = Array.isArray(data.settled) ? data.settled : [], has = settledIn(spec());
@@ -86,7 +90,8 @@ function ask(file, facts, agent) {
     try { crew = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, "startcrew.cjs"), hub, facts, data.lang, data.runtime, agent], { encoding: "utf8" })); } catch (e) { return fail([flat(e.stdout || e)]); }
     data.questions.splice(first(data.questions[0]?.id) === "level" ? 1 : 0, 0, ...crew.filter(q => !settled.some(s => first(s?.id) === q.id)));
   }
-  const wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`)];
+  const wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`),
+    ...(Array.isArray(data.questions) ? data.questions : []).filter(q => has[q?.id] === "answered").map(q => `spec.md answers ${q.id} already: put it under settled, or ask once more with a number behind it, as ${first(q.id)}-${1 + Number(q.id.match(/-(\d+)$/)?.[1] || 1)}`)];
   if (wrong.length) return fail(wrong);
   put(ASKED, `${JSON.stringify(data, null, 1)}\n`);
   fs.rmSync(CHAT, { force: true });
@@ -107,6 +112,32 @@ function take() {
   console.log(where());
 }
 
+// Answers of the terminal. What the developer typed is only ever text here, so no mark in it can end a quote, begin a line or stand as a value.
+const NOTE = ["id", "ask", "answer", "value", "shown", "words", "skipped"], says = v => typeof v === "string" && v.trim() !== "";
+function lacking(a, has) {
+  if (typeof a?.id !== "string" || !/^[a-z0-9-]{1,40}$/.test(a.id)) return "id is not made of small letters, digits and hyphens";
+  const key = keyOf(a.id), skip = a.skipped === true, odd = Object.keys(a).find(k => !NOTE.includes(k));
+  if (odd) return `${flat(odd)} is none of ${NOTE.join(", ")}`;
+  if (!says(a.ask)) return "ask says nothing";
+  if (skip ? a.answer !== undefined : !says(a.answer)) return `it holds ${skip ? "both" : "neither"} an answer ${skip ? "and" : "nor"} skipped: true`;
+  if (skip) return has[a.id] === "answered" ? "spec.md holds an answer to it, which a skipped question does not take back" : "";
+  if (key ? !FITS[key](String(a.value)) : a.value !== undefined) return key ? `value is no ${key}, such as "${SUCH[key]}"` : "value is only for the level, the agent and the count";
+  if (first(a.id) === "defaults" && !(Array.isArray(a.shown) && a.shown.length && a.shown.every(c => says(c?.name) && says(c.text)))) return "shown has to list the values that stood with the question, each with its name and text";
+  return a.words === undefined || typeof a.words === "string" ? "" : "words is no text";
+}
+function note(file) {
+  if (over()) return console.log(where());
+  let data, text;
+  try { data = read(file); text = fs.readFileSync(SPEC, "utf8"); } catch (e) { return fail([flat(e)]); }
+  const list = Array.isArray(data?.answers) ? data.answers : [], has = settledIn(text), wrong = list.map((a, i) => [lacking(a, has), `answer ${i + 1}${says(a?.id) && /^[a-z0-9-]{1,40}$/.test(a.id) ? ` (${a.id})` : ""}`]).filter(([why]) => why).map(([why, which]) => `${which}: ${why}`);
+  if (!Object.hasOwn(T, String(data?.lang))) wrong.unshift('lang is neither "ko" nor "en"');
+  if (!list.length) wrong.push("answers lists no answer");
+  if (wrong.length) return fail(wrong);
+  const answers = list.map(a => { const key = keyOf(a.id), low = a.skipped && key === "level"; return { id: a.id, option: a.answer, by: "chat", text: a.words, open: a.skipped && !low, skipped: low, ...(key && { [key]: low ? "low" : a.skipped ? undefined : a.value }) }; });
+  try { put(SPEC, written({ answers }, { lang: data.lang, questions: list.map(a => ({ id: a.id, ask: a.ask, cells: a.shown || [] })) }, text)); } catch (e) { return fail([`spec.md cannot be written: ${flat(e)}`]); }
+  console.log(where());
+}
+
 function toChat() {
   const { asked } = load(), came = () => asked && answerTo(asked);
   if (!over() && !came()) {
@@ -117,6 +148,6 @@ function toChat() {
   console.log(where());
 }
 
-const [command, ...more] = process.argv.slice(3), fits = { undefined: true, "--ask": more.length === 3 && Object.hasOwn(AGENTS, more[2]), "--take": !more.length, "--chat": !more.length };
-if (!hub || !fits[command]) { console.error("usage: node startsteps.cjs <hub> [--ask <own file> <facts file> claude|codex | --take | --chat]"); process.exitCode = 2; }
-else ({ undefined: () => console.log(where()), "--ask": () => ask(...more), "--take": take, "--chat": toChat })[command]();
+const [command, ...more] = process.argv.slice(3), fits = { undefined: true, "--ask": more.length === 3 && Object.hasOwn(AGENTS, more[2]), "--take": !more.length, "--chat": !more.length, "--note": more.length === 1 };
+if (!hub || !fits[command]) { console.error("usage: node startsteps.cjs <hub> [--ask <own file> <facts file> claude|codex | --take | --chat | --note <file>]"); process.exitCode = 2; }
+else ({ undefined: () => console.log(where()), "--ask": () => ask(...more), "--take": take, "--chat": toChat, "--note": () => note(...more) })[command]();

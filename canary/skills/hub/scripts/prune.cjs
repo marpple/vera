@@ -37,7 +37,7 @@ const RECORD = [
 // What the sync, another script or a step writes into the hub folder beside the table's entries.
 const ALSO = ["answers", "decisions", "talks", "walk-feedback", "reading.js", "wait.pid", "starts.lock", "protocol.new.md", "closing.html", "handover.json", "handover.md", "handover.taken"];
 const MB = 1024 * 1024;
-ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid", "start-page.own.json", "start-page.facts.json", "start-page.chat.json"); // pages.cjs: the start page; startserve.cjs: what the start page asked, what it reads, and its server, which takes its pid away; startsteps.cjs: what the questions were made of, and what they become when the terminal asks
+ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid", "start-page.own.json", "start-page.facts.json", "start-page.chat.json", "start-page.note.json"); // pages.cjs: the start page; startserve.cjs: what the start page asked, what it reads, and its server, which takes its pid away; startsteps.cjs: what the questions were made of, and what they become when the terminal asks
 const WORK = /\.(patch|bundle)$/i;
 // A name as a file system that ignores case and Unicode form holds it.
 const key = name => name.normalize("NFC").toLowerCase();

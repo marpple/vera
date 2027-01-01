@@ -16,7 +16,7 @@ Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come 
 | `open:` | Do "Open the page and wait". When the facts it names are more than an hour old, do "Write the questions" first |
 | `waits:` | The page takes answers. Do "Open the page and wait" from its step 1, which changes nothing that runs |
 | `take:` | Do "Take the answers" |
-| `fix:` | Correct each line of `spec.md` that it names, by "Ask in the terminal", step 3, with what they answered. Then run it again. Do nothing else before |
+| `fix:` | Write each answer that it names once more, by "Ask in the terminal", step 3, and leave the old line as it is. Do nothing else before |
 | `chat:` | Do "Ask in the terminal" from its step 2 |
 | `settled:` | `spec.md` holds the answers. Ask none of them again. Do "Take the answers" from its step 3 |
 | `prepared:` | Go on by [handover.md](handover.md), "A handover that was cut short" |
@@ -36,7 +36,7 @@ Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come 
    | `built` | `made` | Whether the spec is right. `made` and `notMade` show its summary |
    | a name of your own | `yours` or `rest` | Each open question that the first items depend on: `yours` when the developer has to judge it, `rest` when your recommendation will do |
 
-   What they answered in the conversation is not asked again. First write it into `spec.md` as a line in the form of "Ask in the terminal", step 3. Then put it under `settled`, with the same `id`, and leave out its question. `built` is asked all the same, except in stage 1 of a project, where they confirmed the spec with the stages.
+   What they answered in the conversation is not asked again. First write it into `spec.md` by "Ask in the terminal", step 3. Then put it under `settled`, with the same `id`, and leave out its question. `built` is asked all the same, except in stage 1 of a project, where they confirmed the spec with the stages.
 
    To ask a question once more on a new page, put a number behind its `id`: `built-2`, `merge-2`. It follows the same rules.
 3. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --ask <hub>/start-page.own.json <hub>/start-page.facts.json <agent>`, where `<agent>` is the agent you run as, `claude` or `codex`. For each `problem:` line correct your file and run it again. When you cannot correct it, do "Ask in the terminal".
@@ -70,12 +70,13 @@ When a step here fails, do "Ask in the terminal".
 
 1. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --chat`. It ends the page for this start, so that it can take no answer any more. When it prints `take:`, an answer came first: do "Take the answers".
 2. Say in one sentence why the page is not used. Then ask by the subjects and the rules of step 3, only the questions that the `chat:` line names. Where it names none by its `id`, ask each that `spec.md` does not answer.
-3. Before the next subject, write each answer into `spec.md` on one line, with the `id` of the table in "Write the questions". A script reads these lines, so in every language keep what stands outside the quotes as it is here:
-   - `- S<n> (<id>): "<the question>" Answer: "<the option or their words>". In the chat.`
-   - `level`, `worker-agent` and `worker-count` need their value right after the answer: `` Answer: "Low" (`level: low`). ``, `` (`agent: codex`) ``, `` (`count: 2`) `` or `` (`count: auto`) ``.
-   - `defaults` needs the values that stood in the question at its end, where approvals are shown among them: `In the chat. Shown with it: "<name>: <value>; <name>: <value>"`.
-   - A skipped question: `- S<n> (<id>, open): "<the question>" Not answered.` A level they skip here is `low`, as step 3 says: `` - S<n> (level, skipped): "<the question>" Skipped in the chat, so it is (`level: low`). ``
-4. Run `startsteps.cjs <hub>` again, and go on once it prints `settled:`. Where no question had an `id`, go on once step 3 is done.
+3. Before the next subject, write each answer into `spec.md`. Never write those lines yourself: a script reads them, and one mark that the developer typed could spoil a line.
+   - Write `<hub>/start-page.note.json` with your file tool: `{ "lang": "en", "answers": [{ "id": "level", "ask": "<the question>", "answer": "<the option or their words>", "value": "low" }] }`. `lang` is `ko` or `en`, and `id` is the one that the `chat:` line or the table in "Write the questions" names.
+   - `value` is for three questions alone: the level as `very-low`, `low`, `medium` or `high`, `worker-agent` as `claude` or `codex`, and `worker-count` as a number or `auto`.
+   - `defaults` also needs `shown`, the values that stood in the question, where approvals are shown among them: `[{ "name": "<name>", "text": "<value>" }]`.
+   - Put what they added to an option into `words`. For a question they skipped write `"skipped": true` in place of `answer`. A level they skip here is `low`, as step 3 says.
+   - Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --note <hub>/start-page.note.json`. For a `problem:` line nothing was written: correct your file and run it again.
+4. Go on once it prints `settled:`. Where no question had an `id`, go on once step 3 is done.
 
 ## After the start
 
