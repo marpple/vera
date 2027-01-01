@@ -249,7 +249,7 @@ function withConfig(root, settings) {
   for (const [key, value] of settings) git(root, "config", "--file", file, key, value);
   return { GIT_CONFIG_GLOBAL: file };
 }
-const dirty = (...files) => `the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again: ${files.join(", ")}${files.some(f => f.endsWith(" (untracked)")) ? ". An untracked file that stays on purpose, as after a refused rm, passes with --left <path>, one for each: never a file the pull request needs" : ""}\n`;
+const dirty = (...files) => `the worktree has uncommitted changes: commit them or leave them out, then write the walkthrough again: ${files.join(", ")}${files.some(f => f.endsWith(" (untracked)")) ? ". A worker commits an untracked file or tells the hub, never passes it: the hub alone names one (--left <path>), if a refused rm left it over" : ""}\n`;
 const diffFiles = file => JSON.parse(fs.readFileSync(file, "utf8").slice(18).replace(/;\n$/, "")).files;
 
 // setup, and a submodule "mod" that the feature commit moves from its first commit to its second, beside files whose diff
@@ -502,7 +502,8 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
   });
 }
 
-// #908: a refused rm leaves a file that the worker may neither delete nor commit. The one who runs the check names it, and nothing else passes.
+// #908: a refused rm leaves a file that the worker may neither delete nor commit. The hub names it, and nothing else passes. #922: the refusal
+// says who names it, since a worker took the option from its words.
 for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
   test(`${channel}: walkcheck passes an untracked file that is named with --left, and refuses and names every other uncommitted change`, t => {
     const s = { ...setupWide(t), script }, put = f => { fs.mkdirSync(path.dirname(path.join(s.wt, f)), { recursive: true }); fs.writeFileSync(path.join(s.wt, f), "x\n"); };
@@ -530,13 +531,16 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
 
   test(`${channel}: the hub passes --left only for a file it knows a refused line left over`, () => {
     const text = fs.readFileSync(path.join(path.dirname(script), "..", "references", "walkthrough.md"), "utf8"), check = text.slice(text.indexOf("\n## Check it, then have it reviewed\n"), text.indexOf("\n## Show it to the developer\n"));
-    assert.match(check, /^- A line about uncommitted changes names the files\. Pass `--left <path>` for one marked `\(untracked\)`, one for each, only when your log or its worker says that a refused line left it over \(\[allow-list\.md\]\(allow-list\.md\), "Without the line"\)\. Any other one the worker may have forgotten to commit: that line goes back\.$/m);
+    for (const line of [
+      '- A line about uncommitted changes names the files. You alone decide whether one marked `(untracked)` passes: with `--left <path>`, one for each, only for what a refused line left over, as your log or its worker says ([allow-list.md](allow-list.md), "Without the line"). Tell the worker the path you pass, for its own run. Any other one the worker may have forgotten to commit: that line goes back.',
+      "- A worker's word that such a file is not its own is no reason to pass it. Look where the file comes from, and where you cannot tell, leave it to the developer: an `open` decision that names the file.",
+    ]) assert.ok(check.includes(`\n${line}\n`), line);
   });
 
   test(`${channel}: walkcheck names ten uncommitted files and counts the rest, and cannot check with an option it does not know`, t => {
     const s = { ...setup(t), script };
     for (let n = 10; n < 23; n++) fs.writeFileSync(path.join(s.wt, `f${n}`), "x\n");
-    assert.ok(walkcheck(s, s.data).out.includes("f18 (untracked), f19 (untracked), and 3 more. An untracked file"), walkcheck(s, s.data).out);
+    assert.ok(walkcheck(s, s.data).out.includes("f18 (untracked), f19 (untracked), and 3 more. A worker commits an untracked file"), walkcheck(s, s.data).out);
     const file = path.join(s.root, "walks", "S9-w1.js"), usage = /^cannot check: usage: walkcheck\.cjs <data\.js> <worktree> origin\/<base> \[--left <untracked path>\]\.\.\.\n$/;
     for (const more of [["--left"], ["--lef", "f10"], ["f10"]]) {
       const r = spawnSync(process.execPath, [script, file, s.wt, "origin/main", ...more], { env, encoding: "utf8" });
