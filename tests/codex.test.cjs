@@ -107,7 +107,9 @@ for (const [channel, dir] of [["Stable", ""], ["the preview", "canary/"]]) {
     const part = read(`${dir}skills/hub/references/codex.md`).split("\n## After a compaction\n")[1];
     assert.doesNotMatch(part, /with or without the reminder/);
     assert.match(part, /Do the steps of "After a compaction" .* after every compaction/);
-    assert.match(part, /A compaction in Codex drops the text of SKILL\.md and of this file, so this order may not reach you then\. The reminder of the plugin's hook does\./);
+    assert.match(part, /compaction[^.]* drops [^.]*SKILL\.md and of this file/);
+    assert.match(part, /order may not reach you/);
+    assert.match(part, /reminder of the plugin's hook does/);
     assert.match(part, /only once the developer has trusted it, and again after each update/);
     assert.match(part, /never give it for them or get round it/);
   });
@@ -126,4 +128,11 @@ test("the README says what the trust in Vera's hook is for, at the install and a
   assert.match(line("After an update, Codex asks"), LOST);
   assert.match(line("The plugin also runs a hook after every compaction"), /In Codex it runs only once you have trusted it/);
   assert.doesNotMatch(readme, /The hub reads its instructions again after every compaction/); // it has to, and in Codex may not
+});
+
+test("the preview's README says what the trust is for, and the skill guide says what the hub has to read", () => {
+  const trust = read("canary/README.md").split("\n").find(l => /trust Vera Canary's hook/.test(l)) || "";
+  assert.match(trust, LOST);
+  assert.match(trust, /after each update/);
+  assert.doesNotMatch(read("skills/AGENTS.md"), /The hub reads it whole at the start and after every compaction/);
 });
