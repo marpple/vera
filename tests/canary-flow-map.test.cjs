@@ -283,6 +283,12 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     r.px = 1880; r.run("render()"); assert.equal(r.form(), "wide");
   });
 
+  t("where a line holds some twenty letters the head stands under the button and not beside it, and the id of a merged item is never broken", async () => {
+    const rules = [...read(root + DASHBOARD).matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].flatMap(s => cssRules(s[1]));
+    assert.ok(rules.some(r => r.at.join() === "@media (max-width: 22em)" && r.selector === ".fm-h" && /clear: both;/.test(r.body)), "the button floats, and would leave the head the width of a few letters");
+    assert.ok(rules.some(r => !r.at.length && r.selector === ".tall .fm-o .fm-t" && /flex: none;/.test(r.body)));
+  });
+
   t("one that was drawn while its section was folded is drawn for its room once the section unfolds", async () => {
     for (const way of ["the page measures again", "its size changes"]) {
       const r = await sized(0); r.run("render()"); assert.deepEqual([r.form(), r.inner.length], ["wide", 0], "nothing to measure yet");
