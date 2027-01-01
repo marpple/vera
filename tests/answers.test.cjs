@@ -656,7 +656,7 @@ for (const late of ["acme/app", "acme/infra"]) test(`two pull requests with one 
   const gh = fakeGh(path.join(h.dir, "..", "bin"));
   gh("acme/app", 7, {}, late === "acme/app");
   gh("acme/infra", 7, { mergeStateStatus: "DIRTY" }, late === "acme/infra");
-  await until("both answers of gh", () => { const l = h.live(); return l && !l.errors.some(e => e.startsWith("gh ")) && Object.values(l.prs).some(p => p.state); });
+  await until("both answers of gh", () => { const l = h.live(); return l && !l.errors.some(e => e.startsWith("gh ")) && ["N1", "N2"].every(id => l.prs[id]?.state); });
   const dash = await openPage(h, "dashboard.html"), card = id => dash.parts.app.innerHTML.split('<div class="node ').find(c => c.includes(`id="i-${id}"`));
   const dock = async id => { const page = await openPage(h, "walkthrough.html", `?w=${id}-w1`); return page.parts.reviewDock.innerHTML; };
   for (const [id, clean] of [["N1", true], ["N2", false]]) {
@@ -974,7 +974,7 @@ test("the walkthrough of an open pull request takes an approval for its reviewed
   const h = await hub(t, state({ items, top: TOP })), at = o => h.write(state({ items: [opened("N1", o)], top: TOP })), yes = { kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c", pr: 41 };
   const says = async b => { const r = await h.post(b); return r.body.why ? [r.status, r.body.why] : [r.status]; };
   for (const { id } of items) saveRound(h, id, 1, id === "N2" ? [...PASSED, { verdict: "CHANGES", head: "d4e5f6a" }] : PASSED);
-  await until("live.js to name the rounds", () => h.live()?.walkReady?.length);
+  await until("live.js to name both rounds", () => ["N1", "N8"].every(id => h.live()?.walkReady?.includes(id))); // a cycle can read the folder between two of the files
   assert.deepStrictEqual(h.live().walkReady, ["N1", "N8"], "each reviewed round that waits, the one of an upgraded hub included");
   for (const [id, why, what] of [["N2", "changed", "the reviewer asked for changes"], ["N3", "changed", "not reviewed at this head"], ["N4", "changed", "approved already"], ["N5", "gone", "on hold"], ["N6", "changed", "its review is still owed"], ["N7", "gone", "it waits for its merge alone"]])
     assert.deepStrictEqual(await says({ ...yes, ref: id, round: id + "-w1" }), [409, why], what);
@@ -997,7 +997,7 @@ test("a walkthrough whose pull request GitHub reports as closed or merged takes 
   const h = await hub(t, state({ items: [opened("N1"), opened("N2", { pr: 42 }), opened("N3", { pr: 43 })], top: TOP })), gh = fakeGh(path.join(h.dir, "..", "bin"));
   for (const id of ["N1", "N2", "N3"]) saveRound(h, id);
   for (const [n, st] of [[41, "OPEN"], [42, "CLOSED"], [43, "MERGED"]]) gh("acme/app", n, { state: st });
-  await until("GitHub's answers", () => Object.keys(h.live()?.prs || {}).length === 3 && h.live().walkReady?.length === 1);
+  await until("GitHub's answers", () => { const l = h.live(); return l?.prs.N2?.state === "CLOSED" && l.prs.N3?.state === "MERGED" && l.walkReady?.length === 1; }); // one round is also named before the other files are there
   assert.deepStrictEqual(h.live().walkReady, ["N1"]);
   for (const [id, pr] of [["N2", 42], ["N3", 43]]) assert.strictEqual((await h.post({ kind: "walk", ref: id, round: id + "-w1", diff: "0f1e2d3c", pr })).status, 409, id);
 });
