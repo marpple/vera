@@ -239,7 +239,7 @@ index 7570f60..d649806 100644
 +// A list longer than the window follows, but only once another to-do is lit (litNow) and never under a pointer that is on it; else it stays where it was scrolled to (navTop), also over a
 +// redraw. A chip that the keyboard is on is in sight before that.
 +let litAt = "", litNow = "", navTop = 0;
-+const barEnd = () => (app.querySelector(".mini")?.offsetHeight ?? 64) + 8, todoRow = chip => app.querySelectorAll("ol.todo > li:not(.lost)")[chip.dataset.to];
++const barEnd = () => (app.querySelector(".mini")?.offsetHeight ?? 64) - (app.querySelector(".mini > .unfold")?.offsetHeight ?? 0) + 8, todoRow = chip => app.querySelectorAll("ol.todo > li:not(.lost)")[chip.dataset.to];
 +function litTodo() {
 +  const chips = [...app.querySelectorAll(".td-nav button")];
 +  if (!chips.length || folded("ask")) return; // folded, nothing of it has a place
