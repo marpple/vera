@@ -158,7 +158,7 @@ for (const { name, root } of copies(FEATURE)) {
 
   test(`${name}: a record that cannot be used is none`, async t => {
     const l = lab(t, root), file = path.join(path.dirname((await l.start(OLD)).then.match(/'(.*)'/)[1]), "update.json");
-    for (const text of ["{}", "null", "{", '{"version":"0.1.1"}', '{"version":"new","root":"/","cwd":"/","run":"x"}']) { l.put(file, text); assert.equal((await l.start(OLD)).word, "install", text); }
+    for (const text of ["{}", "null", "{", '{"version":"0.1.1"}', '{"version":"new","root":"/","cwd":"/","hand":"x"}']) { l.put(file, text); assert.equal((await l.start(OLD)).word, "install", text); }
     const { then } = await l.start(OLD);
     l.put(file, "{}");
     assert.deepEqual([l.shell(then).word, l.shell(then).code], ["failed", 1]);
