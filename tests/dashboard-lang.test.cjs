@@ -1008,7 +1008,7 @@ async function selectable(html, state, live) {
     cloneRange() { const r = newRange(); r.setStart(this.startContainer, this.startOffset); r.setEnd(this.endContainer, this.endOffset); return r; }, toString() { return app.textContent.slice(before(this.startContainer, this.startOffset), before(this.endContainer, this.endOffset)); } });
   const sel = { range: null, get rangeCount() { return this.range ? 1 : 0; }, get isCollapsed() { return !this.range; }, getRangeAt() { return this.range; }, removeAllRanges() { this.range = null; }, addRange(r) { this.range = r; }, toString() { return this.range ? this.range.toString() : ""; } };
   const every = [], page = { app, after, sel, live, state, every, clock: 0, run: code => vm.runInContext(code, ctx) };
-  const ctx = { console, queueMicrotask, setInterval: (fn, ms) => every.push({ fn, ms }), setTimeout() {}, addEventListener() {}, getSelection: () => sel, performance: { now: () => page.clock }, fetch: async () => { throw new TypeError("Failed to fetch"); } };
+  const ctx = { console, queueMicrotask, setInterval: (fn, ms) => every.push({ fn, ms }), setTimeout() {}, clearTimeout() {}, addEventListener() {}, getSelection: () => sel, performance: { now: () => page.clock }, fetch: async () => { throw new TypeError("Failed to fetch"); } };
   ctx.window = ctx;
   ctx.document = { title: "", visibilityState: "visible", documentElement: { style: {} }, getElementById: k => k === "app" ? app : null, createElement: () => ({ remove() {} }), addEventListener() {}, createRange: newRange,
     createTreeWalker: () => { let k = 0; return { nextNode: () => app.nodes[k++] || null }; },
@@ -1031,8 +1031,9 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
 
   test(`${channel}: a redraw waits while text is selected, and what changed meanwhile is drawn once the selection ends`, async () => {
     const p = await open();
+    p.state = { ...EN, summary: [...EN.summary, "A third fact."] };
     await p.read(35);
-    assert.strictEqual(p.app.draws, 2, "nothing selected: the ages are drawn again");
+    assert.strictEqual(p.app.draws, 2, "nothing selected: a change is drawn");
     p.select("night hours");
     await p.read(40); await p.read(75);
     assert.strictEqual(p.app.draws, 2, "nothing changed: nothing is written");
@@ -1057,6 +1058,7 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     assert.strictEqual(p.sel.toString(), "night hours");
     assert.ok(p.sel.range.startContainer !== old && p.app.contains(p.sel.range.startContainer), "in the new element");
     const draws = p.app.draws;
+    p.state = { ...EN, summary: ["More.", ...EN.summary] };
     await p.read(160);
     assert.strictEqual(p.app.draws, draws + 1, "the same selection holds no second time");
     assert.strictEqual(p.sel.toString(), "night hours");

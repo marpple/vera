@@ -2008,7 +2008,7 @@ async function tick() {
   if (a) A = a; else if (a === undefined && !served) A = null;
   if (l) { L = l; liveMissing = false; } else if (l === undefined && (syncGone || !served)) { liveMissing = true; if (!served) L = null; }
   const key = JSON.stringify([raw, A, L, stateBroken, liveMissing, syncGone, Math.floor(Date.now() / 30000)]);
-  if ((!selecting() || !lastKey) && key !== lastKey && !typing()) { lastKey = key; S = withArchive(raw, A); render(); }
+  if ((!selecting() || !lastKey) && key !== lastKey && !typing()) { const quiet = !!lastKey; lastKey = key; S = withArchive(raw, A); render(quiet); }
   drawUpdate();
   readNews(); // never waited for
 }
@@ -2142,13 +2142,14 @@ document.addEventListener("click", e => {
   const b = S && e.target && e.target.closest ? e.target.closest("[data-seen]") : null;
   if (b) sendSeen(b.dataset.seen);
 });
-function render(still = false) { // still: nothing slides to its new place
+// `quiet`: a reading of the files asks for it, and it draws nothing when the page would say the same. What else asks for a draw gets one.
+function render(quiet, still = false) { // still: nothing slides to its new place
   qaHold();
   const picked = selectHold();
   T = (S && L10N[S.lang]) || L10N.ko;
   document.documentElement.lang = T.lang;
   if (!S) {
-    app.innerHTML = `<div class="ask">${T.noState}</div>`;
+    drawn = ""; app.innerHTML = `<div class="ask">${T.noState}</div>`;
     return;
   }
   document.title = T.docTitle(S.title);
@@ -2751,10 +2752,7 @@ function render(still = false) { // still: nothing slides to its new place
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
     : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
-  // The redraw replaces what has the keyboard's focus: the same button, link, field or box of kept words gets it back, a field with its caret.
-  const was = still ? null : seen();
-  const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason], .kept-t", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
-  app.innerHTML = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
+  const html = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 ${head ? `<h1>${esc(head)}</h1>` : ""}
@@ -2770,6 +2768,17 @@ ${sec("check", T.checkH, `<div class="tablewrap"><table>
   </table></div>`)}
 ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
 ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
+  // All that a drawing shows. The signal's beat is none of it: it moves anew where it stands.
+  const shows = html.replaceAll("radar beat", "radar ") + levelHtml() + JSON.stringify([L && L.talk, L && L.talkWeb, answerAt()]);
+  if (quiet && shows === drawn) {
+    if (beat) for (const e of app.querySelectorAll(".radar")) { e.classList.remove("beat"); e.getBoundingClientRect(); e.classList.add("beat"); }
+    return;
+  }
+  drawn = shows;
+  // The redraw replaces what has the keyboard's focus: the same button, link, field or box of kept words gets it back, a field with its caret.
+  const was = still ? null : seen();
+  const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason], .kept-t", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
+  app.innerHTML = html;
   app.querySelectorAll("ol.todo > li").forEach((e, k) => { e.dataset.row = rowNames[k]; });
   bulkTop();
   for (const e of app.querySelectorAll(".kept-t")) e.scrollTop = tops.get(e.textContent) || 0;
@@ -3366,7 +3375,7 @@ document.addEventListener("click", e => {
   const terminal = b.dataset.terminal ? "&terminal=" + encodeURIComponent(b.dataset.terminal) : "";
   fetch(`http://127.0.0.1:${f.port}/focus/${b.dataset.focus}?t=${f.token}${terminal}`, { method: "POST" })
     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
-    .catch(() => { b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`);
+    .catch(() => { drawn = ""; b.dataset.tip = b.dataset.fail = T.openFail; b.setAttribute("aria-label", `${b.textContent}, ${T.openFail}`);
       if (b.matches && b.matches(".open")) { b.title = T.openFail; b.querySelector(".face > span").textContent = T.openFailWord; } });
 });
 // The HUB's stub asks for the hub's own session, with a request of its own: an item can be named HUB.
@@ -3375,7 +3384,7 @@ document.addEventListener("click", e => {
   if (!b || !f) return; b.disabled = true;
   fetch(`http://127.0.0.1:${f.port}/focus-hub?t=${f.token}`, { method: "POST" })
     .then(r => { if (!r.ok) throw new Error(String(r.status)); b.disabled = false; })
-    .catch(() => { b.dataset.fail = T.openFail; b.setAttribute("aria-label", `HUB, ${T.openFail}`); });
+    .catch(() => { drawn = ""; b.dataset.fail = T.openFail; b.setAttribute("aria-label", `HUB, ${T.openFail}`); });
 });
 // An answer to a to-do: ask the sync that wrote live.js to save it for the hub. The row then shows it as sent, or why it
 // was not taken; the hub's own checks come after (references/walkthrough.md, "Answers from the pages").
@@ -3470,6 +3479,7 @@ document.addEventListener("click", e => {
 function inPhase() {
   if (app.getAnimations) for (const a of app.getAnimations({ subtree: true })) if (a.animationName && a.effect && a.effect.getComputedTiming().iterations === Infinity && !(a.effect.target && a.effect.target.closest(".bot"))) a.startTime = 0;
 }
+let drawn = ""; // what the last drawing said (render)
 // What changed between two drawings moves once, for who did not ask for less motion: seen() reads the page before the redraw and
 // moved() compares the new one with it. Nothing here changes what the page says, and a page drawn for the first time only opens.
 // With "Some" of the display settings only the developer's own turn moves: seen() then reads the to-dos alone, and moved() moves nothing it did not read.
@@ -4380,7 +4390,7 @@ details[data-o="0"] > summary.qa-q span { overflow: hidden; white-space: nowrap;
   };
   const put = () => { VIEW.put(); if (!pop.hidden) { mark(); say(); } };
   // The page is drawn again in the new view. The lanes start as the view shows them: a line for each item at a glance, and in full elsewhere.
-  const anew = (was, still) => { if (was !== root.dataset.view && [was, root.dataset.view].includes("s")) for (const name in SUM) delete SUM[name]; if (S) render(still); };
+  const anew = (was, still) => { if (was !== root.dataset.view && [was, root.dataset.view].includes("s")) for (const name in SUM) delete SUM[name]; if (S) render(false, still); };
   // Runs a step that another tab asked for, and leaves what the developer looks at where it stands in the window: what has the focus while it is in sight and is drawn again, else the to-do or the
   // section under the bar. One that would be out of sight by then, folded to a line, comes under the bar.
   const inPlace = step => {
