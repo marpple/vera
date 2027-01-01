@@ -42,12 +42,12 @@ function agent(W = T.agent) {
   const why = !best ? W.why.none : best.state === "unread" && best.agent === own ? W.why.unread : best.agent === own ? W.why.own : open.length === 1 ? W.why.last : W.why.other;
   return { id: "worker-agent", group: "settings", name: W.name, ask: W.ask, text: W.text, cells: [], options, recommend: best ? best.name : "", why, words: true, bulk: !!best };
 }
-// What ceiling.cjs says of this computer, and what set it by the line it prints: the numbers in its sentence, whose meaning its cause gives. None where it fails.
+// What ceiling.cjs says of this computer, and what set it by the line it prints: the numbers in its sentence, whose meaning its cause gives. A cause or a sentence it does not know leaves the number and no reason. No number where it fails.
 const NUMBERS = { "the cores": /half of (\d+) cores, at least (\d+) and at most (\d+)/, "the memory": /^([\d.]+) GB .* of which (\d+) GB stay .* takes (\d+) GB/, "the other hubs": /^(\d+) workers? .* in (\d+) other hubs?, and (\d+) cores carry (\d+)/ };
 function room() {
   try {
     const { ceiling: now, carries, line } = require("./ceiling.cjs").ceiling(hub), [, by, why] = line.match(/; set by ([a-z ]+): ([^;]*)/) || [];
-    return { now, carries, by, numbers: why?.match(NUMBERS[by])?.slice(1), blind: /memory could not be read/.test(line) };
+    return { now, carries, by, numbers: Object.hasOwn(NUMBERS, by) ? why.match(NUMBERS[by])?.slice(1) : undefined, blind: /memory could not be read/.test(line) };
   } catch { return { now: null, carries: null }; }
 }
 function count(W = T.count) {
