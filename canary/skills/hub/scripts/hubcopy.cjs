@@ -39,7 +39,7 @@ function runUse(hub) {
 }
 function moveLine(hub, at = inForce(hub)) {
   const { step } = at.copy ? json(path.join(hub, "move.json")) : {};
-  return ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? `A change-over of this hub was cut off.${runUse(hub) && ` When the developer asked this session to resume this hub, it first runs \`${runUse(hub)}\`.`} Run this before anything else, it says how that goes on: ${lineOf(at.folder, "move.cjs", hub)}` : "";
+  return ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? `A change-over of this hub was cut off. If another session took this hub over from you, run nothing of this and leave this hub alone.${runUse(hub) && ` Only when the developer's last message asks you to resume this hub here, first run \`${runUse(hub)}\`.`} Before anything else, run this, it says how that goes on: ${lineOf(at.folder, "move.cjs", hub)}` : "";
 }
 function guard(hub, tell) {
   const at = inForce(hub), script = path.basename(process.argv[1]), cut = script === "move.cjs" ? "" : moveLine(hub, at);

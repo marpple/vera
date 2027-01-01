@@ -6,8 +6,11 @@
 //   ... move.cjs <hub> --swap      once the hub read what read: named
 //   ... move.cjs <hub> --done      once it did what left: named
 // The first word of what it prints says what the hub does next; the reference has the table.
-// The record is move.json in the hub folder: { from, to: the two copies, step, run, term, at, failed, why, said, pid,
-// sync: the sync it started last, by its pid and when that began }. Its steps:
+// One rule holds at every line of it: whoever stops a sync starts one before it leaves, whatever it finds meanwhile (`owed`), and every process that a swap
+// starts is known from the record, also when the swap is killed at the next moment (`pid`, `since`). So a call that takes a swap over first ends what is
+// left of it (end): a process that only slept would go on beside the call.
+// The record is move.json in the hub folder: { from, to: the two copies, step, run, term, at, failed, why, said, pid: who works on the swap,
+// since: when it first started a sync }. Its steps:
 //   copy      the new copy is made                                    cut off: it starts again
 //   read      the hub reads, and everything is still of the old version   the same
 //   swap      the process `pid` stops the sync, lays the templates and starts the new sync   cut off: back to the old ones
@@ -43,14 +46,20 @@ const node = (...a) => { const r = spawnSync(process.execPath, a, { encoding: "u
 const line = (folder, ...more) => lineOf(folder, "move.cjs", hub, ...more);
 const version = folder => { try { return fs.readFileSync(path.join(folder, "VERSION"), "utf8").trim(); } catch { return "the newer version"; } }, OWN = version(SKILL);
 const state = () => topFields(fs.readFileSync(path.join(hub, "state.js"), "utf8"), ["closed", "runId", "skill", "protocolFrom"]);
-const record = () => json(RECORD), keep = (r, step, more) => { const now = { ...r, pid: undefined, said: undefined, ...more, step, at: Date.now() }; put(RECORD, JSON.stringify(now)); return now; };
-const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+const record = () => json(RECORD), alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+// Writes the record, and removes the half files of processes that are gone.
+function keep(r, step, more) {
+  const now = { ...r, pid: undefined, said: undefined, ...more, step, at: Date.now() };
+  put(RECORD, JSON.stringify(now));
+  for (const f of fs.readdirSync(hub)) if (/\.\d+\.tmp$/.test(f) && !alive(Number(f.split(".").at(-2)))) fs.rmSync(path.join(hub, f), { force: true });
+  return now;
+}
 // Whether this terminal holds the hub's Run: null when Orca does not say.
 function held() {
   const r = spawnSync("orca", ["orchestration", "run-current", "--json"], { encoding: "utf8", timeout: 15000 });
   try { return JSON.parse(r.stdout).result.runId === state().runId; } catch { return null; }
 }
-const STOP = () => `stop: this terminal does not hold the Run of ${hub}, so nothing more was written. When the developer asked this session to resume this hub, run \`${runUse(hub) || "orca orchestration run-use --id <runId>"}\` and then \`${line(SKILL)}\`. Otherwise do nothing to this hub: references/handover.md, "One hub session at a time", and for a session that Orca opened again "A new terminal".`;
+const STOP = () => `stop: this terminal does not hold the Run of ${hub}, so nothing more was written. If another session took this hub over from you, run nothing of this and leave this hub alone: references/handover.md, "One hub session at a time", and for a session that Orca opened again "A new terminal". Only when the developer's last message asks you to resume this hub here, run \`${runUse(hub) || "orca orchestration run-use --id <runId>"}\` and then \`${line(SKILL)}\`.`;
 const busy = () => { const r = node(SYNC, "--busy"); return r.ok ? r.out.split("\n").filter(Boolean) : ["what is under way cannot be read"]; };
 
 // The newest version the client holds: beside the folder the copy came from or, where the hub goes on under another account, in that one's home, and none
@@ -71,48 +80,59 @@ function lay(to, from) {
   for (const f of of(from)) if (!of(to).includes(f) && mine()) fs.rmSync(path.join(hub, f), { force: true });
 }
 const live = () => { try { const s = fs.readFileSync(path.join(hub, "live.js"), "utf8"); return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)); } catch { return {}; } };
-// Whether this process is the one that works on the swap: one that slept while another call took the swap back does nothing more.
+// Whether this process is still the one that works on the swap.
 const mine = () => { const r = record(); return r.step === "swap" && r.pid === process.pid; };
-// A process that is this hub's sync, with when it began: a pid alone can be another program's by now.
-function seen(pid) {
-  const env = { ...process.env, TZ: "UTC", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" }, out = spawnSync("ps", ["-o", "lstart=,command=", "-p", String(pid)], { encoding: "utf8", timeout: 5000, env }).stdout;
-  const [, born, command] = String(out).normalize("NFC").match(/^\s*(\w+\s+\w+\s+\d+\s+[\d:]+\s+\d+)\s+(.*)/) || [];
-  return born && command.trim().endsWith(` ${fs.realpathSync(SYNC).normalize("NFC")}`) ? { pid, born } : undefined;
+// What is left of a swap, as ps shows it: the process `pid` and what it runs at that moment, and each sync of this hub that began after `since`. A pid alone
+// can be another program's by now, so each is also known by its command, which names this hub.
+function remains({ pid, since }) {
+  const env = { ...process.env, TZ: "UTC", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" }, out = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,pgid=,lstart=,command="], { encoding: "utf8", timeout: 5000, maxBuffer: 1 << 26, env }).stdout;
+  const hubs = [hub, fs.realpathSync(hub)].map(h => h.normalize("NFC")), runs = (text, ...more) => hubs.some(h => more.some(m => text.endsWith(` ${h}/sync.cjs${m}`)));
+  return [...String(out).normalize("NFC").matchAll(/^ *(\d+) +(\d+) +(\d+) +(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.*?) *$/gm)].filter(([, id, parent, group, born, text]) => Number(id) !== process.pid
+    && ([id, parent, group].includes(String(pid)) && (runs(text, " --start", " --stop") || hubs.some(h => `${text} `.includes(`/scripts/move.cjs ${h} `)))
+      || Date.parse(`${born} UTC`) > since - 1000 && runs(text, "", " --start"))).map(([, id, , , born]) => ({ id: Number(id), key: id + born }));
 }
-// Ends the sync that this change-over started, for certain, and no other process.
-async function end(sync) {
-  const same = () => Boolean(sync) && (seen(sync.pid) || {}).born === sync.born, sign = s => { try { process.kill(sync.pid, s); } catch { /* gone */ } };
-  if (!same()) return;
-  sign("SIGTERM");
-  for (let k = 0; k < 20 && alive(sync.pid); k++) await sleep(100);
-  if (same()) sign("SIGKILL");
-  for (let k = 0; k < 50 && alive(sync.pid); k++) await sleep(100);
+// Ends all of that for certain, and no other process. One of them can start another one meanwhile, so it looks again.
+async function end(r) {
+  for (let k = 0, all; k < 3 && (all = remains(r)).length; k++) for (const sign of ["SIGTERM", "SIGKILL"]) {
+    const now = sign === "SIGTERM" ? all : remains(r).filter(p => all.some(a => a.key === p.key));
+    for (const p of now) try { process.kill(p.id, sign); } catch { /* gone */ }
+    for (let n = 0; n < 20 && now.some(p => alive(p.id)); n++) await sleep(100);
+  }
 }
-// Starts the sync and waits until it wrote live.js as version v: "", or why it does not run. A live.js from before the start says nothing.
+let owed = false; // this process stopped a sync and started none since
+const stop = () => { owed = true; return node(SYNC, "--stop").ok; };
+process.on("exit", () => { if (owed) node(SYNC, "--start"); });
+// Starts the sync and waits until it wrote live.js as version v: "", or why it does not run. A live.js from before the start says nothing, and a sync that
+// another call ended is started once more.
 async function start(v) {
-  const from = Date.now(), s = node(SYNC, "--start"), [, how, id] = s.out.match(/^(started sync|not started: the sync|sync already running) \(pid (\d+)\)/m) || [], pid = Number(id), by = Date.now() + MS;
   if (!mine()) return "another call goes on with it";
-  if (pid && how !== "sync already running") keep(record(), "swap", { pid: process.pid, sync: seen(pid) });
-  if (!s.ok) return `its sync did not start: ${s.out}`;
+  const from = Date.now(), by = from + MS;
+  keep(record(), "swap", { pid: process.pid, since: record().since || from });
   const wrote = () => { try { return fs.statSync(path.join(hub, "live.js")).mtimeMs >= from && live().syncVersion === v; } catch { return false; } };
-  for (let since = 0; !(since && Date.now() - since > MS / 30); await sleep(50)) { // one that ends right after it wrote does not run
+  for (let tries = 0, pid, since = 0; ; await sleep(50)) {
+    if (!tries || !alive(pid)) {
+      if (tries++ > 1) return "its sync ended at once";
+      const s = node(SYNC, "--start");
+      owed = false, since = 0, pid = Number((s.out.match(/\(pid (\d+)\)/) || [])[1]);
+      if (!s.ok) return `its sync did not start: ${s.out}`;
+    }
     if (!since && wrote()) since = Date.now();
-    if (!alive(pid)) return "its sync ended at once";
+    if (since && Date.now() - since > MS / 30) return ""; // one that ends right after it wrote does not run
     if (!since && Date.now() > by) return `its sync (pid ${pid}) wrote no live.js`;
   }
-  return "";
 }
-// Back to the old version, from anywhere in the swap. Not while another session holds the Run: its own first script finds the record. An old sync that does
-// not end is left alone: this swap did not start it. `why` in the record: this failure is counted.
+// Back to the old version, from anywhere in the swap. Not while another session holds the Run: its own first script finds the record. The files come first, so
+// that every sync that starts from here on is the old one. An old sync that does not end is left alone: this swap did not start it. `why` in the record:
+// this failure is counted.
 async function back(r, why) {
   if (held() === false) return r;
   r = keep(r, "swap", { pid: process.pid, ...(!r.why && { why, failed: (r.failed || 0) + 1 }) });
-  for (let k = 0, ended = false; k < 3 && !ended; k++) { ended = node(SYNC, "--stop").ok; await end(r.sync); }
   lay(SKILL, r.to);
+  for (let k = 0, ended = false; k < 3 && !ended && mine(); k++) { ended = stop(); await end(r); }
   const no = await start(OWN), what = `the change-over to ${isCopy(String(r.to)) ? version(r.to) : "the newer version"} did not work: ${r.why}.`;
   if (!mine()) return record();
   return no ? keep(record(), "stuck", { said: `no sync: ${what} The files of ${OWN} are back, but no sync of this hub runs: ${no}. Tell the developer so in one sentence.` })
-    : keep(record(), "failed", { why: undefined, sync: undefined, said: `back: ${what} This hub runs ${OWN} as before, and its sync runs again.` });
+    : keep(record(), "failed", { said: `back: ${what} This hub runs ${OWN} as before, and its sync runs again.` });
 }
 // state.js names the new copy: only once its sync runs. The same text but for that one value.
 function name(r) {
@@ -127,21 +147,21 @@ function name(r) {
 // a file, or a message of Orca, that the new sync finds.
 async function swap() {
   for (let k = 0; record().pid !== process.pid; k++) if (k > 100) return; else await sleep(50);
-  let why = "", all = [];
   if (held() !== true) return;
+  let why = "", all = busy();
   const wait = () => keep(record(), "off", { said: `later: ${all.join("; ")}.` });
-  if ((all = busy()).length) return wait();
-  if (!node(SYNC, "--stop").ok) return back(record(), "the old sync did not end");
+  if (!mine()) return;
+  if (all.length) return wait();
+  if (!stop() && mine()) return back(record(), "the old sync did not end");
   try {
     all = busy();
     if (!all.length) lay(record().to, SKILL);
-    if (!mine()) return;
     why = await start(all.length ? OWN : version(record().to));
   } catch (e) { why = e.message; }
   if (!mine()) return;
   if (why) return back(record(), why);
   if (all.length) return wait();
-  name(keep(record(), "swapped", { pid: process.pid, sync: undefined }));
+  name(keep(record(), "swapped", { pid: process.pid }));
 }
 // What a resume does and this hub still has to: asked of the new copy, whose script this is then.
 function rest(r) {
@@ -171,7 +191,10 @@ async function main() {
   const began = Date.now(), open = () => ["swap", "swapped", "stuck"].includes(r.step);
   if (open()) {
     while (open() && alive(r.pid) && Date.now() - r.at < GONE_MS) { if (Date.now() - began > 110000) say(`wait: the swap is still under way. Run this again: ${line(SKILL)}`); await sleep(50); r = record(); }
-    if (open() && !(r.said && r.at >= began)) r = r.step === "swapped" && isCopy(String(r.to)) ? name(r) : await back(r, "it was cut off"); // its process is gone, or slept
+    if (open() && !(r.said && r.at >= began)) { // its process is gone, or slept
+      await end({ pid: r.pid }), r = record();
+      if (open()) r = r.step === "swapped" && isCopy(String(r.to)) ? name(r) : await back(r, "it was cut off");
+    }
     if (/^swap/.test(r.step)) say(held() === false ? STOP() : UNKNOWN);
     if (r.said) say(String(r.said).replace(/\s+/g, " ").slice(0, 600), r.step === "off" ? `Nothing was changed: this skill's folder is ${SKILL}, and its text holds.` : `Read ${path.join(SKILL, "SKILL.md")} whole again: it holds, and the newer text does not.`,
       ...(r.step === "stuck" ? [`At your next event run this, it tries once more: ${line(SKILL)}`] : []));

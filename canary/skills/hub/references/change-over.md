@@ -6,7 +6,7 @@ For a hub whose `state.js` has a `skill`: it runs from a copy of this skill of i
 
 - **The developer wants the update**: a page answer of the kind `update`, their word in the chat, or their yes to "Asking" in [update.md](update.md). First end what you are in the middle of: the events that wait, a review, a merge, a deploy step, a resume. Start nothing new. Then run `node <this skill's folder>/scripts/move.cjs <hub> --to <the version they said yes to>`.
 - **After a compaction**, before you read `SKILL.md` again, run `node <this skill's folder>/scripts/move.cjs <hub>`. Leave it out in the middle of a merge or a deploy step.
-- **A change-over was cut off**, as the hook, a script or a notice says: run the line it gives before anything else. `move.cjs` works only in the session that holds the Run: when the developer asked you to resume this hub, run the `run-use` line that stands before it first, and go on with the resume after it.
+- **A change-over was cut off**, as the hook, a script or a notice says: run the line it gives before anything else. `move.cjs` works only in the session that holds the Run. When the developer's last message asks you to resume this hub here, run the `run-use` line that stands before it first, and go on with the resume after it. A session that another one took this hub over from runs neither line, and leaves this hub alone.
 
 ## What you do next
 
@@ -24,7 +24,7 @@ Go by the first word it prints. Where the last line begins with `then:`, that is
 | `tab:` | This hub needs a new session for that version, which the developer said yes to: do [update.md](update.md), "An update asked for on the dashboard", from its step 1 |
 | `none:` | Nothing to do. Go on |
 | `wait:` | Run the line it gives |
-| `stop:` | You do not hold the Run. When the developer asked you to resume this hub, run the two lines it gives. Otherwise do nothing to this hub, and read the part of [handover.md](handover.md) it names |
+| `stop:` | You do not hold the Run. Only when the developer's last message asks you to resume this hub here, run the two lines it gives. Otherwise, and above all when another session took this hub over from you, run neither, do nothing to this hub, and read the part of [handover.md](handover.md) it names |
 
 ## What you leave alone
 
