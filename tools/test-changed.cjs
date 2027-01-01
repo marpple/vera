@@ -42,6 +42,7 @@ const FOLDERS = {
   "canary-closing-wait": ["canary/skills/hub/pages", "canary/skills/hub/templates"],
   "canary-doc-page": ["skills/hub/templates", "canary/skills/hub/templates"],
   "canary-item-servers": ["skills/hub", "canary/skills/hub"],
+  "canary-page-parts": ["canary/skills/hub/pages", "canary/skills/hub/scripts"],
   "canary-stage-review": ["skills/hub/references", "canary/skills/hub/references"],
   "canary-talk-web": ["canary/skills/hub/references"],
   "canary-write": ["skills/hub", "hooks", "canary", ".claude-plugin", "tools/canary"],

@@ -73,8 +73,8 @@ test("every name a script or an instruction puts right into the hub folder is in
     for (const file of fs.readdirSync(path.join(dir, "scripts"))) {
       for (const [, name] of fs.readFileSync(path.join(dir, "scripts", file), "utf8").matchAll(/path\.join\(hub, "([^"]+)"/g)) named.add(name);
     }
-    // pages.cjs writes a page for each template in pages/, under the template's name.
-    if (fs.existsSync(path.join(dir, "pages"))) for (const name of fs.readdirSync(path.join(dir, "pages"))) named.add(name);
+    // pages.cjs writes a page for each template in pages/, under the template's name. What is there beside them is a part of a page.
+    if (fs.existsSync(path.join(dir, "pages"))) for (const name of fs.readdirSync(path.join(dir, "pages"))) if (name.endsWith(".html")) named.add(name);
     for (const file of ["SKILL.md", ...fs.readdirSync(path.join(dir, "references")).map(n => `references/${n}`)]) {
       for (const [, name] of fs.readFileSync(path.join(dir, file), "utf8").matchAll(/<hub>\/([A-Za-z0-9._-]+)/g)) named.add(name.replace(/\.$/, ""));
     }
