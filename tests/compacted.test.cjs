@@ -11,7 +11,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const { spawnSync, execFileSync } = require("node:child_process");
+const { spawn, spawnSync, execFileSync } = require("node:child_process");
+const { sleep } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const SCRIPT = path.join(ROOT, "skills", "hub", "scripts", "compacted.cjs");
@@ -96,6 +97,42 @@ test("two open hubs of the same repo give two blocks", () => {
   const res = run(json(r));
   assert.strictEqual(res.stdout, block(a) + block(b));
 });
+
+// What a client can do with the hook's input but write it whole at once (#915). feed writes each part 300 ms after the one
+// before and closes the pipe unless `open`; a script still there after 25 s is killed: hooks.json gives it 30.
+async function feed(script, cwd, parts, open) {
+  const child = spawn(process.execPath, [script], { cwd, stdio: ["pipe", "pipe", "inherit"], timeout: 25000, killSignal: "SIGKILL" });
+  let out = "";
+  child.stdout.on("data", d => { out += d; });
+  child.stdin.on("error", () => {}); // it may end before it reads
+  const ended = new Promise(done => child.on("close", status => done({ out, status, at: Date.now() })));
+  for (const part of parts) { await sleep(300); child.stdin.write(part); }
+  if (!open) child.stdin.end();
+  return ended;
+}
+for (const [channel, prefix, list] of [["Stable", "", "vera-hubs"], ["Canary", "canary", "vera-canary-hubs"]]) {
+  const script = path.join(ROOT, prefix, "skills", "hub", "scripts", "compacted.cjs");
+  const setup = () => { const r = repo(), h = hub(r); fs.writeFileSync(path.join(r, ".git", list), h + "\n"); return [r, h]; };
+  const names = (res, said, h) => assert.ok(res.status === 0 && res.out.includes(`${said}, and this folder has an open hub: ${h}\n`), `the hub is not named: ${JSON.stringify(res)}`);
+
+  test(`${channel}: input that comes late, or in two parts, is read whole, after a compaction and after a session was opened again`, async () => {
+    const [r, h] = setup(), sub = path.join(r, "한글");
+    fs.mkdirSync(sub);
+    await Promise.all([["compact", "a compaction just ran"], ["resume", "this session was opened again"]].flatMap(([source, said]) => {
+      const text = Buffer.from(JSON.stringify({ cwd: sub, source })), cut = text.indexOf("한") + 1; // inside a letter
+      return [[text], [text.subarray(0, cut), text.subarray(cut)]].map(async parts => names(await feed(script, os.tmpdir(), parts), said, h));
+    }));
+  });
+
+  test(`${channel}: a pipe the client never closes does not hold the script: whole input is answered at once, and with none it ends by itself`, async () => {
+    const [r, h] = setup(), input = JSON.stringify({ cwd: r, source: "resume" });
+    const [written, silent, outside] = await Promise.all([feed(script, os.tmpdir(), [input], true), feed(script, r, [], true), feed(script, os.tmpdir(), [], true)]);
+    names(written, "this session was opened again", h);
+    names(silent, "a compaction just ran", h); // as with empty input: the script's own folder
+    assert.ok(silent.at - written.at > 1000, "whole input waited for the pipe to close");
+    assert.deepStrictEqual([outside.out, outside.status], ["", 0]);
+  });
+}
 
 test("a closed hub, or a hub of another folder, is left alone and nothing is printed", () => {
   const r = repo(), worker = tmp("compacted-worker-");
