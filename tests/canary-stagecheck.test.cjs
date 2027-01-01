@@ -478,7 +478,9 @@ test("each place where a hub changes the table, starts from it or closes by it n
   // The hand-over between two stages: what can start, and what is left, before the question of the close.
   const next = close.findIndex(l => l.startsWith("**Going on with the next stage.**") && l.includes("run `stagecheck.cjs <project file> --close <n>` before the question of the close"));
   assert.ok(next > 0 && next < close.findIndex(l => l.startsWith("Then run ")), "before the check of the close");
-  assert.strictEqual(staging.split("stagecheck.cjs").length - 1, 6, "six places, each once");
+  // What it said is old by the time a session is launched or the document is written: each asks again.
+  for (const [lead, again] of [["- **`next:` names stages.**", "Right before each launch, a retry included, run `stagecheck.cjs <project file> --close <n>` again"], ["- **With `close`**", "Before `handover.cjs` writes the document, run `stagecheck.cjs` again"]]) assert.ok(close.find(l => l.startsWith(lead))?.includes(again), again);
+  assert.strictEqual(staging.split("stagecheck.cjs").length - 1, 8, "eight places, each once");
 });
 
 test("the forms the text gives are the ones the script reads", t => {

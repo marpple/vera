@@ -201,6 +201,8 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(beside, [["", "minmax(0, 1fr) auto"], ["@media (max-width: 600px)", "minmax(0, 1fr)"]], "on a narrow page it stands under the line of the recommendation, which keeps the whole width: beside it a word broke inside");
     for (const link of ["main a", "#app .filed a"]) assert.match(rules.filter(r => r.selector.split(", ").includes(link)).map(r => r.body).join(), /color: var\(--ph\)/, `${link} takes the colour of the stage, over the dashboard's yellow for a link in a ticket`);
     assert.deepEqual(rules.filter(r => r.selector.startsWith('html[lang="en"]')).map(r => [r.selector.split(" ").at(-1), r.at.join(), /font-size: 11px/.test(r.body)]), [["h2", "@media (min-width: 461px)", true], ["small.kd", "", true]], "an English label is small enough not to break inside a word, across the rail and in the stub of a ticket");
+    const stub = rules.find(r => r.selector.endsWith("small.kd") && r.selector.startsWith('html[lang="en"]')).body, wide = rules.filter(r => r.selector.endsWith("ol.todo.todo.todo:lang(en)")).map(r => [r.at.join(), r.selector.split(" ")[0], r.body.trim()]);
+    assert.deepEqual([/margin-inline: 2px/.test(stub), wide], [true, [["@media (max-width: 600px)", "ol.todo.todo.todo:lang(en)", "--col: 64px;"], ["", 'html[data-view="s"]', "--col: 64px;"]]], "4 px stay free on each side of it: 2 of its own and 2 of the stub, which is wide enough for the longest word where it was 56 or 60");
     assert.ok(rules.some(r => r.selector === ".dz.open > .request-body > .sug" && /display: none/.test(r.body)), "the copy that fades in an open ticket keeps its line");
   });
 }

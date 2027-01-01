@@ -1347,7 +1347,7 @@ test("a hub that waits for the developer's decisions at its close is neither wok
 });
 
 test("a hub whose new session did not take its hand-over waits for the developer, and is woken to close 3 minutes after that session took it all the same", { timeout: 180000 }, async t => {
-  const failed = { closing: { left: 0, then: "go-on", session: "failed", line: "/vera-canary:hub f-next", why: "It stands at a sign-in." }, needs: [{ text: "Start the new session" }] }, h = await undone(t, IDLE, closing(failed)), mark = path.join(h.dir, "handover.taken");
+  const failed = { closing: { left: 0, then: "go-on", session: "failed", line: "/vera-canary:hub f-next", why: "It stands at a sign-in." } }, h = await undone(t, IDLE, closing(failed)), mark = path.join(h.dir, "handover.taken");
   await h.see(0);
   assert.deepStrictEqual([(await h.see(60)).state, h.wakes().length], ["waiting", 0], "nobody took it");
   fs.writeFileSync(mark, "{}\n");

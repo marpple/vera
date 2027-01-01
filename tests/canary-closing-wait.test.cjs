@@ -13,8 +13,10 @@ const NAME = "closing-page", ROOT = path.join(__dirname, ".."), count = (text, p
 const job = (id, status) => ({ id, title: `Title ${id}`, status, phases: status === "merged" ? 8 : 2, base: "main" }), lane = (...items) => ({ name: "Lane", countsAsPr: true, items });
 const DONE = { lanes: [lane(job("N1", "merged"), job("N2", "merged"))] }, LEFT = { ...DONE, closing: { left: 3 } }, PARKED = { lanes: [...DONE.lanes, { name: "On hold", items: [job("P1", "todo")] }] }; // a hub that closes early parks what is open
 const WORDS = {
-  ko: { kind: "마무리", text: "마무리 화면에서 남은 일 3건을 정해 주세요", open: "마무리 화면 열기 →", next: "마무리 화면에서 남은 일을 정해 주세요", chat: "허브 대화에서", here: "맨 아래 단추로 보내", sent: "답을 허브에 보냈습니다", waits: "남은 일을 정하실 때까지 HUB가 기다립니다", closes: "허브가 마무리하고 있습니다", tab: "정하실 것 <b>3</b>건", done: "보고서", gone: "새 세션을 열어 허브를 다시 시작해 주세요." },
-  en: { kind: "Close", text: "Decide on the closing page what to do with the 3 things that are left", open: "Open the closing page →", next: "Decide what is left on the closing page", chat: "in the hub chat", here: "the button at its foot", sent: "Your answers are with the hub", waits: "The hub waits until you have decided what is left", closes: "the hub is closing", tab: "<b>3</b> to decide", done: "Report", gone: "Open a new session and start the hub again." } };
+  ko: { kind: "마무리", text: "마무리 화면에서 남은 일 3건을 정해 주세요", open: "마무리 화면 열기 →", next: "마무리 화면에서 남은 일을 정해 주세요", chat: "허브 대화에서", here: "맨 아래 단추로 보내", sent: "답을 허브에 보냈습니다", waits: "남은 일을 정하실 때까지 HUB가 기다립니다", closes: "허브가 마무리하고 있습니다", tab: "정하실 것 <b>3</b>건", done: "보고서", gone: "새 세션을 열어 허브를 다시 시작해 주세요.",
+    hand: { write: "인계 문서를 쓰고 있습니다", opening: "새 세션을 열고 있습니다", taken: "새 세션이 이어받았습니다", failed: "새 세션이 이어받지 못했습니다" }, runs: "따로 하실 일은 없습니다", tabs: ["이어받는 중", "이어받지 못함"], word: { here: "마무리 화면에서 다시 시도하거나 닫기만", sent: "답을 허브가 받았습니다", chat: "허브 대화에서 다시 시도" }, stands: "어떻게 할지 정하실 때까지 HUB가 기다립니다" },
+  en: { kind: "Close", text: "Decide on the closing page what to do with the 3 things that are left", open: "Open the closing page →", next: "Decide what is left on the closing page", chat: "in the hub chat", here: "the button at its foot", sent: "Your answers are with the hub", waits: "The hub waits until you have decided what is left", closes: "the hub is closing", tab: "<b>3</b> to decide", done: "Report", gone: "Open a new session and start the hub again.",
+    hand: { write: "The hub is writing the hand-over document", opening: "A new session is being opened", taken: "The new session took over", failed: "The new session did not take over" }, runs: "Nothing is asked of you", tabs: ["Handover", "Not taken"], word: { here: "Try again or close only on the closing page", sent: "The hub has your word", chat: "say try again or close only in the hub chat" }, stands: "The hub waits for your word on it" } };
 const session = state => ({ hubSession: { state, since: new Date().toISOString(), say: null, wakes: { count: 0, at: null } } });
 // The dashboard of a copy: what it drew, its to-dos, the line of its header, and its tabs as [what it is, where it leads, its name, what stands small in it].
 async function page(root, state, live = session("waiting")) {
@@ -60,6 +62,21 @@ for (const { name, root } of copies(NAME)) {
     }
   });
 
+  for (const [lang, W] of Object.entries(WORDS)) test(`${name}, ${lang}: while the hub hands over, and when the new session did not take it, the one to-do and the tab say what the closing page says, and lead there`, async () => {
+    const ON = { left: 0, then: "go-on" }, line = "/vera-canary:hub f-next", why = "It stands at a <sign-in>.", FAILED = { ...ON, session: "failed", line, why }, own = fs.readFileSync(path.join(ROOT, root, "skills/hub/pages/closing.html"), "utf8");
+    const see = async (closing, live, more) => { const at = await page(root, { ...DONE, lang, closing, ...more }, { ...session("waiting"), ...live }); return { ...at, row: at.rows.find(r => r.startsWith('<li class="tn-end">')) || "", tab: at.stages[2] }; };
+    for (const [k, closing] of [["write", ON], ["opening", { ...ON, session: "opening", line }], ["taken", { ...ON, session: "taken", line }], ["failed", FAILED]]) {
+      const at = await see(closing), failed = k === "failed";
+      assert.deepEqual([at.rows.length, at.next, at.tab], [1, [W.hand[k], "1"], ["end", "a", "closing.html", W.kind, W.tabs[+failed]]], k);
+      for (const part of [W.hand[k], `<a class="opt end-go" href="closing.html">${W.open}</a>`]) assert.equal(count(at.row, part), 1, `${k}: ${part}`);
+      assert.ok(own.includes(`["${W.hand[k]}"`), "in the words of the closing page");
+      assert.deepEqual([at.row.includes(W.runs), at.row.includes("It stands at a &lt;sign-in&gt;."), at.html.includes(W.stands), at.html.includes(W.closes)], [!failed, failed, failed, !failed], k);
+    }
+    const old = new Date(Date.now() - 600000).toISOString(), out = { id: "a", at: 1, kind: "handover", ref: "handover", option: "again" };
+    for (const [what, live, how] of [["the sync takes a word", { failed: "1.0" }, "here"], ["the word is out", { failed: "1.0", answers: [out] }, "sent"], ["an older sync", {}, "chat"], ["a sync that stopped", { failed: "1.0", at: old }, "chat"], ["no way to send", { failed: "1.0", walk: null }, "chat"]]) { const { row } = await see(FAILED, live); assert.deepEqual(Object.keys(W.word).filter(k => row.includes(W.word[k])), [how], what); }
+    for (const [what, closing, more, small] of [["it only closes", { left: 0, then: "close" }, {}, ""], ["closed, and gone on", { ...ON, session: "taken", line }, { closed: true }, W.done]]) { const at = await see(closing, {}, more); assert.deepEqual([at.rows, at.tab[4]], [[], small], what); }
+  });
+
   test(`${name}: the tabs are drawn again only when they change, so a link under the pointer or the focus stays`, async () => {
     const at = await page(root, LEFT), drawn = at.tabs.innerHTML;
     assert.ok(drawn);
@@ -88,7 +105,7 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([dashboard, template].map(html => count(html, nav)), [1, 1]);
     assert.deepEqual([count(dashboard, "\nnav.ph { display: flex;"), /\.ph\b/.test(own)], [1, false], "the closing page takes the sheet from the dashboard and has no rule of its own for them");
     // The strip holds the update's button and note too (live.js update): the button keeps its sign, and the note its words that break and, on a narrow page, its width.
-    for (const rule of [".ph #vc > i { display: none; }", ".ph .up-note { white-space: normal; }", "@media (max-width: 560px) { .ph .up-note { left: 8px; right: 8px; } }"]) assert.ok(dashboard.includes(rule), rule);
+    for (const rule of [".ph #vc > i { display: none; }", ".ph .up-note { white-space: normal; }", "@media (max-width: 560px) { .ph .up-note { left: 8px; right: 8px; } }", '@media (max-width: 460px) { html[data-view="l"] .ph > ol > li > * { font-size: 14px; } }']) assert.ok(dashboard.includes(rule), rule);
     assert.doesNotMatch(dashboard.match(/\nnav\.ph \{[\s\S]*?<\/style>/)[0], /\.ph (?!\{|> ol\b|:is\(#vc|#vc|\.up-note)/, "no rule of the tabs reaches the steps in that note");
     assert.match(dashboard, /<script id="ph-mark">[^<]*\.append\(document\.getElementById\("vc"\)/, "the name and the version of a preview move beside the tabs");
   });
@@ -152,7 +169,7 @@ for (const { name, root } of copies(NAME)) {
     assert.doesNotMatch(ask, /'\\''/, "no quoting of the shell to go round");
     assert.doesNotMatch(report + ask, /do not put them to the developer|first two groups, by their numbers|which of them to file/, "one question, and one recommendation");
     const row = text("references/walkthrough.md").split("\n").find(l => l.startsWith("| `close` |"));
-    has(row || "", "Sent once, by the button at the foot of the closing page", '[cleanup.md](cleanup.md), "Closing the hub", "When the answer comes"', "With `stale`", "approves nothing else", "`by` is `recommended` where they took the recommendation as it stands, which is an answer as any other");
+    has(row || "", "Sent once, by a closing button of the window that the button at the foot of the closing page opens", '[cleanup.md](cleanup.md), "Closing the hub", "When the answer comes"', "With `stale`", "approves nothing else", "`by` is `recommended` where they took the recommendation as it stands, which is an answer as any other");
     assert.doesNotMatch(row, /No page sends it/);
     has(text("references/dashboard.md").split("\n").find(l => l.startsWith("| **The stages of the hub**")), "says that the answer is given on that page while the sync takes one there, and else in the chat");
     assert.match(text("references/dashboard.md"), /^The wait for decisions at your close makes you `late` only once your session is gone, and `stalled` 13 minutes after it went: [^\n]*the closing page[^\n]*$/m);

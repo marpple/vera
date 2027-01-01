@@ -60,7 +60,7 @@ for (const { name, root } of copies(NAME)) {
     const over = bullet("The hand-over.");
     has(over, "`--feedback`", "`node <skill folder>/scripts/handover.cjs <hub>`", "An answer they change before a session took it", "Never run it again once `<hub>/handover.taken` is there", "goes into the report", "the new session holds the document", "say it there", 'With `then: "close"`', "step 3", "in one sentence where `<hub>/handover.md` is and the line to type", 'With `then: "go-on"`', '`session: "opening"`', "in one edit before the launch", "open the session once", '"Launching the session"', "`for i in $(seq 20); do [ -e <hub>/handover.taken ] && break; sleep 5; done; ls <hub>`", "three times", '`session: "taken"`', "step 3");
     const not = bullet("It did not take it.");
-    has(not, "the hub stays open", '"Launching the session"', '`session: "failed"`', "`why`", "in one sentence what went wrong and the line to type", "`high` too", "try again or to close only", "a row in `needs`", "no entry in `decisions`", "only in the chat", "**Try again:**", "look for `<hub>/handover.taken` first", "open no second one", "**Close only:**", '`then: "close"`', "takes it later still counts", "with `then: \"go-on\"`", "`session: \"taken\"` without `why`", "with `\"close\"` change nothing in `closing`", "step 3");
+    has(not, "the hub stays open", '"Launching the session"', '`session: "failed"`', "`why`", "what the closing page shows", "in one sentence what went wrong and the line to type", "`high` too", "try again or to close only", "on the page or in the chat", "no entry in `decisions` and no row in `needs`", "older version", "**Try again:**", "look for `<hub>/handover.taken` first", '`session: "opening"` without `why`', "then mark a page's answer", "open no second one", "writes no second document", "**Close only:**", '`then: "close"`', "takes it later still counts", "with `then: \"go-on\"`", "`session: \"taken\"` without `why`", "with `\"close\"` change nothing in `closing`", "step 3");
   });
 
   test(`${name}: a cut between any two of these steps opens no second session and writes no second document`, () => {
@@ -71,7 +71,9 @@ for (const { name, root } of copies(NAME)) {
 
   test(`${name}: the question asks both in one, and leaves out whether a session goes on where nothing leads to work`, () => {
     const ask = close().split("\n5. ")[1].split("\n6. ")[0], how = ask.split("\n").find(l => l.startsWith("   - **How it goes on**")) || "";
-    has(how, "the same question", "a new session goes on with it at once (`go-on`)", "the hub only closes (`close`)", "Leave it out where what you recommend leads to no work", "ask it then only if their answer does", "`close`", "The page does not ask it yet, and an answer given there only closes: say so");
+    has(how, "the same question", "a new session goes on with it at once (`go-on`)", "the hub only closes (`close`)", "Leave it out where what you recommend leads to no work", "ask it then only if their answer does", "`close`", "On the page they choose it in the window", "offers `go-on` only where an answer leads to work");
+    const page = close().split("\n").find(l => l.startsWith("   - **The page of the close.**"));
+    has(page, "the button at its foot only opens a window", "what the new session gets", "only a closing button of that window sends", "all of it at once", "how the hub closes"); assert.doesNotMatch(close(), /page does not ask|one press of its own button/);
     has(ask, "**This hub files none of them**", "the session that takes the document", "With `close` nothing is filed before that");
     assert.doesNotMatch(ask, /Do not ask in a stage hub/);
     has(bullet("What does not wait."), "Nothing to decide", "with `closing: { left: 0 }` in the edit that sets `closed: true`", "`cannot build:`", "write no `closing`", "`handover.cjs`");
@@ -89,10 +91,10 @@ for (const { name, root } of copies(NAME)) {
     has(stage, "as every hub does", "while `closing` still waits", "**Going on with the next stage.**");
     has(on, "`stagecheck.cjs <project file> --close <n>`", "before the question");
     const case_ = lead => stage.split("\n").find(l => l.startsWith(`- **${lead}`)) || "";
-    has(case_("`next:` names stages."), "`go-on` hands over to the first of them", "the developer names", "`/vera-canary:hub <project-slug>-s<n>-<stage-slug>`", "as `line`", "is the developer's word to open it", "started or was dropped while the question waited", "the document's own line");
+    has(case_("`next:` names stages."), "`go-on` hands over to the first of them", "the developer names", "`/vera-canary:hub <project-slug>-s<n>-<stage-slug>`", "as `line`", "is the developer's word to open it", "Right before each launch, a retry included, run `stagecheck.cjs <project file> --close <n>` again", "only while that stage is `not started` and can start", "the document's own line");
     has(case_("No other stage is `not started`"), "whatever still runs", "the project is dropped", "as in every hub", "`go-on` included");
     has(case_("Stages are `not started`"), "none can start yet", "offer only `close`", "what they wait for", "counts as `close`");
-    has(case_("With `close`"), "the document's own line", "after a `go-on` that failed", "in one sentence", "a stage that starts later takes the document by itself", "without one");
+    has(case_("With `close`"), "the document's own line", "after a `go-on` that failed", "Before `handover.cjs` writes the document", "`next` in `report.json`", '`""` when no stage is `not started`', "Only while one is", "in one sentence", "a stage that starts later takes the document by itself", "without one");
     has(case_("The answer comes after the close"), "the page could not be built", "another stage started meanwhile", "asked these itself", "write no document", "say it there");
     assert.doesNotMatch(stage, /`""` as `next`|no `line`/);
     assert.doesNotMatch(on, /only `close`/, "no rule for every close of a stage");
@@ -102,7 +104,9 @@ for (const { name, root } of copies(NAME)) {
     const form = text("references/dashboard.md").split("\n").find(l => l.startsWith("**The close in `state.js`.**")) || "";
     has(form, "`left`", "`then`", '`"go-on"`', '`"close"`', "`session`", '`"opening"`', '`"taken"`', '`"failed"`', "`line`", "`why`");
     assert.match(text("templates/state.js"), /^ {2}\/\/ closing: \{ left: 3 \}: .*then, session, line, why.*dashboard\.md/m);
-    has(text("references/walkthrough.md").split("\n").find(l => l.startsWith("| `close` |")), '`then` is `"go-on"`', '`"close"`');
-    has(text("references/claude-app.md").split("\n").find(l => l.startsWith("- **A hub that waits at its close.**")), "`go-on`", "`start_session`", "in the chat");
+    has(text("references/walkthrough.md").split("\n").find(l => l.startsWith("| `close` |")), '`then` is `"go-on"`', '`"close"`', "**Close only**", "**Close and go on**");
+    has(text("references/walkthrough.md").split("\n").find(l => l.startsWith("| `handover` |")) || "", "`again`", "`close`", "once", '`"failed"`', '"It did not take it"', "as on the same words in the chat", "With `stale`", "do nothing of it");
+    has(text("references/cleanup.md").split("\n").find(l => l.startsWith('     - `session: "failed"`')), "a `handover` that `--feedback` lists");
+    has(text("references/claude-app.md").split("\n").find(l => l.startsWith("- **A hub that waits at its close.**")), "`go-on`", "`start_session`", "**Try again**", "`why`", "in the chat");
   });
 }

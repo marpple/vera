@@ -131,6 +131,13 @@ for (const { name, root } of copies(FEATURE)) {
     assert.deepEqual(l.next(2, "--take"), { code: 0, said: `${NONE(l)}app-s2-mail\n` });
   });
 
+  test(`${name}: a stage that was dropped before it had a hub is asked by its folder name which document it took, and nothing is written`, t => {
+    const l = project(t), one = l.handed(1, 2);
+    l.next(2, "--take"), l.drop(2);
+    const before = l.files(), { code, said } = l.next(2);
+    assert.deepEqual([code, said.startsWith(`taken: ${one}: at `), said.includes("by app-s2-mail"), l.files()], [1, true, true, before]);
+  });
+
   test(`${name}: what a stage decided is reached by its own line, once, when the last stage that had not started starts or is dropped between the question and the answer`, t => {
     for (const change of ["starts", "dropped"]) {
       const l = project(t), stage = (n, closed) => (fs.mkdirSync(l.at(["app-s1-base", "app-s2-mail", "app-s3-pay", "app-s4-logs"][n - 1])), l.state(n, undefined, closed));
@@ -285,7 +292,7 @@ for (const { name, root } of copies(FEATURE)) {
       /^- `settled:` .*you or another one.*not asked again.*Step 1 below leaves out the follow-ups of each.*`report\.md` and under "Carried forward"/m, /only what was put off or not answered goes under open questions/, /did not merge is asked about as step 1 says/, /^- `none:`.*step 1 reads the `report\.md` it names, but for a stage that `settled:` names/m, /^- \*\*Right before you build the folder\*\*, run it once more.*still runs beside this one.*closed before it had its answer/m]) assert.match(said, w);
     assert.match(lines.find(l => l.startsWith("1. When the stage's folder already holds")), /`report\.md` when it exists \(a hub of an older version wrote none\), but never the follow-ups of a stage that `settled:` names above/);
     const close = text(root, "references/staging.md").split("\n## Closing a stage\n")[1], end = close.split("\n").find(l => l.startsWith("**A dropped stage that took a document.**")) || "";
-    for (const w of [/did not do of it goes into the follow-ups of its own report before its hub closes/, /its close asks about it and hands it over/, /had no hub yet.*the line of that document.*who took it/]) assert.match(end, w);
+    for (const w of [/did not do of it goes into the follow-ups of its own report before its hub closes/, /its close asks about it and hands it over/, /had no hub yet.*`node <this skill's folder>\/scripts\/takeover\.cjs <root>\/_hub(-canary)?\/ <that stage's folder name> --project <project file>`, without `--take`, names it after `taken:`.*the line of that document.*who took it/]) assert.match(end, w);
     assert.doesNotMatch(close, /no stage will take|`""` as `next`/);
   });
 
