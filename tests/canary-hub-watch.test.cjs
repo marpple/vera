@@ -58,7 +58,7 @@ cp.execFile = (cmd, args, ...more) => { if ([cmd, ...args].includes(set("throws"
   const write = s => put(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify(s)};\n`);
   fs.copyFileSync(SYNC, path.join(dir, "sync.cjs"));
   write(STATE);
-  const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, VERA_CYCLE_MS: "50", VERA_TRANSCRIPTS: top, VERA_NAP_MS: "1e12", VERA_UPDATE_CHECK: "0" }; // no lookup of a newer version: canary-update.test.cjs
+  const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, VERA_CYCLE_MS: "50", VERA_TRANSCRIPTS: top, VERA_NAP_MS: "1e12", VERA_LOST_MS: "1e12", VERA_UPDATE_CHECK: "0" }; // no lookup of a newer version: canary-update.test.cjs; no end of a hub that is gone: sync-lost.test.cjs
   const live = () => { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); }; // plain objects of this realm
   const once = () => { execFileSync(process.execPath, [...sync(), "--once"], { env, stdio: "pipe" }); return live(); };
   const start = () => { const to = fs.openSync(out, "a"); kid = spawn(process.execPath, sync(), { env, stdio: ["ignore", to, to] }); fs.closeSync(to); };

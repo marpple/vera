@@ -130,7 +130,7 @@ test("after a compaction the hub checks the protocol hash, and resumes fully onl
   const m = skill.match(/\*\*After a compaction\.\*\*[^\n]*/);
   assert.ok(m, "SKILL.md has no After a compaction paragraph");
   // Step 1's protocol bullet runs protocolhash.cjs with the command step 5 of references/start.md uses.
-  const order = ["run the inbox reconcile", "Then run `protocolhash.cjs` as step 1 does",
+  const order = ["Then start the sync, run the inbox reconcile", "Then run `protocolhash.cjs` as step 1 does",
     // hashForm too: protocolhash.cjs does not see templates/, so a resume cut short after it copied a new diffhash.cjs would otherwise be skipped.
     "When it prints the `protocolFrom` in `state.js`, `state.js` has `hashForm: 2`, and `<hub>/protocol.new.md` does not exist, skip the rest of step 1",
     "Otherwise the skill changed, or a resume was cut short: do the Resume bullets of step 1 now, except the one about a review that ran in the old session",
@@ -138,6 +138,9 @@ test("after a compaction the hub checks the protocol hash, and resumes fully onl
   const at = order.map(s => m[0].indexOf(s));
   at.forEach((n, i) => assert.ok(n >= 0, `the paragraph says: ${order[i]}`));
   assert.deepStrictEqual([...at].sort((a, b) => a - b), at);
+  // #980: the sync ends by itself once the hub's session was gone for long, so each way a hub goes on starts it, also one that does nothing else of step 1. The hook's words: compacted.test.cjs.
+  assert.doesNotMatch(m[0], /skip the rest of step 1 \([^)]*\bsync\b/);
+  assert.match(read("references/handover.md"), /\n\*\*A new terminal\.\*\*[^\n]* Then start the sync, `node <hub>\/sync\.cjs --start`: it ends by itself once the hub's session was gone for a while, and the command changes nothing while one runs\.\n/);
   // The paragraph must stay within what a compaction keeps of this file.
   assert.ok(skill.indexOf("Otherwise the skill changed") < skill.indexOf("## Loop"));
 });

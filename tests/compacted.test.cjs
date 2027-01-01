@@ -43,7 +43,7 @@ const logOf = dir => { const ctx = { window: {} }; vm.runInNewContext(fs.readFil
 const block = h => [
   `Vera hub: a compaction just ran, and this folder has an open hub: ${h}`,
   `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
-  `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs, archive.cjs and statecheck.cjs yourself (this hook runs none of them), read ${h}/state.js and ${h}/spec.md, then the inbox reconcile and protocolhash.cjs.`,
+  `If you are that hub, before you go on with what you were doing: read that file whole again, check "Are you still the hub?", then do "After a compaction": run trimlog.cjs, archive.cjs and statecheck.cjs yourself (this hook runs none of them), read ${h}/state.js and ${h}/spec.md, then start the sync (node "${h}/sync.cjs" --start, which changes nothing while one runs), then the inbox reconcile and protocolhash.cjs.`,
   "If this session is not the hub (another session in the same folder), ignore this.",
   ""
 ].join("\n");
@@ -122,6 +122,12 @@ for (const [channel, prefix, list] of [["Stable", "", "vera-hubs"], ["Canary", "
       const text = Buffer.from(JSON.stringify({ cwd: sub, source })), cut = text.indexOf("한") + 1; // inside a letter
       return [[text], [text.subarray(0, cut), text.subarray(cut)]].map(async parts => names(await feed(script, os.tmpdir(), parts), said, h));
     }));
+  });
+
+  // The sync of a hub whose session is gone ends by itself (#980), and only a full resume started it again.
+  test(`${channel}: after a compaction and in a session that was opened again the hub is told to start its sync`, async () => {
+    const [r, h] = setup();
+    for (const source of ["compact", "resume", "fork"]) assert.ok((await feed(script, os.tmpdir(), [JSON.stringify({ cwd: r, source })])).out.includes(`start the sync (node "${h}/sync.cjs" --start, which changes nothing while one runs), then the inbox reconcile`), source);
   });
 
   test(`${channel}: a pipe the client never closes does not hold the script: whole input is answered at once, and with none it ends by itself`, async () => {
@@ -206,7 +212,7 @@ test("after a session that was opened again the hub is told to bind its Run to t
   assert.strictEqual(res.status, 0, res.stderr);
   assert.strictEqual(res.stdout, [
     `Vera hub: this session was opened again, and this folder has an open hub: ${h}`,
-    `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${path.join(path.dirname(SKILL), "references", "handover.md")}: bind the Run to this terminal, then the inbox reconcile.`,
+    `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${path.join(path.dirname(SKILL), "references", "handover.md")}: bind the Run to this terminal, start the sync (node "${h}/sync.cjs" --start, which changes nothing while one runs), then the inbox reconcile.`,
     "If this session is not the hub (another session in the same folder), or you were just asked to resume the hub with the skill, which does the same, ignore this.",
     ""
   ].join("\n"));
