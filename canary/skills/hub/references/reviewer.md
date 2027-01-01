@@ -15,7 +15,9 @@ Quoted strings in this file are examples, in English: write the same meaning in 
 
 ## The full check
 
-When you run the item's full check, the commands of rule 5 of the protocol at the end of the task spec that run the whole suite, start it as that rule says: as the one line whose first part is `checkturn.cjs` and whose second part, after the `;`, is the check. The first part waits until no other full check runs on this machine, so that yours does not fail for the load of another, and runs nothing itself. Run the line with the longest time limit your tool gives one command, and the whole line again when it was cut off. When the line is refused, run the check alone. A single test file or a quick check takes no turn. Where rule 5 names no such line, run the check as it is.
+Leave it to the worker, who runs it at this head, most often beside your review; the hub goes no further before it has passed. An empty `verify.summary` in the walkthrough says only that it still runs: that is no finding. Run the single tests that confirm a finding. One that fails may have met the full check in the same worktree, at a port, a database or a build folder: run that test again alone before you write a finding from it.
+
+Only where nothing smaller can confirm a blocking finding do you run it yourself. When you run the item's full check, the commands of rule 5 of the protocol at the end of the task spec that run the whole suite, start it as that rule says: as the one line whose first part is `checkturn.cjs` and whose second part, after the `;`, is the check. The first part waits until no other full check runs on this machine, so that yours does not fail for the load of another, and runs nothing itself. Run the line with the longest time limit your tool gives one command, and the whole line again when it was cut off. When the line is refused, run the check alone. A single test file or a quick check takes no turn. Where rule 5 names no such line, run the check as it is.
 
 ## What blocks
 

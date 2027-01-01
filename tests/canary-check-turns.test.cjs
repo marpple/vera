@@ -242,7 +242,7 @@ for (const { name, root } of copies(FEATURE)) {
     assert.match(five, /run the line with the longest time limit your tool gives one command, or in the background where your tool has that, and wait for its end\. When it was cut off before the check ended, run the whole line again/);
     assert.match(five, /If you started before this rule reached you, start your next full check this way\./);
     assert.match(spec, /`<turn line>` is the line that `node <this skill's folder>\/scripts\/allow\.cjs turn` prints, copied as it is, quotes included: `allow\.cjs write` allows exactly that string below `high`/);
-    assert.match(reviewer, /## The full check\n\nWhen you run the item's full check, the commands of rule 5 of the protocol at the end of the task spec that run the whole suite, start it as that rule says: as the one line whose first part is `checkturn\.cjs`/);
+    assert.match(reviewer, /## The full check\n(?:(?!## )[^\n]*\n)*[^\n]*When you run the item's full check, the commands of rule 5 of the protocol at the end of the task spec that run the whole suite, start it as that rule says: as the one line whose first part is `checkturn\.cjs`/);
     assert.match(reviewer, /A single test file or a quick check takes no turn\./);
     assert.match(text(root, "references/review.md"), /^A full check you run takes its turn among the full checks of this machine: reviewer\.md, "The full check"\.$/m);
     assert.match(text(root, "references/allow-list.md"), /\*\*The turn of a full check\.\*\* Below `high`, `write` allows a Claude Code worker one more line, the exact command `allow\.cjs turn` prints, with no wildcard/);
