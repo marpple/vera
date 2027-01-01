@@ -8,7 +8,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { draw, cssRules, item } = require("./page.cjs");
+const { draw, cssRules, viewsOf, item } = require("./page.cjs");
 const { copies, stableHas, whileExperiment } = require("./channel.cjs");
 
 const NAME = "walk-pages", WALK = "skills/hub/templates/walkthrough.html", KEY = "vera-walk-form", READ = "vera-read-/walkthrough.html#N1-w2", read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
@@ -65,6 +65,15 @@ function texts(html) {
   }
   assert.equal(stack.length, 1, "what was drawn is whole");
   return out;
+}
+// An element with what stands in it, for what the page looks up in the document: by a tag, a name, a file of the list or a page.
+function node(tagName, textContent, kids = [], o = {}) {
+  const is = { "[id]": e => e.id, "[data-p]": e => e.dataset.p, ".fi": e => e.dataset.file, ".fi[data-file]": e => e.dataset.file }, e = { tagName, textContent, dataset: {}, focused: 0, focus() { e.focused++; }, ...o };
+  e.matches = q => q === "div[data-p]:not([class])" && tagName === "DIV" && !!e.dataset.p;
+  e.closest = q => is[q]?.(e) ? e : e.parentElement?.closest(q) ?? null;
+  e.querySelectorAll = q => kids.flatMap(k => [...(k.tagName === q || is[q]?.(k) ? [k] : []), ...k.querySelectorAll(q)]);
+  for (const k of kids) k.parentElement = e;
+  return e;
 }
 const seen = p => texts(p.html()).filter(t => !t.off).map(t => t.text);
 
@@ -205,6 +214,43 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
     assert.equal(p.run('typeof stood === "undefined" ? "no place" : stood.id'), "ch1");
   });
 
+  t("with files open a line is found again in its own file, there and back, and not at one with the same words in a chapter or another file", async () => {
+    // The pages hold the code of both chapters, the long page that of the open one: the lines of the files are other ones among their equals.
+    // The gap over a line shows the box around what is on one page, which the long page does not have.
+    const group = (form, kids) => form === "pages" ? [node("DIV", "", kids, { y: 100, dataset: { p: "files" } })] : kids;
+    const tree = form => node("DIV", "", [...group(form, [node("P", "A plain sum", [], { y: 300 })]), ...[0, 1].map(k => node("LI", "", form === "pages" || !k ? [node("CODE", "}", [], { y: 900 + k * 700 })] : [], { id: "ch" + k, y: 800, dataset: { p: "c" + (k + 1) } })),
+      ...group(form, ["a.js", "b.js"].map((file, k) => node("LI", file, [0, 400].map(y => node("CODE", "}", [], { y: (form === "pages" ? 2000 : 5000) + k * 3000 + y })), { dataset: { file } })))], { id: "b4", y: 200 });
+    for (const from of ["pages", "long"]) for (const [what, pick] of [["a decision", b => b.querySelectorAll("P")[0]], ...[0, 1, 2, 3].map(n => ["line " + n, b => b.querySelectorAll(".fi").flatMap(f => f.querySelectorAll("CODE"))[n]])]) {
+      const p = await at({ hash: "#files", form: from }), find = p.ctx.document.getElementById, trees = { pages: tree("pages"), long: tree("long") }, line = () => pick(trees[p.form()]), top = () => line().y - p.ctx.scrollY;
+      for (const b of Object.values(trees)) for (const e of [b, ...["P", "LI", "CODE", "DIV"].flatMap(q => b.querySelectorAll(q))]) e.getBoundingClientRect = () => ({ top: e.y - p.ctx.scrollY });
+      p.app.contains = () => true; p.app.getBoundingClientRect = () => ({ top: 60 - p.ctx.scrollY }); p.ctx.scrollBy = o => { p.ctx.scrollY += o.top; }; p.ctx.scrollY = line().y - 90;
+      Object.assign(p.ctx.document, { activeElement: null, elementsFromPoint: (x, y) => [y < 90 && line().closest("[data-p]") || line()], querySelector: q => q === ".mini.on" && p.form() === "long" ? {} : null,
+        getElementById: k => k === "b4" ? trees[p.form()] : /^ch\d$/.test(k) ? trees[p.form()].querySelectorAll("[id]").find(e => e.id === k) : k === "mini" ? Object.assign(find(k), { offsetHeight: 60 }) : find(k) });
+      for (const to of [from === "long" ? "pages" : "long", from]) {
+        p.ctx.scrollY += 2; // a little further, so that the line is looked for on the way back too
+        const was = top();
+        p.press({ form: to });
+        assert.deepEqual([p.form(), top(), to === "pages" ? p.now() : "files"], [to, was, "files"], `${what}, from ${from} to ${to}`);
+      }
+    }
+  });
+
+  t("a code word can be read on a yellow button, in each view, at rest, in focus and under the pointer", async () => {
+    const p = await at({ hash: "#s3", round: { ...FULL, flow: FULL.flow.map(f => ({ ...f, title: "It calls `add` of C7" })), guide: [{ ...FULL.guide[0], title: "How `add` keeps C7" }], terms: { C7: { name: "the sum" } } } });
+    for (const word of ['<code class="q">add</code>', "<small>C7</small>"]) assert.ok(p.end().includes(word), word);
+    p.run("at = { k: 0 }; render()"); assert.match(p.html(), /<button class="fcs on"[^>]*>(?:(?!<\/button>).)*<code class="q">add/);
+    const rules = cssRules([...read(root + WALK).matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join("\n")), weight = s => (s.match(/#/g) || []).length * 100 + (s.match(/[.:[]/g) || []).length * 10 + (s.match(/(?:^| )[a-z]/g) || []).length;
+    const each = s => { const m = s.match(/^(.*?):(?:is|where)\(([^()]*)\)(.*)$/); return m ? m[2].split(", ").flatMap(x => each(m[1] + x + m[3])) : [s]; }; // a selector for each of its choices
+    const light = c => c.slice(0, 3).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((n, v, k) => n + v * [.2126, .7152, .0722][k], 0), over = (c, b) => c.slice(0, 3).map((v, k) => v * c[3] + b[k] * (1 - c[3]));
+    for (const view of ["s", "m", "r", "l"]) for (const state of ["", ":hover", ":focus", ":focus-visible"]) for (const [button, word] of [["button", "button.main", ".pgend button"], ["button", ".fcs", ".fcs.on", ".on"]].flatMap(b => ["code.q", ".tm small"].map(w => [b, w]))) {
+      const list = rules.filter(r => !viewsOf(r) || viewsOf(r).includes(view)).flatMap(r => each(r.selector.replace(/^(?::where\()?html(?:[^ ]|, )* /, "")).map(s => [s.replace(state, ""), r.body, weight(s)])), vars = Object.fromEntries(rules.filter(r => r.selector === ":root" || r.selector === `html[data-view="${view}"]`).flatMap(r => [...r.body.matchAll(/(--[\w-]+): ([^;]+)/g)].map(m => [m[1], m[2]])));
+      const value = (names, key) => list.filter(([s, body]) => names.includes(s) && new RegExp(`(?:^|[; ])${key}: `).test(body)).sort((a, b) => a[2] - b[2]).at(-1)?.[1].match(new RegExp(`(?:^|[; ])${key}: ([^;]+)`))[1].replace(/var\((--[\w-]+)\)/, (m, k) => vars[k]);
+      const rgb = v => v.match(/^#(..)(..)(..)(..)?$/).slice(1).map((x, k) => parseInt(x ?? "ff", 16) / (k === 3 ? 255 : 1)), names = [word, ...button.map(b => `${b} ${word}`)], own = value(names, "background"), ink = value(names, "color");
+      const yellow = rgb(value(button, "background")), ground = !own || own === "none" ? yellow : over(rgb(own), yellow), [a, b] = [light(ground), light(rgb(!ink || ink === "inherit" ? value(button, "color") : ink))].sort((x, y) => y - x);
+      assert.ok((a + .05) / (b + .05) >= 4.5, `${word} on ${button.at(-1)}${state}, view ${view}: ${((a + .05) / (b + .05)).toFixed(2)} to 1`);
+    }
+  });
+
   t("a redraw in the middle stays on its page, and a page that came or went moves no reader", async () => {
     const p = await at({ hash: "#c2" }), was = [p.now(), seen(p).filter(x => /keeps/.test(x))];
     assert.deepEqual(was, ["c2", ["How it keeps", "Here it keeps."]]);
@@ -220,14 +266,18 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
   });
 
   t("a redraw gives the focus back to what had it, and to nothing else", async () => {
-    const p = await at({ hash: "#s5" }), node = (tagName, textContent, kids = [], id) => { const e = { tagName, textContent, id, children: kids, focused: 0, focus() { e.focused++; }, closest: () => e.id ? e : e.parentElement.closest() }; e.querySelectorAll = tag => kids.flatMap(k => [...(k.tagName === tag ? [k] : []), ...k.querySelectorAll(tag)]); for (const k of kids) k.parentElement = e; return e; };
+    const p = await at({ hash: "#s5" }), file = (name, n) => node("LI", name, Array.from({ length: n }, () => node("BUTTON", "12")), { dataset: { file: name } });
     for (const [after, says] of [["Why one?", 1], ["Another", 0]]) {
       const had = node("SUMMARY", "Why one?"), next = node("SUMMARY", after);
-      p.ctx.box = node("DIV", "", [node("UL", "", [had])], "s5"); p.ctx.next = node("DIV", "", [node("UL", "", [next])], "s5");
+      p.ctx.box = node("DIV", "", [node("UL", "", [had])], { id: "s5" }); p.ctx.next = node("DIV", "", [node("UL", "", [next])], { id: "s5" });
       p.ctx.document.activeElement = had; p.ctx.box.contains = e => e === had;
       p.run('document.getElementById = () => next; typeof keepFocus === "function" && keepFocus(box, () => { document.activeElement = null; })');
       assert.deepEqual([had.focused, next.focused], [0, says], after);
     }
+    const list = n => node("DIV", "", [file("a.js", n), file("b.js", 2)], { id: "b4" }), [box, next] = [list(0), list(3)], had = box.querySelectorAll("BUTTON")[1]; // a file over it opened with the redraw
+    Object.assign(p.ctx, { box, next }); p.ctx.document.activeElement = had; box.contains = e => e === had;
+    p.run("keepFocus(box, () => { document.activeElement = null; })");
+    assert.deepEqual(next.querySelectorAll("BUTTON").map(e => e.focused), [0, 0, 0, 0, 1], "a line of a file, by its place in that file");
   });
 
   t("a first answer that adds a page leaves the focus on the page's name, or on the mark that had it", async () => {
