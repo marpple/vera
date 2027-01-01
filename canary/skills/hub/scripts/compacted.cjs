@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Run by the plugin's hook (hooks/hooks.json) after every compaction and after every session that was opened again, in
-// Claude Code and, once the developer trusted it there, in Codex, which reads the same file and the same output; not by the
+// Claude Code alone, since this plugin brings no hook to Codex; not by the
 // hub: it runs in every session of every user who has the plugin. For each open hub whose hubWorktree is this session's repo
 // folder it prints a reminder to follow "After a compaction" in SKILL.md, because a compaction's summary tells the model to go
 // on as if nothing happened; after a session that was opened again (source "resume", or "fork" for a branch of it), a reminder of "A new terminal" in

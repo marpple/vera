@@ -1,5 +1,14 @@
+diff --git a/skills/hub/references/allow-list.md b/skills/hub/references/allow-list.md
+index 22acef9..8f6fc17 100644
+--- a/skills/hub/references/allow-list.md
++++ b/skills/hub/references/allow-list.md
+@@ -41,3 +41,3 @@ The developer's own ask and deny rules still apply: ask and deny rules outrank a
+ - What the developer asked to be asked about still asks: a line one of their ask rules may name, any line while there is a settings file that cannot be read, and a command a hook of theirs asks about. The hook reads names and the patterns `*`, `?`, `[ab]`, `{a,b}` and `(a|b)` where they stand in the line, also in a command inside `${…}`. A file reached in any other way is not seen, and such a line is refused, also where a rule for files covers that file: one that comes from a variable or from the output of a command, one reached only through a folder above it, or one whose name begins with a dot, behind a pattern of `find` or `git` that begins with `*`, `?` or `[`, or behind any pattern that begins with a dot and one of them, quoted or not, such as `ls .*`. So does every tool but the shell. A developer who wants no prompt in any session of theirs can set `permissions.denyInsteadOfPrompting` in their user settings; the hub never does.
+-- Not covered: your own session on the Claude app, since nothing the hook gets names it for sure; your own session in a floating terminal that was started outside the repo, while its shell stands outside it too, since the hook finds the hub by the repo; and every session on a Mac with a managed preferences file for Claude Code, which the hook cannot read. There the prompt stands as before. Codex runs the hook too, and it says nothing there.
++- Not covered: your own session on the Claude app, since nothing the hook gets names it for sure; your own session in a floating terminal that was started outside the repo, while its shell stands outside it too, since the hook finds the hub by the repo; and every session on a Mac with a managed preferences file for Claude Code, which the hook cannot read. There the prompt stands as before. To Codex this plugin brings no hook.
+ 
 diff --git a/skills/hub/references/codex.md b/skills/hub/references/codex.md
-index 45ee61b..e748fc0 100644
+index 45ee61b..b9c96e3 100644
 --- a/skills/hub/references/codex.md
 +++ b/skills/hub/references/codex.md
 @@ -82,4 +82,6 @@ Codex runs only a few agents at once, you included. When it refuses another revi
@@ -10,7 +19,7 @@ index 45ee61b..e748fc0 100644
 -The plugin's hook that reminds you of "After a compaction" ([SKILL.md](../SKILL.md)) runs in Codex only once the developer has trusted it, and has to be trusted again after an update of the plugin. So do those steps after every compaction, with or without the reminder.
 +This plugin brings no hook to Codex, so nothing reminds you there. After every compaction do the steps of "After a compaction" ([SKILL.md](../SKILL.md)) by yourself, before anything else. After this session was opened again do those of "A new terminal" ([handover.md](handover.md)) the same way. Where another file says that the plugin's hook tells you something, it means Claude Code.
 +
-+A session that stops at `Hooks need review` all the same asks about a hook that is not Vera's: leave it to the developer.
++A session that stops at `Hooks need review` all the same asks about a hook that is not this plugin's, such as one of another Vera plugin in the same Codex: leave it to the developer.
 diff --git a/skills/hub/references/update.md b/skills/hub/references/update.md
 index 671391d..c546537 100644
 --- a/skills/hub/references/update.md
@@ -20,3 +29,26 @@ index 671391d..c546537 100644
 -A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do.
 +A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session.
  
+diff --git a/skills/hub/scripts/compacted.cjs b/skills/hub/scripts/compacted.cjs
+index 881317b..0a04ab1 100644
+--- a/skills/hub/scripts/compacted.cjs
++++ b/skills/hub/scripts/compacted.cjs
+@@ -3,3 +3,3 @@
+ // Run by the plugin's hook (hooks/hooks.json) after every compaction and after every session that was opened again, in
+-// Claude Code and, once the developer trusted it there, in Codex, which reads the same file and the same output; not by the
++// Claude Code alone, since this plugin brings no hook to Codex; not by the
+ // hub: it runs in every session of every user who has the plugin. For each open hub whose hubWorktree is this session's repo
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 6c8791f..5356b56 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -1214,3 +1214,3 @@ const L10N = {
+     upClosed: "이전 요청은 업데이트 없이 닫혔습니다. 이유는 허브 대화에 있습니다.",
+-    upStuckNote: "설치는 끝났지만 새 세션이 허브를 이어받았는지 아직 확인되지 않았습니다. 새로 열린 탭에 로그인이나 /hooks 검토 요청이 떠 있는지 확인해 주세요. 탭이 닫혔다면 기존 허브 대화에 안내가 있습니다.",
++    upStuckNote: "설치는 끝났지만 새 세션이 허브를 이어받았는지 아직 확인되지 않았습니다. 새로 열린 탭에 로그인이나 다른 질문이 떠 있는지 확인해 주세요. 탭이 닫혔다면 기존 허브 대화에 안내가 있습니다.",
+     upLostNote: (line, app) => `설치는 끝났지만 새 세션이 시작되지 못했습니다. 허브는 다시 설치하지 않습니다. ${line ? `${app ? "" : "허브 작업공간에서 "}새 세션을 열고 아래 명령을 입력하거나, 기존 허브 대화에서 다시 시도해 달라고 말해 주세요. 둘 중 하나만 하면 됩니다.` : "새 세션에 입력할 명령은 기존 허브 대화에 있습니다. 거기서 다시 시도해 달라고 말해도 됩니다."}`,
+@@ -1301,3 +1301,3 @@ const L10N = {
+     upClosed: "The earlier request was closed without an update. The hub's chat says why.",
+-    upStuckNote: "Installed, but no new session has taken the hub yet. Check the new tab for a sign-in or a /hooks review that waits for you. If that tab is gone, the original hub chat says what to do.",
++    upStuckNote: "Installed, but no new session has taken the hub yet. Check the new tab for a sign-in or another question that waits for you. If that tab is gone, the original hub chat says what to do.",
+     upLostNote: (line, app) => `Installed, but the new session did not start. The hub does not install again. ${line ? `Open a new session${app ? "" : " in the hub's workspace"} and type the line below, or tell the hub in its original chat to try once more. Do one of the two, not both.` : "The original hub chat has the line to type in a new session. You can also tell the hub there to try once more."}`,

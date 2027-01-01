@@ -517,7 +517,7 @@ test("a stalled move and an old tab never offer another install", async () => {
     const p = await page(state({ lang }), liveWith({ update: { version: NEWER, installedAt: Date.now() - 121000 } }));
     await p.press("open");
     assert.match(p.mount.innerHTML, lang === "ko" ? /새 세션 확인 필요/ : /Check the new session/);
-    assert.match(p.mount.innerHTML, /\/hooks/);
+    assert.match(p.mount.innerHTML, lang === "ko" ? /로그인이나 다른 질문이 떠 있는지/ : /a sign-in or another question that waits for you/);
     assert.doesNotMatch(p.mount.innerHTML, /data-up="go"/);
     await p.cycle(liveWith({ syncVersion: NEWER, update: undefined }));
     assert.match(p.mount.innerHTML, lang === "ko" ? /새로고침/ : /Reload/);

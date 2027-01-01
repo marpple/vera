@@ -390,11 +390,12 @@ test("a release names a run of its head's files: the same version change on an o
 
 // The run of the last pull request before a release ran every line of the release but the version's. The files of each
 // channel that hold its version, as a release leaves them: the packager writes the preview's into its manifest and pages.
+const CODEX = "canary/.codex-plugin/plugin.json", forCodex = (version, hooks = {}) => JSON.stringify({ name: "vera-canary", version, hooks }, null, 2) + "\n";
 const versioned = (root, v) => ({
   [`${root}skills/hub/VERSION`]: `${v}\n`,
   [`${root}skills/hub/templates/sync.cjs`]: `// the sync\nconst OWN_VERSION = "${v}";\nconst other = "1.0.0";\n`,
   ...(root && { "canary/.claude-plugin/plugin.json": `{\n  "name": "vera-canary",\n  "version": "${v}",\n  "description": "The preview"\n}\n`,
-    "canary/.codex-plugin/plugin.json": `{\n  "name": "vera-canary",\n  "version": "${v}",\n  "hooks": {}\n}\n`,
+    [CODEX]: forCodex(v),
     ...Object.fromEntries(["dashboard", "walkthrough", "doc"].map((page) => [`canary/skills/hub/templates/${page}.html`, `<body>\n<div id="vc"><a><span>PREVIEW ${v}</span></a></div>\n<p>1.0.0</p>\n`])) }),
 });
 
@@ -646,7 +647,7 @@ test("when more than ten commits are named, the output says that only ten were j
 const evidence = (heading, hash) => [`### ${heading}`, `Ran on: ${hash}`, "The hub resumed. No workers started."];
 
 test("risky Canary runtime changes require visible Canary evidence, not a Stable run or the template", () => {
-  // The last one is the manifest that keeps the preview's hooks out of Codex: nothing else would show that they came back (#985).
+  // The last one keeps the preview's hooks out of Codex: a change to it asks for a real run (#985). That it names no hook, tests/canary.test.cjs holds.
   for (const file of ["Canary/Skills/hub/Scripts/allow.cjs", "canary/hooks/hooks.json", "canary/.codex-plugin/plugin.json"]) {
     const r = repo();
     r.write(file, "preview");
@@ -957,6 +958,7 @@ const released = once((r, subjects = ["Change the skill (#12)", "Change the prev
   r.git("checkout", "-q", "main");
   r.write("skills/hub/VERSION", "1.0.0");
   r.write("canary/skills/hub/VERSION", "0.1.0");
+  r.write(CODEX, forCodex("0.1.0"));
   r.commit("Release 1.0.0 (#11)");
   for (const [k, subject] of subjects.entries()) {
     r.write(["skills/hub/SKILL.md", "canary/skills/hub/SKILL.md", "tests/a.test.cjs", "hooks/hooks.json"][k % 4], `${k}\n`);
@@ -999,13 +1001,18 @@ test("a release whose part names every pull request since the last release of it
 test("Each ran is read for each channel apart, and refused where the history cannot say which pull requests to name", () => {
   const r = released();
   r.write("canary/skills/hub/VERSION", "0.2.0");
+  r.write(CODEX, forCodex("0.2.0"));
   r.commit("Release Vera Canary 0.2.0");
   const res = r.run(body("### Canary sandbox run", "Each ran: #13"));
   assert.strictEqual(res.code, 0, res.out);
   fails(r.run(body("### Canary sandbox run", "Each ran: #12 #15")), /leaves out #13/, "Stable's pull requests");
   assert.strictEqual(r.run(body("### Canary sandbox run", "Each ran: #13")).code, 0, "the version and the manifest are the release");
-  for (const client of ["claude", "codex"]) r.write(`canary/.${client}-plugin/plugin.json`, "{}");
-  r.commit("the manifests");
+  r.write(CODEX, forCodex("0.2.0", { SessionStart: [] }));
+  r.commit("hooks for Codex");
+  fails(r.run(body("### Canary sandbox run", "Each ran: #13")), /is for a release that changes only its version, and this one changes canary\/\.codex-plugin\/plugin\.json/, "hooks that come back");
+  r.git("reset", "-q", "--hard", "HEAD~1");
+  r.write("canary/.claude-plugin/plugin.json", "{}");
+  r.commit("the manifest");
   assert.strictEqual(r.run(body("### Canary sandbox run", "Each ran: #13")).code, 0, "the version and the manifest are the release");
   r.write("canary/skills/hub/templates/dashboard.html", "regenerated with the release");
   r.commit("a page");

@@ -12,6 +12,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { settings } = require("./page.cjs");
+const { stableHas } = require("./channel.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const CHANNELS = [["Stable", path.join(ROOT, "skills", "hub")], ["Canary", path.join(ROOT, "canary", "skills", "hub")]];
@@ -159,7 +160,7 @@ for (const [channel, skill] of CHANNELS) {
       const waits = await page(lang, { version: V, installedAt });
       await waits.press("open");
       assert.strictEqual(waits.head(), lang === "ko" ? "새 세션 확인 필요" : "Check the new session");
-      assert.match(waits.words(), /\/hooks/);
+      assert.equal(waits.words().includes("/hooks"), channel === "Stable" && !stableHas("codex-no-hooks"), "the preview brings no hook to Codex");
       assert.doesNotMatch(waits.mount.innerHTML, /data-up="go"|up-line|Launch failed|시작 실패/);
     }
     assert.match(html(), /\.up-line code \{[^}]*white-space: nowrap; overflow-x: auto;/, "no break falls inside the command");

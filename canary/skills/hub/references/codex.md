@@ -84,4 +84,4 @@ Codex runs only a few agents at once, you included. When it refuses another revi
 
 This plugin brings no hook to Codex, so nothing reminds you there. After every compaction do the steps of "After a compaction" ([SKILL.md](../SKILL.md)) by yourself, before anything else. After this session was opened again do those of "A new terminal" ([handover.md](handover.md)) the same way. Where another file says that the plugin's hook tells you something, it means Claude Code.
 
-A session that stops at `Hooks need review` all the same asks about a hook that is not Vera's: leave it to the developer.
+A session that stops at `Hooks need review` all the same asks about a hook that is not this plugin's, such as one of another Vera plugin in the same Codex: leave it to the developer.

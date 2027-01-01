@@ -279,8 +279,7 @@ const CODEX = ".codex-plugin/plugin.json";
 test("the preview brings no hook to Codex, and Claude Code keeps its own", () => {
   assert.ok(fs.existsSync(path.join(root, "canary", CODEX)), "the preview has no manifest for Codex");
   assert.deepEqual(JSON.parse(read("canary/" + CODEX)), { name: "vera-canary", version: hub("VERSION").trim(), hooks: {} });
-  assert.equal(read("canary/hooks/hooks.json"), read("hooks/hooks.json"));
-  assert.deepEqual(Object.keys(JSON.parse(read("canary/hooks/hooks.json")).hooks), ["SessionStart", "PermissionRequest"]);
+  assert.ok(read("canary/hooks/hooks.json") === read("hooks/hooks.json") && /"SessionStart"[^]*"PermissionRequest"/.test(read("hooks/hooks.json")), "Claude Code's hooks");
   assert.equal(JSON.parse(read("canary/.claude-plugin/plugin.json")).hooks, undefined, "Claude Code finds hooks/hooks.json by itself");
   assert.equal(fs.existsSync(path.join(root, CODEX)), stableHas("codex-no-hooks"), "Stable's package");
 });
@@ -292,18 +291,14 @@ test("the packager writes the manifest for Codex with each version, and --check 
   const run = option => spawnSync(process.execPath, ["tools/package-canary.cjs", option], { cwd: dir, encoding: "utf8" });
   const file = path.join(dir, "canary", CODEX), profile = path.join(dir, "tools/canary/profile.json"), { version, ...rest } = JSON.parse(fs.readFileSync(profile, "utf8"));
   const drift = why => { const r = run("--check"); assert.equal(r.status, 1, why); assert.match(r.stderr, /differs from shared sources and profile: \.codex-plugin\/plugin\.json$/m, why); };
-  fs.rmSync(file, { force: true });
-  drift("missing");
-  const { hooks } = JSON.parse(fs.readFileSync(path.join(dir, "hooks/hooks.json"), "utf8"));
-  for (const [why, wrong] of [["by hand", { hooks }], ["another version", { version: "0.0.1" }]]) {
+  fs.rmSync(file, { force: true }), drift("missing");
+  for (const [why, wrong] of [["by hand", { hooks: { SessionStart: [] } }], ["another version", { version: "0.0.1" }]]) {
     assert.equal(run("--write").status, 0);
     fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), ...wrong }, null, 2) + "\n");
     drift(why);
   }
   fs.writeFileSync(profile, JSON.stringify({ version: "9.9.9", ...rest }));
-  assert.equal(run("--write").status, 0);
-  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).version, "9.9.9", "a release changes the profile alone");
-  assert.equal(run("--check").status, 0);
+  assert.deepEqual([run("--write").status, run("--check").status, JSON.parse(fs.readFileSync(file, "utf8")).version], [0, 0, "9.9.9"], "a release changes the profile alone");
 });
 
 test("the preview asks for no trust of a hook in Codex, and its hub does without the reminder there", () => {
@@ -312,9 +307,11 @@ test("the preview asks for no trust of a hook in Codex, and its hub does without
   assert.deepEqual(asks, []);
   const part = hub("references/codex.md").split("\n## After a compaction")[1];
   assert.match(part, /^, or in a session opened again\n\nThis plugin brings no hook to Codex, so nothing reminds you there\./);
-  assert.match(part, /After every compaction do the steps of "After a compaction" \(\[SKILL\.md\]\(\.\.\/SKILL\.md\)\) by yourself, before anything else\./);
-  assert.match(part, /After this session was opened again do those of "A new terminal" \(\[handover\.md\]\(handover\.md\)\) the same way\./);
-  assert.match(part, /\nA session that stops at `Hooks need review` all the same asks about a hook that is not Vera's: leave it to the developer\.\n/);
+  assert.match(part, /After every compaction do the steps of "After a compaction" \(\[SKILL\.md\]\(\.\.\/SKILL\.md\)\) by yourself, before anything else\. After this session was opened again do those of "A new terminal" \(\[handover\.md\]\(handover\.md\)\) the same way\./);
+  assert.match(part, /\nA session that stops at `Hooks need review` all the same asks about a hook that is not this plugin's, such as one of another Vera plugin in the same Codex: leave it to the developer\.\n/);
+  assert.match(hub("references/allow-list.md"), /There the prompt stands as before\. To Codex this plugin brings no hook\.$/m);
+  assert.match(hub("scripts/compacted.cjs"), /^\/\/ Claude Code alone, since this plugin brings no hook to Codex; not by the$/m);
+  assert.doesNotMatch(hub("templates/dashboard.html"), /\/hooks/, "the notice of an update");
   assert.match(read("canary/README.md"), /^`codex-no-hooks` .*It helps when /m);
   const alone = spawnSync(process.execPath, ["tools/package-canary.cjs", "--promotion", "codex-no-hooks"], { cwd: root, encoding: "utf8" });
   assert.equal(alone.status, 0, alone.stderr);
