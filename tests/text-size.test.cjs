@@ -57,7 +57,7 @@ for (const root of ["", "canary/"]) {
 
   test(`${what}: where a line holds some twenty letters, a row's stub stands over its text, and code keeps one column of numbers`, () => {
     for (const row of [".rows > li:not(.ch, .fi)", ".chh", ".fold > summary"]) assert.equal(at(row, "grid-template-columns"), "minmax(0, 1fr)", row);
-    assert.deepEqual([at(".bye", "grid-template-columns"), at(".figs span", "flex-wrap")], ["minmax(0, 1fr)", "wrap"], "the count after an approval, and a figure of the header");
+    assert.equal(at(".bye", "grid-template-columns"), "minmax(0, 1fr)", "the count after an approval");
     assert.deepEqual([at(".stub", "grid-row"), at(".end", "grid-column"), at(".st", "white-space")], ["auto", "1", "normal"]);
     assert.deepEqual([at(".cd .r", "grid-template-columns"), at(".cd .r > .o", "display")], ["2.625rem 1rem minmax(0, 1fr)", "none"]);
     assert.deepEqual([at(".r > code", "padding-left"), at(".r > code", "text-indent")], ["2ch !important", "-2ch !important"], "a line that goes on starts two characters in, not under its own indent");
@@ -75,9 +75,21 @@ for (const root of ["", "canary/"]) {
     assert.equal(said(rules, ".ch > .chh > .end", "padding")[0], "0 var(--pad) 10px calc(.875rem + 6px)", "and so do the names of its files, where they stand under it");
   });
 
-  test(`${what}: there a figure of the header goes on between its words, inside its box: a document's date, a walkthrough's kind`, () => {
-    const doc = sheets(read(root + "skills/hub/templates/doc.html")).filter(r => r.at[0] === few);
-    assert.deepEqual([said(doc, ".figs span b", "white-space"), said(doc, ".figs span b", "text-align")], [["normal"], ["right"]]);
-    assert.deepEqual([at(".figs span b", "white-space"), at(".figs span b", "text-align")], ["normal", "right"]);
+  test(`${what}: the yellow box of a header holds its longest number, figure and list of rounds, at every width`, async () => {
+    for (const [file, page] of [["walkthrough.html", rules], ["doc.html", sheets(read(root + "skills/hub/templates/doc.html"))]]) {
+      const wide = (selector, prop) => said(page.filter(r => !r.at.length), selector, prop)[0], thin = (width, selector, prop) => said(page.filter(r => r.at[0] === `@media (max-width: ${width}em)`), selector, prop)[0];
+      assert.deepEqual([wide(".figs > b", "white-space"), wide(".figs > b", "overflow-wrap")], [undefined, "anywhere"], `${file}: the number breaks before it leaves the box`);
+      assert.deepEqual([wide(".figs span", "flex-wrap"), wide(".figs span b", "white-space"), wide(".figs span b", "margin-left")], ["wrap", "normal", "auto"], `${file}: a figure stands under its label, and goes on between its words`);
+      assert.equal(thin(37.5, ".figs", "grid-template-columns"), "auto minmax(min-content, 1fr)", `${file}: beside a long number the figures keep their longest word`);
+      assert.deepEqual([thin(22, ".figs", "grid-template-columns"), thin(22, ".figs > b", "grid-row"), thin(22, ".figs span", "grid-column")], ["minmax(0, 1fr)", "auto !important", "1"], `${file}: the number stands over the figures`);
+      assert.equal(thin(file === "doc.html" ? 22 : 37.5, ".mini b.id", "display"), "none !important", `${file}: a long number leaves the bar at the top its links`);
+    }
+    assert.deepEqual([said(rules, ".figs .rounds b", "display")[0], said(rules, ".figs .rounds b", "flex-wrap")[0]], ["flex", "wrap"], "ten rounds take a second line");
+    assert.equal(said(rules.filter(r => r.at[0] === "@media (max-width: 27.125em)"), ".mini b.tight", "display")[0], "none !important", "a number leaves the bar where it and the link to its pull request have no room together");
+    const bar = async (item, pr) => (await draw(root + "skills/hub/templates/walkthrough.html", { search: `?w=${item}-w1`, state: { lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: item, title: "t", status: "pr", pr, prUrl: "https://github.com/a/b/pull/" + pr }] }] }, more: { [`walkthroughs/${item}-w1.js`]: ["HUB_WALK", { item, round: 1, title: "t", kind: "docs", files: [], purpose: {} }] } })).html().match(/id="mini">.*?<\/a>(<b[^>]*>)/)[1];
+    assert.deepEqual([await bar("A3", 14), await bar("D11", 905), await bar("OLD-1234567", 1)], ["<b>", '<b class="tight">', '<b class="id">']);
+    const round = { item: "OLD-1234567", round: 1, title: "t", kind: "mechanical", files: [], purpose: {} }, state = { lanes: [{ name: "Lane", countsAsPr: true, items: [] }] };
+    const walk = await draw(root + "skills/hub/templates/walkthrough.html", { search: "?w=OLD-1234567-w1", state, more: { "walkthroughs/OLD-1234567-w1.js": ["HUB_WALK", round] } }), doc = await draw(root + "skills/hub/templates/doc.html", { search: "?f=specs/OLD-1234567.md", state, more: { "md/specs/OLD-1234567.md.js": ["HUB_DOC", { path: "specs/OLD-1234567.md", at: "", text: "## A\nx\n" }] } });
+    for (const p of [walk, doc]) assert.ok(p.html().includes('<b class="id">OLD-1234567</b>'));
   });
 }

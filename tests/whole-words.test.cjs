@@ -62,7 +62,7 @@ for (const root of COPIES) {
     assert.deepEqual([walk, doc].map(rules => rules.flatMap(r => [...r.body.matchAll(/word-break: ([\w-]+)/g)].map(m => m[1])).filter(v => v !== "keep-all")), [[], []]);
     assert.deepEqual(says(walk, ".cd", "word-break"), ["keep-all"]);
     // A card beside the flow is as wide as its longest word; a name in it does not count, or the card would leave its column.
-    assert.deepEqual([setBy(walk, /./, "overflow-wrap", "anywhere"), setBy(doc, /./, "overflow-wrap", "anywhere")], [[".lrow .ifc :is(code, .mono)", ".r > code"], [".md td code"]]);
+    assert.deepEqual([setBy(walk, /./, "overflow-wrap", "anywhere"), setBy(doc, /./, "overflow-wrap", "anywhere")], [[".figs > b", ".lrow .ifc :is(code, .mono)", ".r > code"], [".figs > b", ".md td code"]]);
     assert.deepEqual(says(walk, ".lrow .ifc", "min-width"), ["min-content"]);
   });
 

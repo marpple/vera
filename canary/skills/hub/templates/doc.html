@@ -41,9 +41,9 @@ a { color: var(--clay); font-weight: 600; text-decoration-thickness: 1.5px; text
 .ticket { --stub: 9.375rem; position: relative; display: grid; grid-template-columns: var(--stub) minmax(0, 1fr); background: var(--card); margin-bottom: 7px; }
 .ticket::before, .ticket::after { content: ""; position: absolute; z-index: 1; left: calc(var(--stub) - 7px); width: 14px; height: 14px; border-radius: 50%; background: var(--bg); } .ticket::before { top: -7px; } .ticket::after { bottom: -7px; }
 .figs { background: var(--clay); color: var(--on-solid); display: flex; flex-direction: column; padding: 14px 16px 9px; border-right: 1px dashed var(--perf); }
-.figs > b { margin: auto 0; padding: 16px 0 12px; font: bold 3.75rem/.9 var(--display); text-align: center; white-space: nowrap; letter-spacing: -.02em; }
+.figs > b { margin: auto 0; padding: 16px 0 12px; font: bold 3.75rem/.9 var(--display); text-align: center; overflow-wrap: anywhere; letter-spacing: -.02em; }
 .figs span { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 9px; border-top: 1px solid rgba(16,17,16,.45); margin-top: 3px; padding-top: 3px; font-size: .8125rem; font-weight: 800; white-space: nowrap; }
-.figs span b { font: bold 1.125rem/1 var(--display); }
+.figs span b { margin-left: auto; font: bold 1.125rem/1 var(--display); white-space: normal; text-align: right; }
 .home { display: flex; align-items: center; gap: 8px; font: 800 1.0625rem/1 var(--sans); letter-spacing: -.02em; color: var(--on-solid); text-decoration: none; white-space: nowrap; } .home i { font: 800 1.3125rem/1 var(--sans); } .figs .home { margin: -12px -14px 0; padding: 15px 14px 14px; border-bottom: 1px dashed rgba(16,17,16,.6); } .home:hover { background: var(--on-solid); color: var(--clay); }
 .about { min-width: 0; padding: 12px var(--pad) 13px; display: flex; flex-direction: column; }
 .kind { font-size: .875rem; font-weight: 800; color: var(--clay); }
@@ -91,7 +91,7 @@ h1 { font-size: 1.5625rem; font-weight: 800; letter-spacing: -.025em; line-heigh
 @media (max-width: 43.75em) { .md td code { overflow-wrap: anywhere; } }
 @media (max-width: 37.5em) {
   main { padding: 0 12px 24px; } h1 { font-size: 1.375rem; } .mini > div { padding-right: 12px; } .mini .home { display: none; }
-  .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 21px; padding: 0 14px 9px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 7px; padding: 14px; font-size: .9375rem; } .figs > b { grid-row: 2 / span 3; align-self: center; margin: 0; padding: 7px 0 0; font-size: 2.75rem; text-align: left; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; }
+  .ticket { grid-template-columns: minmax(0, 1fr); } .ticket::before, .ticket::after { display: none; } .figs { display: grid; grid-template-columns: auto minmax(min-content, 1fr); column-gap: 21px; padding: 0 14px 9px; border-right: 0; } .figs .home { grid-column: 1 / -1; margin: 0 -12px 7px; padding: 14px; font-size: .9375rem; } .figs > b { grid-row: 2 / span 3; align-self: center; margin: 0; padding: 7px 0 0; font-size: 2.75rem; text-align: left; } .figs span { grid-column: 2; } .figs > b + span { border-top: 0; }
   .sec { --rail: calc(1.375rem + 12px); } .rail-h > div b { font-size: 1.375rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -110,7 +110,7 @@ h1 { font-size: 1.5625rem; font-weight: 800; letter-spacing: -.025em; line-heigh
 .sb.on { opacity: .5; pointer-events: auto; transition-duration: .12s, .15s, .15s, .15s; }
 .sb.on:hover, .sb.drag { opacity: .85; }
 .sb-x.on:hover, .sb-x.drag { height: 6px; margin-top: -3px; } .sb-y.on:hover, .sb-y.drag { width: 6px; margin-left: -3px; }
-@media (max-width: 22em) { .figs span b { white-space: normal; text-align: right; } }
+@media (max-width: 22em) { .figs { grid-template-columns: minmax(0, 1fr); } .figs > b { grid-row: auto !important; } .figs span { grid-column: 1; } .mini b.id { display: none !important; } }
 #toTop { position: fixed; z-index: 4; bottom: 20px; right: max(16px, calc(50% - 37.5rem - 68px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
 #toTop[inert] { visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity var(--t2), transform var(--t2), visibility 0s var(--t2); }
 #toTop svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--t1); }
@@ -361,7 +361,7 @@ function render() {
   const toc = P.secs.length > 1 ? `<nav class="toc">${P.secs.map((s, k) => `<a href="#s${k + 1}">${inline(s.title)}</a>`).join("")}</nav>` : `<span class="nm">${inline(title)}</span>`;
   app.innerHTML = `<header class="ticket"><div class="figs">${home}<b style="${size}">${esc(name)}</b>${figs}</div>
 <div class="about"><p class="kind">${kind}</p><h1>${inline(title)}</h1><div class="facts">${file}</div><div class="act">${ways(me)}</div></div></header>
-<div class="mini" id="mini"><div><b>${esc(name)}</b>${home}${toc}</div></div>
+<div class="mini" id="mini"><div><b${size && ' class="id"'}>${esc(name)}</b>${home}${toc}</div></div>
 ${secs.length ? secs.map((s, k) => `<section class="sec" style="--k:${k}"${s.n ? ` id="s${s.n}"` : ""}${s.lead ? ` aria-label="${T.intro}"` : ""}>${rail(k, s.n)}<div class="sec-b${s.plain ? "" : " md"}">${s.html}</div></section>`).join("") : `<p class="calm">${T.empty}</p>`}`;
   if (!booted) { booted = true; app.classList.add("boot"); setTimeout(() => app.classList.remove("boot"), 1600); }
   peek();
