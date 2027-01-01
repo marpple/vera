@@ -5,7 +5,7 @@ require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
-const { cssRules } = require("./page.cjs"), { until } = require("./helpers.cjs"), { copies } = require("./channel.cjs"), { LEVELS, question, level, text, one, hub: folder, open } = require("./start.cjs");
+const { cssRules } = require("./page.cjs"), { until } = require("./helpers.cjs"), { copies } = require("./channel.cjs"), { LEVELS, question, level, text, one, hub: folder, open, seen } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), WORDS = 'Only <b>"after"</b> May\nand \'not\' ~~before~~ & then 🌙';
 // Two that no press on several answers (1, the level, on its dial, and 2), two settings that it may (3, 4), what is made (5), two to judge (6, 7) and one the recommendation would do for (8). "That <id>" is recommended.
@@ -298,7 +298,7 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
   });
 
   it("a page that stays open leads to the dashboard once that file is there, and nothing else of it is drawn anew; one that is opened later does so at once", async t => {
-    const h = hub(t, root, { lang }), at = await open(h), tab = page => page.tabs.children[1].innerHTML, leads = page => /^<a /.test(tab(page));
+    const h = hub(t, root, { lang }), at = await open(h), tab = page => page.tabs.children[1].innerHTML, leads = page => /^<a href/.test(tab(page));
     await decide(at); await at.press(0, "end"); await at.press(0, "send");
     fs.writeFileSync(h.at("state.js"), ""); await h.ends(); await at.p.tick(); await at.p.tick();
     assert.equal(leads(at), false, "state.js alone is no dashboard");
@@ -307,7 +307,7 @@ for (const { name, root } of copies(NAME)) for (const [lang, S] of Object.entrie
     const late = await open(h); assert.equal(leads(late), false);
     fs.writeFileSync(h.at("dashboard.html"), ""); await until("the server to say so", () => h.live().dashboard);
     await at.p.tick();
-    assert.deepEqual([tab(at).match(/^<a href="(.*?)">/)?.[1], text(tab(at)), drawn, at.tabs.writes, at.tabs.children.map(c => c.style.set)], ["dashboard.html", lang === "ko" ? "개발 PR마다 워크스루" : "Development a walkthrough for each PR", 0, ["all", 1], [{ "--was": "60px" }, { "--was": "120px" }, { "--was": "180px" }]], "the tab keeps its width, so that the next one stays where it is");
+    assert.deepEqual([tab(at).match(/^<a href="(.*?)">/)?.[1], text(seen(tab(at))), drawn, at.tabs.writes.slice(-1)], ["dashboard.html", lang === "ko" ? "개발 PR마다 워크스루" : "Development a walkthrough for each PR", 0, [1]]);
     const was = h.live(); fs.rmSync(h.at("dashboard.html")); const hand = await open(h, { live: () => was }); assert.match(tab(hand), /^<a /, "a page that was built before it, opened by hand");
     fs.writeFileSync(h.at("dashboard.html"), ""); assert.match((await open(h)).tabs.innerHTML, /<a href="dashboard\.html">/, "and one that is built after it");
   });

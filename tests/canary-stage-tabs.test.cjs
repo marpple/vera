@@ -4,7 +4,7 @@
 require("./git-env.cjs");
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm"), { spawn, execFileSync } = require("node:child_process");
-const { draw, cssRules, DASHBOARD, ASKS } = require("./page.cjs"), { until, atEnd } = require("./helpers.cjs"), { copies } = require("./channel.cjs"), { question, text, strip, stages, hub: folder, open } = require("./start.cjs");
+const { draw, cssRules, DASHBOARD, ASKS } = require("./page.cjs"), { until, atEnd } = require("./helpers.cjs"), { copies } = require("./channel.cjs"), { question, text, strip, stages, rooms, hub: folder, open } = require("./start.cjs");
 
 const ROOT = path.join(__dirname, ".."), HOME = "dashboard.html", START = "start-page.html", CLOSE = "closing.html";
 const REPORT = JSON.stringify({ feature: "F", lead: "L", span: { began: "", merged: null }, ...Object.fromEntries(["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k, []])) });
@@ -47,12 +47,13 @@ for (const { name, root } of copies("start-page")) for (const [lang, S] of Objec
 
   it("a start page that is open since the start gets each link once its page is there, with no reload, and no other tab is drawn anew", async t => {
     const h = folder(t, root, { lang }), at = await open(h), pages = { start: true, dashboard: true }, look = async (...of) => { if (of.length) at.p.set({ state: { lang, ...of[0] }, live: of[1] }); await at.p.tick(); return stages(at.tabs.innerHTML).map(x => x[0]); };
+    at.tabs.writes.length = 0; const room = rooms(at.tabs.innerHTML); assert.deepEqual(room, [[S.names[0]], [`${S.names[1]} ${S.loop}`, `${S.names[1]} ${S.opens}`].sort(), [S.names[2], `${S.names[2]} ${S.later}`, `${S.names[2]} ${S.none}`].sort()], "each tab has room from the start for all it can come to say, so that it never runs over the next one");
     assert.deepEqual([await look(), at.p.loads.includes("state.js")], [["", "", ""], false], "while the server takes the answers nothing else is read");
     put(h, "state.js"); await h.ends(); const stood = []; at.p.ctx.scrollTo = o => stood.push(o.top); let tall = 0; at.p.app.querySelectorAll = q => q === ".sec" ? [{ getBoundingClientRect: () => ({ top: 90 + 46 * tall++, bottom: 900 }) }] : [];
-    assert.deepEqual([await look({}, { pages }), await look(), at.tabs.writes], [["", HOME, ""], ["", HOME, ""], ["all", 1]]);
+    assert.deepEqual([await look({}, { pages }), await look(), at.tabs.writes], [["", HOME, ""], ["", HOME, ""], [1]]);
     assert.equal(stood.at(-1), 0, "and a page that stands at its top still does, tabs in sight, though what stands under them got longer");
-    assert.deepEqual([await look({ closing: { left: 2 } }, { pages }), await look({ closing: { left: 1 } }, { pages }), at.tabs.writes], [["", HOME, CLOSE], ["", HOME, CLOSE], ["all", 1, 2]]);
-    assert.deepEqual([at.tabs.style.set, at.tabs.children.map(c => c.style.set)], [{ "--row": "34px" }, [{ "--was": "60px" }, { "--was": "120px" }, { "--was": "180px" }]], "the row keeps its height and each tab its width, so that nothing beside or below it moves");
+    assert.deepEqual([await look({ closing: { left: 2 } }, { pages }), await look({ closing: { left: 1 } }, { pages }), at.tabs.writes], [["", HOME, CLOSE], ["", HOME, CLOSE], [1, 2]]);
+    assert.deepEqual(rooms(at.tabs.innerHTML), room, "and keeps it, so that nothing beside or below it moves"); assert.ok([...at.tabs.innerHTML.matchAll(/<(?:a|span) class="was"[^>]*>/g)].every(m => m[0].endsWith(' inert aria-hidden="true">') && !m[0].includes("href")), "what only keeps the room is no link and is not read out");
   });
 
   it("opened after the start, the start page shows every answer that was given and takes none, however the start went on", async t => {
@@ -93,6 +94,13 @@ for (const { name, root } of copies("start-page")) for (const [lang, S] of Objec
     assert.equal(talk(unseen.p).value, "why <ten>?", "also where the talk was not opened in between"); talk(unseen.p).value = "";
     const changed = await board({ ...ASKS.state, decisions: [{ ...ASKS.state.decisions[1], text: "Another question?" }] }, ASKS.live, { early: () => leave(back.p).before });
     assert.ok(!/<textarea[^>]*>half/.test(changed.p.html()) && !/aria-pressed="true"/.test(changed.p.html()), "it answers no other question");
+    // The open list of all the hub's suggestions, with one row left out, the level they were about to ask for, and the lists they opened.
+    const all = { decisions: ["K1", "K2", "K3"].map(id => ({ id, status: "open", text: `Which ${id}?`, options: ["This", "That"], recommend: "That" })) }, press = (p, q, e, type = "click") => { for (const l of p.listeners.filter(l => l.type === type)) { try { l.fn({ type, detail: 1, preventDefault() {}, target: { matches: s => s === q, closest: s => s === q ? e : null, ...e } }); } catch {} } };
+    const list = await board(all, {}, { early: () => shelf().before }); press(list.p, "[data-bk]", { dataset: { bk: "apply" } }); list.p.run("BULK.off[bulkOf()[1].a.key] = true; lvOpen = true; lvSel = 'medium'; OPEN.log = true; SUM.Lane = true; QA_OPEN.add('K1');");
+    const rows = p => p.run("[bulkOf().map(x => [pickOf(x.a), !!BULK?.off[x.a.key]]), lvOpen, lvSel, lvConfirm, OPEN.log, SUM.Lane, QA_OPEN.has('K1')]"), had = JSON.stringify(rows(list.p)), went = await board(all, {}, { early: () => leave(list.p).before });
+    assert.equal(had, JSON.stringify([[[1, false], [1, true], [1, false]], true, "medium", false, true, true, true])); assert.equal(JSON.stringify(rows(went.p)), had); assert.equal((went.p.run("bulkHtml()").match(/type="checkbox"[^>]*checked/g) || []).length, 2, "the list is open, with the row left out");
+    for (const l of went.p.listeners.filter(l => l.type === "click" && l.capture)) l.fn({ target: { closest: q => q === "#tabs a" ? {} : null } });
+    went.p.run("lvClose()"); assert.equal(JSON.stringify(rows((await board(all, {}, { early: () => leave(went.p).before })).p)), had, "the press on the tab itself, which shuts the panel of the level as any press beside it does, loses no level");
     const h = folder(t, root, { lang, serve: false }), of = { state: { lang, autonomy: "low", decisions: [{ ...PLAN, status: "open", items: ["N1"] }] }, live: {} }; put(h, HOME); const plan = await open(h, { of, before: shelf().before });
     for (const l of plan.p.listeners.filter(l => l.type === "input")) l.fn({ target: { value: "N1 <last>", closest: q => q === "[data-plan]" ? {} : null } });
     assert.match((await open(h, { of, before: leave(plan.p).before })).p.html(), /<textarea class="own" data-plan[^>]*>N1 &lt;last&gt;<\/textarea>/);

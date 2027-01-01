@@ -6,7 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { draw, cssRules } = require("./page.cjs"), { copies } = require("./channel.cjs"), { FACTS, question, level, form, strip } = require("./start.cjs");
+const { draw, cssRules } = require("./page.cjs"), { copies } = require("./channel.cjs"), { FACTS, question, level, form, strip, seen } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, "..");
 const text = html => html.replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim(), all = (html, re) => [...html.matchAll(re)].map(m => text(m[1]));
@@ -162,7 +162,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
   });
 
   it("the tab of the development leads to the dashboard only where the folder holds one, and a stage that is not there says when it opens", async t => {
-    const tabs = async files => { const { tabs } = await open(t, {}, { files }); return tabs.split("</li>").slice(0, -1).map(x => [text(x), (x.match(/href="(.*?)"/) || ["", ""])[1]]); };
+    const tabs = async files => { const { tabs } = await open(t, {}, { files }); return tabs.split("</li>").slice(0, -1).map(seen).map(x => [text(x), (x.match(/href="(.*?)"/) || ["", ""])[1]]); };
     assert.deepEqual(await tabs({}), S.tabs.map(x => [x, ""]));
     assert.deepEqual(await tabs({ "dashboard.html": "" }), [[S.tabs[0], ""], [S.dev, "dashboard.html"], [S.tabs[2], ""]]);
   });

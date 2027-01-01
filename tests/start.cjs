@@ -39,13 +39,13 @@ function hub(t, root, { serve = true, env: more, ...data } = {}) {
   return { at, run, write, live, saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")) : [], list: () => JSON.parse(run("startserve.cjs", "--feedback")), ends: () => until("the server to end", () => live()?.ended) };
 }
 
-// The row of the tabs as a browser has it, for a page that writes it whole or one tab of it. writes: what was drawn anew, "all" or the place of a tab. stages(html): of each tab where it leads, its name and what stands small in it.
+// The row of the tabs as a browser has it, for a page that writes it whole or one tab of it. writes: what was drawn anew, "all" or the place of a tab. stages(html): of each tab where it leads, its name and what stands small in it. rooms(html): what each tab keeps room for, in the order of its texts.
 function strip() {
-  const style = () => ({ set: {}, setProperty(k, v) { this.set[k] = v; } });
-  return { writes: [], style: style(), getBoundingClientRect: () => ({ height: 34 }), children: [], get innerHTML() { return this.children.map(c => `${c.open}${c.html}</li>`).join(""); },
-    set innerHTML(all) { const { writes } = this; writes.push("all"); this.children = all.split("</li>").slice(0, -1).map((x, i) => { const [, open, html] = x.match(/^(<li[^>]*>)([\s\S]*)$/); return { open, html, getBoundingClientRect: () => ({ width: 60 * i + 60 }), style: style(), get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; writes.push(i); } }; }); } };
+  return { writes: [], children: [], get innerHTML() { return this.children.map(c => `${c.open}${c.html}</li>`).join(""); },
+    set innerHTML(all) { const { writes } = this; writes.push("all"); this.children = all.split("</li>").slice(0, -1).map((x, i) => { const [, open, html] = x.match(/^(<li[^>]*>)([\s\S]*)$/); return { open, html, get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; writes.push(i); } }; }); } };
 }
-const stages = html => html.split("</li>").slice(0, -1).map(x => [(x.match(/href="(.*?)"/) || ["", ""])[1], one(x, /<(?:a|span)[^>]*>([^<]*)/), one(x, /<small>(.*?)<\/small>/)]);
+const seen = x => x.replace(/<(a|span) class="was"[\s\S]*?<\/\1>/g, ""), rooms = html => html.split("</li>").slice(0, -1).map(x => [...new Set([...x.matchAll(/<(a|span)\b[^>]*>([\s\S]*?)<\/\1>/g)].map(m => text(m[2])))].sort());
+const stages = html => html.split("</li>").slice(0, -1).map(seen).map(x => [(x.match(/href="(.*?)"/) || ["", ""])[1], one(x, /<(?:a|span)[^>]*>([^<]*)/), one(x, /<small>(.*?)<\/small>/)]);
 
 // The page as a browser has it, over the files of the folder as they are at each reading. live: changes what start-page.js says; wire(send): stands between the page and the server; of: the hub's state.js and live.js once it runs, as `draw` of page.cjs takes them, and neither before the folder holds a state.js. A press is refused by the helper where the page draws no such control.
 async function open(h, { stored = {}, calm = true, live = v => v, wire = send => send(), protocol, of = fs.existsSync(h.at("state.js")) ? {} : { state: null, live: null }, before = "" } = {}) {
@@ -66,4 +66,4 @@ async function open(h, { stored = {}, calm = true, live = v => v, wire = send =>
     now: () => [...p.html().matchAll(/<li class="tn-ask/g)].map((_, i) => one(li(i + 1), /<div class="got"><span>([\s\S]*?)<\/span>/) || (/^<li class="[^"]*\bopen\b/.test(li(i + 1)) ? "open" : "")), line: () => one(p.html(), /<p class="none how"[^>]*>([\s\S]*?)<\/p>/), alert: () => one(p.html(), /role="alert">([\s\S]*?)<\/p>/), alone: () => [...foot().matchAll(/<small>(.*?)<\/small>/g)].map(m => text(m[1])),
     several: () => one(foot(), /<span class="rec-w">([\s\S]*?)<\/span>/), button: () => one(foot(), /class="big[^"]*"[^>]*>([\s\S]*?)<\/button>/), takes: () => /data-do=|<textarea|class="dock"/.test(p.html()) };
 }
-module.exports = { FACTS, LEVELS, question, level, form, text, one, strip, stages, hub, open };
+module.exports = { FACTS, LEVELS, question, level, form, text, one, strip, stages, rooms, seen, hub, open };

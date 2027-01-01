@@ -1114,7 +1114,7 @@ nav.ph { display: flex; flex-wrap: wrap-reverse; align-items: flex-start; max-wi
 .ph > ol > .on > * { background: var(--ph, var(--clay)); color: var(--on-solid); font-weight: 800; } .ph > ol > .on > *::before { border-radius: 0; background: currentColor; }
 .ph > ol > .end > a, .ph > ol > .end > a:hover { color: #85dfa1; box-shadow: inset 0 2px 0 #85dfa1; } .ph > ol > .end > a::before { background: none; } .ph > ol > .end small { opacity: 1; }
 @media (max-width: 53.75em) { .ph > ol > li:not(.end) > a small, .ph > ol > .on small { display: none; } }
-.ph > ol { min-height: var(--row); } .ph > ol > li { display: grid; width: var(--was); } /* a tab that became a link, on a page that stays open, keeps the place it had */
+.ph > ol > li { display: grid; } .ph > ol > li > * { grid-area: 1 / 1; } .ph > ol > li > .was { visibility: hidden; } /* what a tab can come to say has its room from the start, on a page that stays open */
 @media (max-width: 40em) { .ph > ol > li:not(.on) > span:has(small) { flex-wrap: wrap; align-content: center; gap: 2px 8px; padding: 5px 12px; white-space: normal; word-break: keep-all; } .ph > ol > li:not(.on) > span small { flex: 0 0 100%; line-height: 1.25; } } /* why a tab leads nowhere stands under its name */
 @media (max-width: 40em) { nav.ph.ph { flex-direction: column-reverse; flex-wrap: nowrap; align-items: stretch; padding: 0 12px; } .ph #vc { width: 100%; white-space: normal; } .ph > ol > li > * { padding-inline: 11px; } } @media (max-width: 28.75em) { html[data-view="l"] .ph > ol > li > * { font-size: .875rem; } }
 @media (max-width: 28.75em) { .ph > ol > .end small:has(b) { font-size: 0; } .ph > ol > .end small b { font-size: .8125rem; } } /* the number alone */
@@ -3700,16 +3700,19 @@ function clock() {
   for (const e of app.querySelectorAll(".since b")) e.textContent = t;
 }
 setInterval(clock, 1000);
-// A look at another page of the hub, or a reload, loses nothing that was typed or chosen here and not sent: this tab of the browser keeps it from the moment the page is left until it is opened again, and once alone, so that nothing that was sent since comes back.
+// A look at another page of the hub, or a reload, loses nothing that was typed or chosen here and not sent, and no list, talk or panel they opened: this tab of the browser keeps it from the moment the page is left until it is opened again, and once alone, so that nothing that was sent since comes back.
 const keptAs = () => `vera-board-${location.pathname}`, LEFT = (() => { try { const was = JSON.parse(sessionStorage.getItem(keptAs())); sessionStorage.removeItem(keptAs()); return was || {}; } catch { return {}; } })();
-for (const [all, was] of [[DRAFT, LEFT.draft], [WROTE, LEFT.wrote], [OLD, LEFT.old], [PICK, LEFT.pick]]) Object.assign(all, was);
+for (const [all, was] of [[DRAFT, LEFT.draft], [WROTE, LEFT.wrote], [OLD, LEFT.old], [PICK, LEFT.pick], [OPEN, LEFT.open], [SUM, LEFT.sum]]) Object.assign(all, was);
 for (const [key, reason] of Object.entries(LEFT.why || {})) promptStatus(key).reason = reason;
+if (LEFT.bulk) BULK = { ...LEFT.bulk, busy: null }; // the open list, with the rows they left out of it
+[lvOpen, lvSel] = LEFT.level || [false, ""]; // never the second press that Very high asks for
+let level = null; // as it stood at a press on a tab, which shuts its panel like any press beside it
+document.addEventListener("click", e => { if (e.target?.closest?.("#tabs a")) { level = [lvOpen, lvSel]; setTimeout(() => { level = null; }, 1000); } }, true);
 window.addEventListener("pagehide", () => {
   const qa = { ...LEFT.qa }, why = {};
   for (const [id, el] of QA_BOX) { const text = el.querySelector("textarea").value; if (text.trim()) qa[id] = text; }
   for (const [key, { reason }] of waitUI) if (reason) why[key] = reason;
-  const left = { draft: DRAFT, wrote: WROTE, old: OLD, pick: PICK, why, qa };
-  try { if ([DRAFT, OLD, PICK, why, qa].some(all => Object.keys(all).length)) sessionStorage.setItem(keptAs(), JSON.stringify(left)); else sessionStorage.removeItem(keptAs()); } catch {} // a browser that keeps nothing
+  try { sessionStorage.setItem(keptAs(), JSON.stringify({ draft: DRAFT, wrote: WROTE, old: OLD, pick: PICK, bulk: BULK, level: level || [lvOpen, lvSel], why, qa, talks: [...QA_OPEN], open: OPEN, sum: SUM })); } catch {} // a browser that keeps nothing
 });
 tick();
 // A worker's session on Orca: ask the sync that wrote live.js. The answer is only a status; a failure shows on the id, or beside
@@ -4024,7 +4027,7 @@ const qaFrom = id => { const p = L && L.talkFrom && L.talkFrom[id]; return typeo
 L10N.ko.qaWeb = "웹 검색이 켜져 있습니다. 세션이 공개 문서를 찾아볼 수 있습니다."; L10N.en.qaWeb = "Web lookups are on: the session may search public documentation.";
 const qaWeb = id => { const t = QA[id]; return t && t.web != null ? t.web === true : !!(L && L.talkWeb === true); };
 const qaNotes = id => [qaKind(id) ? T.qaApNote : "", qaFrom(id) ? T.qaFrom(qaFrom(id)) : "", qaWeb(id) ? T.qaWeb : ""].filter(Boolean);
-const QA_OPEN = new Set(), QA_SHUT = new Set();    // the talks that are open, and those that are sliding shut
+const QA_OPEN = new Set(LEFT.talks), QA_SHUT = new Set();    // the talks that are open, and those that are sliding shut
 const QA_FOLD = new Map(), QA_BOX = new Map(), QA_CHIP = new Map(); // what they folded by "id:turn"; each talk's element and each stub's button, which live through a redraw
 let qaListed = "", qaPaintT = 0, qaHeld = null, qaAll = null;
 const QA_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6"/></svg>', QA_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" fill="currentColor" stroke="none"/></svg>';

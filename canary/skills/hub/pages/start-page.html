@@ -131,16 +131,11 @@ const T = {
 // What start-page.js says now, and the answer these questions have. What answers others is none to these.
 let live = null, kept = given || null, old = false, heard = false; // kept: the answer as the page was built with it, or what was sent from here, until start-page.js says it. old: the server said that the questions changed. heard: it was read, or is not there. Nothing is drawn before, so that no answered question is drawn as open first
 const load = (file, name) => new Promise(done => { const el = document.createElement("script"), end = v => { el.remove(); done(v); }; window[name] = undefined; el.src = `${file}?t=${Date.now()}`; el.onload = () => end(window[name]); el.onerror = () => end(); document.head.appendChild(el); });
-// The hub makes the dashboard and the closing page while this page is open: once start-page.js, live.js or state.js says that one is there, its tab alone becomes a link, as wide and as high as it was, and nothing else is drawn.
-const STAGES = {}, lead = () => {
-  const row = document.getElementById("tabs"), close = Number.isInteger(S?.closing?.left), to = ["", (dashboard || live?.dashboard || L?.pages?.dashboard) && "dashboard.html", close && L?.pages?.closing !== false && "closing.html"], soon = ["", T.soon[1], close || S?.closed ? T.none : T.soon[2]];
-  for (const i of [1, 2]) {
-    const html = stageTab(i, to[i], soon[i]), tab = row.children[i];
-    if (html === (STAGES[i] ??= stageTab(i, PAGE.leads[i], PAGE.soon[i]))) continue;
-    const box = e => e.getBoundingClientRect(), wide = [...row.children].map(e => [e, box(e).width]); row.style.setProperty("--row", `${box(row).height}px`);
-    for (const [e, w] of wide) e.style.setProperty("--was", `${w}px`); // all of them: a narrow row shares its width out by what each holds
-    tab.innerHTML = STAGES[i] = html;
-  }
+// The hub makes the dashboard and the closing page while this page is open: once start-page.js, live.js or state.js says that one is there, its tab alone becomes a link, and nothing else is drawn. Each tab has room from the start for all it can come to say, unseen in the same place, so that no other tab moves.
+const STAGES = [], spare = (i, ...all) => all.map(([to, soon]) => stageTab(i, to, soon).replace(/^<(\w+)( href="[^"]*")?/, '<$1 class="was" inert aria-hidden="true"')).join(""), lead = () => {
+  const close = Number.isInteger(S?.closing?.left), to = ["", (dashboard || live?.dashboard || L?.pages?.dashboard) && "dashboard.html", close && L?.pages?.closing !== false && "closing.html"], soon = ["", T.soon[1], close || S?.closed ? T.none : T.soon[2]];
+  const may = ["", dashboard ? "" : spare(1, ["dashboard.html"], ["", T.soon[1]]), spare(2, ["closing.html"], ["", T.soon[2]], ["", T.none])];
+  for (const i of [1, 2]) { const html = stageTab(i, to[i], soon[i]); if (html !== STAGES[i]) document.getElementById("tabs").children[i].innerHTML = (STAGES[i] = html) + may[i]; }
 };
 const read = async () => { live = await load("start-page.js", "START_PAGE") || live; heard = true; if (live?.answer?.asked === asked) drop(); if (dashboard || live?.dashboard || S || mode() !== "take") await follow(); }, sent = () => live?.answer?.asked === asked ? live.answer : kept;
 // Whether the page takes the answers ("take"), or why not: none once state.js stands, whatever else is said. A server that ended without a word leaves its port behind: one that wrote nothing for two minutes is silent.
@@ -337,6 +332,7 @@ async function send() {
   turn(() => { fail = why && (T.fails[{ origin: "host", method: "request" }[why] || why] || T.fails.net); }, () => mode() === "take" ? { focus: ".big" } : { to: ".top", focus: ".how" });
 }
 document.title = `${P.title} · ${WORDS.tabs[PAGE.stage]}`;
+lead();
 read().then(() => { begin(); lead(); setInterval(tick, 5000); });
 </script>
 </body>
