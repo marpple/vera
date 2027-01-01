@@ -1,0 +1,82 @@
+# Asking on the start page
+
+Read this at step 3 of [start.md](start.md), and again after a compaction there. The developer answers the questions of that step on one page, and sends them all at once. What a question means, what you recommend and what a skipped one means stays in step 3: this file only says how the page asks it.
+
+Some things stay in the terminal, since they come before the page: whether a hub is worth it, the stages of a project over 12 PRs, and a tool or a sign-in that is missing.
+
+Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
+
+## Where the start stands
+
+Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come here: for the first time, after a compaction, and in a session that goes on with a start that was cut off. It reads the hub folder and changes nothing. Go by its first word, not by what you remember:
+
+| It prints | You |
+|---|---|
+| `write:` | Do "Write the questions" |
+| `open:` | Do "Open the page and wait". When the facts it names are more than an hour old, do "Write the questions" first |
+| `waits:` | The page takes answers. Do "Open the page and wait" from its step 1, which changes nothing that runs |
+| `take:` | Do "Take the answers" |
+| `chat:` | Do "Ask in the terminal" from its step 2 |
+| `settled:` | `spec.md` holds the answers. Ask none of them again. Do "Take the answers" from its step 3 |
+| `prepared:` | Go on by [handover.md](handover.md), "A handover that was cut short" |
+| `started:` | The hub runs: [SKILL.md](../SKILL.md), "Start or resume" |
+
+## Write the questions
+
+1. Read the facts anew: `node <this skill's folder>/scripts/startfacts.cjs <repo path> > <hub>/start-page.facts.json`, with `--gh-user <login>` where the hub uses another account.
+2. Write `<hub>/start-page.own.json`. The head of `scripts/startserve.cjs` has its form. Leave out `facts` and the two questions about the workers: step 3 adds them. Ask in this order:
+
+   | `id` | `group` | The question |
+   |---|---|---|
+   | `level` | `settings` | The autonomy level, with what step 3 recommends |
+   | `defaults` | `settings` | The other defaults, each as a cell with its name and its value, without the worker agent. Add the cell "Where approvals are shown": Plannotator when `node <this skill's folder>/scripts/codereview.cjs tool` prints `ok:`, otherwise the chat. Options: start with these, or change some in their own words (`words: true`) |
+   | `merge` | `settings` | What a merge does: each of the two lines as a cell, with the document it came from. Options: right, not right, or they do not know |
+   | `deploy`, `deploy-2`, … | `settings` | Only for a later stage: one question for each deploy wait ([staging.md](staging.md), "Starting a stage") |
+   | `built` | `made` | Whether the spec is right. `made` and `notMade` show its summary |
+   | a name of your own | `yours` or `rest` | Each open question that the first items depend on: `yours` when the developer has to judge it, `rest` when your recommendation will do |
+
+   What they answered in the conversation is not asked again. First write it into `spec.md` as a line in the form of "Ask in the terminal", step 3. Then put it under `settled`, with the same `id`, and leave out its question. `built` is always asked.
+3. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --ask <hub>/start-page.own.json <hub>/start-page.facts.json <agent>`, where `<agent>` is the agent you run as, `claude` or `codex`. For each `problem:` line correct your file and run it again. When you cannot correct it, do "Ask in the terminal".
+
+## Open the page and wait
+
+When a step here fails, do "Ask in the terminal".
+
+1. Build it: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. `cannot build:` is a failure.
+2. Start its server: `node <this skill's folder>/scripts/startserve.cjs <hub> --start`. Any exit code but 0 is a failure. In Codex run it outside the sandbox ([codex.md](codex.md), "The sandbox").
+3. Open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`. Where the tab is open already, load it again instead ([dashboard.md](dashboard.md), "A page left open").
+4. Say in one sentence that the start waits on that page, and that they can answer in the chat if they prefer. Ask nothing else, and hold no question open while the page waits.
+5. Wait: `node <this skill's folder>/scripts/startserve.cjs <hub> --feedback --follow`. In Claude Code run it as a background command and end your turn: its end wakes you. In Codex run it in the foreground. When it ends, run `startsteps.cjs <hub> --take` as "Take the answers" says, whatever it printed. When that prints `open:`, no server runs any more: that is a failure.
+
+**They write in the chat meanwhile.** When they answer one of the questions there, or would rather answer there, do "Ask in the terminal" before you record anything, so that no question has two answers. When they change what is made, ask for a new page, or made a worker agent ready, change `spec.md` where it needs it, then do "Write the questions" and "Open the page and wait" again. An answer to the old questions counts for nothing.
+
+## Take the answers
+
+1. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --take`. It writes each answer into `spec.md` as an S line and then marks the answer as handled. Never write those lines yourself, and never mark the answer with `--answered`.
+2. Go by what it prints:
+   - `stale:`: they answered questions that you changed since. Say so in one sentence, and wait again.
+   - `chat:`: a question that the start waits for was left open. Ask it once more, by "Ask in the terminal" from its step 2. The level is never set without an answer of its own.
+   - `problem:`: nothing was lost. Correct what it names and run it again.
+   - `settled:`: go on with 3.
+3. Read the S lines and do what they say. Where the developer's own words differ from the option, their words hold.
+   - A line that says `open` is no yes: it goes the way step 3 gives a skipped question.
+   - Where they said that the spec or what a merge does is not right, correct `spec.md`. Then ask only what they corrected once more: "Write the questions" with a new `id` (`built-2`) and every answer so far under `settled`.
+4. Ask nothing more of step 3: no Plannotator page for the spec, and no offer to install it. Go on with "**Hand over here**" in step 3.
+
+## Ask in the terminal
+
+1. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --chat`. It ends the page for this start, so that it can take no answer any more. When it prints `take:`, an answer came first: do "Take the answers".
+2. Say in one sentence why the page is not used. Then ask by the subjects and the rules of step 3, only the questions that the `chat:` line names. Where it names none by its `id`, ask each that `spec.md` does not answer.
+3. Before the next subject, write each answer into `spec.md` on one line: `- S<n> (<id>): "<the question>" Answer: "<the option or their words>". In the chat.` For the level, put its value after the answer: `` Answer: "Low" (`level: low`). `` A skipped question is `- S<n> (<id>, open): "<the question>" Not answered.` A level they skip here is `low`, as step 3 says.
+4. Run `startsteps.cjs <hub>` again, and go on once it prints `settled:`. Where no question had an `id`, go on once step 3 is done.
+
+## After the start
+
+Step 5 of [start.md](start.md) takes these from the S lines:
+
+- `autonomy` from `level: …`.
+- The worker agent from `agent: …`. Without it, the default of step 3 holds.
+- `workerCap` from `count: …`: a number is the developer's own (`workerCapBy: "developer"`), and `auto` is the machine's ([splitting.md](splitting.md), "How many workers at once").
+- `approvals`, and the other defaults, from the line `defaults`, with the developer's own words first.
+
+Once `state.js` and `dashboard.html` are in the hub folder, build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. Its tab then leads to the dashboard, and it shows what was settled, to read. Load it again where it is open. The server of the page ends by itself within seconds of `state.js`. On `cannot build:` go on: nothing waits for this page any more.

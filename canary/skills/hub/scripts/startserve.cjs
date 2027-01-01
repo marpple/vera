@@ -29,6 +29,7 @@
 //   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
 //   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
 //   facts                      what startfacts.cjs printed, as it is, also where a fact was not read
+//   settled                    [{ id, name, option, text }], where something was settled before the page: what was answered already, each with the id its question would have. It is shown and not asked
 //   Whatever else a later page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
 //   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
 //   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
@@ -91,6 +92,9 @@ function shows(data) {
     else if (!f.ok && !said(f.why)) wrong.push(`facts.${key} does not say why it was not read`);
     else if (key !== "folder" || f.bare !== true) for (const [k, kind] of Object.entries(kinds)) if (k in f ? !kind(f[k]) : f.ok) wrong.push(`facts.${key}.${k} is missing or of another kind`);
   }
+  const asked = new Set((Array.isArray(data.questions) ? data.questions : []).map(q => q?.id));
+  if (data.settled !== undefined && !Array.isArray(data.settled)) wrong.push("settled is no list");
+  else (data.settled || []).forEach((e, i) => { if (!entry("id", "name", "option", "text")(e)) wrong.push(`settled ${i + 1} lacks its id, its name, its option or its text`); else if (asked.has(e.id)) wrong.push(`settled ${i + 1} is asked as well (${e.id})`); });
   return wrong;
 }
 // What is wrong with the options of the level, or "". Each has to be one of the four, once: what an answer allows hangs on the level, so neither a name of another level nor a text that the page does not show may stand there.
@@ -324,6 +328,6 @@ function answered(ids) {
 }
 
 const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-if (require.main !== module) module.exports = { load, AGENTS, COUNTS, SHUT, standing }; // for pages.cjs, which draws only what fits, and startcrew.cjs, which writes the questions about the workers
+if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, VALUES, LEVELS, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
 else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();

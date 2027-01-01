@@ -1,9 +1,18 @@
+diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
+index ffe8894..a2d3fef 100644
+--- a/skills/hub/SKILL.md
++++ b/skills/hub/SKILL.md
+@@ -156,3 +156,3 @@ The developer picks a level when the hub starts (default `low`) and may change i
+ 
+-A new hub goes on after step 1 with steps 2-6 in [references/start.md](references/start.md): read the repo and capture the spec, confirm it and the standing choices, hand over to a fresh session unless this one is fresh ([references/handover.md](references/handover.md)), plan the items, build the folder, and start those that can. Every later worker, from the loop or as a replacement, starts by step 6 in start.md too: read that step before you start one. While the `PLAN` decision in `state.js` is open, no worker starts, after a resume or a compaction either: show the plan again and wait (start.md, "The work plan").
++A new hub goes on after step 1 with steps 2-6 in [references/start.md](references/start.md): capture the spec, confirm it on the start page ([references/start-page.md](references/start-page.md)), hand over to a fresh session unless this one is fresh ([references/handover.md](references/handover.md)), plan the items, build the folder, and start those that can. Every later worker, from the loop or as a replacement, starts by step 6 in start.md too: read that step before you start one. While the `PLAN` decision in `state.js` is open, no worker starts, after a resume or a compaction either: show the plan again and wait (start.md, "The work plan").
+ 
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 0000000..d909caa
+index 0000000..988fac2
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,236 @@
 +<!doctype html>
 +<html lang="en" data-phase="start">
 +<head>
@@ -86,7 +95,7 @@ index 0000000..d909caa
 +      save: "서버가 답을 파일로 저장하지 못했습니다. 디스크에 자리가 있는지 보시고 다시 누르시거나 허브 채팅에서 답해 주세요.", net: "보내지 못했습니다. 답은 이 화면에 남아 있으니 다시 누르시거나 허브 채팅에서 답해 주세요.", lost: "허브가 답을 받았는지 확인하지 못했습니다. 허브 채팅에서 확인해 주세요." },
 +    go: "이대로 시작", end: { head: "이 답으로 허브를 시작합니다", says: "허브가 아래 답 그대로 시작합니다. 보내신 뒤에는 이 화면에서 바꾸실 수 없고, 바꾸실 것은 허브 채팅에서 말씀해 주세요.", level: name => `자율 수준은 <b>${name}</b>입니다.`, took: (n, all) => n ? `${all}건 가운데 ${n}건은 추천대로 답하셨습니다.` : "모든 답을 직접 고르셨습니다.", list: "보내는 답", stay: "돌아가기", send: "시작" },
 +    env: ["지금 이 상태에서 시작합니다", at => `${at}에 확인했습니다`], set: ["허브를 시작할 때마다 정하는 것", ""], made: "다 만들면 이렇게 됩니다", notMade: "이번에는 하지 않는 것", yours: ["직접 판단하실 것", "제품이 어떻게 동작할지 정합니다"], rest: ["추천대로 해도 되는 것", ""], touch: ["개발에 영향을 주는 사실", "저장소를 읽고 찾은 것입니다"],
-+    names: ["자율 수준", "GitHub 계정", "작업자 에이전트", "시작 브랜치", "HEAD", "내 작업 폴더", "CI", "열려 있는 PR", "Vera"], unread: "확인하지 못했습니다", ask: "정해 주세요", where: n => `아래 ${n}번 질문입니다`, chosen: n => `${n}번에서 정하셨습니다`, noLevel: "이 페이지에 자율 수준을 묻는 질문이 없습니다.",
++    names: ["자율 수준", "GitHub 계정", "작업자 에이전트", "시작 브랜치", "HEAD", "내 작업 폴더", "CI", "열려 있는 PR", "Vera"], already: "이미 정하셨습니다", unread: "확인하지 못했습니다", ask: "정해 주세요", where: n => `아래 ${n}번 질문입니다`, chosen: n => `${n}번에서 정하셨습니다`, noLevel: "이 페이지에 자율 수준을 묻는 질문이 없습니다.",
 +    right: { admin: "관리자 권한이 있습니다", write: "쓰기 권한이 있습니다", read: "읽기 권한만 있습니다", none: "이 저장소에 권한이 없습니다" }, noAgent: "쓸 수 있는 에이전트가 없습니다", agent: ["설치되어 있지 않습니다", "로그인이 필요합니다", "설치되어 있습니다"],
 +    into: "병합도 이 브랜치로 합니다", noBranch: "GitHub에 없는 브랜치입니다", noCommit: "커밋이 없습니다", ago: (n, unit) => `${n}${["분", "시간", "일"][unit]} 전`, bare: "작업 폴더가 없는 저장소입니다", dirty: n => `커밋하지 않은 파일 ${n}개`, clean: "모두 커밋했습니다", out: "이번 작업에는 들어가지 않습니다", unpushed: n => `푸시하지 않은 커밋 ${n}개`, on: b => `브랜치 ${b}`, loose: "브랜치 없이 커밋에 있습니다",
 +    runs: "PR에서 실행되도록 설정되어 있습니다", noCi: "PR에서 실행되는 CI가 없습니다", must: all => `통과해야 병합: ${all}`, free: "꼭 통과해야 하는 검사는 없습니다", last: (how, name) => `마지막 실행: ${how} (${name})`, how: { success: "성공", failure: "실패", cancelled: "취소됨", skipped: "건너뜀", neutral: "통과도 실패도 아님", timed_out: "시간 초과", startup_failure: "시작하지 못함", action_required: "누군가의 확인을 기다림", stale: "끝나지 않아 GitHub가 정리함" }, unknown: "이 페이지가 모르는 결과", noRun: "끝난 실행이 없습니다",
@@ -108,7 +117,7 @@ index 0000000..d909caa
 +      save: "The server could not save your answers as a file. See that the disk has room and press again, or answer in the hub chat.", net: "Could not send them. Your answers are still on this page: press again, or answer in the hub chat.", lost: "The hub did not confirm that it has your answers. Ask in the hub chat whether it does." },
 +    go: "Start with these", end: { head: "The hub starts with these answers", says: "The hub starts with exactly the answers below. Once they are sent they cannot be changed on this page: say what you want to change in the hub chat.", level: name => `The autonomy level is <b>${name}</b>.`, took: (n, all) => n ? `${n} of the ${all} ${n === 1 ? "was" : "were"} taken by the recommendation.` : "You chose every answer yourself.", list: "What is sent", stay: "Go back", send: "Start" },
 +    env: ["The hub starts from this", at => `Read at ${at}`], set: ["What every start settles", ""], made: "Once it is done", notMade: "Not this time", yours: ["Yours to judge", "They decide how the product works"], rest: ["Fine as recommended", ""], touch: ["Facts that touch the development", "Found by reading the repo"],
-+    names: ["Autonomy level", "GitHub account", "Worker agents", "Start branch", "HEAD", "Your own folder", "CI", "Open pull requests", "Vera"], unread: "Could not be read", ask: "To decide", where: n => `Question ${n} below`, chosen: n => `Decided in question ${n}`, noLevel: "No question on this page asks for the autonomy level.",
++    names: ["Autonomy level", "GitHub account", "Worker agents", "Start branch", "HEAD", "Your own folder", "CI", "Open pull requests", "Vera"], already: "Settled already", unread: "Could not be read", ask: "To decide", where: n => `Question ${n} below`, chosen: n => `Decided in question ${n}`, noLevel: "No question on this page asks for the autonomy level.",
 +    right: { admin: "Is an admin of the repo", write: "May write to the repo", read: "May only read the repo", none: "Has no right on this repo" }, noAgent: "No agent can be used", agent: ["not installed", "not signed in", "installed"],
 +    into: "Merges go into it too", noBranch: "This branch is not on GitHub", noCommit: "No commit yet", ago: (n, unit) => `${n} ${["min", "h", n === 1 ? "day" : "days"][unit]} ago`, bare: "This repo has no working folder", dirty: n => `${n} file${n === 1 ? "" : "s"} not committed`, clean: "All is committed", out: "They are not part of this work", unpushed: n => `${n} commit${n === 1 ? "" : "s"} not pushed`, on: b => `on branch ${b}`, loose: "on a commit without a branch",
 +    runs: "Set up to run on pull requests", noCi: "No CI runs on a pull request", must: all => `Must pass before a merge: ${all}`, free: "No check has to pass before a merge", last: (how, name) => `Last run: ${how} (${name})`, how: { success: "passed", failure: "failed", cancelled: "cancelled", skipped: "skipped", neutral: "neither passed nor failed", timed_out: "ran out of time", startup_failure: "could not start", action_required: "waits for someone to act", stale: "never finished, and GitHub closed it" }, unknown: "a result this page does not know", noRun: "No run has finished yet",
@@ -195,10 +204,11 @@ index 0000000..d909caa
 +const fact = (f, value, notes, watch, look = "") => f.ok ? [value, [notes.filter(Boolean).join(" · ")], watch ? "vf-w" : look] : [T.unread, [[value, ...notes].filter(Boolean).join(" · "), f.why], "vf-w"];
 +const ready = (f, known = [["Claude Code", f.claude], ["Codex", f.codex]].filter(a => a[1]), on = known.filter(a => a[1].signedIn)) => fact(f, on.map(a => a[0]).join(", ") || f.ok && T.noAgent, known.filter(a => !on.includes(a)).map(([name, a]) => `${name}: ${T.agent[!a.installed ? 0 : a.signedIn === false ? 1 : 2]}`), !on.length);
 +const crewed = (f, a, c) => [a ? a.option : AGENT.recommend ? T.ask : T.noAgent, [[!a && T.where(AGENT.n), COUNT && (!c ? T.crew.where(COUNT.n) : c.option === COUNT.options[0].name ? T.crew.auto(c.option, COUNT.now) : T.crew.most(c.option)), ...AGENT.options.filter(o => o.state !== "ready").map(o => `${o.name}: ${T.crew.state[o.state]}`)].filter(Boolean).join(" · "), f.why], !AGENT.recommend ? "vf-w" : !a || COUNT && !c ? "vf-ask" : f.ok ? "" : "vf-w"]; // the questions and this cell say one thing: who was chosen, how many, and how each of the others stands
++const before = id => P.settled?.find(s => s.id === id)?.option; // what was settled before the page
 +const FACTS = [
-+  (_, q = all.find(q => q.id === "level"), a = q && answer(q)) => !q ? fact({ why: T.noLevel }, "", []) : a ? fact({ ok: true }, a.option, [T.chosen(q.n)]) : fact({ ok: true }, T.ask, [T.where(q.n)], false, "vf-ask"),
++  (_, q = all.find(q => q.id === "level"), a = q && answer(q)) => before("level") ? fact({ ok: true }, before("level"), [T.already]) : !q ? fact({ why: T.noLevel }, "", []) : a ? fact({ ok: true }, a.option, [T.chosen(q.n)]) : fact({ ok: true }, T.ask, [T.where(q.n)], false, "vf-ask"),
 +  ({ account: f }) => fact(f, f.login, [T.right[f.right]], f.right === "read" || f.right === "none"),
-+  ({ agents: f }) => !AGENT ? ready(f) : [...crewed(f, answer(AGENT), COUNT && answer(COUNT)), [null, ...AGENT.options].flatMap(a => [null, ...COUNT?.options || []].map(c => crewed(f, a && { option: a.name }, c && { option: c.name })))],
++  ({ agents: f }) => before("worker-agent") ? fact({ ok: true }, before("worker-agent"), [T.already]) : !AGENT ? ready(f) : [...crewed(f, answer(AGENT), COUNT && answer(COUNT)), [null, ...AGENT.options].flatMap(a => [null, ...COUNT?.options || []].map(c => crewed(f, a && { option: a.name }, c && { option: c.name })))],
 +  ({ startBranch: f }) => fact(f, f.name, [f.exists ? T.into : f.exists === false && T.noBranch], f.exists === false, "vf-m"),
 +  ({ head: f }) => fact(f, f.sha === null ? T.noCommit : f.short, [f.subject, f.at && ago(f.at)], f.sha === null, "vf-m"),
 +  ({ folder: f }, n = f.tracked + f.untracked) => f.bare ? fact(f, T.bare, []) : fact(f, n ? T.dirty(n) : n === 0 && T.clean, [n && T.out, f.unpushed && T.unpushed(f.unpushed), f.branch ? T.on(f.branch) : f.branch === null && T.loose], n || f.unpushed),
@@ -212,14 +222,14 @@ index 0000000..d909caa
 +const line = (m = mode()) => T.lines[m] + (fail || ["take", "sent", "read", "file"].includes(m) || !asks.some(e => said[e.n]?.option && !said[e.n].open) ? "" : ` ${T.unsent}`), entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
 +const waits = (...gs) => gs.flatMap(g => PAGE.groups[g]).filter(e => !answer(e)).length, count = (...gs) => { const n = waits(...gs); return [gs.some(g => PAGE.groups[g].length) ? n : "", n ? "" : ' class="all-in"']; };
 +// What the window shows before the hub starts: what is sent, as it stands on the page.
-+const ending = (W = T.end, level = asks.find(e => e.id === "level")) => `<b id="end-t" tabindex="-1">${W.head}</b><div><p>${W.says}</p><p>${level ? `${W.level(rich(answer(level).option))} ` : ""}${W.took(asks.filter(e => answer(e).by !== "self").length, asks.length)}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2><ol>${asks.map(e => `<li value="${e.n}">${esc(e.name || e.kd)}: <b>${rich(answer(e).option)}</b>${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol></section>
++const ending = (W = T.end, q = asks.find(e => e.id === "level"), level = q ? answer(q).option : before("level")) => `<b id="end-t" tabindex="-1">${W.head}</b><div><p>${W.says}</p><p>${level ? `${W.level(rich(level))} ` : ""}${W.took(asks.filter(e => answer(e).by !== "self").length, asks.length)}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2><ol>${asks.map(e => `<li value="${e.n}">${esc(e.name || e.kd)}: <b>${rich(answer(e).option)}</b>${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol></section>
 +<div class="pair"><button type="button" data-do="stay">${W.stay}</button><button type="button" class="big" data-do="send">${W.send}</button></div></div>`;
 +// The page. A section, and a band in it, stands only where it holds something, and the line that says how to answer stands over the first question.
 +function page() {
 +  const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`, [set, made, yours, rest] = PAGE.groups, first = PAGE.groups.find(g => g.length), how = g => g === first ? `<p class="none how" tabindex="-1">${line()}</p>${told(take ? "" : fail, ' class="none"')}` : "", at = (id, gs, body, [k, look] = count(...gs)) => body && sec(id, k, body, look);
 +  return `<header class="top"><div class="ticket"><div class="figs"><b class="word">${WORDS.tabs[PAGE.stage]}</b><div><span>${T.left} ${c}</span></div></div>
 +<div class="about"><div class="identity"><b>${esc(P.repo)}</b>${esc(P.title)}</div><p class="lead-s">${rich(P.lead)}</p>${n ? `<a class="next" href="#${{ settings: "set", made: "made" }[left()[0].group] || "dec"}"><span>${T.next}</span>${c}</a>` : `<span class="next"><span>${T.ready[+take]}</span></span>`}</div></div><div class="prog" aria-hidden="true"></div></header>
-+<div class="duo"><div class="L">${at("env", [], band(T.env[0], T.env[1](`<time>${day(P.facts.at)}</time>`)) + facts())}${at("set", [0], how(set) + list(0, T.set))}
++<div class="duo"><div class="L">${at("env", [], band(T.env[0], T.env[1](`<time>${day(P.facts.at)}</time>`)) + facts())}${at("set", [0], (P.settled?.length ? band(T.already) + rows(P.settled.map(s => ["✓", `${rich(s.name)}: ${rich(s.option)}`, [rich(s.text)]])) : "") + how(set) + list(0, T.set))}
 +${at("made", [1], (P.made.length ? band(T.made) + entries(P.made) : "") + (P.notMade.length ? band(T.notMade) + entries(P.notMade) : "") + (made.length ? `${how(made)}<ol class="todo todo">${made.map(ticket).join("")}</ol>` : ""))}</div>
 +<div class="R">${at("dec", [2, 3], how(yours) + list(2, T.yours) + how(rest) + list(3, T.rest))}${at("touch", [], P.touches.length ? band(...T.touch) + entries(P.touches, "w") : "")}</div></div>${take ? dock(n) : ""}`;
 +}
@@ -239,13 +249,123 @@ index 0000000..d909caa
 +</script>
 +</body>
 +</html>
+diff --git a/skills/hub/references/handover.md b/skills/hub/references/handover.md
+index 702cbea..22e9dd1 100644
+--- a/skills/hub/references/handover.md
++++ b/skills/hub/references/handover.md
+@@ -58,2 +58,3 @@ A hub folder without a `state.js` is a start that did not finish. What it holds
+ | `spec.md` and `taken.md` | A session took it, and is still planning or ended before `state.js` existed | Unless you are that session, ask the developer whether it is still open. If it is, the hub is there: stop. If it is gone, go on as "Taking the hub" does from its step 2. A Run it may have created stays unused, which does no harm |
++| `start-page.json` or `start-page.chat.json`, and neither `ready.md` nor `taken.md` | The session ended, or is still, at the questions of the start | Ask the developer whether the session that wrote it is still open: if it is, it goes on there. If it is gone, `node <this skill's folder>/scripts/startsteps.cjs <hub>` prints where the start stands: go on by [start-page.md](start-page.md), "Where the start stands". Then "Who hands over" applies |
+ | `spec.md` alone, its first line `Project:` | The start of a stage ended early, or a session is still at it | Ask the developer whether the session that wrote it is still open: if it is, it finishes there. If it is gone, go on with [staging.md](staging.md), "Starting a stage", from its step 2, so that its deploy waits are still confirmed |
+diff --git a/skills/hub/references/start-page.md b/skills/hub/references/start-page.md
+new file mode 100644
+index 0000000..3077360
+--- /dev/null
++++ b/skills/hub/references/start-page.md
+@@ -0,0 +1,82 @@
++# Asking on the start page
++
++Read this at step 3 of [start.md](start.md), and again after a compaction there. The developer answers the questions of that step on one page, and sends them all at once. What a question means, what you recommend and what a skipped one means stays in step 3: this file only says how the page asks it.
++
++Some things stay in the terminal, since they come before the page: whether a hub is worth it, the stages of a project over 12 PRs, and a tool or a sign-in that is missing.
++
++Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
++
++## Where the start stands
++
++Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come here: for the first time, after a compaction, and in a session that goes on with a start that was cut off. It reads the hub folder and changes nothing. Go by its first word, not by what you remember:
++
++| It prints | You |
++|---|---|
++| `write:` | Do "Write the questions" |
++| `open:` | Do "Open the page and wait". When the facts it names are more than an hour old, do "Write the questions" first |
++| `waits:` | The page takes answers. Do "Open the page and wait" from its step 1, which changes nothing that runs |
++| `take:` | Do "Take the answers" |
++| `chat:` | Do "Ask in the terminal" from its step 2 |
++| `settled:` | `spec.md` holds the answers. Ask none of them again. Do "Take the answers" from its step 3 |
++| `prepared:` | Go on by [handover.md](handover.md), "A handover that was cut short" |
++| `started:` | The hub runs: [SKILL.md](../SKILL.md), "Start or resume" |
++
++## Write the questions
++
++1. Read the facts anew: `node <this skill's folder>/scripts/startfacts.cjs <repo path> > <hub>/start-page.facts.json`, with `--gh-user <login>` where the hub uses another account.
++2. Write `<hub>/start-page.own.json`. The head of `scripts/startserve.cjs` has its form. Leave out `facts` and the two questions about the workers: step 3 adds them. Ask in this order:
++
++   | `id` | `group` | The question |
++   |---|---|---|
++   | `level` | `settings` | The autonomy level, with what step 3 recommends |
++   | `defaults` | `settings` | The other defaults, each as a cell with its name and its value, without the worker agent. Add the cell "Where approvals are shown": Plannotator when `node <this skill's folder>/scripts/codereview.cjs tool` prints `ok:`, otherwise the chat. Options: start with these, or change some in their own words (`words: true`) |
++   | `merge` | `settings` | What a merge does: each of the two lines as a cell, with the document it came from. Options: right, not right, or they do not know |
++   | `deploy`, `deploy-2`, … | `settings` | Only for a later stage: one question for each deploy wait ([staging.md](staging.md), "Starting a stage") |
++   | `built` | `made` | Whether the spec is right. `made` and `notMade` show its summary |
++   | a name of your own | `yours` or `rest` | Each open question that the first items depend on: `yours` when the developer has to judge it, `rest` when your recommendation will do |
++
++   What they answered in the conversation is not asked again. First write it into `spec.md` as a line in the form of "Ask in the terminal", step 3. Then put it under `settled`, with the same `id`, and leave out its question. `built` is always asked.
++3. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --ask <hub>/start-page.own.json <hub>/start-page.facts.json <agent>`, where `<agent>` is the agent you run as, `claude` or `codex`. For each `problem:` line correct your file and run it again. When you cannot correct it, do "Ask in the terminal".
++
++## Open the page and wait
++
++When a step here fails, do "Ask in the terminal".
++
++1. Build it: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. `cannot build:` is a failure.
++2. Start its server: `node <this skill's folder>/scripts/startserve.cjs <hub> --start`. Any exit code but 0 is a failure. In Codex run it outside the sandbox ([codex.md](codex.md), "The sandbox").
++3. Open it in front: `orca tab create --url "file://<hub>/start-page.html" --split right --focus --json`. On the Claude app, open the address that step 2 printed with `mcp__Claude_Browser__preview_start`. Where the tab is open already, load it again instead ([dashboard.md](dashboard.md), "A page left open").
++4. Say in one sentence that the start waits on that page, and that they can answer in the chat if they prefer. Ask nothing else, and hold no question open while the page waits.
++5. Wait: `node <this skill's folder>/scripts/startserve.cjs <hub> --feedback --follow`. In Claude Code run it as a background command and end your turn: its end wakes you. In Codex run it in the foreground. When it ends, run `startsteps.cjs <hub> --take` as "Take the answers" says, whatever it printed. When that prints `open:`, no server runs any more: that is a failure.
++
++**They write in the chat meanwhile.** When they answer one of the questions there, or would rather answer there, do "Ask in the terminal" before you record anything, so that no question has two answers. When they change what is made, ask for a new page, or made a worker agent ready, change `spec.md` where it needs it, then do "Write the questions" and "Open the page and wait" again. An answer to the old questions counts for nothing.
++
++## Take the answers
++
++1. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --take`. It writes each answer into `spec.md` as an S line and then marks the answer as handled. Never write those lines yourself, and never mark the answer with `--answered`.
++2. Go by what it prints:
++   - `stale:`: they answered questions that you changed since. Say so in one sentence, and wait again.
++   - `chat:`: a question that the start waits for was left open. Ask it once more, by "Ask in the terminal" from its step 2. The level is never set without an answer of its own.
++   - `problem:`: nothing was lost. Correct what it names and run it again.
++   - `settled:`: go on with 3.
++3. Read the S lines and do what they say. Where the developer's own words differ from the option, their words hold.
++   - A line that says `open` is no yes: it goes the way step 3 gives a skipped question.
++   - Where they said that the spec or what a merge does is not right, correct `spec.md`. Then ask only what they corrected once more: "Write the questions" with a new `id` (`built-2`) and every answer so far under `settled`.
++4. Ask nothing more of step 3: no Plannotator page for the spec, and no offer to install it. Go on with "**Hand over here**" in step 3.
++
++## Ask in the terminal
++
++1. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --chat`. It ends the page for this start, so that it can take no answer any more. When it prints `take:`, an answer came first: do "Take the answers".
++2. Say in one sentence why the page is not used. Then ask by the subjects and the rules of step 3, only the questions that the `chat:` line names. Where it names none by its `id`, ask each that `spec.md` does not answer.
++3. Before the next subject, write each answer into `spec.md` on one line: `- S<n> (<id>): "<the question>" Answer: "<the option or their words>". In the chat.` For the level, put its value after the answer: `` Answer: "Low" (`level: low`). `` A skipped question is `- S<n> (<id>, open): "<the question>" Not answered.` A level they skip here is `low`, as step 3 says.
++4. Run `startsteps.cjs <hub>` again, and go on once it prints `settled:`. Where no question had an `id`, go on once step 3 is done.
++
++## After the start
++
++Step 5 of [start.md](start.md) takes these from the S lines:
++
++- `autonomy` from `level: …`.
++- The worker agent from `agent: …`. Without it, the default of step 3 holds.
++- `workerCap` from `count: …`: a number is the developer's own (`workerCapBy: "developer"`), and `auto` is the machine's ([splitting.md](splitting.md), "How many workers at once").
++- `approvals`, and the other defaults, from the line `defaults`, with the developer's own words first.
++
++Once `state.js` and `dashboard.html` are in the hub folder, build the page again: `node <this skill's folder>/scripts/pages.cjs <hub> start-page`. Its tab then leads to the dashboard, and it shows what was settled, to read. Load it again where it is open. The server of the page ends by itself within seconds of `state.js`. On `cannot build:` go on: nothing waits for this page any more.
+diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
+index 4acc1d2..4fb59e2 100644
+--- a/skills/hub/references/start.md
++++ b/skills/hub/references/start.md
+@@ -7,3 +7,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ 2. **Read the repo, then capture the spec.** A new hub passes [SKILL.md](../SKILL.md), "Is a hub worth it here?", first. Then read what the plan will depend on: the repo's `AGENTS.md`/`CLAUDE.md` (check commands, PR rules, where product specs live, its feature workflow, who answers technical questions the rules do not), the data model and the existing modules the feature touches (for example: is stock per option, is there a push sender). From those documents and the documents and skills they point to, also read what a merge into `<baseBranch>` (step 5) sets off (for example a production deploy that starts by itself) and what the repo requires before a merge (each repo asks for something different, such as a check on a stage deploy or another team's sign-off, and many ask for nothing). Then write `<hub>/spec.md` from this conversation and the documents it named, in these sections, every line with an ID so plans, specs, reviews, and the report cite the same handle: goal (G1), who (W1…), flows (F1…), decided policies (P1…), completion criteria (C1…, sentences someone can check by looking), test scenarios (T1…, each naming the C it shows), not in this feature (N1…), constraints (K1…: order, other owners' paths, deploy steps, and always one line for what a merge sets off and one for what the repo requires before a merge; where the documents do not say, write `unknown`, never a guess), open questions (Q1…), standing choices (S1…: what the developer answered in step 3, with the autonomy level, and the number of workers at a time when they named one), notes for the plan (H1…: what this conversation found or settled about how to build it: the order and why, the files and modules, an approach chosen or rejected and why, work that exists already, quirks of the checks). The session that plans the items may not have seen this conversation ([handover.md](handover.md)), so a note that is not in this file is lost. Write only what was decided; anything you would be guessing goes under open questions. A question the developer deliberately put off ("let's not decide that yet") goes under not-in-this-feature with their words and is not asked again. A technical unknown that belongs to someone other than you and the developer (a new external service, infrastructure, security design) goes under open questions marked for the person the repo's rules name; you write the question the developer forwards. Workers never see this conversation: each task part pastes the spec lines its PR implements.
+-3. **Confirm the spec and the standing choices.** Follow the repo's own feature workflow where it has one (for example, a rule to show the spec's link and summary whenever you ask for confirmation). Ask by subject, one subject at a time, in the order of the four below:
++3. **Confirm the spec and the standing choices.** Ask on the start page: read [start-page.md](start-page.md) now and go by it. The rest of this step says what each question means, and how the terminal asks where that file sends you to it. Follow the repo's own feature workflow where it has one (for example, a rule to show the spec's link and summary whenever you ask for confirmation). Ask by subject, one subject at a time, in the order of the four below:
+    - **One subject in a call.** Never put questions of two subjects into one question call, nor into one message where you ask without a question tool. Questions of one subject share a call, unless one says that it has a call of its own.
+@@ -73,2 +73,4 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ 
++   **The start page.** What was answered there fills `autonomy`, the worker agent, `workerCap` and `approvals`, and the page is built once more: [start-page.md](start-page.md), "After the start". A folder without `start-page.json` has no page to build.
++
+    **The base branch.** `baseBranch` is the repo's default branch (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`), unless the repo's rule documents send pull requests to another branch, such as `develop` beside a default `main`: then that one. Do not ask the developer about it. It is the `base` of every item that is not stacked.
 diff --git a/skills/hub/scripts/prune.cjs b/skills/hub/scripts/prune.cjs
-index 71b2c69..55f50b0 100644
+index 71b2c69..99d7229 100644
 --- a/skills/hub/scripts/prune.cjs
 +++ b/skills/hub/scripts/prune.cjs
 @@ -39,2 +39,3 @@ const ALSO = ["answers", "decisions", "talks", "walk-feedback", "reading.js", "w
  const MB = 1024 * 1024;
-+ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid"); // pages.cjs: the start page; startserve.cjs: what the start page asked, what it reads, and its server, which takes the last one away
++ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid", "start-page.own.json", "start-page.facts.json", "start-page.chat.json"); // pages.cjs: the start page; startserve.cjs: what the start page asked, what it reads, and its server, which takes its pid away; startsteps.cjs: what the questions were made of, and what they become when the terminal asks
  const WORK = /\.(patch|bundle)$/i;
 diff --git a/skills/hub/scripts/startcrew.cjs b/skills/hub/scripts/startcrew.cjs
 new file mode 100644
@@ -314,10 +434,10 @@ index 0000000..83f71a1
 +console.log(JSON.stringify([agent(), count()], null, 1));
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 0000000..e3575f1
+index 0000000..7411e24
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,333 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -349,6 +469,7 @@ index 0000000..e3575f1
 +//   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
 +//   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
 +//   facts                      what startfacts.cjs printed, as it is, also where a fact was not read
++//   settled                    [{ id, name, option, text }], where something was settled before the page: what was answered already, each with the id its question would have. It is shown and not asked
 +//   Whatever else a later page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
 +//   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
 +//   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
@@ -411,6 +532,9 @@ index 0000000..e3575f1
 +    else if (!f.ok && !said(f.why)) wrong.push(`facts.${key} does not say why it was not read`);
 +    else if (key !== "folder" || f.bare !== true) for (const [k, kind] of Object.entries(kinds)) if (k in f ? !kind(f[k]) : f.ok) wrong.push(`facts.${key}.${k} is missing or of another kind`);
 +  }
++  const asked = new Set((Array.isArray(data.questions) ? data.questions : []).map(q => q?.id));
++  if (data.settled !== undefined && !Array.isArray(data.settled)) wrong.push("settled is no list");
++  else (data.settled || []).forEach((e, i) => { if (!entry("id", "name", "option", "text")(e)) wrong.push(`settled ${i + 1} lacks its id, its name, its option or its text`); else if (asked.has(e.id)) wrong.push(`settled ${i + 1} is asked as well (${e.id})`); });
 +  return wrong;
 +}
 +// What is wrong with the options of the level, or "". Each has to be one of the four, once: what an answer allows hangs on the level, so neither a name of another level nor a text that the page does not show may stand there.
@@ -644,6 +768,126 @@ index 0000000..e3575f1
 +}
 +
 +const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-+if (require.main !== module) module.exports = { load, AGENTS, COUNTS, SHUT, standing }; // for pages.cjs, which draws only what fits, and startcrew.cjs, which writes the questions about the workers
++if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, VALUES, LEVELS, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
 +else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 +else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
+diff --git a/skills/hub/scripts/startsteps.cjs b/skills/hub/scripts/startsteps.cjs
+new file mode 100644
+index 0000000..e24f8ff
+--- /dev/null
++++ b/skills/hub/scripts/startsteps.cjs
+@@ -0,0 +1,114 @@
++#!/usr/bin/env node
++"use strict";
++// The steps of a start between the questions of start-page.json and spec.md: references/start-page.md says when the hub runs each. Everything it says comes from the files of the hub folder, so a session that was cut off,
++// or that took the hub over, finds the same as the one before it.
++//   node <this skill's folder>/scripts/startsteps.cjs <hub>      prints where the start stands, as one line that begins with one of the words below, and changes nothing
++//   --ask <own file> <facts file> claude|codex   writes start-page.json: what the hub wrote into <own file>, the facts as startfacts.cjs printed them into <facts file>, and after the level the two questions of startcrew.cjs,
++//                 where claude|codex is the agent the hub runs on. It writes nothing that does not fit, and no answer under `settled` that spec.md does not hold
++//   --take        puts the saved answer into spec.md, and only then marks it as handled. An answer to questions that changed since is marked and counts for nothing. A second time changes nothing
++//   --chat        ends the page for this start: its server, and its questions, which become start-page.chat.json, so that the page can take no answer beside the terminal. An answer that came first counts
++// The last three print the same line once they are done.
++//   write:     no questions are there, or they do not fit: why       open:      they are written, and no server takes the answers       waits:    a server takes them, and none came
++//   take:      an answer waits for --take       chat:      the terminal has to ask, and what       settled:  spec.md holds all the start waits for
++//   prepared:  ready.md or taken.md is there, and handover.md goes on       started:   state.js is there, and the start is over
++// A line of spec.md: - S<n> (<id of the question>): "<question>" Answer: "<option>" (`level: low`). <who chose it> Their words: "<words>"      with the level, agent or count for a script where the question has one, and for "defaults" the values that stood there
++//   One that was left open is - S<n> (<id>, open): and says so. Each text stands in quotes as JSON writes it, on the one line, so that no text of a question or an answer begins a line of its own.
++// Exit 0, 1 with a `problem:` line for each thing that is wrong, and then nothing was changed, or 2 for a wrong use.
++const fs = require("node:fs"), path = require("node:path"), { execFileSync } = require("node:child_process");
++const { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, VALUES, LEVELS, hub, ASKED } = require("./startserve.cjs");
++
++const at = name => path.join(hub, name), SPEC = path.join(hub, "spec.md"), CHAT = path.join(hub, "start-page.chat.json"), there = file => fs.existsSync(file), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
++const T = {
++  en: { head: "## Answers from the start page", answer: "Answer:", self: "The developer chose it.", recommended: "The developer took the recommendation for this question.", bulk: "The developer took the recommendation for several questions at once.", open: "Not answered, so it is no yes.", shown: "Shown with it:", words: "Their words:" },
++  ko: { head: "## 시작 화면의 답", answer: "답:", self: "개발자가 직접 골랐습니다.", recommended: "개발자가 이 질문에 허브의 추천을 골랐습니다.", bulk: "개발자가 여러 질문에 허브의 추천을 한 번에 골랐습니다.", open: "답하지 않았으므로 승낙이 아닙니다.", shown: "함께 보여 드린 값:", words: "덧붙인 말:" },
++};
++const spec = () => { try { return fs.readFileSync(SPEC, "utf8"); } catch { return ""; } }, mark = id => `<!-- start-page answer ${id} -->`, holds = (text, id) => text.split("\n").includes(mark(id));
++const quote = s => JSON.stringify(s).replace(/[\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16)}`);
++
++// The text of spec.md with the lines of an answer after it, in the order of the questions and from the next free number on.
++function written(answer, { lang, questions }, text) {
++  const W = T[lang], first = 1 + Math.max(0, ...[...text.matchAll(/^\s*[-*] S(\d+)\b/gm)].map(m => Number(m[1])));
++  const lines = answer.answers.map((a, i) => {
++    const key = VALUES[a.id], value = key && a[key] !== undefined ? ` (\`${key}: ${a[key]}\`)` : "", what = a.open ? W.open : `${W.answer} ${quote(a.option)}${value}. ${W[a.by]}`;
++    const { ask, cells } = questions.find(q => q.id === a.id), shown = a.id === "defaults" ? ` ${W.shown} ${quote(cells.map(c => `${c.name}: ${c.text}`).join("; "))}` : "";
++    return `- S${first + i} (${a.id}${a.open ? ", open" : ""}): ${quote(ask)} ${what}${shown}${a.text ? ` ${W.words} ${quote(a.text)}` : ""}`;
++  });
++  return `${text.replace(/\n*$/, "\n")}\n${W.head}\n\n${mark(answer.id)}\n${lines.join("\n")}\n`;
++}
++
++// What spec.md says to each question: "answered", or "open" where it was asked and nobody answered. A level is answered only by a line that names one of the four.
++function settledIn(text) {
++  const all = {};
++  for (const [, id, open, rest] of text.matchAll(/^- S\d+ \(([a-z0-9-]+)(, open)?\):(.*)$/gm)) {
++    const level = rest.match(/\(`level: ([a-z-]+)`\)/);
++    if (!open && (id !== "level" || Object.hasOwn(LEVELS.en, level?.[1]))) all[id] = "answered"; else all[id] ||= "open";
++  }
++  return all;
++}
++// What the terminal asks, by the subjects of start.md, step 3. A question that was left open is not asked again, except one the start waits for: the level, whether what is made is right, and the defaults.
++// How many work at once is never asked there: without a number the hub follows the machine.
++const SUBJECTS = [["What is built", q => q.group !== "settings" || /^deploy(-\d+)?$/.test(q.id)], ["What a merge does", q => q.id === "merge"], ["How much you check", q => q.id === "level"], ["How the work runs", () => true]];
++function left(questions) {
++  const has = settledIn(spec()), all = questions.some(q => q.id === "level") ? questions : [{ id: "level", group: "settings" }, ...questions], waits = q => q.group === "made" || ["level", "defaults"].includes(q.id);
++  const rest = all.filter(q => q.id !== "worker-count" && has[q.id] !== "answered" && (!has[q.id] || waits(q)));
++  return SUBJECTS.map(([name], i) => [name, rest.filter(q => SUBJECTS.findIndex(([, is]) => is(q)) === i).map(q => q.id)]).filter(([, ids]) => ids.length).map(([name, ids]) => `${name}: ${ids.join(", ")}`);
++}
++const chat = list => `chat: ask in the terminal, by the subjects of start.md, step 3. ${list.join(". ")}`, rest = questions => { const list = left(questions); return list.length ? chat(list) : "settled: spec.md holds every answer the start waits for"; };
++
++function where() {
++  const past = [["state.js", "started"], ["ready.md", "prepared"], ["taken.md", "prepared"]].find(([name]) => there(at(name)));
++  if (past) return `${past[1]}: ${past[0]} is there`;
++  if (!there(ASKED) && there(CHAT)) { const { data, asked } = load(CHAT); return asked ? rest(data.questions) : chat(["Every question of it that spec.md does not answer"]); }
++  const { data, wrong, asked } = load(), answer = asked && answerTo(asked);
++  if (!asked) return `write: ${wrong[0]}${wrong.length > 1 ? `, and ${wrong.length - 1} more` : ""}`;
++  if (answer && !holds(spec(), answer.id)) return `take: answer ${answer.id} is saved, and spec.md does not hold it yet`;
++  if (answer) return answer.handled ? rest(data.questions) : `take: spec.md holds answer ${answer.id}, which is not marked as handled yet`;
++  return own(named()) === false ? `open: the questions are written, with facts of ${data.facts.at}, and no server takes the answers` : "waits: the page takes the answers";
++}
++const over = () => /^(started|prepared):/.test(where()), fail = list => { for (const why of list) console.log(`problem: ${why}`); process.exitCode = 1; };
++
++function ask(file, facts, agent) {
++  if (over()) return console.log(where());
++  const read = name => { try { return JSON.parse(fs.readFileSync(name, "utf8")); } catch (e) { throw new Error(`${path.basename(name)} cannot be read: ${flat(e)}`); } };
++  let data;
++  try { data = { ...read(file), facts: read(facts) }; } catch (e) { return fail([flat(e)]); }
++  const settled = Array.isArray(data.settled) ? data.settled : [], has = settledIn(spec());
++  if (Array.isArray(data.questions) && COUNTS[data.lang] && ["orca", "claude-app"].includes(data.runtime)) {
++    let crew;
++    try { crew = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, "startcrew.cjs"), hub, facts, data.lang, data.runtime, agent], { encoding: "utf8" })); } catch (e) { return fail([flat(e.stdout || e)]); }
++    data.questions.splice(data.questions[0]?.id === "level" ? 1 : 0, 0, ...crew.filter(q => !settled.some(s => s?.id === q.id)));
++  }
++  const wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`)];
++  if (wrong.length) return fail(wrong);
++  put(ASKED, `${JSON.stringify(data, null, 1)}\n`);
++  fs.rmSync(CHAT, { force: true });
++  console.log(where());
++}
++
++function take() {
++  const { data, asked } = load(), answer = asked && answerTo(asked), done = id => fs.renameSync(at(`answers/${id}.json`), at(`answers/${id}.done.json`));
++  if (over() || !asked) return console.log(where());
++  const old = saved(".json").filter(a => a.asked !== asked);
++  for (const a of old) done(a.id);
++  if (old.length) console.log(`stale: ${old.length} answer${old.length > 1 ? "s" : ""} to questions that changed since count${old.length > 1 ? "" : "s"} for nothing`);
++  if (answer) {
++    let text;
++    try { text = fs.readFileSync(SPEC, "utf8"); if (!holds(text, answer.id)) put(SPEC, written(answer, data, text)); } catch (e) { return fail([`spec.md cannot be ${text === undefined ? "read" : "written"}: ${flat(e)}`]); }
++    if (!answer.handled) done(answer.id);
++  }
++  console.log(where());
++}
++
++function toChat() {
++  const { asked } = load(), came = () => asked && answerTo(asked);
++  if (!over() && !came()) {
++    try { execFileSync(process.execPath, [path.join(__dirname, "startserve.cjs"), hub, "--stop"], { stdio: "ignore" }); } catch {} // one that still runs takes nothing without the questions
++    if (there(ASKED)) fs.renameSync(ASKED, CHAT); else if (!there(CHAT)) put(CHAT, "{}\n");
++    if (came()) fs.renameSync(CHAT, ASKED); // it was sent right before the questions went
++  }
++  console.log(where());
++}
++
++const [command, ...more] = process.argv.slice(3), fits = { undefined: true, "--ask": more.length === 3 && Object.hasOwn(AGENTS, more[2]), "--take": !more.length, "--chat": !more.length };
++if (!hub || !fits[command]) { console.error("usage: node startsteps.cjs <hub> [--ask <own file> <facts file> claude|codex | --take | --chat]"); process.exitCode = 2; }
++else ({ undefined: () => console.log(where()), "--ask": () => ask(...more), "--take": take, "--chat": toChat })[command]();

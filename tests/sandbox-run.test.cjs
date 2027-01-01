@@ -371,6 +371,8 @@ test("evidence copies what the folder holds and prints the frame of the part", (
   answer(1, ".done.json", { kind: "decision", ref: "Q1", shownHash: "cd3dbee8", option: "By date", talk: "talks/Q1.md", text: "The developer's own words." }, "read", "woke");
   answer(7, ".json", { kind: "blocked", ref: "N1", shownHash: "9e5f635d", text: "Private words." }, "woke");
   answer(8, ".json", { kind: "note", ref: "walk:N1", option: "no", text: "Private words.", round: "N1-w2", diff: "d1cbee1c" }, "read");
+  // The start page's answer holds one to each question, and names no to-do.
+  write(path.join(hub, "answers", `${id("c")}.done.json`), JSON.stringify({ id: id("c"), at: Date.UTC(2026, 11, 28, 14, 0), kind: "start", asked: "0e5f", answers: [{ id: "level", option: "Low", by: "self", text: "", level: "low" }, { id: "days", option: "30", by: "recommended", text: "Private words." }, { id: "mail", option: "Later", by: "bulk", text: "" }, { id: "built", open: true, text: "Private words." }, null] }));
   write(path.join(hub, "answers", "a9.json"), JSON.stringify({ id: "a9", kind: "merge", ref: "N1" })); // one of no time, and of no pull request
   write(path.join(hub, "answers", "a4.json"), "{");
   write(path.join(hub, "answers", "noticed"), JSON.stringify(["", [id(1)]]));
@@ -384,6 +386,7 @@ test("evidence copies what the folder holds and prints the frame of the part", (
     "- `dashboard.html`: same",
     "- `sync.cjs`: differs", "",
     "Answers the page stored, in the order they were sent:",
+    "- 2026-12-28T14:00:00Z start: `level` \"Low\" by self; `days` \"30\" by recommended with own words; `mail` \"Later\" by bulk; `built` open with own words; not readable, handled",
     "- 2026-12-28T15:01:00Z decision `Q1`: option \"By date\" with own words, talk named (`talks/Q1.md`), handled",
     "- 2026-12-28T15:02:00Z decision `Q2`: option \"By name\", no talk named, set aside by the sync, the hub had not read it",
     "- 2026-12-28T15:03:00Z decision `PLAN`: option \"Start with this plan\", no talk named, handled",
