@@ -28,4 +28,13 @@ Say nothing to the developer about a copy that was made.
 - **A hub whose `state.js` has no `skill`** was started before this, or without a copy: make none for it. It runs from the folder its text came from, as before.
 - **At the close**, the last paragraph of [cleanup.md](cleanup.md) gives the copy back.
 
+## When an update was installed
+
+[update.md](update.md) sends you here once you verified the new version, for a hub whose `state.js` has a `skill`. Do it before a new session, or this one after `/reload-plugins`, goes on with the hub: that session would be led back to the old copy, and the update would never end. The new version's folder is the one in your client's plugin folder that is named `hub` and whose `VERSION` is the new one.
+
+1. Run `node <the new version's folder>/scripts/owncopy.cjs "<the new version's folder>"`.
+2. On `copy:`, write the folder after that word into `state.js` as `skill`, then run `node <that folder>/scripts/owncopy.cjs --named <hub>`. On `client:`, take `skill` out: the hub goes on without a copy of its own, and you say so in one sentence.
+
+Keep the old value of `skill`. The old copy stays until the hub is closed, and its scripts print `wrong folder:` from now on.
+
 Never delete a copy yourself, and never change one: another hub may run from it.

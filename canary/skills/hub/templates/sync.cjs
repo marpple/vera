@@ -881,15 +881,16 @@ const MOVE_SAY = {
   "": () => `For the move of the update: install nothing, and launch nothing unless references/update.md, "A shell that died" or "One more launch", allows it. ${MOVE_HOW} An outgoing session with ownership unknown or that folder gone handles nothing else of this hub.`
 };
 // Where a hub with a copy of its own runs from (references/own-copy.md), said in each notice that wakes it: after a compaction a hub in Codex may have no other
-// reminder. state.js lies where workers write, so only a folder among the copies is named; the scripts there compare the copy with its sums.
+// reminder. state.js lies where workers write, so only a folder among the copies is named, once its files are those its origin.json says (hubcopy.cjs).
 function runsFrom({ skill }) {
   if (!skill) return "";
-  const up = (p, n) => n ? up(path.dirname(p), n - 1) : p, real = fs.realpathSync;
   try {
-    if (/\/\d+\.\d+\.\d+(-[0-9a-f]{8})?\/hub$/.test(skill) && real(up(skill, 3)) === real(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills")) && real(skill) === path.join(real(up(skill, 2)), ...skill.split("/").slice(-2)) && fs.existsSync(path.join(skill, "SKILL.md")))
-      return ` This hub runs from its own copy of Vera: this skill's folder is ${skill}.`;
-  } catch { /* it is gone */ }
-  return " This hub's own copy of Vera is missing: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
+    const base = process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), is = fs.realpathSync(skill), [plugin, name] = is.split(path.sep).slice(-3), at = path.join(base, plugin, name, "hub");
+    const { files } = JSON.parse(fs.readFileSync(path.join(at, "..", "origin.json"), "utf8")), inside = fs.readdirSync(at, { recursive: true, withFileTypes: true }), sum = f => crypto.createHash("sha256").update(fs.readFileSync(path.join(at, f))).digest("hex");
+    if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && is === path.join(fs.realpathSync(base), plugin, name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
+      return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
+  } catch { /* it is gone, or a file of it */ }
+  return " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
 }
 let toWake = [], nudging = false, renewed = 0, moved = false; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one; the hub is in another terminal than the Run names (hubState)
 function wakeOverdue(S) {

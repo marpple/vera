@@ -12,7 +12,7 @@ const path = require("node:path");
 const { PLACE, SKILL, LINE, NAME, ORIGIN, onDisk, real, isFolder, json, whole, client, nameOf, own, isLine, LINE_TEXT } = require("./owncopy.cjs");
 const { topFields } = require("./statefile.cjs");
 
-// state.js lies where workers write, so what it names counts only as one of the copies, and no link on the way there.
+// state.js lies where workers write, so what it names counts only as one of the copies, and is named by the folder of the copies, never by a link to it.
 function isCopy(skill) {
   const dir = path.join(PLACE, nameOf(skill)), hub = path.join(dir, "hub");
   return path.isAbsolute(skill) && NAME.test(nameOf(skill)) && real(path.dirname(path.dirname(skill))) === real(PLACE) && path.basename(skill) === "hub"
@@ -22,7 +22,7 @@ function inForce(hub) {
   let skill;
   try { ({ skill } = topFields(fs.readFileSync(path.join(hub, "state.js"), "utf8"), ["skill"])); } catch { /* no state.js yet */ }
   if (!skill || typeof skill !== "string") return { folder: SKILL };
-  return isCopy(skill) ? { folder: skill, copy: true } : { folder: (ORIGIN && client()) || SKILL, lost: skill };
+  return isCopy(skill) ? { folder: path.join(PLACE, nameOf(skill), "hub"), copy: true } : { folder: (ORIGIN && client()) || SKILL, lost: skill.replace(/\s+/g, " ").slice(0, 300) };
 }
 const lostLine = ({ folder, lost }) => `This hub's own copy of Vera, ${lost}, is missing or damaged, so it runs from ${folder}. Leave \`skill\` as it is, tell the developer in one sentence, and ask nothing.`;
 
