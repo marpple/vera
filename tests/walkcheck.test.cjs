@@ -603,14 +603,14 @@ for (const [channel, script] of [["Stable", WALKCHECK], ["Canary", CANARY]]) {
   });
 
   test(`${channel}: walkcheck names a renamed test with the closest name of its file, its built parts as …`, t => {
-    const says = setupTests(t, { "a.test.js": "test(\"reads a folder\", () => {});\ntest(`${c}: writes the report whole`, () => {});\ntest(\"writes the log\", () => {});" });
+    const says = setupTests(t, { "a.test.js": "test(\"writes a report\", () => {});\ntest(`${c}: writes the report whole`, () => {});\ntest(\"writes the log\", () => {});" });
     assert.deepStrictEqual(says(row("Stable: writes the report")), [0, `ok\nnote: tests[0]: "Stable: writes the report" is not in a.test.js at the head; the closest there is "…: writes the report whole" (line 2).${DO}`]);
   });
 
   test(`${channel}: walkcheck gives a text of one or two letters as the closest only where it is half of the name and no longer one is near`, t => {
-    const says = setupTests(t, { "a.test.js": `const KEYS = ["a", "b"];\ntest("lists each folder of the repo", run);\ntest("writes", run);`, "b.test.js": `const { test } = require("node:test");\ntest("\ud569\uacc4", run);\ntest("ok", run);` });
+    const says = setupTests(t, { "a.test.js": `const KEYS = ["a", "b"];\ntest("lists each folder of the repo", run);\ntest("writes", run);`, "b.test.js": `const { test } = require("node:test");\ntest("\ud569\uacc4", run);\ntest("ok", run);\ntest("reads the folder", run);` });
     assert.deepStrictEqual(says(row("reads a folder")), [0, `ok\nnote: tests[0]: "reads a folder" is not in a.test.js at the head.${DO}`]);
-    for (const [name, near, line] of [["\ud569\uacc4 \uacc4\uc0b0", "\ud569\uacc4", 2], ["ok then", "ok", 3]])
+    for (const [name, near, line] of [["\ud569\uacc4 \uacc4\uc0b0", "\ud569\uacc4", 2], ["ok then", "ok", 3], ["ok folder", "reads the folder", 4]])
       assert.deepStrictEqual(says(row(name, "b.test.js")), [0, `ok\nnote: tests[0]: "${name}" is not in b.test.js at the head; the closest there is "${near}" (line ${line}).${DO}`]);
   });
 
