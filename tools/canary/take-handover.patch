@@ -1,5 +1,5 @@
 diff --git a/skills/hub/references/handover.md b/skills/hub/references/handover.md
-index 702cbea..70195b9 100644
+index 702cbea..1b6376b 100644
 --- a/skills/hub/references/handover.md
 +++ b/skills/hub/references/handover.md
 @@ -61,2 +61,32 @@ A hub folder without a `state.js` is a start that did not finish. What it holds
@@ -13,7 +13,7 @@ index 702cbea..70195b9 100644
 +| First word | What you do |
 +|---|---|
 +| `took:` | The document is yours: read `handover.json` in the folder it names whole, and do the steps below. `holds:` counts what stands in it |
-+| `none:` | No hub handed anything over under this slug: go on with the start as if this section were not there. For a stage of a project that is [staging.md](staging.md), "Starting a stage", which looks in the folder of the stage before it |
++| `none:` | No hub handed anything over under this slug: go on with the start as if this section were not there. For a stage of a project that is [staging.md](staging.md), "Starting a stage", which looks at the other stages of its project |
 +| `taken:` | A session took it before. When that was you, before a compaction, go on where you were. Otherwise say so in one sentence, with the time, and ask how to go on: in that session where it is still open, or here, by the steps below, where it is gone. First read `handover.json` there whole again, and the `issue` of each follow-up in its `report.json`: a summary holds neither word for word |
 +| `several:`, `cannot read:`, `cannot take:` | Say in one sentence that you cannot take over what the last close decided, and why, and ask how to go on |
 +
@@ -46,32 +46,35 @@ index 4acc1d2..6af8e6f 100644
  Quoted strings in this file are examples, in English: write the same meaning in the developer's language ([SKILL.md](../SKILL.md), "Language").
 diff --git a/skills/hub/scripts/takeover.cjs b/skills/hub/scripts/takeover.cjs
 new file mode 100644
-index 0000000..f1b838b
+index 0000000..aa59bed
 --- /dev/null
 +++ b/skills/hub/scripts/takeover.cjs
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,115 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Finds the document a closing hub handed over for a new session, and takes it for that session (handover.md, "Taking over from a closed hub").
-+//   node <this skill's folder>/scripts/takeover.cjs <hub root> <slug> [--from <folder name>] [--take]
++//   node <this skill's folder>/scripts/takeover.cjs <hub root> <slug> [--project <project file>] [--take]
 +// <hub root> holds the hub folders. <slug> is the name the session was started with, so of the hub that takes over. It looks for that name as
 +// `begin.slug` in the handover.json of each folder (handover.cjs writes it). A stage's document names no slug while another stage follows, so no slug
-+// finds it: --from names its folder in place of the search, and <slug> stays the one that takes.
++// finds it. With --project it looks in the folders of that project's stages instead, in the order of its table, for each document nobody took whose hub
++// hands over to <slug> by the line in its state.js (`closing.line`) or is closed: a stage that closed with no session after it leaves its document to
++// the stage that starts next. So it can find several, and each gets its own three lines. What <slug> took before is said as taken, and what another stage took is not said.
 +// Without --take it writes nothing. With it, it writes <folder>/handover.taken, { at, slug, id }, and no other file, for one session only.
 +//   found: <folder>                         it is there, and nobody took it
 +//   took: <folder>                          this run took it
 +//   taken: <folder>: at <time> by <slug>    a session took it before
 +//   id: <8 hexadecimal characters>, or none    after took and taken: random, so it marks an issue of this hand-over and says nothing of the machine
 +//   holds: <n> to do, <n> put off, <n> not answered, <n> done      last, after each of these three. What was decided against is not counted
-+//   none: <what>                            no document names the slug, or none is in that folder
++//   none: <what>                            no document names the slug, or no stage left one for it
 +//   several: <n> <what>: <folder>, ...      more than one names it, and none is taken
-+//   cannot read: <file>: <why>              no document that can be read names it, so this one may
++//   cannot read: <file>: <why>              no document that can be read names it, so this one may. With --project also a state.js, and beside what was taken
 +//   cannot take: <folder>: <why>            nothing was taken
 +// Exit 0: found, took or none. Exit 1: taken or several. Exit 2: cannot, or the usage on stderr.
 +const crypto = require("node:crypto");
 +const fs = require("node:fs");
 +const path = require("node:path");
-+const { writeTemp } = require("./statefile.cjs");
++const { run, writeTemp } = require("./statefile.cjs");
++const { sheet } = require("./stageplan.cjs");
 +
 +const STATES = { work: "to do", later: "put off", open: "not answered", done: "done", none: "" }, MUTE = "handover.taken does not say when";
 +const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -90,11 +93,11 @@ index 0000000..f1b838b
 +  } catch (e) { return ["ENOENT", "ENOTDIR"].includes(e.code) ? null : { dir, why: e.code || e.message }; }
 +}
 +
-+// Who took it, { by, id }: what the lines say of it, or null while nobody did. A mark that cannot be read is one all the same.
++// Who took it, { by, id, slug }: what the lines say of it, or null while nobody did. A mark that cannot be read is one all the same.
 +function takenBy(dir) {
 +  try {
 +    const { at, slug, id } = JSON.parse(fs.readFileSync(path.join(dir, "handover.taken"), "utf8"));
-+    return { by: [at, slug].every(v => typeof v === "string") ? `at ${at} by ${slug}` : MUTE, id: /^[0-9a-f]{8}$/.test(id) ? id : "none" };
++    return { by: [at, slug].every(v => typeof v === "string") ? `at ${at} by ${slug}` : MUTE, id: /^[0-9a-f]{8}$/.test(id) ? id : "none", slug };
 +  } catch (e) { return e.code === "ENOENT" ? null : { by: MUTE, id: "none" }; }
 +}
 +
@@ -106,18 +109,8 @@ index 0000000..f1b838b
 +  finally { for (const tmp of temps) fs.rmSync(tmp, { force: true }); }
 +}
 +
-+function main(root, slug, from, wants) {
-+  let names = [];
-+  try { names = fs.readdirSync(root).sort(); }
-+  catch (e) { if (e.code !== "ENOENT") { say(`cannot read: ${root}: ${e.code || e.message}`); return 2; } }
-+  const all = (from ? [from] : names).map(name => documentOf(path.join(root, name))).filter(Boolean), mine = all.filter(d => d.data && (from || d.data.begin.slug === slug)), unread = all.filter(d => d.why);
-+  if (mine.length > 1) { say(`several: ${mine.length} hand-over documents name ${slug}: ${mine.map(d => d.dir).join(", ")}`); return 1; }
-+  if (!mine.length) {
-+    for (const d of unread) say(`cannot read: ${path.join(d.dir, "handover.json")}: ${d.why}`);
-+    if (!unread.length) say(from ? `none: no hand-over document in ${path.join(root, from)}` : `none: no hand-over document in ${root} names ${slug}`);
-+    return unread.length ? 2 : 0;
-+  }
-+  const [{ dir, data }] = mine;
++// Takes one document, or says who did, in its three lines. It returns the exit code.
++function one({ dir, data }, slug, wants) {
 +  let mark = takenBy(dir), took = "";
 +  if (wants && !mark) {
 +    try { took = take(dir, slug); } catch (e) { say(`cannot take: ${dir}: ${e.code || e.message}`); return 2; }
@@ -129,23 +122,58 @@ index 0000000..f1b838b
 +  return mark ? 1 : 0;
 +}
 +
-+const [root, slug, ...flags] = process.argv.slice(2), wants = flags.at(-1) === "--take" && !!flags.pop(), [flag, from] = flags;
-+if (!root || !slug || slug.startsWith("-") || flags.length && !(flag === "--from" && flags.length === 2 && from && from !== ".." && from === path.basename(from))) {
-+  console.error("usage: node takeover.cjs <hub root> <slug> [--from <folder name>] [--take]");
++// What the stages of a project left for the stage <slug>.
++function ofProject(root, slug, project, wants) {
++  let table;
++  try { table = sheet(fs.readFileSync(project, "utf8")); } catch (e) { table = { why: e.code || e.message }; }
++  if (table.why) { say(`cannot read: ${project}: ${table.why}`); return 2; }
++  const mine = [], unread = [];
++  for (const dir of new Set(table.rows.map(r => r.folder).filter(f => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f) && f !== slug).map(f => path.join(root, f)))) {
++    const doc = documentOf(dir), mark = doc && takenBy(dir);
++    if (!doc || mark && mark.by !== MUTE && mark.slug !== slug) continue;
++    try {
++      const { closing, closed } = mark ? { closed: true } : run(fs.readFileSync(path.join(dir, "state.js"), "utf8")).HUB_STATE;
++      if (closed !== true && !(isObj(closing) && typeof closing.line === "string" && closing.line.trim().split(/\s+/).at(-1) === slug)) continue;
++      if (doc.why) unread.push([path.join(dir, "handover.json"), doc.why]); else mine.push(doc);
++    } catch (e) { unread.push([path.join(dir, "state.js"), e.code || e.message]); }
++  }
++  const codes = mine.map(d => one(d, slug, wants));
++  for (const [file, why] of unread) say(`cannot read: ${file}: ${why}`);
++  if (!out.length) say(`none: no stage in ${project} handed anything over to ${slug}`);
++  return Math.max(0, ...codes, unread.length ? 2 : 0);
++}
++
++function main(root, slug, wants) {
++  let names = [];
++  try { names = fs.readdirSync(root).sort(); }
++  catch (e) { if (e.code !== "ENOENT") { say(`cannot read: ${root}: ${e.code || e.message}`); return 2; } }
++  const all = names.map(name => documentOf(path.join(root, name))).filter(Boolean), mine = all.filter(d => d.data && d.data.begin.slug === slug), unread = all.filter(d => d.why);
++  if (mine.length > 1) { say(`several: ${mine.length} hand-over documents name ${slug}: ${mine.map(d => d.dir).join(", ")}`); return 1; }
++  if (!mine.length) {
++    for (const d of unread) say(`cannot read: ${path.join(d.dir, "handover.json")}: ${d.why}`);
++    if (!unread.length) say(`none: no hand-over document in ${root} names ${slug}`);
++    return unread.length ? 2 : 0;
++  }
++  return one(mine[0], slug, wants);
++}
++
++const [root, slug, ...flags] = process.argv.slice(2), wants = flags.at(-1) === "--take" && !!flags.pop(), [flag, project] = flags;
++if (!root || !slug || slug.startsWith("-") || flags.length && !(flag === "--project" && flags.length === 2 && project)) {
++  console.error("usage: node takeover.cjs <hub root> <slug> [--project <project file>] [--take]");
 +  process.exitCode = 2;
 +} else {
-+  process.exitCode = main(path.resolve(root), slug, from, wants);
++  process.exitCode = project ? ofProject(path.resolve(root), slug, path.resolve(project), wants) : main(path.resolve(root), slug, wants);
 +  console.log(out.join("\n"));
 +}
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index e4dd384..295832d 100644
+index e4dd384..f846d83 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
 @@ -97,2 +97,7 @@ A stage can start when every stage it needs is closed and its hub folder does no
  
-+**What the stage before it handed over.** Before you hold this stage against that, take the document of the nearest stage before it in `Order:` that was not dropped: `node <this skill's folder>/scripts/takeover.cjs <root>/_hub/ <this stage's folder name> --from <that stage's folder name> --take`. Act on its first word as [handover.md](handover.md), "Taking over from a closed hub", says, but for this:
-+- `took:`: that hub closes once it sees that you took it. Wait for that before anything else: `for i in $(seq 20); do node <this skill's folder>/scripts/stagecheck.cjs <project file> | grep -q ' <n> closed' && break; sleep 5; done`, with that stage's number as `<n>`, up to three times. When it is not closed after that, say so, name what that hub shows, and start nothing.
-+- The document stands in place of the follow-ups of its `report.md` in step 1 below: what leads to work is a confirmed line of this stage, and only what was put off or not answered goes under open questions. An item that did not merge is asked about as step 1 says. The steps 3 and 6 there do not decide whether this stage is built: it is a hub by decision.
-+- `none:`: that hub wrote none, and step 1 reads its `report.md`.
++**What was handed over to it.** Before you hold this stage against that, take what other stages of the project left for it: `node <this skill's folder>/scripts/takeover.cjs <root>/_hub/ <this stage's folder name> --project <project file> --take`. It goes by what is in their folders and not by `Order:`: it takes the document of the hub that hands over to this stage, and each one that a closed stage left and nobody took. It can take more than one: act on the first word of each, one after the other, as [handover.md](handover.md), "Taking over from a closed hub", says, but for this:
++- `took:`: a hub that is still open closes once it sees that you took its document. Wait for that before anything else: `for i in $(seq 20); do node <this skill's folder>/scripts/stagecheck.cjs <project file> | grep -q ' <n> closed' && break; sleep 5; done`, with the number of the stage that left the document as `<n>`, up to three times. When it is not closed after that, say so, name what that hub shows, and start nothing.
++- The document stands in place of the follow-ups of that stage's `report.md` in step 1 below: what leads to work is a confirmed line of this stage, and only what was put off or not answered goes under open questions. An item that did not merge is asked about as step 1 says. The steps 3 and 6 there do not decide whether this stage is built: it is a hub by decision.
++- `none:`: no stage left one for this stage, and step 1 reads the `report.md` it names.
 +
  Before you build a stage's folder, run `node <this skill's folder>/scripts/stagecheck.cjs <project file>`, and start only a stage that its `next:` part names: on a `problem:`, fix the project file first, and never start from a refused one.

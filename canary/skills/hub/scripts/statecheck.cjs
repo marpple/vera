@@ -366,11 +366,14 @@ function save(dir, buffer, saved, resume) {
 // What `closing` holds beside `left` (references/dashboard.md, "The close in state.js"): how the close goes on, and where its hand-over stands.
 function handOver(c, closed, dir) {
   const on = c.then === "go-on", said = k => typeof c[k] === "string" && c[k].trim() !== "", bad = (k, want) => problem("closing", `"${k}"`, c[k], want);
+  const odd = Object.keys(c).find(k => !["left", "then", "session", "line", "why"].includes(k));
+  if (odd !== undefined) return bad(odd, "a field of closing: it holds left, then, session, line and why");
   if (c.left > 0) return !["then", "session", "line", "why"].some(k => k in c) || bad("left", "0, which it is once an answer says how the close goes on");
   if ("then" in c && !on && c.then !== "close") return bad("then", '"go-on" or "close"');
   if ("session" in c && !(on && ["opening", "taken", "failed"].includes(c.session))) return bad("session", 'one of "opening", "taken" and "failed", with then "go-on"');
+  if ("line" in c && !("then" in c)) return bad("line", 'absent, which it is until "then" says how the close goes on');
   if (("session" in c || "line" in c) && !said("line")) return bad("line", "the line that starts a session with the document");
-  if (("why" in c) !== (c.session === "failed") || "why" in c && !said("why")) return bad("why", 'a sentence with session "failed", and with nothing else');
+  if (("why" in c) !== (c.session === "failed") || "why" in c && !said("why")) return bad("why", 'a sentence beside session "failed", and absent beside anything else');
   if (closed && on && c.session !== "taken") return bad("session", '"taken", which it is before the hub closes');
   return c.session !== "taken" || fs.existsSync(path.join(dir, "handover.taken")) || bad("session", '"opening" or "failed" while no handover.taken is in this folder: nobody took the document');
 }

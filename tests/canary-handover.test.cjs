@@ -147,6 +147,14 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([data.entries[0].text, data.entries[0].answer.note], [evil, evil]);
   });
 
+  test(`${name}: once a session took the document, a run says so and changes no file, also with another answer`, t => {
+    const h = hub(t, root, { entries: [entry(1, 0)] });
+    h.written(), h.put("handover.taken", "{}\n"), h.report([entry(1, 2)]);
+    const before = h.files(), r = h.run();
+    assert.deepEqual([r.status, h.files()], [2, before]);
+    assert.match(r.said, /^cannot hand over: a session took this document .*handover\.taken.*say it there\n$/);
+  });
+
   test(`${name}: report.cjs keeps an answer when it runs again`, t => {
     const h = hub(t, root, { entries: [entry(1, 0, { of: [] })] });
     fs.writeFileSync(path.join(h.top, "night/report.json"), JSON.stringify({ followUps: [entry(1, 0, { of: [] })] }));

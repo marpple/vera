@@ -342,7 +342,7 @@ index 1834f1c..6b9d327 100644
 +- **A hub that waits at its close.** While `closing` holds the hub open, link the closing page and the walkthroughs through the server, as in any open hub. The answer is given there as on the dashboard: opened as `file://`, it takes none. A `go-on` that came from the page starts no turn of the developer's, so the app refuses `start_session`: go by "It did not take it" in [cleanup.md](cleanup.md), and what they answer in the chat starts such a turn. The `file://` links of the next point are for the message that says the hub is closed.
  - **A closed hub.** The server ends about a minute after `closed: true`. So in "Closing the hub" ([cleanup.md](cleanup.md)), the final report, in the chat and in `<hub>/report.md`, links each walkthrough as `file://<hub>/walkthrough.html?w=<round>`, and so does every link you give after it: the static snapshot is right for a hub that no longer changes. A page left open says by itself that the hub closed.
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
-index eaae1cb..d40d2b7 100644
+index eaae1cb..45a0ebc 100644
 --- a/skills/hub/references/cleanup.md
 +++ b/skills/hub/references/cleanup.md
 @@ -37,6 +37,21 @@ When the last item merged, or when the developer closes the hub early (park or d
@@ -351,15 +351,15 @@ index eaae1cb..d40d2b7 100644
     - Then make the final report, `<hub>/report.md`, as step 4 says, before step 3 sets `closed: true`. A stage hub first reads [staging.md](staging.md), "Closing a stage", which adds to the report. What the first `--feedback` of step 3 brings, such as work for later, goes into the report too, before `closed: true`.
 +   - **A hub that waits.** When the page of the close is built (step 4) and step 5 has a question to ask, the hub stays open for the answer. Before step 3, write `closing: { left: <n> }` into `state.js`, with `<n>` the follow-ups that have no `issue`, and leave `ask` empty: the dashboard then shows one to-do that leads to the page, and the sync wakes you for no close that is not finished. Unlike another product decision, the question gets no entry in `decisions` and no row in `needs`, beside `closing` or in its place. Do this whatever a standing choice in `spec.md` or an answered decision says about where questions are asked: one that sends every question to the dashboard's to-dos is met by this to-do. Then give the report in the chat, say in it that the hub is still open and closes after the answer, add a `log` line that says you ask, ask the question of step 5 in a plain message, as every product decision, say in one sentence that its answer is given on that page or in this chat, with the same effect, and end your turn.
 +   - **When the answer comes**, put it into the report with the script, as step 5 says. One given on the page wakes you as every page answer does, and `--feedback` lists it as `close` ([walkthrough.md](walkthrough.md), "Answers from the pages"). Then write it into `log` and set `closing: { left: 0, then: "<go-on or close>" }` in one edit, and mark a page's answer. Do **The hand-over** below, and only then go on with step 3. Leave `closing` in the closed `state.js`: by it the dashboard leads to the page. An answer that settles only some of them settles the question: the report keeps the others. When it asks for work in this hub instead, take `closing` out first, then plan the item.
-+   - **The hand-over.** First handle what else `--feedback` lists: work for later that it brings belongs in the report before the document is written. Then run `node <skill folder>/scripts/handover.cjs <hub>`, which writes `<hub>/handover.md` and `<hub>/handover.json`, whose `begin` holds the line that starts a session with it. On `cannot hand over:`, do what the line says. An answer they change before a session took it goes into the report first, and the script runs again. Never run it again once `<hub>/handover.taken` is there: a session took the document, and the name it proposes with it.
++   - **The hand-over.** First handle what else `--feedback` lists: work for later that it brings belongs in the report before the document is written. Then run `node <skill folder>/scripts/handover.cjs <hub>`, which writes `<hub>/handover.md` and `<hub>/handover.json`, whose `begin` holds the line that starts a session with it. On `cannot hand over:`, do what the line says. An answer they change before a session took it goes into the report first, and the script runs again. Never run it again once `<hub>/handover.taken` is there: a session took the document, and the name it proposes with it. An answer that changes after that, or work for later that still comes before this hub is closed, goes into the report, and you tell the developer that the new session holds the document and that they say it there.
 +     - With `then: "close"`: write that line as `line` into `closing`, go on with step 3, and tell the developer in one sentence where `<hub>/handover.md` is and the line to type in a new session, today or later.
 +     - With `then: "go-on"`: write `session: "opening"` and that line as `line` into `closing`, in one edit before the launch. Then open the session once, with that line as its invocation, as [handover.md](handover.md), "Launching the session", says. It has no `ready.md`: that it holds the document is said by `<hub>/handover.taken`, which it writes. Run `for i in $(seq 20); do [ -e <hub>/handover.taken ] && break; sleep 5; done; ls <hub>`, up to three times. Once it is there, write `session: "taken"`, go on with step 3, and tell the developer in one sentence that the work goes on in the new session, and where that is.
 +   - **It did not take it.** The launch failed, or `handover.taken` is not there after the third time: the hub stays open. Look at what the new session shows, as "Launching the session" says. Write `session: "failed"` and, as `why`, one sentence in the developer's language into `closing`. Tell them in one sentence what went wrong and the line to type, and ask in a plain message, at every level, `high` too, whether to try again or to close only. The question gets a row in `needs` with `chat: true` until it is settled, and no entry in `decisions`: it is answered only in the chat, since no button but the one of the closing page may close the hub.
 +     - **Try again:** look for `<hub>/handover.taken` first. When the session you opened is still there, at a prompt for example, wait for it again and open no second one. When it is gone or never opened, write `session: "opening"` without `why` and launch again.
 +     - **Close only:** write `then: "close"`, take `session` and `why` out, and go on with step 3.
-+     - A session that takes it later still counts, whether they answered or not, and the sync wakes you for it: write `session: "taken"` and go on with step 3.
++     - A session that takes it later still counts, whether they answered or not, and the sync wakes you for it: write `session: "taken"` without `why` and go on with step 3.
 +   - **What does not wait.** Nothing to decide: go on with step 3 at once, with `closing: { left: 0 }` in the edit that sets `closed: true`, and write no document. When `pages.cjs` printed `cannot build:`, write no `closing`: the hub closes by the steps as they stand, and asks after the close, without how it goes on. Put that answer into the report, run `handover.cjs`, and give the line to type.
-+   - **After a compaction or a resume** with `closing` in an open hub's `state.js`, the report and the page are there: build nothing again. Above 0, first handle what the developer answered meanwhile: an answer of the page that `--feedback` lists, and an `answer` in `report.json`, which came before you could set `left: 0`. When neither the chat nor `log` shows that the question was asked, the run was cut before it: ask it now, with the report. Else ask nothing again and go on waiting, and tell one who has just resumed the hub, in one line, what it waits for. At 0 the answer is in `log` and in the report, and you go on where the hand-over stands. Write nothing twice, and launch nothing that may be open already: first look for `<hub>/handover.taken`, and when it is there, go on with step 3, with `session: "taken"` where `then` is `"go-on"`.
++   - **After a compaction or a resume** with `closing` in an open hub's `state.js`, the report and the page are there: build nothing again. Above 0, first handle what the developer answered meanwhile: an answer of the page that `--feedback` lists, and an `answer` in `report.json`, which came before you could set `left: 0`. When neither the chat nor `log` shows that the question was asked, the run was cut before it: ask it now, with the report. Else ask nothing again and go on waiting, and tell one who has just resumed the hub, in one line, what it waits for. At 0 the answer is in `log` and in the report, and you go on where the hand-over stands. Write nothing twice, and launch nothing that may be open already: first look for `<hub>/handover.taken`, and when it is there, go on with step 3, with `session: "taken"` without `why` where `then` is `"go-on"`.
 +     - No `then`: when neither the chat, `log` nor the page's answer says it, ask that alone.
 +     - `then` and no `session`: do **The hand-over** again from its start. With the same answers the script changes nothing.
 +     - `session: "opening"`: the session may be there, so never launch again. Wait for it as above, and then go by **It did not take it**.
@@ -451,14 +451,17 @@ index 79b385c..a50767b 100644
  ## 4. Ask about each hub that is the developer's call
  
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index e4dd384..ad7b497 100644
+index e4dd384..72b0b85 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
-@@ -264,2 +264,6 @@ That `base` is no raise: the one keep of your own is still yours after it.
+@@ -264,2 +264,9 @@ That `base` is no raise: the one keep of your own is still yours after it.
  
 +A stage waits for the developer before it closes, as every hub does ([cleanup.md](cleanup.md), "A hub that waits"). Leave `Status:` as it is while `closing` still waits: the project is closed when this hub is.
 +
-+**Going on with the next stage.** Write the verdicts below and run `stagecheck.cjs <project file> --close <n>` before the question of the close. `go-on` hands over to the first stage its `next:` part names, or to the one of them that the developer names. Its session starts with `/vera:hub <project-slug>-s<n>-<stage-slug>`: write that as `line` in place of the document's. That answer is the developer's word to open it. When the part names none, offer only `close` and say what the next stage waits for: a page's `go-on` then counts as `close`. After the last stage the document has a line of its own, as every hub's.
++**Going on with the next stage.** Write the verdicts below and run `stagecheck.cjs <project file> --close <n>` before the question of the close. `go-on` hands over to the first stage its `next:` part names, or to the one of them that the developer names. Its session starts with `/vera:hub <project-slug>-s<n>-<stage-slug>`: write that as `line` in place of the document's, since that stage finds the document by it. That answer is the developer's word to open it. When the part names no stage, it says why:
++
++- `none: no stage is left to start` after the last stage, or `none: the project is dropped`: ask and hand over as in every hub, `go-on` included. The document has a line of its own, for which `next` in `report.json` is `""`.
++- `none` with stages left that cannot start yet: offer only `close`, say what they wait for, and write no `line`. A page's `go-on` then counts as `close`. Whichever stage starts next takes the document when it starts.
 +
  Before you set `closed: true` ([cleanup.md](cleanup.md), "Closing the hub", step 3), update the project file's "Carried forward", checking it against the amendments in `spec.md` and the answered decisions in `state.js`, `archive.js`, and `log.md`. It names every item of this stage that did not merge (parked, dropped), every criterion of its row that is not met, and the follow-ups the final report will list. When every other stage is closed or dropped, set `Status: closed` right before `closed: true`. Otherwise the final report names, before its last sentence, the stages that can start now (when none can, say what each remaining stage waits for) and: "open a new session and run this skill, or ask me to open it". Never start the next stage yourself, at any autonomy level: a new session starts with an empty context, and the developer must confirm the deploys the stage waits for before the items that need them start.
 diff --git a/skills/hub/references/walkthrough.md b/skills/hub/references/walkthrough.md
@@ -586,10 +589,10 @@ index 0000000..7fd3ec5
 +catch (e) { cannot(e.message); }
 diff --git a/skills/hub/scripts/handover.cjs b/skills/hub/scripts/handover.cjs
 new file mode 100644
-index 0000000..2699834
+index 0000000..6da9972
 --- /dev/null
 +++ b/skills/hub/scripts/handover.cjs
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,124 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Writes what was decided at a hub's close into one hand-over document, for the session that goes on: handover.json for a script and
@@ -690,6 +693,7 @@ index 0000000..2699834
 +  const args = process.argv.slice(2);
 +  if (args.length !== 1 || !args[0] || args[0].startsWith("--")) cannot("usage: handover.cjs <hub folder>");
 +  const hub = path.resolve(args[0]), from = path.basename(hub), at = name => path.join(hub, name);
++  if (fs.existsSync(at("handover.taken"))) cannot("a session took this document (handover.taken) and goes by what it read, so no file changes: put a new answer into report.json, and tell the developer to say it there");
 +  const state = load(at("state.js"), text => run(text).HUB_STATE), report = load(at("report.json"), JSON.parse), stage = load(at("spec.md"), text => /^\uFEFF?Project:/.test(text), false);
 +  if (!isObj(state)) cannot("state.js sets no HUB_STATE");
 +  if (!isObj(report) || !Array.isArray(report.followUps) || !report.followUps.every(isObj)) cannot('report.json holds no list of "followUps"');
@@ -1060,34 +1064,37 @@ index 96937d2..9fea9a9 100644
    write(file, JSON.stringify(out, null, 1) + "\n");
    if (!missing.length) write(path.join(hub, "report.md"), markdown(out, now.state.lang, pathToFileURL(hub).href));
 diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
-index ce52c8a..eb128e6 100644
+index 1fca24f..b53e4ad 100644
 --- a/skills/hub/scripts/statecheck.cjs
 +++ b/skills/hub/scripts/statecheck.cjs
 @@ -56,2 +56,3 @@
  //     false, and a `runtime` that is not "orca" or "claude-app";
 +//   - a `closing` that is not { left: <a whole number from 0> } with what handOver() below takes beside it, and in an open hub an item of a lane with countsAsPr beside it that is not merged;
  //   - an item past todo in state.good.js that is now in neither state.js nor archive.js, unless --gone names it: an item
-@@ -294,3 +295,3 @@ function standing(S, src, A, dir) {
+@@ -309,3 +310,3 @@ function standing(S, src, A, dir) {
    const hubLed = i => !i.hold && ((level !== "low" && i.status === "walk") || (waitsMerge(i) && (level === "high" || (!!i.mergeApproved && i.mergeApproved === i.reviewedDiff))));
 -  const theirs = (typeof S.needs === "string" ? [S.needs] : list(S.needs)).some(n => words(isObj(n) ? n.text : n)) || objs(S.decisions).some(d => d.status === "open")
 +  const theirs = (typeof S.needs === "string" ? [S.needs] : list(S.needs)).some(n => words(isObj(n) ? n.text : n)) || objs(S.decisions).some(d => d.status === "open") || (isObj(S.closing) && S.closing.left > 0)
      || objs(S.lanes).flatMap(lane => objs(lane.items)).some(i => i.status === "blocked") || [...own].some(i => (i.status === "walk" || waitsMerge(i)) && !hubLed(i));
-@@ -349,2 +350,14 @@ function save(dir, buffer, saved, resume) {
+@@ -364,2 +365,17 @@ function save(dir, buffer, saved, resume) {
  
 +// What `closing` holds beside `left` (references/dashboard.md, "The close in state.js"): how the close goes on, and where its hand-over stands.
 +function handOver(c, closed, dir) {
 +  const on = c.then === "go-on", said = k => typeof c[k] === "string" && c[k].trim() !== "", bad = (k, want) => problem("closing", `"${k}"`, c[k], want);
++  const odd = Object.keys(c).find(k => !["left", "then", "session", "line", "why"].includes(k));
++  if (odd !== undefined) return bad(odd, "a field of closing: it holds left, then, session, line and why");
 +  if (c.left > 0) return !["then", "session", "line", "why"].some(k => k in c) || bad("left", "0, which it is once an answer says how the close goes on");
 +  if ("then" in c && !on && c.then !== "close") return bad("then", '"go-on" or "close"');
 +  if ("session" in c && !(on && ["opening", "taken", "failed"].includes(c.session))) return bad("session", 'one of "opening", "taken" and "failed", with then "go-on"');
++  if ("line" in c && !("then" in c)) return bad("line", 'absent, which it is until "then" says how the close goes on');
 +  if (("session" in c || "line" in c) && !said("line")) return bad("line", "the line that starts a session with the document");
-+  if (("why" in c) !== (c.session === "failed") || "why" in c && !said("why")) return bad("why", 'a sentence with session "failed", and with nothing else');
++  if (("why" in c) !== (c.session === "failed") || "why" in c && !said("why")) return bad("why", 'a sentence beside session "failed", and absent beside anything else');
 +  if (closed && on && c.session !== "taken") return bad("session", '"taken", which it is before the hub closes');
 +  return c.session !== "taken" || fs.existsSync(path.join(dir, "handover.taken")) || bad("session", '"opening" or "failed" while no handover.taken is in this folder: nobody took the document');
 +}
 +
  function main() {
-@@ -365,2 +378,4 @@ function main() {
+@@ -380,2 +396,4 @@ function main() {
    if ("runtime" in S) oneOf("runtime", "it", S.runtime, RUNTIME);
 +  if ("closing" in S && !(isObj(S.closing) && Number.isInteger(S.closing.left) && S.closing.left >= 0)) problem("closing", "it", S.closing, "{ left: <how many decisions wait for the developer> }");
 +  else if ("closing" in S && handOver(S.closing, S.closed === true, dir) && S.closed !== true) for (const i of list(S.lanes).filter(l => isObj(l) && l.countsAsPr).flatMap(l => list(l.items)).filter(i => isObj(i) && i.status !== "merged")) problem(name(i.id), "status", i.status, '"merged" while closing stands: take closing out before work goes on');

@@ -68,7 +68,7 @@ A hub that closes can write what was decided there into `handover.json` in its f
 | First word | What you do |
 |---|---|
 | `took:` | The document is yours: read `handover.json` in the folder it names whole, and do the steps below. `holds:` counts what stands in it |
-| `none:` | No hub handed anything over under this slug: go on with the start as if this section were not there. For a stage of a project that is [staging.md](staging.md), "Starting a stage", which looks in the folder of the stage before it |
+| `none:` | No hub handed anything over under this slug: go on with the start as if this section were not there. For a stage of a project that is [staging.md](staging.md), "Starting a stage", which looks at the other stages of its project |
 | `taken:` | A session took it before. When that was you, before a compaction, go on where you were. Otherwise say so in one sentence, with the time, and ask how to go on: in that session where it is still open, or here, by the steps below, where it is gone. First read `handover.json` there whole again, and the `issue` of each follow-up in its `report.json`: a summary holds neither word for word |
 | `several:`, `cannot read:`, `cannot take:` | Say in one sentence that you cannot take over what the last close decided, and why, and ask how to go on |
 

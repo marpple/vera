@@ -98,6 +98,7 @@ function main() {
   const args = process.argv.slice(2);
   if (args.length !== 1 || !args[0] || args[0].startsWith("--")) cannot("usage: handover.cjs <hub folder>");
   const hub = path.resolve(args[0]), from = path.basename(hub), at = name => path.join(hub, name);
+  if (fs.existsSync(at("handover.taken"))) cannot("a session took this document (handover.taken) and goes by what it read, so no file changes: put a new answer into report.json, and tell the developer to say it there");
   const state = load(at("state.js"), text => run(text).HUB_STATE), report = load(at("report.json"), JSON.parse), stage = load(at("spec.md"), text => /^\uFEFF?Project:/.test(text), false);
   if (!isObj(state)) cannot("state.js sets no HUB_STATE");
   if (!isObj(report) || !Array.isArray(report.followUps) || !report.followUps.every(isObj)) cannot('report.json holds no list of "followUps"');
