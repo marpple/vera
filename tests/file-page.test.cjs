@@ -9,7 +9,7 @@ const { draw, controls, noFolds, ASKS, DASHBOARDS } = require("./page.cjs");
 
 const LINE = { en: "This page was opened as a file, so nothing is sent from here. Open it by the hub's link, or say it in the hub chat.", ko: "파일로 연 페이지여서 여기서는 아무것도 보내지 않습니다. 허브가 알려 준 주소로 열거나 허브 대화에서 말해 주세요." };
 const CHAT = { en: "This page cannot send the request now. Ask the hub in its chat to update.", ko: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요." };
-const OFF = { en: "While the live sync runs, the level changes here. For now, say so in the hub chat.", ko: "실시간 동기화가 켜져 있으면 여기서 단계를 바꿀 수 있습니다. 지금은 허브 채팅에서 말하세요." }; // the level's table while no sync runs
+const OFF = { en: "While the live sync runs, the level changes here. For now, say so in the hub chat.", ko: "실시간 동기화가 켜져 있으면 여기서 수준을 바꿀 수 있습니다. 지금은 허브 채팅에서 말하세요." }; // the level's table while no sync runs
 const CUT = { id: "CUT-1", by: "hub", status: "answered", verdict: "keep", count: 17, limit: 20, text: "Record", answer: "Stays here", items: [] };
 const K2 = { id: "K2", status: "open", text: "And this one?", options: ["This", "That"], recommend: "This" }; // with K1, two suggestions to send at once
 const STATE = { ...ASKS.state, decisions: [...ASKS.state.decisions, K2, CUT] }, LIVE = { ...ASKS.live, answers: [], update: { version: "9.9.9" } };
