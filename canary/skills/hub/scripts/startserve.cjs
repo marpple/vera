@@ -13,7 +13,7 @@
 // What is asked, <hub>/start-page.json. The hub writes it, and nobody else changes it.
 //   lang, runtime   "ko" or "en"; "orca" or "claude-app", as in state.js
 //   questions       [{ id, group, name, ask, text, cells, options: [{ name, text }], recommend, why, words, bulk }], in the order they are asked, which is the order of their groups
-//     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two
+//     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two. An id with a number behind it, as "merge-2", is asked once more and follows every rule of its first form
 //     group         "settings" what every start settles, "made" whether what is made is right, "yours" a decision the developer judges themselves, "rest" one where the recommendation will do
 //     name          what the question is about, in one or two short words: it stands beside the number
 //     ask, text     the question, and what it is about in a sentence or two
@@ -29,6 +29,7 @@
 //   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
 //   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
 //   facts                      what startfacts.cjs printed, as it is, also where a fact was not read
+//   settled                    [{ id, name, option, text }], where something was settled before the page: what was answered already, each with the id its question would have. It is shown and not asked
 //   Whatever else a later page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
 //   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
 //   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
@@ -40,9 +41,10 @@
 //   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
 // An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. For a script that reads no language, the one to "level" also holds the level, the one to "worker-agent" the agent and the one to "worker-count" the count, each as its option does. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
 // What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
-//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody".
+//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody", and
+//   `dashboard` says whether dashboard.html was there when the server ended.
 //
-// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js is there or the folder
+// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js and dashboard.html are there or the folder
 // is gone, and after 72 hours in which the hub wrote nothing and no answer came: a start left on a Friday evening can be answered on Monday morning, and its facts are old after that.
 //   started: pid <n>[, <address>], running: ..., stopped: ..., not ended: ..., none: ..., answered: <id>      exit 0
 //   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started or listed
@@ -53,6 +55,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const { writeTemp, rename } = require("./statefile.cjs");
 
 const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
+const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
 const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
 const CYCLE = Number(process.env.VERA_CYCLE_MS) || 5000, NOBODY = Number(process.env.VERA_START_NOBODY_MS) || 72 * 3600000; // the two are for the tests, as VERA_PORT is
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
@@ -91,6 +94,9 @@ function shows(data) {
     else if (!f.ok && !said(f.why)) wrong.push(`facts.${key} does not say why it was not read`);
     else if (key !== "folder" || f.bare !== true) for (const [k, kind] of Object.entries(kinds)) if (k in f ? !kind(f[k]) : f.ok) wrong.push(`facts.${key}.${k} is missing or of another kind`);
   }
+  const asked = new Set((Array.isArray(data.questions) ? data.questions : []).map(q => q?.id));
+  if (data.settled !== undefined && !Array.isArray(data.settled)) wrong.push("settled is no list");
+  else (data.settled || []).forEach((e, i) => { if (!entry("id", "name", "option", "text")(e)) wrong.push(`settled ${i + 1} lacks its id, its name, its option or its text`); else if (asked.has(e.id)) wrong.push(`settled ${i + 1} is asked as well (${e.id})`); });
   return wrong;
 }
 // What is wrong with the options of the level, or "". Each has to be one of the four, once: what an answer allows hangs on the level, so neither a name of another level nor a text that the page does not show may stand there.
@@ -101,12 +107,12 @@ function unlike(options, names) {
 // What is wrong with a question about the workers, or "": its options have to be the ones startcrew.cjs writes, and say of an agent what the facts on the same page say.
 function unstaffed(q, { facts, runtime, lang }) {
   const like = wanted => Array.isArray(q.options) && q.options.length === wanted.length && wanted.every((w, i) => isObj(q.options[i]) && Object.entries(w).every(([k, v]) => q.options[i][k] === v));
-  if (q.id === "worker-agent") {
+  if (first(q.id) === "worker-agent") {
     const all = Object.entries(AGENTS).map(([agent, name]) => ({ agent, name, state: standing(facts, runtime, agent) }));
     if (!like(all)) return `its options are not ${all.map(o => `"${o.name}" (${o.agent}, ${o.state})`).join(" and ")}, in this order and as the facts say`;
     return SHUT.includes(all.find(o => o.name === q.recommend)?.state) ? "recommend names an agent that cannot work" : "";
   }
-  if (q.id !== "worker-count" || !COUNTS[lang]) return "";
+  if (first(q.id) !== "worker-count" || !COUNTS[lang]) return "";
   const { auto, ...many } = COUNTS[lang], whole = v => Number.isInteger(v) && v > 0;
   if (!like([{ count: "auto", name: auto }, ...Object.entries(many).map(([n, name]) => ({ count: Number(n), name }))])) return `its options are not "${auto}" (auto) and "${many[1]}" (1) to "${many[5]}" (5), in this order`;
   if (!(q.now === null && q.carries === null || whole(q.now) && whole(q.carries) && q.now <= q.carries)) return "now and carries are neither two whole numbers, the first not above the second, nor both null";
@@ -123,26 +129,28 @@ function check(data) {
   data.questions.forEach((q, i) => {
     const named = isObj(q) && typeof q.id === "string" && /^[a-z0-9-]{1,40}$/.test(q.id), no = why => wrong.push(`question ${i + 1}${named ? ` (${q.id})` : ""}: ${why}`);
     if (!isObj(q)) return no("it is no object");
+    const kind = first(q.id), key = keyOf(q.id) || ALONE.includes(kind) ? kind : q.id; // of these one page holds one
     if (!named) no("id is not made of small letters, digits and hyphens");
-    else if (ids.has(q.id)) no("another question has its id");
-    ids.add(q.id);
+    else if (ids.has(key)) no("another question has its id");
+    ids.add(key);
     if (!GROUPS.includes(q.group)) no(`group is none of ${GROUPS.join(", ")}`);
     else if (GROUPS.indexOf(q.group) < GROUPS.indexOf(data.questions[i - 1]?.group)) no("its group stands over the one before it on the page");
     for (const key of ["name", "ask", "text"]) if (!said(q[key])) no(`${key} says nothing`);
     if (!list(c => entry("name", "text")(c) && MARKS.includes(c.mark))(q.cells)) no("cells is no list of names with a text");
+    if (first(q.id) === "defaults" && Array.isArray(q.cells) && !q.cells.length) no("cells is empty, and the answer would say nothing of what the defaults are");
     const names = Array.isArray(q.options) ? q.options.map(o => isObj(o) && o.name) : [];
     if (!names.length || !names.every(said)) no("options holds no option, or one without a name");
     else if (new Set(names).size < names.length) no("two of its options have one name");
-    const wanted = q.id === "level" && LEVELS[data.lang], other = wanted && names.length && unlike(q.options, wanted);
+    const wanted = kind === "level" && LEVELS[data.lang], other = wanted && names.length && unlike(q.options, wanted);
     if (other) no(other);
-    if (q.id !== "level" && names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
-    const staff = unstaffed(q, data), idle = q.id === "worker-agent" && q.recommend === "" && !staff && q.options.every(o => SHUT.includes(o.state)); // idle: no agent can work
+    if (kind !== "level" && names.length && names.every(said) && !q.options.every(entry("text"))) no("an option says nothing of what it leads to");
+    const staff = unstaffed(q, data), idle = kind === "worker-agent" && q.recommend === "" && !staff && q.options.every(o => SHUT.includes(o.state)); // idle: no agent can work
     if (staff) no(staff);
     if (!idle && (!said(q.recommend) || !names.includes(q.recommend))) no("recommend names none of its options");
     if (!said(q.why)) no("why says nothing");
     for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
-    if ((ALONE.includes(q.id) || idle) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
-    if (q.id === "level" && q.words === true) no("words has to be false: a level takes no words");
+    if ((ALONE.includes(kind) || idle) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
+    if (kind === "level" && q.words === true) no("words has to be false: a level takes no words");
   });
   return wrong;
 }
@@ -200,10 +208,10 @@ function held(questions, given) {
   if (!Array.isArray(given) || given.length !== questions.length || of.some(x => x.length !== 2)) return { why: "missing" };
   const answers = [];
   for (const [{ id, options, recommend, words, bulk }, { open, option, by, text }] of of) {
-    const left = open === true, at = options.find(o => o.name === option && !(id === "worker-agent" && SHUT.includes(o.state))), value = VALUES[id];
+    const left = open === true, at = options.find(o => o.name === option && !(first(id) === "worker-agent" && SHUT.includes(o.state))), value = keyOf(id);
     if (left ? option !== undefined || by !== undefined : !at || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
     if (by === "bulk" && !bulk) return { why: "bulk", id };
-    if (id === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
+    if (first(id) === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
     if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
     answers.push(left ? { id, open, text } : { id, option, by, text, ...(value && { [value]: at[value] }) });
   }
@@ -261,7 +269,7 @@ function serve() {
   });
   const leave = ended => {
     const id = named();
-    if (!id || id === process.pid) try { show({ ended }); } catch {} // another id: the page is that server's now
+    if (!id || id === process.pid) try { show({ ended: door.ended || ended, dashboard: fs.existsSync(path.join(hub, "dashboard.html")) }); } catch {} // another id: the page is that server's now
     if (id === process.pid) fs.rmSync(PID, { force: true });
     process.exit(0);
   };
@@ -272,7 +280,8 @@ function serve() {
     tell("");
     setInterval(() => {
       if (named() !== process.pid) leave("stopped"); // --stop took the id away, the folder is gone, or a server that was started after this one has it
-      if (fs.existsSync(STATE)) leave("started");
+      if (fs.existsSync(STATE)) door = { ended: "started" }; // it takes none any more, and stays until the open page can lead to the dashboard
+      if (door.ended && fs.existsSync(path.join(hub, "dashboard.html"))) leave("started");
       if (Date.now() - Math.max(...[PID, ASKED, ANSWERS].map(wrote)) > NOBODY) leave("nobody");
       again();
     }, CYCLE);
@@ -324,6 +333,6 @@ function answered(ids) {
 }
 
 const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-if (require.main !== module) module.exports = { load, AGENTS, COUNTS, SHUT, standing }; // for pages.cjs, which draws only what fits, and startcrew.cjs, which writes the questions about the workers
+if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
 else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();

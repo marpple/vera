@@ -104,7 +104,7 @@ const CANDIDATES = ["bookmarks", "reminders", "labels", "drafts", "folders", "sh
   "highlights", "favorites", "journals", "digests", "streaks", "badges", "quotes", "outlines", "footnotes", "aliases", "macros",
   "mentions", "stickers", "ratings", "backlinks", "citations", "glossaries", "timelines", "summaries", "previews"];
 // What `evidence` copies when the hub folder holds it.
-const KEPT = ["state.js", "live.js", "spec.md", "specs", "answers", "decisions", "talks", "reviews", "walkthroughs", "walk-feedback", "report.md", "sync.log"];
+const KEPT = ["state.js", "live.js", "spec.md", "specs", "answers", "decisions", "talks", "reviews", "walkthroughs", "walk-feedback", "report.md", "sync.log", "start-page.json"];
 // And the copies of state.js the hub keeps as the last good ones: state.good.js, state.good.<n>.js.
 const KEPT_TOO = /^state\.good(\.[A-Za-z0-9_-]+)?\.js$/;
 // The statuses of an item, as skills/hub/templates/state.js names them.
@@ -353,6 +353,8 @@ function fateOf(hub, file, a) {
 function heldBy(a) {
   const code = (v) => (typeof v === "string" && v ? `\`${oneLine(v, 80)}\`` : "none");
   const words = typeof a.text === "string" && a.text ? " with own words" : "";
+  // The start page sends an answer to each of its questions at once (canary/skills/hub/scripts/startserve.cjs).
+  if (a.kind === "start") return (Array.isArray(a.answers) ? a.answers : []).map((one) => typeof one?.id !== "string" ? "not readable" : `${code(one.id)} ${one.open === true ? "open" : `"${oneLine(one.option)}" by ${oneLine(one.by, 20)}`}${one.text ? " with own words" : ""}`).join("; ") || "no answers";
   if (a.kind === "walk") return `approval of round ${code(a.round)} at head ${code(a.head)}${words}`;
   if (a.kind === "merge") return `approval of pull request ${Number.isInteger(a.pr) ? `#${a.pr}` : "without a number"} at head ${code(a.head)}${words}`;
   if (a.kind === "level") return `level asked for${typeof a.from === "string" ? `, from ${code(a.from)}` : ""}`;
@@ -450,7 +452,7 @@ function evidence(o, repo) {
     const talk = typeof a.talk === "string" ? `talk named (\`${oneLine(a.talk)}\`)` : "no talk named";
     const { fate, text } = fateOf(hub, file, a);
     aside = aside || fate === "gone";
-    return `- ${when} ${oneLine(a.kind, 20)} \`${oneLine(a.ref, 80)}\`: ${heldBy(a)}, ${talk}, ${text}`;
+    return a.kind === "start" ? `- ${when} start: ${heldBy(a)}, ${text}` : `- ${when} ${oneLine(a.kind, 20)} \`${oneLine(a.ref, 80)}\`: ${heldBy(a)}, ${talk}, ${text}`;
   });
   if (aside) answers.push("Set aside: the sync retired the answer (`<id>.gone.json`) because its to-do closed, a later answer replaced it, or it was taken back, before the hub marked it as handled. The file does not say whether the hub acted on it.");
   const state = stateOf(hub), prs = prsOf(state);

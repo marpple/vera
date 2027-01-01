@@ -219,12 +219,17 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([code, JSON.parse(said), list[0].stale], [0, list, undefined]);
   });
 
-  test(`${name}: the server ends once state.js is there, and from then on takes no answer`, async t => {
+  test(`${name}: once state.js is there the server takes no answer, and it ends as soon as the dashboard is there too, which it says`, async t => {
     const h = hub(t, root), state = () => fs.writeFileSync(h.at("state.js"), "window.HUB_STATE = {};\n");
     assert.equal(h.run("--start").code, 0);
     const pid = h.read("start-page.pid");
-    state(), await h.ends(pid);
-    assert.deepEqual([h.files(), h.live().ended, h.run("--start")], [["spec.md", "start-page.js", "start-page.json", "state.js"], "started", { code: 1, said: "problem: state.js is there, so this start has ended\n" }]);
+    state(), await until("the page to say so", () => h.live().ended);
+    const { ended, dashboard, port, token } = h.live();
+    assert.deepEqual([ended, dashboard, port, token, lives(pid)], ["started", undefined, undefined, undefined, true], "the two files are not written at one moment");
+    fs.writeFileSync(h.at("dashboard.html"), ""), await h.ends(pid);
+    assert.deepEqual([h.files(), h.live().ended, h.live().dashboard, h.run("--start")], [["dashboard.html", "spec.md", "start-page.js", "start-page.json", "state.js"], "started", true, { code: 1, said: "problem: state.js is there, so this start has ended\n" }]);
+    const cut = hub(t, root); cut.run("--start"), fs.writeFileSync(cut.at("state.js"), ""), await until("the page to say so", () => cut.live().ended);
+    cut.run("--stop"), assert.deepEqual([cut.live().ended, cut.live().dashboard], ["started", false], "a start that is over stays so, whoever ends its server");
     const slow = hub(t, root);
     slow.env.VERA_CYCLE_MS = "600000"; // it does not look again before the answer comes
     assert.equal(slow.run("--start").code, 0);
@@ -344,11 +349,11 @@ test("Stable has none of it before a promotion", () => {
   assert.deepEqual(has, has.map(() => stableHas(NAME)));
 });
 
-whileExperiment(NAME, "the patch applies to Stable alone, adds the script and the page and names their files to the cleanup, and the preview's guide says that no hub opens it yet", () => {
+whileExperiment(NAME, "the patch applies to Stable alone, adds the script and the page and names their files to the cleanup, and the preview's guide says when a hub opens it", () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, "tools/package-canary.cjs"), "--promotion", NAME], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["pages/start-page.html", "scripts/prune.cjs", "scripts/startcrew.cjs", "scripts/startserve.cjs"]);
-  assert.match(fs.readFileSync(path.join(ROOT, "canary/README.md"), "utf8"), /^`start-page` .*No hub opens it yet.*The script that builds the page and the question ticket belong to `closing-page`/m);
+  assert.deepEqual([...r.stdout.matchAll(/^diff --git a\/skills\/hub\/(\S+)/gm)].map(m => m[1]), ["SKILL.md", "pages/start-page.html", "references/handover.md", "references/start-page.md", "references/start.md", "scripts/prune.cjs", "scripts/startcrew.cjs", "scripts/startserve.cjs", "scripts/startsteps.cjs"]);
+  assert.match(fs.readFileSync(path.join(ROOT, "canary/README.md"), "utf8"), /^`start-page` .*A new hub opens it where it would ask in the terminal.*The script that builds the page and the question ticket belong to `closing-page`/m);
   const { features } = require("../tools/canary/profile.json");
   if (features.includes("closing-page")) assert.ok(features.indexOf("closing-page") < features.indexOf(NAME), "the script and the ticket that the page takes are a part of closing-page");
 });
