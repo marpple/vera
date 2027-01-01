@@ -43,11 +43,11 @@ h1 { font-size: 1.5625rem; font-weight: 800; letter-spacing: -.025em; line-heigh
 .say { color: var(--text-2); } .say + .say { margin-top: 7px; }
 /* once the ticket scrolled away, one line keeps the way back, the name and the sections in view */
 .mini { position: fixed; z-index: 6; inset: 0 0 auto; background: var(--card); border-bottom: 1px dashed var(--perf); visibility: hidden; transform: translateY(-100%); transition: transform var(--t2) var(--ease), visibility 0s var(--t2); } .mini.on { visibility: visible; transform: none; transition: transform var(--t2) var(--ease); }
-.mini > div { max-width: 75rem; height: var(--bar); margin: 0 auto; padding-right: 23px; display: flex; align-items: center; gap: 16px; }
-.mini > div > b { align-self: stretch; display: grid; place-items: center; background: var(--clay); color: var(--on-solid); font: bold 1.875rem/1 var(--display); padding: 6px 16px 0 23px; white-space: nowrap; }
-.mini .home { flex: none; font-size: .875rem; color: var(--clay); } .mini .home:hover { background: none; text-decoration: underline; }
+.mini > div { max-width: 75rem; height: var(--bar); margin: 0 auto; padding-right: 23px; display: flex; flex-flow: row-reverse wrap; align-content: flex-start; align-items: center; gap: 16px; overflow: clip; } .mini > div::before { content: ""; height: var(--bar); margin-left: -16px; } /* laid from the right, the number last: where it has no room beside the links, it goes on a second line, which the bar does not show. The links keep a strip that is nothing at the usual text size and grows with a larger one */
+.mini > div > b { order: 2; align-self: stretch; display: grid; place-items: center; background: var(--clay); color: var(--on-solid); font: bold 1.875rem/1 var(--display); padding: 6px 16px 0 23px; white-space: nowrap; }
+.mini .home { order: 1; flex: none; font-size: .875rem; color: var(--clay); } .mini .home:hover { background: none; text-decoration: underline; }
 .mini .nm { flex: 1; min-width: 0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.toc { position: relative; flex: 1; min-width: 0; display: flex; align-self: stretch; overflow-x: auto; } .toc a { display: flex; align-items: center; padding: 3px 10px 0; border-bottom: 3px solid transparent; color: var(--text-2); font-weight: 600; font-size: .875rem; text-decoration: none; white-space: nowrap; } .toc a:hover { color: var(--text); } .toc a[aria-current] { color: var(--clay); border-color: var(--clay); }
+.toc { position: relative; flex: 1 1 calc(6rem - 96px); min-width: 0; display: flex; align-self: stretch; overflow-x: auto; } .toc a { display: flex; align-items: center; padding: 3px 10px 0; border-bottom: 3px solid transparent; color: var(--text-2); font-weight: 600; font-size: .875rem; text-decoration: none; white-space: nowrap; } .toc a:hover { color: var(--text); } .toc a[aria-current] { color: var(--clay); border-color: var(--clay); }
 /* sections: the strip of the dashboard. A section is what stands under one heading of the document, and its number stays in view on the stub */
 .sec { --rail: 3.625rem; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 6.5rem; }
 .rail-h { position: relative; padding-bottom: 30px; background: var(--band); color: var(--bg); border-right: 1px dashed var(--perf); }
@@ -99,7 +99,7 @@ h1 { font-size: 1.5625rem; font-weight: 800; letter-spacing: -.025em; line-heigh
 .sb.on { opacity: .5; pointer-events: auto; transition-duration: .12s, .15s, .15s, .15s; }
 .sb.on:hover, .sb.drag { opacity: .85; }
 .sb-x.on:hover, .sb-x.drag { height: 6px; margin-top: -3px; } .sb-y.on:hover, .sb-y.drag { width: 6px; margin-left: -3px; }
-@media (max-width: 22em) { .figs { grid-template-columns: minmax(0, 1fr); } .figs > b { grid-row: auto !important; } .figs span { grid-column: 1; } .mini b.id { display: none !important; } }
+@media (max-width: 22em) { .figs { grid-template-columns: minmax(0, 1fr); } .figs > b { grid-row: auto !important; } .figs span { grid-column: 1; } }
 #toTop { position: fixed; z-index: 4; bottom: 20px; right: max(16px, calc(50% - 37.5rem - 68px)); width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 2px; background: var(--card); color: var(--text); box-shadow: 0 6px 18px #00000073; cursor: pointer; transition: opacity var(--t2), transform var(--t2); }
 #toTop[inert] { visibility: hidden; opacity: 0; transform: translateY(8px); transition: opacity var(--t2), transform var(--t2), visibility 0s var(--t2); }
 #toTop svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--t1); }
@@ -323,7 +323,7 @@ function render() {
   const toc = P.secs.length > 1 ? `<nav class="toc">${P.secs.map((s, k) => `<a href="#s${k + 1}">${inline(s.title)}</a>`).join("")}</nav>` : `<span class="nm">${inline(title)}</span>`;
   app.innerHTML = `<header class="ticket"><div class="figs">${home}<b style="${size}">${esc(name)}</b>${figs}</div>
 <div class="about"><p class="kind">${kind}</p><h1>${inline(title)}</h1><div class="facts">${file}</div><div class="act">${ways(me)}</div></div></header>
-<div class="mini" id="mini"><div><b${size && ' class="id"'}>${esc(name)}</b>${home}${toc}</div></div>
+<div class="mini" id="mini"><div><b>${esc(name)}</b>${home}${toc}</div></div>
 ${secs.length ? secs.map((s, k) => `<section class="sec" style="--k:${k}"${s.n ? ` id="s${s.n}"` : ""}${s.lead ? ` aria-label="${T.intro}"` : ""}>${rail(k, s.n)}<div class="sec-b${s.plain ? "" : " md"}">${s.html}</div></section>`).join("") : `<p class="calm">${T.empty}</p>`}`;
   if (!booted) { booted = true; app.classList.add("boot"); setTimeout(() => app.classList.remove("boot"), 1600); }
   peek();

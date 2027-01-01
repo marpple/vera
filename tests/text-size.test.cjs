@@ -82,14 +82,23 @@ for (const root of ["", "canary/"]) {
       assert.deepEqual([wide(".figs span", "flex-wrap"), wide(".figs span b", "white-space"), wide(".figs span b", "margin-left")], ["wrap", "normal", "auto"], `${file}: a figure stands under its label, and goes on between its words`);
       assert.equal(thin(37.5, ".figs", "grid-template-columns"), "auto minmax(min-content, 1fr)", `${file}: beside a long number the figures keep their longest word`);
       assert.deepEqual([thin(22, ".figs", "grid-template-columns"), thin(22, ".figs > b", "grid-row"), thin(22, ".figs span", "grid-column")], ["minmax(0, 1fr)", "auto !important", "1"], `${file}: the number stands over the figures`);
-      assert.equal(thin(file === "doc.html" ? 22 : 37.5, ".mini b.id", "display"), "none !important", `${file}: a long number leaves the bar at the top its links`);
     }
     assert.deepEqual([said(rules, ".figs .rounds b", "display")[0], said(rules, ".figs .rounds b", "flex-wrap")[0]], ["flex", "wrap"], "ten rounds take a second line");
-    assert.equal(said(rules.filter(r => r.at[0] === "@media (max-width: 27.125em)"), ".mini b.tight", "display")[0], "none !important", "a number leaves the bar where it and the link to its pull request have no room together");
-    const bar = async (item, pr) => (await draw(root + "skills/hub/templates/walkthrough.html", { search: `?w=${item}-w1`, state: { lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: item, title: "t", status: "pr", pr, prUrl: "https://github.com/a/b/pull/" + pr }] }] }, more: { [`walkthroughs/${item}-w1.js`]: ["HUB_WALK", { item, round: 1, title: "t", kind: "docs", files: [], purpose: {} }] } })).html().match(/id="mini">.*?<\/a>(<b[^>]*>)/)[1];
-    assert.deepEqual([await bar("A3", 14), await bar("D11", 905), await bar("OLD-1234567", 1)], ["<b>", '<b class="tight">', '<b class="id">']);
-    const round = { item: "OLD-1234567", round: 1, title: "t", kind: "mechanical", files: [], purpose: {} }, state = { lanes: [{ name: "Lane", countsAsPr: true, items: [] }] };
-    const walk = await draw(root + "skills/hub/templates/walkthrough.html", { search: "?w=OLD-1234567-w1", state, more: { "walkthroughs/OLD-1234567-w1.js": ["HUB_WALK", round] } }), doc = await draw(root + "skills/hub/templates/doc.html", { search: "?f=specs/OLD-1234567.md", state, more: { "md/specs/OLD-1234567.md.js": ["HUB_DOC", { path: "specs/OLD-1234567.md", at: "", text: "## A\nx\n" }] } });
-    for (const p of [walk, doc]) assert.ok(p.html().includes('<b class="id">OLD-1234567</b>'));
+  });
+
+  test(`${what}: the number leaves the bar at the top only where it has no room beside the links, and the layout alone decides it`, async () => {
+    const state = { lanes: [{ name: "Lane", countsAsPr: true, items: [{ id: "OLD-1234567", title: "t", status: "pr", pr: 12345, prUrl: "https://github.com/a/b/pull/12345" }] }] }, draws = (page, search, more) => draw(root + "skills/hub/templates/" + page, { search, state, more });
+    const walk = await draws("walkthrough.html", "?w=OLD-1234567-w1", { "walkthroughs/OLD-1234567-w1.js": ["HUB_WALK", { item: "OLD-1234567", round: 1, title: "t", kind: "docs", files: [], purpose: {} }] }), doc = await draws("doc.html", "?f=specs/OLD-1234567.md", { "md/specs/OLD-1234567.md.js": ["HUB_DOC", { path: "specs/OLD-1234567.md", at: "", text: "## A\nx\n## B\ny\n" }] });
+    assert.match(walk.html(), /id="mini"><div><a class="home"[^>]*>.*?<\/a><div class="rest"><b>OLD-1234567<\/b><span class="nm">t<\/span><nav class="toc">.*?<\/nav><\/div><a class="pr"/, "the number has no class that another rule could reach");
+    assert.match(doc.html(), /id="mini"><div><b>OLD-1234567<\/b><a class="home"[^>]*>.*?<\/a><nav class="toc">/);
+    const page = sheets(read(root + "skills/hub/templates/doc.html"));
+    for (const [all, row, back] of [[rules, ".mini .rest", [".mini .nm", ".mini .rest > b"]], [page, ".mini > div", [".mini .home", ".mini > div > b"]]]) {
+      const the = (selector, prop) => said(all.filter(r => !r.at.length), selector, prop)[0];
+      assert.deepEqual([the(row, "flex-flow"), the(row, "align-content"), the(row, "overflow")], ["row-reverse wrap", "flex-start", "clip"], "laid from the right: the first that has no room goes on a second line, which the bar does not show");
+      assert.deepEqual(back.map(selector => the(selector, "order")), ["1", "2"], "so the number is the first to go, and stands where it is written");
+      assert.deepEqual(all.filter(r => /\.mini\b.*\bb\b/.test(r.selector) && /display: none/.test(r.body)).map(r => r.selector), [], "no width and no count of letters hides it");
+      assert.deepEqual(all.filter(r => /\.rest\b/.test(r.selector) && !r.selector.startsWith(".mini .rest")).map(r => r.selector), [], "the bar's own class stands in no rule outside it");
+      assert.ok(all.some(r => /^\.toc$/.test(r.selector) && /flex: 1 1 calc\(6rem - 96px\);/.test(r.body)), "the links keep a strip that is nothing at the usual text size, where no number may leave that had room");
+    }
   });
 }

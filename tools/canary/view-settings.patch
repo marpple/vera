@@ -686,7 +686,7 @@ index 0588f6a..6dcea2b 100644
 +html:is([data-view="r"], [data-view="l"]) .r > :is(u, button) { padding-right: 4px; } /* a line number of four digits keeps to its column */
 +@media (max-width: 37.5em) { html[data-view="s"] { --h1: 1.1875rem; } html[data-view="r"] { --h1: 1.4375rem; --pad: 16px; } html[data-view="l"] { --h1: 1.5625rem; --pad: 16px; } :where(html:not([data-view="m"])) { .rail-h h2 { font-size: var(--f14); } .figs .home { font-size: var(--f15); } }
 +  html[data-view="l"] #reviewDock .commands button { font-size: .9375rem; } } /* narrow, what stands side by side in one line keeps to it */
-+@media (max-width: 28.75em) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: .8125rem; } html[data-view="l"] .mini > div { gap: 8px; } }
++@media (max-width: 28.75em) { html:is([data-view="r"], [data-view="l"]) .fx { font-size: .8125rem; } }
 +@media (max-width: 50em) { html[data-view="l"] .rel b { font-size: .875rem; } }
 +@media (width > 37.5em) {
 +  :where(html:not([data-view="m"])) { .sec { --rail: var(--rl); } .ticket { --stub: var(--tk); } .rail-h h2 { font-size: var(--f13); } .lead b { font-size: var(--h2); } }

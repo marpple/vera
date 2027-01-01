@@ -168,7 +168,7 @@ for (const { name, root } of copies(NAME)) {
   });
 }
 
-test("the largest view keeps the link to the pull request in the bar at the top of a window of 360px", () => {
+test("no view of the preview lays out the bar at the top in its own way: its room decides what stands in it", () => {
   const page = fs.readFileSync(path.join(__dirname, "../canary/skills/hub/templates/walkthrough.html"), "utf8");
-  assert.match(page, /@media \(max-width: 28\.75em\) \{[^\n]*html\[data-view="l"\] \.mini > div \{ gap: 8px; \} \}/);
+  assert.doesNotMatch(page, /data-view[^{}]*\] \.mini[^{}]*\{[^}]*(gap|display|flex)/);
 });
