@@ -101,7 +101,8 @@ const fits = (rule, name) => name.length > 1 && !name[0] && rule[0].startsWith("
 // when an rm in the line names one of them. Letters count in either case. In doubt it does.
 function mayReach(body, line, roots, dirs) {
   // A dot right before a pattern at the start of a name is one of a regular expression, never of a file name. With nothing but the pattern behind it, the name goes too.
-  const text = plain(line).toLowerCase().replace(/(?<![^\s/;&|()<>`{},$=:])\.(?=[*?[])((?:[*?]|\[[^\s[\]]*\])+(?![^\s/;&|()<>`{},$=:]))?/g, "");
+  // Behind ), } or a backtick the name has begun: there the dot goes and the pattern stays.
+  const text = plain(line).toLowerCase().replace(/(?<=[)}`])\.(?=[*?[])/g, "").replace(/(?<![^\s/;&|()<>`{},$=:])\.(?=[*?[])((?:[*?]|\[[^\s[\]]*\])+(?![^\s/;&|()<>`{},$=:]))?/g, "");
   const apart = text.split(" ").map(word => written(word, /\(([^\s()|]*\|[^\s()]*)\)/, "|")), more = [text, ...apart.filter(Boolean).filter(names => names.length > 1).flat()].join(" ");
   const said = plain(line).toLowerCase() + " " + more, far = body.startsWith("//") ? ["/"] : body.startsWith("~") ? [os.homedir()] : null;
   const rules = written(plain(body.replace(/\\[^]/g, "*").replace(/\[[^\]/]*\]|\?/g, "*")).toLowerCase(), /\{([^{}]*)\}/, ",");
