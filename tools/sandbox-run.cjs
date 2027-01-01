@@ -15,6 +15,8 @@
 //     Orca keeps the sandbox's worktrees under, by default the parent of <dir>: give --root for a checkout elsewhere.
 //     Where <dir> is a linked worktree of the sandbox (an Orca workspace), the cleanup it prints names the sandbox's main
 //     clone and the workspace's branch, so that it still works once the workspace is removed.
+//     A name that only `seed` refuses, for its form or for a command or a branch the sandbox had at the last fetch, it
+//     takes, and says so above the lines: a run from the first message can use it.
 //     The lines it prints name this file by its full path, so they run from any folder. Only where this file is the
 //     frozen copy's own does the cleanup not: it has to run at the root of another checkout, and the output says so.
 //   node tools/sandbox-run.cjs name --sandbox <dir> [--like <command>] [--root <dir>]
@@ -136,6 +138,15 @@ const quote = (p) => `'${String(p).replaceAll("'", `'\\''`)}'`;
 const SELF = `node ${quote(__filename)}`;
 // What already stands under a name: a hub folder of either channel, or the record of a seed. Every step that takes a name looks here.
 const takenBy = (root, name) => [path.join(root, "_hub", name), path.join(root, "_hub-canary", name), path.join(root, "_hub-seeds", `${name}.json`)].find(exists);
+// Why `seed` refuses a name beside that, or "": its form, or a command or a branch of the sandbox as last fetched. `prepare`
+// says it and goes on, since a run from the first message can take such a name.
+const COMMAND = /^[a-z]{3,10}$/;
+const formOf = (name) => (COMMAND.test(name) ? "" : `${oneLine(name, 60)} is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name`);
+function heldIn(sandbox, name) {
+  if (gitOk(sandbox, "cat-file", "-e", `origin/main:src/commands/${name}.js`)) return `the sandbox has a command ${name} already`;
+  const branch = `feat/notes-${name}`;
+  return git(sandbox, "branch", "-a", "--list", branch, `origin/${branch}`) ? `the sandbox has a branch ${branch} already` : "";
+}
 
 function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -228,12 +239,14 @@ function prepare(o, repo) {
   if (["main", "master"].includes(branch)) branch = "";
   // `clean` refuses to remove the copy it runs from: run from the frozen copy, this tool cannot name itself for it.
   const inside = real(frozen) === real(path.join(__dirname, "..")), clone = o.repo === undefined ? "" : ` --repo ${quote(repo)}`;
+  const unseedable = formOf(o.name) || (gitOk(sandbox, "rev-parse", "--git-dir") ? heldIn(sandbox, o.name) : "");
   const cleanup = `  ${inside ? "node tools/sandbox-run.cjs" : SELF} clean --sandbox ${quote(main || sandbox)} --hub ${quote(hub)} --frozen ${quote(frozen)}${clone}`;
   console.log([
     `commit: ${sha}`,
     `frozen copy: ${frozen}${standing ? " (it stood there already)" : ""}`,
     `settings: ${settingsFile} turns vera@mco and vera-canary@mco off`,
     `hub folder: ${hub}`,
+    ...(unseedable ? [`note: a run from the first message can use this name, \`seed\` refuses it: ${unseedable}`] : []),
     "",
     "In a terminal of the sandbox, type:",
     `  cd ${quote(sandbox)}`,
@@ -613,7 +626,7 @@ async function seed(o, repo) {
   const point = o._[0];
   if (!point || !o.sandbox || !o.name) return null;
   if (!POINTS.includes(point)) refuse(`${oneLine(point, 40)} is no point: ${POINTS.join(", ")}`);
-  if (!/^[a-z]{3,10}$/.test(o.name)) refuse(`${oneLine(o.name, 60)} is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name`);
+  if (formOf(o.name)) refuse(formOf(o.name));
   if (!o.from) refuse("name the terminal the Run is made as, --from <terminal handle>: a terminal of the sandbox that runs no hub, never the session of a hub");
   const fixture = fixtureOf(point), cap = fixture.captured;
   const { sandbox, root } = sandboxOf(o);
@@ -624,8 +637,8 @@ async function seed(o, repo) {
   if (taken) refuse(`${taken} exists already: take another name, or clean the earlier seed up first`);
   const main = mainCloneOf(sandbox) || sandbox, branch = `feat/notes-${o.name}`;
   try { git(sandbox, "fetch", "origin"); } catch (e) { refuse(`git fetch origin failed in ${sandbox}: ${said(e)}`); }
-  if (gitOk(sandbox, "cat-file", "-e", `origin/main:src/commands/${o.name}.js`)) refuse(`the sandbox has a command ${o.name} already`);
-  if (git(sandbox, "branch", "-a", "--list", branch, `origin/${branch}`)) refuse(`the sandbox has a branch ${branch} already`);
+  const held = heldIn(sandbox, o.name);
+  if (held) refuse(held);
   let slug, repoId, row;
   try {
     slug = tool("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], sandbox);
@@ -763,7 +776,7 @@ async function seed(o, repo) {
 // What a seed made, by its record, and nothing that record does not name.
 function cleanSeed(o) {
   const { sandbox, root } = sandboxOf(o);
-  if (!/^[a-z]{3,10}$/.test(o.seed)) refuse(`${oneLine(o.seed, 60)} is no command name`);
+  if (!COMMAND.test(o.seed)) refuse(`${oneLine(o.seed, 60)} is no command name`);
   const record = path.join(root, "_hub-seeds", `${o.seed}.json`);
   let made;
   try { made = JSON.parse(fs.readFileSync(record, "utf8")); } catch { refuse(`no seed ${o.seed} was made here: ${record} is not there, and this tool removes only what its record names`); }

@@ -163,6 +163,23 @@ test("prepare and name take no name that seed refuses for what stands under it: 
   assert.deepStrictEqual(CANDIDATES.filter((n) => !/^[a-z]{3,10}$/.test(n)), []);
 });
 
+test("prepare says that seed will not take a name for its form, a command or a branch, before the lines to type, and takes it for a run from the first message", (t) => {
+  const p = plugin(t), s = sandbox(t), frozen = path.join(p.dir, "frozen");
+  git(s.root, "init", "-q", "--bare", "remote.git"); git(s.dir, "remote", "add", "origin", path.join(s.root, "remote.git"));
+  git(s.dir, "push", "-q", "origin", "main", "main:refs/heads/feat/notes-drafts");
+  git(s.dir, "branch", "feat/notes-labels");
+  const prepare = (name) => run("prepare", "--repo", p.repo, "--commit", p.pushed, "--sandbox", s.dir, "--name", name, "--dir", frozen);
+  for (const [name, why] of [["tags", "the sandbox has a command tags already"], ["labels", "the sandbox has a branch feat/notes-labels already"], ["drafts", "the sandbox has a branch feat/notes-drafts already"],
+    ["attachments", "attachments is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name"], ["bookmarks-2", "bookmarks-2 is no command name: 3 to 10 lower-case letters, the width the sandbox's help gives a name"]]) {
+    const r = prepare(name);
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes(`\nnote: a run from the first message can use this name, \`seed\` refuses it: ${why}\n\nIn a terminal of the sandbox, type:\n`), `${name}:\n${r.stdout}`);
+    // What it says is what seed says, word for word.
+    assert.strictEqual(run("seed", "decided", "--repo", root, "--sandbox", s.dir, "--name", name, "--from", "term_1").stderr, `refused: ${why}\n`);
+  }
+  assert.ok(!prepare("bookmarks").stdout.includes("note:"), "a name that seed takes has a note");
+});
+
 test("name prints the first name the sandbox has no command, branch or hub folder for", (t) => {
   const s = sandbox(t, ["add", "list", CANDIDATES[0]]);
   git(s.dir, "branch", `devmarpple/${CANDIDATES[1]}-n1`);
