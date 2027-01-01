@@ -75,6 +75,8 @@ A hub that closes can write what was decided there into `handover.json` in its f
 
 Never take over a part of a document by guess. `handover.taken` in that folder says that a session took the document, when, and under which slug.
 
+**On the start page.** Where this skill has `references/start-page.md`, file the issues by step 2 before you write that page, and follow "What the last close handed over" in `start-page.md` in place of steps 3 and 4: the page shows what was decided and asks what is open. In the chat you only do step 1. Where the page does not open, the chat does steps 3 and 4, and that file says how each answer is written down.
+
 1. **Say what you took over**, in one or two sentences, by number and kind: how many issues to file, how much to do, and how much is still to decide. Write in the document's language from this message on: `lang`, where `en` stands for every language but Korean, so go by its texts then.
 2. **File the issues.** Read each `note` first: its words count as the same words in the chat, and where it asks for something else than its option, ask the developer which of the two they mean before you act on that entry. The developer decided on each `work` entry that asks for an issue: do not ask again. One that has an `issue` in that folder's `report.json` is filed. File each other one as [cleanup.md](cleanup.md), "Closing the hub", step 5, says, but for this:
    - **Its text** goes into a temporary file outside that folder, which you delete once the issue is filed.

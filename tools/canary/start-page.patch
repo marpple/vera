@@ -9,10 +9,10 @@ index c35cae7..8f1ddfe 100644
  
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 0000000..7ead005
+index 00000000..8b062f0a
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,328 @@
 +<!doctype html>
 +<html lang="en" data-phase="start">
 +<head>
@@ -86,11 +86,13 @@ index 0000000..7ead005
 +const T = {
 +  ko: { crew: { state: { ready: "로그인되어 있습니다", "signed-out": "로그인이 필요합니다", missing: "설치되어 있지 않습니다", unread: "확인하지 못했습니다", barred: "Claude 앱에서는 쓸 수 없습니다" }, now: n => `<small>지금은</small><b>${n}</b>명`, noNow: "지금 인원은 계산하지 못했습니다", own: ["직접 정하기", "허브가 이 수를 낮추지 않습니다"],
 +      far: n => `점선으로 그린 수는 지금 이 컴퓨터에 맞는 ${n}명보다 많습니다. 고르실 수 있고, 느려질 수 있습니다.`, auto: (name, n) => `인원은 ${name}${n ? `, 지금은 ${n}명` : ""}`, most: name => `한 번에 ${name}`, where: n => `인원은 아래 ${n}번 질문입니다` },
-+    secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", dec: "이번 결정", touch: "미리 확인", plan: "작업 계획" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 시작합니다."], soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
++    secs: { env: "출발 정보", set: "허브 설정", made: "만드는 것", left: "넘어온 일", dec: "이번 결정", touch: "미리 확인", plan: "작업 계획" }, left: "정할 것", next: "시작하기 전에 정하실 것 ↘", ready: ["모두 정하셨습니다.", "모두 정하셨습니다. 맨 아래 단추로 시작합니다."], soon: ["", "시작한 뒤에 열립니다", "모두 병합한 뒤에 열립니다"],
 +    plan: { next: "승인을 기다리는 작업 계획 ↘", line: "정하신 답은 허브가 받았습니다. 아래의 작업 계획이 승인을 기다립니다. 승인하시기 전에는 아무 작업도 시작하지 않습니다.", cap: n => `한 번에 최대 ${n}명이 일합니다. 수를 바꾸시려면 언제든 말씀해 주세요.`, into: b => `병합은 ${b} 브랜치로 합니다.`,
 +      now: "승인하시면 바로 시작", wait: "기다렸다가 시작", all: "승인하신 계획", after: ids => `${ids} 다음에 시작합니다`, ask: "아직 정하지 않은 결정을 기다립니다", place: "자리가 나면 시작합니다", ok: "승인", go: "이 계획대로 작업자를 시작합니다.", change: "계획 바꾸기", to: "바꾸실 것을 아래에 적고 누르시면 허브가 계획을 다시 세웁니다. 아무 작업도 시작하지 않습니다.", own: "바꾸실 것이 있으면 여기에 적어 주세요", dev: "개발 화면 열기",
 +      says: { take: "", anew: "계획이 바뀌어 새로 보여 드립니다. 앞의 계획에 누르신 것은 승인으로 치지 않습니다.", chat: "지금은 허브의 동기화가 돌지 않아 여기서 승인을 받지 못합니다. 동기화가 돌면 단추가 나오고, 허브 채팅에서 \"시작\"이라고 답하셔도 됩니다.", file: "파일로 연 화면이어서 여기서는 승인을 받지 않습니다. 허브가 드린 링크로 여시거나 허브 채팅에서 \"시작\"이라고 답해 주세요.", sent: "승인을 허브에 보냈습니다. 허브가 받으면 작업을 시작하고, 여기에 승인하신 계획으로 나옵니다.", both: "승인과 적으신 말씀을 허브에 보냈습니다. 허브가 말씀을 먼저 읽고, 바꾸실 것이 없을 때만 작업을 시작합니다.", words: "적으신 말씀을 허브에 보냈습니다. 허브가 읽고 답합니다. 아직 승인된 것은 없습니다.", yes: "이 계획을 승인하셨습니다. 그 뒤에 바뀐 작업도 여기에 나오고, 어디까지 왔는지는 개발 화면에 있습니다." },
 +      fails: { empty: "바꾸실 것을 먼저 적어 주세요.", sent: "이 계획에 대한 답이 이미 허브에 있어 다시 보내지 않았습니다.", changed: "그사이 상태가 바뀌어 보내지 않았고, 승인되지 않았습니다. 지금 화면을 보고 다시 골라 주세요.", token: "허브의 동기화가 다시 시작되어 승인되지 않았습니다. 한 번 더 눌러 주세요.", net: "허브에 닿지 않아 승인되지 않았습니다. 다시 누르시거나 허브 채팅에서 \"시작\"이라고 답해 주세요.", lost: "허브가 답을 받았는지 확인하지 못했습니다. 허브 채팅에서 확인해 주세요." } },
++    past: { of: name => `지난 마무리에서 넘어온 일: ${name}`, some: (n, all) => `${n < all ? "정하신 답은 채워 두었습니다. " : ""}정하지 않으신 ${n}건만 여쭙니다`, none: "정하신 답을 채워 두었습니다. 바꾸실 것이 없으면 그대로 두시면 됩니다", by: "지난 마무리에서 정하심", was: o => `지난 마무리: ${o}`, stay: o => `고르지 않고 접으시면 답은 ${o} 그대로이고, 여기 적으신 말은 보내지 않습니다.`, kept: n => `${n}건은 지난 마무리에서 정하신 그대로입니다.`,
++      fixed: ["이슈로 남기는 일", "여기서 바꾸실 수 없습니다. 바꾸시려면 허브 채팅에서 말씀해 주세요"], wait: "아직 등록하지 않았습니다." },
 +    lines: { take: "하나씩 정하시거나, 허브의 추천대로 한 건, 한 묶음 또는 남은 것 모두에 답하실 수 있습니다. 맨 아래 단추는 무엇으로 시작하는지 먼저 보여 드리고, 거기서 누르시기 전에는 아무것도 보내지 않습니다.", read: "이 화면은 읽기만 합니다. 답은 허브 채팅에서 번호로 해 주세요.", sent: "정하신 답을 허브가 받았습니다. 이제 허브의 세션에서 이어집니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.",
 +      old: "이 화면을 연 뒤에 질문이 바뀌었습니다. 허브가 드린 화면을 다시 열어 주세요.", silent: "답을 받는 서버가 응답하지 않아 지금은 여기서 답을 받지 않습니다. 허브 채팅에서 번호로 답해 주세요.", form: "허브가 질문을 쓰고 있어 잠시 답을 받지 않습니다. 다 쓰면 어떻게 이어 가실지 여기에 나옵니다.", file: "파일로 연 화면이어서 여기서는 답을 받지 않습니다. 허브가 드린 링크로 여시거나 허브 채팅에서 번호로 답해 주세요.",
 +      started: "허브가 이미 시작했습니다. 이 화면은 읽기만 합니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", stopped: "허브가 여기서 답을 받는 일을 끝냈습니다. 허브 채팅에서 번호로 답해 주세요.", nobody: "사흘 동안 답이 없어 여기서 답을 받는 일을 끝냈습니다. 출발 정보도 오래되었으니 허브 채팅에서 새 화면을 달라고 하시거나 번호로 답해 주세요." }, unsent: "여기서 고르신 답은 보내지 않았습니다.",
@@ -113,11 +115,13 @@ index 0000000..7ead005
 +      stays: "되돌릴 수 없는 작업은 어느 수준에서든 직접 승인하십니다: 데이터 삭제, 비용 지출, 시크릿과 권한 변경. 작업자와 검토자가 쓰는 rm은 여기에 들지 않습니다." } },
 +  en: { crew: { state: { ready: "signed in", "signed-out": "not signed in", missing: "not installed", unread: "could not be read", barred: "not on the Claude app" }, now: n => `<small>now</small><b>${n}</b>`, noNow: "How many now could not be worked out", own: ["Your own number", "The hub never lowers it"],
 +      far: n => `A dashed number is more than the ${n} that fit this computer now. You can choose it, and the work may slow down.`, auto: (name, n) => `How many: ${name}${n ? `, ${n} now` : ""}`, most: name => `${name} at once`, where: n => `How many: question ${n} below` },
-+    secs: { env: "Starts from", set: "Settings", made: "What is made", dec: "Decisions", touch: "To know", plan: "Work plan" }, left: "To decide", next: "To decide before the start ↘", ready: ["All decided.", "All decided. The button at the foot starts the hub."], soon: ["", "opens after the start", "opens once all is merged"],
++    secs: { env: "Starts from", set: "Settings", made: "What is made", left: "Handed over", dec: "Decisions", touch: "To know", plan: "Work plan" }, left: "To decide", next: "To decide before the start ↘", ready: ["All decided.", "All decided. The button at the foot starts the hub."], soon: ["", "opens after the start", "opens once all is merged"],
 +    plan: { next: "The plan waits for you ↘", line: "The hub has your answers. The work plan below waits for your approval, and no work starts before it.", cap: n => `At most ${n} worker${n === 1 ? "" : "s"} at a time. To change the number, say so at any time.`, into: b => `Merges go into ${b}.`,
 +      now: "Starts once you approve", wait: "Waits", all: "The plan you approved", after: ids => `Starts after ${ids}`, ask: "Waits for an open decision", place: "Starts once a place is free", ok: "Approve", go: "The workers start by this plan.", change: "Change the plan", to: "Write below what to change, then press here, and the hub plans again. No work starts.", own: "Anything to change? Write it here", dev: "Open the development",
 +      says: { take: "", anew: "The plan changed, and this is the new one. A press on the one before counts for nothing.", chat: "The hub's sync does not run now, so this page cannot take your approval. The buttons come once it runs, and you can also answer \"start\" in the hub chat.", file: "This page was opened as a file, so it takes no approval here. Open it by the hub's link, or answer \"start\" in the hub chat.", sent: "Your approval is with the hub. It starts the work once it has read it, and this page then shows the plan as approved.", both: "Your approval and your words are with the hub. It reads the words first, and starts the work only if they ask for no change.", words: "Your words are with the hub, which reads and answers them. Nothing is approved yet.", yes: "You approved this plan. Work that changed since stands here too, and how far it is stands in the development." },
 +      fails: { empty: "Write what to change first.", sent: "The hub already has an answer to this plan, so nothing was sent again.", changed: "Things changed meanwhile, so nothing was sent and nothing is approved. Choose again by what the page shows now.", token: "The hub's sync was started again, so nothing is approved. Press once more.", net: "It did not reach the hub, so nothing is approved. Press again, or answer \"start\" in the hub chat.", lost: "The hub did not confirm that it has your answer. Ask in the hub chat whether it does." } },
++    past: { of: name => `Handed over at the last close: ${name}`, some: (n, all) => `${n < all ? "What you decided is filled in. " : ""}Only ${n} left open ${n === 1 ? "is" : "are"} asked`, none: "What you decided is filled in. Leave it, or change what you want", by: "decided at the last close", was: o => `the last close: ${o}`, stay: o => `Fold it without a choice, and the answer stays ${o}, without what you write here.`, kept: n => `${n} ${n === 1 ? "stays" : "stay"} as the last close decided.`,
++      fixed: ["Kept as an issue", "It cannot be changed here. To change it, say so in the hub chat"], wait: "It is not filed yet." },
 +    lines: { take: "Decide them one at a time, or take the hub's recommendation for one, a group or all that is left. The button at the foot of the page first shows what the hub starts with, and nothing is sent before you press there.", read: "This page is to read only. Answer by number in the hub chat.", sent: "The hub has your answers and goes on in its own session. To change one, say so in the hub chat.",
 +      old: "The questions changed after this page was opened. Open the page the hub gave you again.", silent: "The server that takes the answers does not respond, so this page takes none now. Answer by number in the hub chat.", form: "The hub is writing the questions, so this page takes no answer for a moment. How to go on stands here once it is done.", file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat.",
 +      started: "The hub has started already, and this page is to read only. To change something, say so in the hub chat.", stopped: "The hub takes no answers here any more. Answer by number in the hub chat.", nobody: "Nothing was answered for three days, so this page takes no answers any more. What the hub starts from is old by now too: ask for a new page in the hub chat, or answer there by number." }, unsent: "What you chose here was not sent.",
@@ -148,12 +152,13 @@ index 0000000..7ead005
 +// Whether the page takes the answers ("take"), or why not. A server that ended without a word leaves its port behind: one that wrote nothing for two minutes is silent.
 +const mode = () => old || live?.asked && live.asked !== asked ? "old" : sent() ? "sent" : live?.ended || (!live ? "read" : !live.asked ? "form" : P.runtime === "claude-app" && location.protocol === "file:" ? "file" : !live.port ? "read" : Date.now() - live.at < 120000 ? "take" : "silent");
 +// The questions as ticket.js takes them, in the order of the file, which is the order of the page. The name of a setting stands over its question, that of a decision under its number.
-+const ORDER = ["settings", "made", "yours", "rest"], over = q => q.group === "settings" || q.group === "made", all = P.questions.map((q, i) => ({ ...q, n: i + 1, title: q.ask, name: over(q) && q.name, kd: over(q) ? "" : q.name, ask: q.group !== "rest" }));
++// What a closed hub handed over is a group for each hub. What was decided there has its answer from the start, `by` "close", and keeps it until another one takes its place.
++const over = q => q.group === "settings" || q.group === "made", all = P.questions.map((q, i) => ({ ...q, n: i + 1, title: q.ask, name: over(q) && q.name, kd: over(q) ? "" : q.name, ask: !["rest", "left"].includes(q.group), answer: q.given && { ...q.given, by: "close" } })), PAST = P.handed || [];
 +const PAGE = {
-+  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", plan: "M4 5h16M4 12h10M4 19h6M17 15l2 2 3-4" },
-+  groups: ORDER.map(g => all.filter(q => q.group === g)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: () => "", draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
-+  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : null; },
-+  ready: () => heard, sees: () => [mode(), sent()?.id, planned()], grows: ".pl", draw: () => staffed(dialed(page())), alert: () => fail, line: ".how",
++  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", left: "M4 5h16v11H9l-5 4z", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", plan: "M4 5h16M4 12h10M4 19h6M17 15l2 2 3-4" },
++  groups: ["settings", "made", ...PAST.map(h => h.hub), "yours", "rest"].map((g, i) => all.filter(q => i > 1 && i < PAST.length + 2 ? q.of?.hub === g : q.group === g && !q.of)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: () => "", draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
++  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : a ? null : e.answer || null; },
++  ready: () => heard, sees: () => [stays(), mode(), sent()?.id, planned()], grows: ".pl", draw: () => closed(staffed(dialed(page()))), alert: () => fail, line: ".how",
 +  door: () => S ? L?.walk || {} : live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send(), plan: k => approve(k === "go") },
 +};
 +<!--TICKET_SCRIPT-->
@@ -174,12 +179,12 @@ index 0000000..7ead005
 +  const [s, l] = await Promise.all([load("state.js", "HUB_STATE"), load("live.js", "HUB_LIVE")]); S = s || S; L = l || L;
 +  const d = plan(), of = d?.status === "open" ? hash(d) : ""; if (of && was && of !== was) { anew = true; slip = ""; } was = of || was;
 +};
-+// Each item of the plan once, as [id, title, why]: the ones that start with the approval, as many as may run at a time, and the ones that wait, with the reason the hub wrote (`ext`) or else the one state.js shows. What is not the hub's own stands under the name of its lane.
++// Each item of the plan once, as [id, title, why]: the ones that start with the approval, as many as may run at a time, and the ones that wait, with the reason the hub wrote (`ext`) or else the one state.js shows. One in todo that a live worker has is in neither. What is not the hub's own stands under the name of its lane.
 +function sorted() {
-+  const W = T.plan, lanes = some(S.lanes), of = new Map(lanes.flatMap(l => some(l.items)).map(i => [String(i.id), i.status])), asks = new Set(some(S.decisions).filter(d => d.status === "open" && d.id !== "PLAN").flatMap(d => d.items || []).map(String)), go = planStarts(S), now = [], wait = [];
++  const W = T.plan, lanes = some(S.lanes), of = new Map(lanes.flatMap(l => some(l.items)).map(i => [String(i.id), i.status])), asks = new Set(some(S.decisions).filter(d => d.status === "open" && d.id !== "PLAN").flatMap(d => d.items || []).map(String)), go = planStarts(S), has = new Set(some(S.workers).filter(w => w.tone === "active").map(w => String(w.item))), now = [], wait = [];
 +  for (const l of lanes.filter(l => l.countsAsPr)) some(l.items).forEach((i, k, all) => {
 +    const behind = [...new Set([k ? all[k - 1].id : [], i.after || []].flat().map(String))].filter(id => of.has(id) && of.get(id) !== "merged"), free = go.includes(String(i.id));
-+    if (i.status !== "merged") (free ? now : wait).push([i, free ? "" : String(i.ext || "").trim() || (i.hold ? String(i.hold) : behind.length ? W.after(behind.join(", ")) : asks.has(String(i.id)) ? W.ask : W.place)]);
++    if (i.status !== "merged" && !(i.status === "todo" && has.has(String(i.id)))) (free ? now : wait).push([i, free ? "" : String(i.ext || "").trim() || (i.hold ? String(i.hold) : behind.length ? W.after(behind.join(", ")) : asks.has(String(i.id)) ? W.ask : W.place)]);
 +  });
 +  return [[W.now, now], [W.wait, wait], ...lanes.filter(l => !l.countsAsPr).map(l => [rich(l.name), some(l.items).filter(i => i.status !== "merged").map(i => [i, i.ext])])];
 +}
@@ -262,6 +267,28 @@ index 0000000..7ead005
 +  if (view(k)) app.querySelector(`.lg-b[data-lv="${k}"]`)?.focus();
 +});
 +
++// What was decided at the last close. While such a ticket is open, the answer it had waits in `was` and the field holds new words alone. Folded without a choice, it has that answer again, and what was typed there waits for the next time in `typed`.
++// Of the tabs that are open, only the one where it was opened gives it back, since they share the draft; a page that opens gives back every one that stands open there, also one that another tab is changing. The same answer with no new words is still that of the close. Its ticket says where the answer is from, and while it is open what becomes of it without a choice.
++let mine = 0, begun = false;
++const stays = () => {
++  if (!PAGE.takes()) return; const opened = mine; // as it was before this reading, since the loop sets it for the next
++  for (const e of all.filter(e => e.answer)) {
++    const s = said[e.n], { was, typed, ...kept } = s || {}, here = now === e.n;
++    if (!s) continue;
++    if (s.open && (!begun || opened === e.n && !here)) { keep({ [e.n]: { ...(was || e.answer), typed: s.note, open: false } }); if (here) now = next(); }
++    else if (s.open && here) { mine = e.n; if (!was) keep({ [e.n]: { ...s, was: { option: s.option, by: s.by, note: s.note }, note: typed || (s.by === "close" ? "" : s.note) } }); }
++    else if (!s.open && was) keep({ [e.n]: s.option === e.answer.option && !s.note.trim() ? { ...e.answer } : kept });
++  }
++  if (!said[mine]?.open) mine = 0;
++  begun = true;
++};
++const closed = html => html.split(/(?=<li class="tn-ask)/).map(li => {
++  const e = all[Number(li.match(/^<li [^>]*data-n="(\d+)"/)?.[1]) - 1], a = e?.answer && answer(e);
++  return !e?.answer ? li : a ? li.replace(/(<div class="got"><span>[^]*?<small>)([^]*?)<\/small>/, (_, before, how) => `${before}${a.by === "close" ? T.past.by : `${how} · ${T.past.was(rich(e.answer.option))}`}</small>`) : li.replace('<dl class="brief">', () => `<p class="what">${T.past.stay(rich((said[e.n]?.was || e.answer).option))}</p>\n<dl class="brief">`);
++}).join("");
++const past = how => PAST.map((h, i) => { const g = PAGE.groups[i + 2], n = g.filter(e => !e.answer).length, name = [T.past.of(esc(h.name)), n ? T.past.some(n, g.length) : g.length ? T.past.none : ""];
++  return !g.length && !h.filed.length ? "" : how(g) + (n ? list(i + 2, name) : band(...name) + (g.length ? `<ol class="todo todo">${g.map(ticket).join("")}</ol>` : "")) + (h.filed.length ? band(...T.past.fixed) + rows(h.filed.map(f => [f.url ? "✓" : "·", rich(f.title), [f.option && `${rich(f.option)}${f.note && ` <q>${esc(f.note)}</q>`}`, f.url ? link(f.url, f.url) : T.past.wait]])) : ""); }).join("");
++
 +// The nine facts. Each gives its value and what is to be said of it, of what was read alone: what was not stands in no sentence. A fact that is not whole says so first, then what was read all the same, then why.
 +const day = (at, d = new Date(at), two = n => String(n).padStart(2, "0")) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 +const ago = (at, m = Math.max(0, Math.round((Date.parse(P.facts.at) - Date.parse(at)) / 60000))) => m < 60 ? T.ago(m, 0) : m < 1440 ? T.ago(Math.floor(m / 60), 1) : T.ago(Math.floor(m / 1440), 2); // as the facts were read
@@ -287,21 +314,21 @@ index 0000000..7ead005
 +const due = () => plan()?.status === "open" && !reply(plan()), line = (m = mode()) => (due() && m !== "take" ? T.plan.line : T.lines[m]) + (fail || ["take", "sent", "read", "file"].includes(m) || !asks.some(e => said[e.n]?.option && !said[e.n].open) ? "" : ` ${T.unsent}`), entries = (list, look) => rows(list.map((e, i) => [i + 1, rich(e.title), [rich(e.text)]]), look);
 +const waits = (...gs) => gs.flatMap(g => PAGE.groups[g]).filter(e => !answer(e)).length, count = (...gs) => { const n = waits(...gs); return [gs.some(g => PAGE.groups[g].length) ? n : "", n ? "" : ' class="all-in"']; };
 +// What the window shows before the hub starts: what is sent, as it stands on the page.
-+const ending = (W = T.end, q = LEVEL, level = q ? answer(q).option : before("level")) => `<b id="end-t" tabindex="-1">${W.head}</b><div><p>${W.says}</p><p>${level ? `${W.level(rich(level))} ` : ""}${W.took(asks.filter(e => answer(e).by !== "self").length, asks.length)}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2><ol>${asks.map(e => `<li value="${e.n}">${esc(e.name || e.kd)}: <b>${rich(answer(e).option)}</b>${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol></section>
++const ending = (W = T.end, q = LEVEL, level = q ? answer(q).option : before("level")) => `<b id="end-t" tabindex="-1">${W.head}</b><div><p>${W.says}</p><p>${level ? `${W.level(rich(level))} ` : ""}${W.took(asks.filter(e => !["self", "close"].includes(answer(e).by)).length, asks.length)}${asks.some(e => answer(e).by === "close") ? ` ${T.past.kept(asks.filter(e => answer(e).by === "close").length)}` : ""}</p><section tabindex="0" aria-label="${W.list}"><h2>${W.list}</h2><ol>${asks.map(e => `<li value="${e.n}">${e.of ? rich(e.title) : esc(e.name || e.kd)}: <b>${rich(answer(e).option)}</b>${answer(e).note?.trim() ? ` <q>${esc(answer(e).note.trim())}</q>` : ""}</li>`).join("")}</ol></section>
 +<div class="pair"><button type="button" data-do="stay">${W.stay}</button><button type="button" class="big" data-do="send">${W.send}</button></div></div>`;
 +// The page. A section, and a band in it, stands only where it holds something, and the line that says how to answer stands over the first question.
 +function page() {
-+  const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`, [set, made, yours, rest] = PAGE.groups, first = PAGE.groups.find(g => g.length), how = g => g === first ? `<p class="none how" tabindex="-1">${line()}</p>${told(take ? "" : fail, ' class="none"')}` : "", at = (id, gs, body, [k, look] = count(...gs)) => body && sec(id, k, body, look);
++  const n = left().length, take = mode() === "take", c = `<b data-c="left">${n}</b>`, [set, made] = PAGE.groups, D2 = PAGE.groups.length - 2, [yours, rest] = PAGE.groups.slice(D2), first = PAGE.groups.find(g => g.length), how = g => g === first ? `<p class="none how" tabindex="-1">${line()}</p>${told(take ? "" : fail, ' class="none"')}` : "", at = (id, gs, body, [k, look] = count(...gs)) => body && sec(id, k, body, look);
 +  return `<header class="top"><div class="ticket"><div class="figs"><b class="word">${WORDS.tabs[PAGE.stage]}</b><div><span>${T.left} ${c}</span></div></div>
-+<div class="about"><div class="identity"><b>${esc(P.repo)}</b>${esc(P.title)}</div><p class="lead-s">${rich(P.lead)}</p>${due() && !take ? `<a class="next" href="#plan"><span>${T.plan.next}</span></a>` : n ? `<a class="next" href="#${{ settings: "set", made: "made" }[left()[0].group] || "dec"}"><span>${T.next}</span>${c}</a>` : `<span class="next"><span>${T.ready[+take]}</span></span>`}</div></div><div class="prog" aria-hidden="true"></div></header>
++<div class="about"><div class="identity"><b>${esc(P.repo)}</b>${esc(P.title)}</div><p class="lead-s">${rich(P.lead)}</p>${due() && !take ? `<a class="next" href="#plan"><span>${T.plan.next}</span></a>` : n ? `<a class="next" href="#${{ settings: "set", made: "made", left: "left" }[left()[0].group] || "dec"}"><span>${T.next}</span>${c}</a>` : `<span class="next"><span>${T.ready[+take]}</span></span>`}</div></div><div class="prog" aria-hidden="true"></div></header>
 +<div class="duo"><div class="L">${at("env", [], band(T.env[0], T.env[1](`<time>${day(P.facts.at)}</time>`)) + facts())}${at("set", [0], (SET.length ? band(T.already) + rows(SET.map(s => ["✓", `${rich(s.name)}: ${rich(s.option)}`, [rich(s.text), kindOf(s.id) === "level" && T.dial.rm]])) : "") + how(set) + list(0, T.set))}
 +${at("made", [1], (P.made.length ? band(T.made) + entries(P.made) : "") + (P.notMade.length ? band(T.notMade) + entries(P.notMade) : "") + (made.length ? `${how(made)}<ol class="todo todo">${made.map(ticket).join("")}</ol>` : ""))}</div>
-+<div class="R">${at("dec", [2, 3], how(yours) + list(2, T.yours) + how(rest) + list(3, T.rest))}${at("touch", [], P.touches.length ? band(...T.touch) + entries(P.touches, "w") : "")}</div></div>${planned(wish)}${take ? dock(n) : ""}`;
++<div class="R">${at("left", PAST.map((_, i) => i + 2), past(how))}${at("dec", [D2, D2 + 1], how(yours) + list(D2, T.yours) + how(rest) + list(D2 + 1, T.rest))}${at("touch", [], P.touches.length ? band(...T.touch) + entries(P.touches, "w") : "")}</div></div>${planned(wish)}${take ? dock(n) : ""}`;
 +}
 +// Sends every answer once, as the window showed them. Another tab may have sent them already, or the questions changed: what start-page.js says now comes first.
 +async function send() {
 +  if (!stands()) return;
-+  const answers = asks.map(e => { const { option, by, note = "" } = answer(e); return { id: e.id, option, by, text: note.trim() }; });
++  const answers = asks.map(e => { const { option, by, note = "" } = answer(e); return { id: e.id, option, by, text: by === "close" ? "" : note.trim() }; });
 +  busy = true; draw(); await read(); busy = false;
 +  if (mode() !== "take") return look();
 +  const why = await post({ asked, answers }, () => mode() === "take", () => !!sent());
@@ -324,10 +351,10 @@ index 80e16f2..2d8ca0c 100644
  | `spec.md` alone, its first line `Project:` | The start of a stage ended early, or a session is still at it | Ask the developer whether the session that wrote it is still open: if it is, it finishes there. If it is gone, go on with [staging.md](staging.md), "Starting a stage", from its step 2, so that its deploy waits are still confirmed |
 diff --git a/skills/hub/references/start-page.md b/skills/hub/references/start-page.md
 new file mode 100644
-index 0000000..1470b49
+index 00000000..1a08bf39
 --- /dev/null
 +++ b/skills/hub/references/start-page.md
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,140 @@
 +# Asking on the start page
 +
 +Read this at step 3 of [start.md](start.md), and again after a compaction there. The developer answers the questions of that step on one page, and sends them all at once. What a question means, what you recommend and what a skipped one means stays in step 3: this file only says how the page asks it.
@@ -370,6 +397,28 @@ index 0000000..1470b49
 +
 +   To ask a question once more on a new page, put a number behind its `id`: `built-2`, `merge-2`. It follows the same rules.
 +3. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --ask <hub>/start-page.own.json <hub>/start-page.facts.json <agent>`, where `<agent>` is the agent you run as, `claude` or `codex`. For each `problem:` line correct your file and run it again. When you cannot correct it, do "Ask in the terminal".
++
++## What the last close handed over
++
++Do this when this start took the document of a closed hub ([handover.md](handover.md), "Taking over from a closed hub"). The page shows it in a part of its own, which a script writes: you write no question for it, and no line of it in `spec.md`.
++
++1. The hub folder of this start has to have that slug as its name, the one the document was taken with. The script finds the document by it, in a later session too.
++2. File the issues first, by step 2 there. The page then shows their links.
++3. Go on with "Write the questions". Below its first line, `--ask` prints one line `handed over:` for each hub. When a hub is missing there, see 1. When a `problem:` line says that a document cannot be read, say so, and ask how to go on.
++
++The developer sees what was decided with its answer and can change it. Only what was put off or not answered is asked. Say in one or two sentences what you took over, and ask none of it in the chat.
++
++**The lines that `--take` writes:**
++
++- What they left as it was is a confirmed line of the spec. A line that says what it takes the place of holds the new answer. The folder of the closed hub stays as it is.
++- A line with `open` is no yes, also where they chose to decide later. It is the Q line of that question. The `open` decision you make from it says the same: the last close left it open, and only the developer answers it, at High too.
++- A new answer that asks for an issue: file it now, by step 2 there.
++
++**Before there is a hub.** Where the work makes no hub by itself, step 4 there asks in the chat. When it does become a hub, do "Write the questions", take each `id` from `start-page.json`, write the answers down by "Ask in the terminal", step 3, and run `--ask` again. The page then asks none of them.
++
++**In the terminal.** `--chat` writes what was decided into `spec.md` and names each open one by its `id`, its hub and its number in the `handover.json` there. Ask those with their options, what the document recommends and why. Show what was decided in the summary of the spec, and say that each can still be changed. In `--note`, `answer` is the name of the option where they chose one.
++
++**Right before you build the folder**, a stage looks for documents once more. When it took one, run `startsteps.cjs <hub> --take` again: it writes what was decided there, and `chat:` names what is open.
 +
 +## Open the page and wait
 +
@@ -538,12 +587,64 @@ index 0000000..83f71a1
 +  return { id: "worker-count", group: "settings", name: W.name, ask: W.ask, text: W.text, cells, now, carries, options, recommend: COUNTS[lang].auto, why: W.why, words: true, bulk: true };
 +}
 +console.log(JSON.stringify([agent(), count()], null, 1));
+diff --git a/skills/hub/scripts/startleft.cjs b/skills/hub/scripts/startleft.cjs
+new file mode 100644
+index 00000000..2a7a4cf3
+--- /dev/null
++++ b/skills/hub/scripts/startleft.cjs
+@@ -0,0 +1,46 @@
++"use strict";
++// What closed hubs handed over to this start, as questions of its start page. startsteps.cjs asks for it, and no model writes these texts again. It writes nothing.
++//   handed(<hub folder>, "ko" | "en" or none for the document's own) → { lang, hubs, questions, wrong }
++// It reads each folder beside <hub> whose handover.taken names <hub> by its folder name, so a session that goes on with a start finds the same: handover.json as it was taken, and from report.json the links that were written since.
++//   lang       the one it was asked for, else the one of the first document
++//   hubs       [{ hub, name, filed: [{ title, option, note, url }] }]: the folder, the name of its feature, and what has its issue or asks for one. url is "" while it has none
++//   questions  as startserve.cjs takes them, group "left", with `of` { hub, n, state, about }: the folder, the follow-up, where it stood, and what its report says for the line of spec.md.
++//              given { option, note } is there for what was decided and is work: it is shown with that answer and not asked. What was put off ("later") or not answered ("open") has none
++//   wrong      a sentence for each document that cannot be read
++// What was decided against is in none of them. Of each text only the option and the note are the developer's own.
++const crypto = require("node:crypto"), fs = require("node:fs"), path = require("node:path");
++
++const T = {
++  en: { kinds: { seen: "Bug", bug: "Suspected bug", old: "Older problem", more: "To improve", put: "Put off" }, other: "Left over", cells: ["When it is a problem", "If it is left", "Size of the fix", "Evidence"], place: "Place", note: "What you said then",
++    work: "You decided this at the last close.", later: "You put this off at the last close.", open: "This was not answered at the last close." },
++  ko: { kinds: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" }, other: "남은 일", cells: ["언제 문제가 되나", "그대로 두면", "고치는 크기", "근거"], place: "위치", note: "그때 하신 말씀",
++    work: "지난 마무리에서 정하신 일입니다.", later: "지난 마무리에서 나중에 정하기로 하신 일입니다.", open: "지난 마무리에서 답하지 않으신 일입니다." },
++};
++const FILE = ["File it as an issue", "이슈로 등록"]; // the option of report.cjs that asks for an issue
++const said = v => typeof v === "string" && v.trim() !== "", isObj = v => v !== null && typeof v === "object" && !Array.isArray(v), list = v => (Array.isArray(v) ? v : []).filter(isObj);
++const json = file => JSON.parse(fs.readFileSync(file, "utf8"));
++
++function handed(hub, lang) {
++  const root = path.dirname(hub), all = { lang, hubs: [], questions: [], wrong: [] };
++  for (const from of fs.readdirSync(root).sort()) {
++    const at = name => path.join(root, from, name);
++    try { if (json(at("handover.taken")).slug !== path.basename(hub)) continue; } catch { continue; } // nobody took it, or takeover.cjs says that the mark cannot be read
++    let doc, report = {};
++    try { doc = json(at("handover.json")); if (!isObj(doc) || !Array.isArray(doc.entries) || !doc.entries.every(isObj)) throw Error("it is no hand-over document"); } catch (e) { all.wrong.push(`handover.json of ${from} cannot be read: ${e.code || e.message}`); continue; }
++    try { report = json(at("report.json")); } catch (e) { if (e.code !== "ENOENT") { all.wrong.push(`report.json of ${from} cannot be read: ${e.code || e.message}`); continue; } }
++    all.lang ||= doc.lang === "ko" ? "ko" : "en";
++    const W = T[all.lang] || T.en, filed = [], id = crypto.createHash("sha256").update(from).digest("hex").slice(0, 6), link = n => list(report.followUps).find(f => f.n === n)?.issue;
++    for (const e of doc.entries.filter(e => e.state !== "none")) {
++      const url = [link(e.n), e.issue].find(said) || "", { option = "", note = "" } = e.answer || {}, places = [...new Set(list(e.found).map(f => f.place).filter(said))].join(" · ");
++      if (url || e.state === "work" && FILE.includes(option)) { filed.push({ title: e.title, option, note, url }); continue; }
++      const work = e.state === "work", cells = [...[e.when, e.leave, e.size, e.evidence].map((text, i) => ({ name: W.cells[i], text, ...(i === 3 && said(e.mark) && { mark: e.mark }) })), { name: W.place, text: places }, { name: W.note, text: note }];
++      all.questions.push({ id: `left-${id}-n${e.n}`, group: "left", name: W.kinds[e.group === "bug" && e.mark === "seen" ? "seen" : e.group] || W.other, ask: e.title, text: `${W[e.state]} ${e.text || ""}`.trim(), cells: cells.filter(c => said(c.text)),
++        options: e.options, recommend: e.recommend, why: e.why, words: true, bulk: !work, of: { hub: from, n: e.n, state: e.state, about: [e.text, places, e.evidence].filter(said).join(" · ") }, ...(work && { given: { option, note } }) });
++    }
++    all.hubs.push({ hub: from, name: said(doc.feature) ? doc.feature : from, filed });
++  }
++  for (const h of all.hubs) if (all.hubs.some(o => o !== h && o.name === h.name)) h.same = true; // two of one name are told apart by their folders
++  for (const h of all.hubs) if (h.same) { h.name = `${h.name} (${h.hub})`; delete h.same; }
++  return all;
++}
++module.exports = { handed };
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 0000000..8bb58be
+index 00000000..d90ee375
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,338 @@
+@@ -0,0 +1,344 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -560,7 +661,7 @@ index 0000000..8bb58be
 +//   lang, runtime   "ko" or "en"; "orca" or "claude-app", as in state.js
 +//   questions       [{ id, group, name, ask, text, cells, options: [{ name, text }], recommend, why, words, bulk }], in the order they are asked, which is the order of their groups
 +//     id            small letters, digits and hyphens. "level" is the autonomy level and "merge" what a merge sets off, and no other question has one of these two. An id with a number behind it, as "merge-2", is asked once more and follows every rule of its first form
-+//     group         "settings" what every start settles, "made" whether what is made is right, "yours" a decision the developer judges themselves, "rest" one where the recommendation will do
++//     group         "settings" what every start settles, "made" whether what is made is right, "left" what the last close handed over, "yours" a decision the developer judges themselves, "rest" one where the recommendation will do
 +//     name          what the question is about, in one or two short words: it stands beside the number
 +//     ask, text     the question, and what it is about in a sentence or two
 +//     cells         [{ name, text, mark }], the small texts they judge by, or none. mark, where there is one: "seen" reproduced, "calc" calculated, "none" not confirmed, "fact" a fact
@@ -572,16 +673,20 @@ index 0000000..8bb58be
 +//     recommend     the name of the option the hub recommends, and in `why` the reason. "" for "worker-agent" alone, where no agent can work: then nothing answers it, and bulk is false
 +//     words         true when words of the developer's own may stand with the answer. Never true for "level"
 +//     bulk          true when one press on several questions may answer it, by the recommendation. Never true for "level" and "merge"
++//     of, given     of a question of "left" alone, which startleft.cjs writes and nobody else: where it is from, and { option, note }, what the close decided. One with `given` is shown with that answer, `bulk` is false, and the
++//                   page opens it for another answer only by a press of its own
 +//   repo, title, lead          the repo, what the hub makes in a few words, and in a sentence
 +//   made, notMade, touches     [{ title, text }]: what is made, what is not made this time, and the facts that touch the development. Each may be an empty list
 +//   facts                      what startfacts.cjs printed, as it is, also where a fact was not read
 +//   settled                    [{ id, name, option, text }], where something was settled before the page: what was answered already, each with the id its question would have. It is shown and not asked
++//   handed                     [{ hub, name, filed }], the hubs that handed something over, by startleft.cjs: what stands there has its issue or asks for one, and is not asked
 +//   Whatever else a later page shows stands beside these, under any other name, at the top or in a question. What the developer judges an answer by belongs into its
 +//   question: an answer counts for `questions` as the page showed them, with every word in them, and for nothing at the top, which may change meanwhile. Several
 +//   things settled in one ticket are a question each. `plan`, at the top, is kept for the work plan, which another session may write once the answers are in.
 +//
 +// What the page sends, all at once: POST /answer { token, asked, answers }, with each question once, and no content type of its own (a file: page would have to ask first).
 +//   { id, option, by, text }   by "self" they chose it, by "recommended" a press took the recommendation for this question, by "bulk" for several. "level" is answered by "self" alone. text: their words, or ""
++//                              by "close" they left what the last close decided as it was: option is the one of `given`, text is "", and the saved answer gets the words of `given`. A question with `given` is never sent as open
 +//   { id, open: true, text }   nobody answered it: it is no yes, whatever the words say
 +// It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 +//   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
@@ -602,7 +707,7 @@ index 0000000..8bb58be
 +
 +const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
 +const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
-+const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
++const ALONE = ["level", "merge"], BY = ["self", "recommended", "bulk", "close"], WORDS = 2000, BODY = 262144, LIMIT = 10000;
 +const CYCLE = Number(process.env.VERA_CYCLE_MS) || 5000, NOBODY = Number(process.env.VERA_START_NOBODY_MS) || 72 * 3600000; // the two are for the tests, as VERA_PORT is
 +const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".md": "text/plain; charset=utf-8" };
 +// The autonomy levels, as the dashboard names them in each language.
@@ -625,7 +730,7 @@ index 0000000..8bb58be
 +  account: { login: said, right: one("admin", "write", "read", "none") }, agents: { claude: agent, codex: agent }, startBranch: { name: said, exists: flag }, head: { sha: none(said), short: none(said), subject: none(said), at: none(time) }, folder: { branch: none(said), tracked: count, untracked: count, unpushed: count },
 +  ci: { required: list(said), workflows: list(said), lastRun: none(v => isObj(v) && said(v.name) && said(v.conclusion)) }, pullRequests: { count }, vera: { version: said, channel: said, newer: none(said) },
 +};
-+const GROUPS = ["settings", "made", "yours", "rest"], MARKS = [undefined, "seen", "calc", "none", "fact"], entry = (...keys) => e => isObj(e) && keys.every(k => said(e[k]));
++const GROUPS = ["settings", "made", "left", "yours", "rest"], MARKS = [undefined, "seen", "calc", "none", "fact"], entry = (...keys) => e => isObj(e) && keys.every(k => said(e[k]));
 +// What does not fit of what the page shows beside the questions.
 +function shows(data) {
 +  const wrong = ["repo", "title", "lead"].filter(k => !said(data[k])).map(k => `${k} says nothing`), facts = data.facts;
@@ -640,6 +745,7 @@ index 0000000..8bb58be
 +    else if (!f.ok && !said(f.why)) wrong.push(`facts.${key} does not say why it was not read`);
 +    else if (key !== "folder" || f.bare !== true) for (const [k, kind] of Object.entries(kinds)) if (k in f ? !kind(f[k]) : f.ok) wrong.push(`facts.${key}.${k} is missing or of another kind`);
 +  }
++  if (data.handed !== undefined && !list(h => entry("hub", "name")(h) && list(f => said(f.title) && ["option", "note", "url"].every(k => typeof f[k] === "string"))(h.filed))(data.handed)) wrong.push("handed is not what startleft.cjs writes");
 +  const asked = new Set((Array.isArray(data.questions) ? data.questions : []).map(q => q?.id));
 +  if (data.settled !== undefined && !Array.isArray(data.settled)) wrong.push("settled is no list");
 +  else (data.settled || []).forEach((e, i) => { if (!entry("id", "name", "option", "text")(e)) wrong.push(`settled ${i + 1} lacks its id, its name, its option or its text`); else if (asked.has(e.id)) wrong.push(`settled ${i + 1} is asked as well (${e.id})`); });
@@ -696,6 +802,7 @@ index 0000000..8bb58be
 +    if (!said(q.why)) no("why says nothing");
 +    for (const key of ["words", "bulk"]) if (typeof q[key] !== "boolean") no(`${key} is neither true nor false`);
 +    if ((ALONE.includes(kind) || idle) && q.bulk === true) no("bulk has to be false: a press on several never answers it");
++    if (q.group === "left" ? !(isObj(q.of) && said(q.of.hub) && Number.isInteger(q.of.n) && typeof q.of.about === "string") || q.given !== undefined && !(isObj(q.given) && names.includes(q.given.option) && typeof q.given.note === "string" && q.bulk === false) : q.given !== undefined || q.of !== undefined) no("of and given are not what startleft.cjs writes");
 +    if (kind === "level" && q.words === true) no("words has to be false: a level takes no words");
 +  });
 +  return wrong;
@@ -753,13 +860,13 @@ index 0000000..8bb58be
 +  const of = questions.map(q => [q, ...(Array.isArray(given) ? given : []).filter(a => isObj(a) && a.id === q.id)]);
 +  if (!Array.isArray(given) || given.length !== questions.length || of.some(x => x.length !== 2)) return { why: "missing" };
 +  const answers = [];
-+  for (const [{ id, options, recommend, words, bulk }, { open, option, by, text }] of of) {
++  for (const [{ id, options, recommend, words, bulk, given: was }, { open, option, by, text }] of of) {
 +    const left = open === true, at = options.find(o => o.name === option && !(first(id) === "worker-agent" && SHUT.includes(o.state))), value = keyOf(id);
-+    if (left ? option !== undefined || by !== undefined : !at || !BY.includes(by) || by !== "self" && option !== recommend) return { why: "option", id };
++    if (left ? option !== undefined || by !== undefined || was : !at || !BY.includes(by) || (by === "close" ? option !== was?.option : by !== "self" && option !== recommend)) return { why: "option", id };
 +    if (by === "bulk" && !bulk) return { why: "bulk", id };
 +    if (first(id) === "level" && by === "recommended") return { why: "option", id }; // the button that names the level is the only one that sets it
-+    if (typeof text !== "string" || text.length > WORDS || text && !words) return { why: "words", id };
-+    answers.push(left ? { id, open, text } : { id, option, by, text, ...(value && { [value]: at[value] }) });
++    if (typeof text !== "string" || text.length > WORDS || text && (!words || by === "close")) return { why: "words", id };
++    answers.push(left ? { id, open, text } : { id, option, by, text: by === "close" ? was.note : text, ...(value && { [value]: at[value] }) });
 +  }
 +  return { answers };
 +}
@@ -884,10 +991,10 @@ index 0000000..8bb58be
 +else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
 diff --git a/skills/hub/scripts/startsteps.cjs b/skills/hub/scripts/startsteps.cjs
 new file mode 100644
-index 0000000..9591d42
+index 00000000..f0a06568
 --- /dev/null
 +++ b/skills/hub/scripts/startsteps.cjs
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,180 @@
 +#!/usr/bin/env node
 +"use strict";
 +// The steps of a start between the questions of start-page.json and spec.md: references/start-page.md says when the hub runs each. Everything it says comes from the files of the hub folder, so a session that was cut off,
@@ -899,34 +1006,39 @@ index 0000000..9591d42
 +//   --chat        ends the page for this start: its server, and its questions, which become start-page.chat.json, so that the page can take no answer beside the terminal. An answer that came first counts
 +//   --note <file> puts answers of the terminal into spec.md: { lang, answers: [{ id, ask, answer, value, shown, words }] }, or { id, ask, skipped: true } for one they skipped. answer is the option or what they typed, value the level, agent or
 +//                 count for a script, shown the values that stood with "defaults" as [{ name, text }], and words what they added. It writes nothing when one of them lacks something
++// What the last close handed over (startleft.cjs) comes in by itself: --ask puts it among the questions and says under its line what each hub handed over, --take and --chat write what the close decided and nobody changed, and --note takes its ids too.
 +// The last four print the same line once they are done.
 +//   write:     no questions are there, or they do not fit: why       open:      they are written, and no server takes the answers       waits:    a server takes them, and none came
 +//   take:      an answer waits for --take       chat:      the terminal has to ask, and what       settled:  spec.md holds all the start waits for
 +//   fix:       lines of spec.md lack what a later step takes from them, and nothing goes on before they have it
 +//   prepared:  ready.md or taken.md is there, and handover.md goes on       started:   state.js is there, and the start is over
 +// A line of spec.md: - S<n> (<id of the question>): "<question>" Answer: "<option>" (`level: low`). <who chose it> Their words: "<words>"      with the level, agent or count for a script where the question has one, and for "defaults" the values that stood there
++//   One of the last close also says so, from which hub it is, and what its report says. Put off once more, it is an open one.
 +//   One that was left open is - S<n> (<id>, open): and says so, and a level that was skipped in the terminal, which is low, - S<n> (level, skipped):. The last answer to an id holds, and a line that was left open takes none back. Each text stands in quotes as JSON writes it, on the one line, so that no text of a question or an answer begins a line of its own.
 +// Exit 0, 1 with a `problem:` line for each thing that is wrong, and then nothing was changed, or 2 for a wrong use.
 +const fs = require("node:fs"), path = require("node:path"), { execFileSync } = require("node:child_process");
-+const { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, hub, ASKED } = require("./startserve.cjs");
++const { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, hub, ASKED } = require("./startserve.cjs"), { handed } = require("./startleft.cjs");
 +
 +const at = name => path.join(hub, name), SPEC = path.join(hub, "spec.md"), CHAT = path.join(hub, "start-page.chat.json"), there = file => fs.existsSync(file), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
 +const T = {
-+  en: { head: "## Answers from the start page", answer: "Answer:", self: "The developer chose it.", recommended: "The developer took the recommendation for this question.", bulk: "The developer took the recommendation for several questions at once.", open: "Not answered, so it is no yes.", shown: "Shown with it:", words: "Their words:", top: "## Answers from the chat", chat: "The developer answered in the chat.", skipped: "Skipped in the chat, so the start takes the default" },
-+  ko: { head: "## 시작 화면의 답", answer: "답:", self: "개발자가 직접 골랐습니다.", recommended: "개발자가 이 질문에 허브의 추천을 골랐습니다.", bulk: "개발자가 여러 질문에 허브의 추천을 한 번에 골랐습니다.", open: "답하지 않았으므로 승낙이 아닙니다.", shown: "함께 보여 드린 값:", words: "덧붙인 말:", top: "## 채팅에서 받은 답", chat: "개발자가 채팅에서 답했습니다.", skipped: "채팅에서 건너뛰었으므로 기본값으로 합니다" },
++  en: { head: "## Answers from the start page", answer: "Answer:", self: "The developer chose it.", recommended: "The developer took the recommendation for this question.", bulk: "The developer took the recommendation for several questions at once.", open: "Not answered, so it is no yes.", shown: "Shown with it:", words: "Their words:", top: "## Answers from the chat", chat: "The developer answered in the chat.", skipped: "Skipped in the chat, so the start takes the default",
++    past: "## Decided at the last close", close: "Decided at the last close, and left as it was.", swap: was => `It takes the place of ${was}, which the last close decided.`, later: "It is put off again, so it is no yes.", yours: "The last close left it open, and only the developer answers it, at every level, High too.", from: (hub, n) => `From the close of ${hub}, follow-up ${n}.`, about: "Its report says, which approves nothing:" },
++  ko: { head: "## 시작 화면의 답", answer: "답:", self: "개발자가 직접 골랐습니다.", recommended: "개발자가 이 질문에 허브의 추천을 골랐습니다.", bulk: "개발자가 여러 질문에 허브의 추천을 한 번에 골랐습니다.", open: "답하지 않았으므로 승낙이 아닙니다.", shown: "함께 보여 드린 값:", words: "덧붙인 말:", top: "## 채팅에서 받은 답", chat: "개발자가 채팅에서 답했습니다.", skipped: "채팅에서 건너뛰었으므로 기본값으로 합니다",
++    past: "## 지난 마무리에서 정한 것", close: "지난 마무리에서 정했고, 그대로 두었습니다.", swap: was => `지난 마무리에서 정한 ${was} 대신입니다.`, later: "다시 미뤘으므로 승낙이 아닙니다.", yours: "지난 마무리에서 정하지 않은 일이고, 어느 수준에서든 높음에서도 개발자만 답합니다.", from: (hub, n) => `${hub} 허브의 마무리, ${n}번.`, about: "그 보고서의 글이며 아무것도 승인하지 않습니다:" },
 +};
 +const spec = () => { try { return fs.readFileSync(SPEC, "utf8"); } catch { return ""; } }, mark = id => `<!-- start-page answer ${id} -->`, holds = (text, id) => text.split("\n").includes(mark(id));
 +const quote = s => JSON.stringify(s).replace(/[\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16)}`);
 +
 +// The text of spec.md with the lines of an answer after it, in the order of the questions and from the next free number on.
-+function written(answer, { lang, questions }, text) {
++function written(answer, { lang, questions }, text, head = T[lang].top) {
 +  const W = T[lang], next = 1 + Math.max(0, ...[...text.matchAll(/^\s*[-*] S(\d+)\b/gm)].map(m => Number(m[1])));
 +  const lines = answer.answers.map((a, i) => {
-+    const key = keyOf(a.id), value = key && a[key] !== undefined ? ` (\`${key}: ${a[key]}\`)` : "", what = a.open ? W.open : a.skipped ? `${W.skipped}${value}.` : `${W.answer} ${quote(a.option)}${value}. ${W[a.by]}`;
-+    const { ask, cells } = questions.find(q => q.id === a.id), shown = first(a.id) === "defaults" ? ` ${W.shown} ${quote(cells.map(c => `${c.name}: ${c.text}`).join("; "))}` : "";
-+    return `- S${next + i} (${a.id}${a.open ? ", open" : a.skipped ? ", skipped" : ""}): ${quote(ask)} ${what}${shown}${a.text ? ` ${W.words} ${quote(a.text)}` : ""}`;
++    const { ask, cells, options = [], of, given } = questions.find(q => q.id === a.id), off = of && options.find(o => o.name === a.option)?.does === "later", same = given && a.option === given.option && ["", given.note].includes(a.text || ""), said = a.text || (same ? given.note : "");
++    const key = keyOf(a.id), value = key && a[key] !== undefined ? ` (\`${key}: ${a[key]}\`)` : "", what = a.open ? W.open : a.skipped ? `${W.skipped}${value}.` : `${W.answer} ${quote(a.option)}${value}. ${same ? W.close : W[a.by]}${given && !same ? ` ${W.swap(quote(given.option))}` : ""}${off ? ` ${W.later}` : ""}`, more = of ? `${a.open || off ? ` ${W.yours}` : ""} ${W.from(quote(of.hub), of.n)} ${W.about} ${quote(of.about)}` : "";
++    const shown = first(a.id) === "defaults" ? ` ${W.shown} ${quote(cells.map(c => `${c.name}: ${c.text}`).join("; "))}` : "";
++    return `- S${next + i} (${a.id}${a.open || off ? ", open" : a.skipped ? ", skipped" : ""}): ${quote(ask)} ${what}${shown}${said ? ` ${W.words} ${quote(said)}` : ""}${more}`;
 +  });
-+  const top = answer.id ? `\n${W.head}\n\n${mark(answer.id)}\n` : text.match(/^## .*$/gm)?.at(-1) === W.top ? "" : `\n${W.top}\n\n`;
++  const top = answer.id ? `\n${W.head}\n\n${mark(answer.id)}\n` : text.match(/^## .*$/gm)?.at(-1) === head ? "" : `\n${head}\n\n`;
 +  return `${text.replace(/\n*$/, "\n")}${top}${lines.join("\n")}\n`;
 +}
 +
@@ -947,10 +1059,12 @@ index 0000000..9591d42
 +// What the terminal asks, by the subjects of start.md, step 3. A question that was left open is not asked again, except one the start waits for: the level, whether what is made is right, and the defaults.
 +// How many work at once is never asked there: without a number the hub follows the machine.
 +const SUBJECTS = [["What is built", q => q.group !== "settings" || first(q.id) === "deploy"], ["What a merge does", q => first(q.id) === "merge"], ["How much you check", q => first(q.id) === "level"], ["How the work runs", () => true]];
-+function left(questions) {
++// What the last close handed over stands with them, also where a document came after they were written: what it decided is never asked.
++function left(written) {
++  const late = handed(hub).questions.filter(q => !written.some(w => w.id === q.id)), questions = [...written, ...late].filter(q => !q.given), at = Object.fromEntries(questions.filter(q => q.of).map(q => [q.id, ` (${q.of.hub} ${q.of.n})`]));
 +  const has = settledIn(spec()), level = id => first(id) === "level", all = questions.some(q => level(q.id)) || Object.keys(has).some(id => level(id) && has[id] === "answered") ? questions : [{ id: "level", group: "settings" }, ...questions], waits = q => q.group === "made" || ["level", "defaults"].includes(first(q.id));
 +  const rest = all.filter(q => first(q.id) !== "worker-count" && has[q.id] !== "answered" && (!has[q.id] || waits(q)));
-+  return SUBJECTS.map(([name], i) => [name, rest.filter(q => SUBJECTS.findIndex(([, is]) => is(q)) === i).map(q => q.id)]).filter(([, ids]) => ids.length).map(([name, ids]) => `${name}: ${ids.join(", ")}`);
++  return SUBJECTS.map(([name], i) => [name, rest.filter(q => SUBJECTS.findIndex(([, is]) => is(q)) === i).map(q => q.id + (at[q.id] || ""))]).filter(([, ids]) => ids.length).map(([name, ids]) => `${name}: ${ids.join(", ")}`);
 +}
 +const chat = list => `chat: ask in the terminal, by the subjects of start.md, step 3. ${list.join(". ")}`, rest = questions => { const list = left(questions); return list.length ? chat(list) : "settled: spec.md holds every answer the start waits for"; };
 +
@@ -959,7 +1073,7 @@ index 0000000..9591d42
 +  if (past) return `${past[1]}: ${past[0]} is there`;
 +  const lacks = Object.values(settledIn(spec())).flatMap(v => v.lacks || []);
 +  if (lacks.length) return `fix: write these answers once more with --note: ${lacks.join("; ")}`;
-+  if (!there(ASKED) && there(CHAT)) { const { data, asked } = load(CHAT); return asked ? rest(data.questions) : chat(["Every question of it that spec.md does not answer"]); }
++  if (!there(ASKED) && there(CHAT)) { const { data, asked } = load(CHAT); const has = settledIn(spec()), more = handed(hub).questions.filter(q => !q.given && !has[q.id]).map(q => `${q.id} (${q.of.hub} ${q.of.n})`); return asked ? rest(data.questions) : chat(["Every question of it that spec.md does not answer", ...(more.length ? [`What the last close left open: ${more.join(", ")}`] : [])]); }
 +  const { data, wrong, asked } = load(), answer = asked && answerTo(asked);
 +  if (!asked) return `write: ${wrong[0]}${wrong.length > 1 ? `, and ${wrong.length - 1} more` : ""}`;
 +  if (answer && !holds(spec(), answer.id)) return `take: answer ${answer.id} is saved, and spec.md does not hold it yet`;
@@ -969,6 +1083,12 @@ index 0000000..9591d42
 +// A number behind an id says that its question is asked once more. A name of the hub's own that ends so at once would make two questions one, and the page would show the last of them alone.
 +const KNOWN = ["level", "defaults", "merge", "deploy", "built", "worker-agent", "worker-count"];
 +const numbered = (id, has) => !/^[a-z0-9-]+-\d+$/.test(id) || [...KNOWN, ...Object.keys(has).map(first)].includes(first(id)) ? "" : `ends in a number, as a question that is asked once more, and spec.md holds no line of ${first(id)}: give it another name`;
++// What the last close decided and nobody changed becomes a line of spec.md, once.
++function carry(lang) {
++  const has = settledIn(spec()), kept = handed(hub, lang), questions = kept.questions.filter(q => q.given && !has[q.id]), W = lang || kept.lang;
++  if (questions.length) put(SPEC, written({ answers: questions.map(q => ({ id: q.id, option: q.given.option, by: "close", text: q.given.note })) }, { lang: W, questions }, fs.readFileSync(SPEC, "utf8"), T[W].past));
++  for (const why of kept.wrong) console.log(`problem: ${why}`);
++}
 +const over = () => /^(started|prepared):/.test(where()), fail = list => { for (const why of list) console.log(`problem: ${why}`); process.exitCode = 1; };
 +
 +const read = name => { try { return JSON.parse(fs.readFileSync(name, "utf8")); } catch (e) { throw new Error(`${path.basename(name)} cannot be read: ${flat(e)}`); } };
@@ -983,16 +1103,23 @@ index 0000000..9591d42
 +    try { crew = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, "startcrew.cjs"), hub, facts, data.lang, data.runtime, agent], { encoding: "utf8" })); } catch (e) { return fail([flat(e.stdout || e)]); }
 +    data.questions.splice(first(data.questions[0]?.id) === "level" ? 1 : 0, 0, ...crew.filter(q => !settled.some(s => first(s?.id) === q.id)));
 +  }
-+  const asks = Array.isArray(data.questions) ? data.questions : [], wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`),
++  const own = Array.isArray(data.questions) ? data.questions : [], past = handed(hub, data.lang), old = [...past.wrong, ...(data.handed !== undefined || own.some(q => q?.group === "left") ? ["what the last close handed over is written by this script alone: leave out handed and the group left"] : [])];
++  if (old.length) return fail(old);
++  const mine = past.questions.filter(q => !has[q.id]), place = own.findIndex(q => ["yours", "rest"].includes(q?.group));
++  if (past.hubs.length) { data.handed = past.hubs; own.splice(place < 0 ? own.length : place, 0, ...mine); }
++  const asks = own, wrong = [...check(data), ...settled.filter(s => typeof s?.id === "string" && has[s.id] !== "answered").map(s => `spec.md holds no answer to ${flat(s.id)}, which stands under settled`),
 +    ...asks.filter(q => numbered(q?.id, has)).map(q => `${q.id} ${numbered(q.id, has)}`), ...asks.filter(q => has[q?.id] === "answered").map(q => `spec.md answers ${q.id} already: put it under settled, or ask once more with a number behind it, as ${first(q.id)}-${1 + Number(q.id.match(/-(\d+)$/)?.[1] || 1)}`)];
 +  if (wrong.length) return fail(wrong);
 +  put(ASKED, `${JSON.stringify(data, null, 1)}\n`);
 +  fs.rmSync(CHAT, { force: true });
 +  console.log(where());
++  for (const { hub: from, filed } of past.hubs) { const of = mine.filter(q => q.of.hub === from), n = of.filter(q => q.given).length; console.log(`handed over: ${from}: ${n} decided, ${of.length - n} to ask, ${filed.length} with an issue`); }
 +}
 +
 +function take() {
 +  const { data, asked } = load(), answer = asked && answerTo(asked), done = id => fs.renameSync(at(`answers/${id}.json`), at(`answers/${id}.done.json`));
++  const late = lang => { try { carry(lang); return true; } catch (e) { fail([`spec.md cannot be written: ${flat(e)}`]); } };
++  if (!over() && !asked && there(CHAT) && there(SPEC) && !late(load(CHAT).data?.lang)) return; // a document that came after the chat took over
 +  if (over() || !asked) return console.log(where());
 +  const old = saved(".json").filter(a => a.asked !== asked);
 +  for (const a of old) done(a.id);
@@ -1001,15 +1128,17 @@ index 0000000..9591d42
 +    let text;
 +    try { text = fs.readFileSync(SPEC, "utf8"); if (!holds(text, answer.id)) put(SPEC, written(answer, data, text)); } catch (e) { return fail([`spec.md cannot be ${text === undefined ? "read" : "written"}: ${flat(e)}`]); }
 +    if (!answer.handled) done(answer.id);
++    if (!late(data.lang)) return;
 +  }
 +  console.log(where());
 +}
 +
 +// Answers of the terminal. What the developer typed is only ever text here, so no mark in it can end a quote, begin a line or stand as a value.
 +const NOTE = ["id", "ask", "answer", "value", "shown", "words", "skipped"], says = v => typeof v === "string" && v.trim() !== "";
-+function lacking(a, has) {
++function lacking(a, has, past) {
 +  if (typeof a?.id !== "string" || !/^[a-z0-9-]{1,40}$/.test(a.id)) return "id is not made of small letters, digits and hyphens";
 +  if (numbered(a.id, has)) return numbered(a.id, has);
++  if (a.id.startsWith("left-") && !past[a.id]) return "no document that this start took holds such an entry";
 +  const key = keyOf(a.id), skip = a.skipped === true, odd = Object.keys(a).find(k => !NOTE.includes(k));
 +  if (odd) return `${flat(odd)} is none of ${NOTE.join(", ")}`;
 +  if (!says(a.ask)) return "ask says nothing";
@@ -1023,12 +1152,12 @@ index 0000000..9591d42
 +  if (over()) return console.log(where());
 +  let data, text;
 +  try { data = read(file); text = fs.readFileSync(SPEC, "utf8"); } catch (e) { return fail([flat(e)]); }
-+  const list = Array.isArray(data?.answers) ? data.answers : [], has = settledIn(text), wrong = list.map((a, i) => [lacking(a, has) || (list.findIndex(b => b?.id === a.id) < i ? "another answer has its id" : ""), `answer ${i + 1}${says(a?.id) && /^[a-z0-9-]{1,40}$/.test(a.id) ? ` (${a.id})` : ""}`]).filter(([why]) => why).map(([why, which]) => `${which}: ${why}`);
++  const list = Array.isArray(data?.answers) ? data.answers : [], has = settledIn(text), past = Object.fromEntries(handed(hub, data?.lang).questions.map(q => [q.id, q])), wrong = list.map((a, i) => [lacking(a, has, past) || (list.findIndex(b => b?.id === a.id) < i ? "another answer has its id" : ""), `answer ${i + 1}${says(a?.id) && /^[a-z0-9-]{1,40}$/.test(a.id) ? ` (${a.id})` : ""}`]).filter(([why]) => why).map(([why, which]) => `${which}: ${why}`);
 +  if (!Object.hasOwn(T, String(data?.lang))) wrong.unshift('lang is neither "ko" nor "en"');
 +  if (!list.length) wrong.push("answers lists no answer");
 +  if (wrong.length) return fail(wrong);
 +  const answers = list.map(a => { const key = keyOf(a.id), low = a.skipped && key === "level"; return { id: a.id, option: a.answer, by: "chat", text: a.words, open: a.skipped && !low, skipped: low, ...(key && { [key]: low ? "low" : a.skipped ? undefined : a.value }) }; });
-+  try { put(SPEC, written({ answers }, { lang: data.lang, questions: list.map(a => ({ id: a.id, ask: a.ask, cells: a.shown || [] })) }, text)); } catch (e) { return fail([`spec.md cannot be written: ${flat(e)}`]); }
++  try { put(SPEC, written({ answers }, { lang: data.lang, questions: list.map(a => past[a.id] || { id: a.id, ask: a.ask, cells: a.shown || [] }) }, text)); } catch (e) { return fail([`spec.md cannot be written: ${flat(e)}`]); }
 +  console.log(where());
 +}
 +
@@ -1036,6 +1165,7 @@ index 0000000..9591d42
 +  const { asked } = load(), came = () => asked && answerTo(asked);
 +  if (!over() && !came()) {
 +    try { execFileSync(process.execPath, [path.join(__dirname, "startserve.cjs"), hub, "--stop"], { stdio: "ignore" }); } catch {} // one that still runs takes nothing without the questions
++    try { if (!came() && there(SPEC)) carry(load(there(ASKED) ? ASKED : CHAT).data?.lang); } catch (e) { return fail([`spec.md cannot be written: ${flat(e)}`]); }
 +    if (there(ASKED)) fs.renameSync(ASKED, CHAT); else if (!there(CHAT)) put(CHAT, "{}\n");
 +    if (came()) fs.renameSync(CHAT, ASKED); // it was sent right before the questions went
 +  }

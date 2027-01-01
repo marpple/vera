@@ -41,6 +41,28 @@ Run `node <this skill's folder>/scripts/startsteps.cjs <hub>` whenever you come 
    To ask a question once more on a new page, put a number behind its `id`: `built-2`, `merge-2`. It follows the same rules.
 3. Run `node <this skill's folder>/scripts/startsteps.cjs <hub> --ask <hub>/start-page.own.json <hub>/start-page.facts.json <agent>`, where `<agent>` is the agent you run as, `claude` or `codex`. For each `problem:` line correct your file and run it again. When you cannot correct it, do "Ask in the terminal".
 
+## What the last close handed over
+
+Do this when this start took the document of a closed hub ([handover.md](handover.md), "Taking over from a closed hub"). The page shows it in a part of its own, which a script writes: you write no question for it, and no line of it in `spec.md`.
+
+1. The hub folder of this start has to have that slug as its name, the one the document was taken with. The script finds the document by it, in a later session too.
+2. File the issues first, by step 2 there. The page then shows their links.
+3. Go on with "Write the questions". Below its first line, `--ask` prints one line `handed over:` for each hub. When a hub is missing there, see 1. When a `problem:` line says that a document cannot be read, say so, and ask how to go on.
+
+The developer sees what was decided with its answer and can change it. Only what was put off or not answered is asked. Say in one or two sentences what you took over, and ask none of it in the chat.
+
+**The lines that `--take` writes:**
+
+- What they left as it was is a confirmed line of the spec. A line that says what it takes the place of holds the new answer. The folder of the closed hub stays as it is.
+- A line with `open` is no yes, also where they chose to decide later. It is the Q line of that question. The `open` decision you make from it says the same: the last close left it open, and only the developer answers it, at High too.
+- A new answer that asks for an issue: file it now, by step 2 there.
+
+**Before there is a hub.** Where the work makes no hub by itself, step 4 there asks in the chat. When it does become a hub, do "Write the questions", take each `id` from `start-page.json`, write the answers down by "Ask in the terminal", step 3, and run `--ask` again. The page then asks none of them.
+
+**In the terminal.** `--chat` writes what was decided into `spec.md` and names each open one by its `id`, its hub and its number in the `handover.json` there. Ask those with their options, what the document recommends and why. Show what was decided in the summary of the spec, and say that each can still be changed. In `--note`, `answer` is the name of the option where they chose one.
+
+**Right before you build the folder**, a stage looks for documents once more. When it took one, run `startsteps.cjs <hub> --take` again: it writes what was decided there, and `chat:` names what is open.
+
 ## Open the page and wait
 
 When a step here fails, do "Ask in the terminal".
