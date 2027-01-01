@@ -346,6 +346,56 @@ for (const script of [SCRIPT, path.join(HUB, "..", "..", "canary", "skills", "hu
       assert.deepStrictEqual(lines({ ...stage, stageOrder }), [0, PLAN, `warn: stageOrder: it is ${JSON.stringify(stageOrder)}, not the numbers of the line Order: of the project file, as a list with each of them once, this stage's (4) among them and none over stages (4): the page's header leaves this stage's place out (references/staging.md, "The project file")`]);
     }
     assert.match(lines({ stageOrder: [1, 2] })[2], /^warn: stageOrder: it is \[1,2\], .*this stage's \(missing\) among them/, "a hub that is no stage has none");
+    for (const stages of [undefined, "4", null]) assert.deepStrictEqual(lines({ ...stage, stages, stageOrder: [1, 4, 2, 9] }), [0, PLAN, `warn: stageOrder: stages is ${stages === undefined ? "missing" : JSON.stringify(stages)}, not a whole number, and the page's header leaves this stage out without one: set stages to the number of rows in the project file's table (references/staging.md, "The project file")`]);
+  });
+
+  // #953: the list is a copy of a line in another file, so the saved copy of state.js holds the old one too and must not silence it.
+  const stageHub = (o, { order = "1 → 4 → 2 → 3", rows = 4, spec = "Project: night.project.md · stage 4 of 4\n" } = {}) => {
+    const dir = path.join(hub(""), "night-s4-part"), file = path.join(dir, "..", "night.project.md");
+    fs.mkdirSync(dir);
+    put(dir, state({ ...plan(), project: "Night mode", stage: 4, stages: 4, ...o }));
+    fs.writeFileSync(path.join(dir, "spec.md"), spec);
+    fs.writeFileSync(file, ["## Stages", "", ...(order ? [`Order: ${order}`, ""] : []), "| # | Outcome | Hub folder |", "|---|---|---|", ...Array.from({ length: rows }, (_, k) => `| ${k + 1} | Part | \`night-s${k + 1}-part\` |`), ""].join("\n"));
+    return { dir, file, run: (...args) => { const r = node(script, dir, ...args); return [r.status, ...r.stdout.split("\n").filter(Boolean)]; } };
+  };
+  const old = (has, line, stages = "") => `warn: stageOrder: it is ${has}, and the line Order: of night.project.md gives ${line}: copy that line into stageOrder${stages}, since the page's header says this stage's place from it (references/staging.md, "The project file")`;
+
+  const copied = (h, o) => { put(h.dir, state({ ...plan(), project: "Night mode", stage: 4, stages: 4, ...o })); assert.deepStrictEqual(h.run(), [0, PLAN]); };
+
+  test(`${path.relative(path.join(HUB, "..", ".."), script)}: a stageOrder that the project file's line Order: has left behind warns on every run until it is copied`, () => {
+    const all = Array.from({ length: 30 }, (_, k) => k + 1), fourth = [4, ...all.filter(n => n !== 4)]; // longer than the other values a line shows: the hub copies it from there
+    for (const [o, how, warn, fix] of [
+      [{ stageOrder: [1, 2, 3, 4] }, {}, old("[1,2,3,4]", "[1,4,2,3]"), { stageOrder: [1, 4, 2, 3] }],
+      [{ stageOrder: [1, 4, 2, 3] }, { order: "1 → 4 → 2" }, old("[1,4,2,3]", "[1,4,2]"), { stageOrder: [1, 4, 2] }],
+      [{ stageOrder: [1, 4, 2, 3] }, { order: "1 → 4 → 5 → 2 → 3", rows: 5 }, old("[1,4,2,3]", "[1,4,5,2,3]", " and set stages (4) to 5, the rows of its table"), { stageOrder: [1, 4, 5, 2, 3], stages: 5 }],
+      [{ stages: 30, stageOrder: fourth }, { order: all.join(" → "), rows: 30 }, old(JSON.stringify(fourth), JSON.stringify(all)), { stages: 30, stageOrder: all }],
+    ]) {
+      const h = stageHub(o, how);
+      for (const args of [[], [], ["--resume"]]) assert.deepStrictEqual(h.run(...args), [0, PLAN, warn]);
+      copied(h, fix);
+    }
+  });
+
+  test(`${path.relative(path.join(HUB, "..", ".."), script)}: a stage hub without stageOrder is told to write it only where the header would change`, () => {
+    const h = stageHub({});
+    for (const args of [[], []]) assert.deepStrictEqual(h.run(...args), [0, PLAN, old("missing", "[1,4,2,3]")]);
+    copied(h, { stageOrder: [1, 4, 2, 3] });
+    for (const order of ["1 → 2 → 3 → 4", "2 → 1 → 3 → 4"]) assert.deepStrictEqual(stageHub({}, { order }).run(), [0, PLAN], order);
+  });
+
+  test(`${path.relative(path.join(HUB, "..", ".."), script)}: no word about the run order where the hub has nothing to copy`, () => {
+    for (const list of [{}, { stageOrder: [1, 2, 3, 4] }]) {
+      for (const [why, o, how] of [["no line Order:", {}, { order: "" }], ["a hub of no project", {}, { spec: "# Night mode\n" }], ["this stage was dropped", {}, { order: "1 → 2 → 3" }], ["a line no list can copy", {}, { order: "1 → 4 → 4 → 2" }],
+        ["a number no row has", {}, { order: "1 → 4 → 9 → 2" }], ["a closed stage", { closed: true }], ["a move that is not finished", { decisions: [{ id: "STAGE-REVIEW", status: "watching", cut: "CUT-1" }] }]]) {
+        assert.deepStrictEqual(stageHub({ ...list, ...o }, how).run().filter(l => String(l).includes("stageOrder")), [], why);
+      }
+      const h = stageHub(list);
+      fs.rmSync(h.file);
+      assert.deepStrictEqual(h.run(), [0, PLAN], "a project file that is gone");
+      fs.mkdirSync(h.file);
+      assert.deepStrictEqual(h.run(), [0, PLAN], "and one that cannot be read");
+    }
+    for (const o of [{ stage: undefined, stages: undefined }, { stage: undefined }, { project: undefined }]) assert.deepStrictEqual(stageHub(o).run(), [0, PLAN], "a hub that is no stage");
   });
 }
 
@@ -768,18 +818,50 @@ for (const [channel, root] of [["Stable", HUB], ["Canary", path.join(HUB, "..", 
   const run = (dir, args = []) => { const r = node(path.join(root, "scripts", "statecheck.cjs"), dir, ...args); return [r.status, ...r.stdout.split("\n").filter(Boolean)]; };
   const with_ = (decisions, more = {}) => state({ ...small(), runId: "run_1", decisions, ...more }), d = (id, status, more = {}) => ({ id, status, text: `${id} ${status}`, ...more });
   const open = (id, n = 2) => `problem: ${id}: id is used by ${n} open decisions: an answer to one of them on the page counts for the first: give each an id of its own`;
-  const cut = (id, n = 2) => `problem: ${id}: id is used by ${n} decisions: the last one hides the others: give each a number of its own, above the highest that state.js and archive.js hold (references/staging.md, "Stage review")`;
+  const fixed = (id, what, n = 2) => `problem: ${id}: id is used by ${n} open decisions: an answer to one of them on the page counts for the first: keep the current one open, and set each other one to answered, with an answer that says it was replaced: ${id} is a fixed name, and under another id it is no ${what} to the pages`;
+  const cut = (id, n = 2, since = "") => `problem: ${id}: id is used by ${n} decisions: the last one hides the others: the one that was written first keeps its number, and each later one gets a number of its own, above the highest that state.js and archive.js hold${since} (references/staging.md, "Stage review")`;
   const move = { verdict: "move", to: 2, moved: ["B1"], items: [] };
 
   // #909: the page and the sync find an open decision by its id and take the first, and stageplan.cjs keeps the last CUT-<k> of an id.
   test(`${channel}: two open decisions with one id are refused, and so are two CUT-<k> records of one number`, () => {
     for (const [decisions, ...says] of [
       [[d("S3", "open"), d("S3", "open")], open("S3")],
-      [[d("PLAN", "open"), d("Q1", "open"), d("PLAN", "open"), d("PLAN", "answered"), d("PLAN", "open")], open("PLAN", 3)],
+      [[d("PLAN", "open"), d("Q1", "open"), d("PLAN", "open"), d("PLAN", "answered"), d("PLAN", "open")], fixed("PLAN", "plan", 3)],
+      [[d("CODE-A_1-b", "open", { unit: 1 }), d("CODE-A_1-b", "open", { unit: 2 })], fixed("CODE-A_1-b", "change that waits for its commit")],
       [[d(3, "open"), d("3", "open")], open("3")],
       [[d("CUT-1", "answered", move), d("CUT-1", "answered", move)], cut("CUT-1")],
       [[d("CUT-2", "answered", move), d("CUT-2", "open"), d("S3", "open"), d("S3", "open")], cut("CUT-2"), open("S3")],
     ]) for (const args of [[], ["--resume"]]) assert.deepStrictEqual(run(hub(with_(decisions)), args).slice(0, 2 + says.length), [2, `refused: ${says.length} problem${says.length > 1 ? "s" : ""} in state.js`, ...says], JSON.stringify(decisions));
+  });
+
+  // #954: each line names an edit that ends it.
+  test(`${channel}: a hub that does what the line about a doubled id says gets ok, and keeps its limit`, () => {
+    const ok = n => [0, `ok: 1 item in 1 lane, 1 worker row, ${n} decisions`], keep = (id, limit) => d(id, "answered", { verdict: "keep", limit, items: [] });
+    const since = ". A later one that has a limit gets 25 as its limit, which CUT-2 has set since, and planLimit stays as it is";
+    for (const [second, last, says, after, planLimit] of [
+      [move, [keep("CUT-2", 25)], since, {}, 25], // a move that left its limit out
+      [{ ...move, limit: 20 }, [keep("CUT-2", 25)], since, { limit: 25 }, 25], // and one with the limit the form gives it
+      [{ verdict: "keep", limit: 25, items: [] }, [], "", {}, 25],
+      [move, [], "", {}, 20], // the last one hides the limit of the first: no word that planLimit is wrong
+    ]) for (const copied of [false, true]) {
+      const doubled = d("CUT-1", "answered", second), dir = hub(with_([keep("CUT-1", 20), ...last], { planLimit: last.length ? 25 : 20 }));
+      if (copied) assert.strictEqual(run(dir)[0], 0);
+      put(dir, with_([keep("CUT-1", 20), doubled, ...last], { planLimit }));
+      assert.deepStrictEqual(run(dir), [2, "refused: 1 problem in state.js", cut("CUT-1", 2, says)]);
+      put(dir, with_([keep("CUT-1", 20), { ...doubled, id: last.length ? "CUT-3" : "CUT-2", ...after }, ...last], { planLimit }));
+      assert.deepStrictEqual(run(dir), ok(2 + last.length));
+    }
+    // The newest record took a number that was used: its limit is the one in force, and it keeps it.
+    const newest = id => [keep("CUT-1", 20), keep("CUT-2", 25), keep(id, 30)], dir = hub(with_(newest("CUT-1"), { planLimit: 30 }));
+    assert.deepStrictEqual(run(dir), [2, "refused: 1 problem in state.js", cut("CUT-1")]);
+    put(dir, with_(newest("CUT-3"), { planLimit: 30 }));
+    assert.deepStrictEqual(run(dir), ok(3));
+    for (const [id, what] of [["PLAN", "plan"], ["CODE-A_1-b", "change that waits for its commit"]]) {
+      const dir = hub(with_([d(id, "open", { unit: 1 }), d(id, "open", { unit: 2 })]));
+      assert.strictEqual(run(dir)[2], fixed(id, what));
+      put(dir, with_([d(id, "answered", { unit: 1, answer: "Replaced" }), d(id, "open", { unit: 2 })]));
+      assert.deepStrictEqual(run(dir).slice(0, 2), ok(2));
+    }
   });
 
   // spec-change.md: a line that changes a second time gets a second decision under the same ID, and the earlier one stays.

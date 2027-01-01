@@ -6,6 +6,8 @@
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { draw, DASHBOARDS } = require("./page.cjs");
 
 // The header's line over the feature's name, for a stage hub with these fields.
@@ -47,3 +49,10 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) {
     for (const o of [{ stage: undefined, stages: 4 }, { stage: 5, stages: 4 }, { stage: 4, stages: undefined }]) assert.equal(await line(file, lang, { ...o, stageOrder: [1, 4, 2, 3] }), NAME);
   });
 }
+
+test("the dashboard's reference gives both forms of the header's line, in both copies", () => {
+  for (const folder of ["skills", "canary/skills"]) {
+    const row = fs.readFileSync(path.join(__dirname, "..", folder, "hub", "references", "dashboard.md"), "utf8").split("\n").find(l => l.startsWith("| The header, a ticket:"));
+    assert.match(row, /for a stage hub, as "stage 2 of 3", or "stage 4 \(2nd of 4\)" if it runs 2nd \|$/, folder);
+  }
+});
