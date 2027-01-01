@@ -1,0 +1,259 @@
+diff --git a/skills/hub/references/dashboard.md b/skills/hub/references/dashboard.md
+index f7953552..b285f578 100644
+--- a/skills/hub/references/dashboard.md
++++ b/skills/hub/references/dashboard.md
+@@ -29,2 +29,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
+ | **Flow**: `flowSummary` as its headline, the steps set apart where you wrote arrows; then a band for each lane, with its name and how many of its PRs are merged, that stays at the top of the window. Each card has its status as a sign, on a badge at the right end of its top line; PR link, walkthrough and task spec as buttons under its id; its checkpoints, each of which names its step under the pointer; CI, what GitHub says about the PR when it is out of the ordinary (already merged, closed, behind its base, in conflict, changes requested), what the PR does so far, and the worker's live activity. A merge approval whose PR is merged, closed, in conflict, or red says so in the to-do list in place of how to approve. What `gh` could not read again, or what a stopped sync left behind, shows in grey with the time it was read | `lanes`, `live.js` (the first sentence of a worker's newest `SUMMARY:` line shows on its card within a sync cycle, until you handle it; then your `done` shows, so a line you rewrote replaces the worker's) | item `title`, `done`, `ext`, `risk`, `after`, `waiting`, `pr`, `prUrl`, `walkthrough` |
++| **The diagram at the top of the flow**: every item of every lane once, as done, now or next, in the sign and the colour of its card; what can run at the same time side by side, and a line from each thing an item waits for; how many run now, what holds up the most, and how many PRs are merged. It is worked out from `lanes`, and `flowSummary` is one quiet line under its head | `lanes`, `live.js` | item `short`: a noun phrase of at most about 14 letters, in the developer's language, that names the item on its card there ("Settings table"). Write it with the `title`, which stands there cut after two lines when an item has none |
+ | Checkpoint table: a row per PR with one column per checkpoint, linked to the walkthrough and the PR; its head row stays in view | `phases` | nothing more |
+diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
+index 50810e3c..87d187a4 100644
+--- a/skills/hub/templates/dashboard.html
++++ b/skills/hub/templates/dashboard.html
+@@ -1023,2 +1023,43 @@ ol.todo .opts > button.opt:has(.tag) { flex-wrap: wrap; row-gap: 4px; } ol.todo
+ </style>
++<style>
++/* The plan as a diagram at the top of the work flow, in a sheet of its own. Each part that hangs together stands on a grid: the stages follow each other on one axis, and what
++   can run side by side stands side by side on the other. A track of the other axis is two halves and two halves of a gap, so that the middle of a card, and the middle between two,
++   is a line of the grid that a connection can stand on. The colour of a state is the page's own (--s of its k- class). */
++.fm { padding-bottom: .875rem; font-size: .875rem; line-height: 1.3; } .fm a { color: inherit; text-decoration: none; }
++.fm h4 { margin: 0; font-size: .8125rem; font-weight: 700; line-height: 1.3; color: var(--text-3); } .fm h4.s0 { color: var(--text); }
++.fm-v { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
++.fm-h { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; padding: .5rem 0 .625rem .75rem; } .fm-h b { font-weight: 700; }
++.fm-h > b { flex: 1 1 auto; font: 800 clamp(1.125rem, 2.4vw, 1.375rem)/1.3 var(--sans); letter-spacing: -.02em; } .fm-h > span { color: var(--text-2); }
++.fm-k::before { content: ""; display: inline-block; width: 1.25rem; height: 3px; margin-right: .5rem; background: var(--text); vertical-align: .25em; } .fm-h > .fm-y { color: var(--s); font-weight: 700; }
++.fm-p { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; } .fm-p > span { display: inline-flex; flex-wrap: wrap; gap: 2px; } .fm-p i { width: .4375rem; height: .75rem; box-shadow: inset 0 0 0 1px var(--s, var(--text-3)); } .fm-p i:is(.c-done, .c-now) { background: var(--s); }
++html[data-view="s"] .fm-h { padding-right: 8.5rem; } @media (max-width: 43.75em) { html[data-view="s"] .fm-h { padding-right: 0; } } /* the button stands over the corner there */
++.fm-h > .fm-bad { flex-basis: 100%; color: var(--amber); }
++.fm .lane-h { padding-top: 0; margin-bottom: .75rem; font-size: .875rem; font-weight: 400; letter-spacing: 0; color: var(--text-2); } .fm .lane-h i { color: var(--text-3); }
++.fm-b { position: relative; clear: both; } .fm-b.wide { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1.5rem; }
++.fm-c { display: grid; min-width: 0; align-content: start; justify-content: start; } .fm-c + .fm-c { margin-top: .875rem; padding-top: .875rem; border-top: 1px dashed var(--perf); }
++.wide .fm-c { grid-column: 2; } .wide .fm-c:first-child { grid-column: 1 / -1; } .wide h4 { padding-bottom: .5rem; } .wide { padding-left: .5rem; } .tall h4 { align-self: center; padding: 0 .375rem; } .tall.bare h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
++.fm-i { position: relative; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; hyphens: auto; background: var(--card); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line); --si: 1.0625rem; }
++.fm-i b { font: bold 1.125rem/1 var(--display); letter-spacing: .01em; padding-top: .12em; } .fm-i .si { flex: none; } .fm-n { text-wrap: balance; } .fm-i small { font-size: .8125rem; line-height: 1.3; }
++.fm-t { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .375rem; line-height: 0; }
++/* one that runs: its stub in the colour of its state, filled while somebody works on it or while it waits for the developer */
++.fm-i.is-now { box-shadow: inset 0 0 0 2px var(--s); } .is-now .fm-t { padding: .3125rem .5rem; color: var(--s); border-bottom: 1px dashed var(--perf); } .is-now.k-wait .fm-t { color: var(--text-2); } .is-now.on .fm-t { background: var(--s); color: var(--on-solid); border-color: transparent; }
++.is-now b { font-size: 1.3125rem; } .is-now .fm-d { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .125rem; padding: .375rem .5rem .5rem; } .is-now .fm-n { font-weight: 700; color: var(--text); }
++.fm-r { display: flex; gap: 2px; margin-top: auto; padding-top: .25rem; } .fm-r i { flex: 1; height: .25rem; background: var(--line); } .fm-r i.on { background: var(--s); } .is-now.k-wait .fm-r i.on { background: var(--text-3); }
++.wide .fm-i.is-now { flex-direction: row; min-height: 4.25rem; } .wide .is-now .fm-t { flex: none; flex-direction: column; justify-content: center; gap: .3125rem; width: 3.75rem; padding: .25rem; text-align: center; border: 0; border-right: 1px dashed var(--perf); } .wide .is-now.on .fm-t { border-color: transparent; } .wide .is-now .fm-d { justify-content: center; padding: .375rem .6875rem; } .wide .fm-r { margin-top: 0; }
++.fm-i.is-next { justify-content: center; gap: .125rem; padding: .375rem .5rem; } .wide .is-next { min-height: 4.125rem; } .is-next .fm-t, .is-next small { color: var(--text-3); } .is-next .si { --si: .9375rem; } .fm-i.is-next.main { box-shadow: inset 0 0 0 1px var(--text-3); } .is-next.main b { color: var(--text); }
++.fm-i.slim :is(.fm-n, .fm-d) { font-size: .8125rem; } .fm-i.slim.is-now .fm-t, .fm-i.slim.is-now .fm-d, .fm-i.slim.is-next { padding-left: .3125rem; padding-right: .3125rem; } .slim .fm-r { gap: 1px; } .slim.is-next .fm-t { gap: 0 .125rem; } .slim.is-next .si { --si: .8125rem; }
++/* what lies deeper than the columns, and what is done: lines without a box of their own */
++.fm-g { align-self: start; min-width: 0; padding: .375rem 0; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); } .fm-g .fm-i, .fm-o .fm-i { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; gap: 0 .5rem; min-height: 0; padding: .25rem .5rem; background: none; } .fm :is(.fm-g, .fm-o) .fm-i.fm-i { box-shadow: none; } .fm-g .fm-t .si { display: none; } .fm-g small { grid-column: 2; } .fm-g .fm-t, .fm-o .fm-t { justify-content: flex-start; }
++.fm-o .fm-i { color: var(--text-3); font-size: .8125rem; } .fm-o b { color: var(--s); } .fm-o .si { --si: .9375rem; color: var(--s); } .fm-more summary { cursor: pointer; padding: .25rem 0; font-size: .8125rem; font-weight: 700; color: var(--text-2); }
++.wide .fm-o { width: 7.75rem; } .wide .fm-o .fm-i { display: block; margin-bottom: .5rem; padding: 0 0 0 .5rem; border-left: 3px solid var(--s); } .wide .fm-o .fm-t { margin-bottom: .125rem; } .wide .fm-o:only-child { width: auto; } .wide .fm-o:only-child > div { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; } .wide .fm-o:only-child .fm-i { max-width: 12rem; }
++.tall .fm-o { margin-bottom: .875rem; padding: .5rem .625rem; border-left: 3px solid var(--good); background: var(--card); } .tall .fm-o h4 { position: static; width: auto; height: auto; clip-path: none; padding: 0 0 .125rem; } .tall .fm-o > div { display: flex; flex-wrap: wrap; gap: 0 1rem; } .tall .fm-o .fm-i { display: flex; flex-direction: row; gap: .375rem; padding: .125rem 0; } .tall .fm-o .fm-more { flex-basis: auto; } .tall .fm-o .fm-more[open] { flex-basis: 100%; } .tall .fm-o .fm-t .si { display: none; }
++.fm a.fm-i:is(:hover, :focus-visible) .fm-n { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; color: var(--text); } .fm a.fm-i:focus-visible { outline: 3px solid var(--text); outline-offset: 1px; z-index: 2; }
++/* a connection, which takes no part in the sizes of the grid: --a and --z are how far it stays off the two ends of its place along the stages; .x is the part that goes across them */
++.fm-c { position: relative; } .fm-l { --w: 1.5px; --c: #8b8d84; --h: calc(var(--w) / 2); position: absolute; pointer-events: none; background: var(--c); } .fm-l.main { --w: 3px; --c: var(--text); z-index: 1; }
++.wide .fm-l { left: var(--a); right: calc(var(--z) - var(--h)); top: calc(50% - var(--h)); height: var(--w); } .wide .fm-l.x { left: calc(var(--a) - var(--h)); right: auto; top: calc(-1 * var(--h)); bottom: calc(-1 * var(--h)); width: var(--w); height: auto; }
++.tall .fm-l { top: var(--a); bottom: calc(var(--z) - var(--h)); left: calc(50% - var(--h)); width: var(--w); } .tall .fm-l.x { top: calc(var(--a) - var(--h)); bottom: auto; left: calc(-1 * var(--h)); right: calc(-1 * var(--h)); width: auto; height: var(--w); }
++.fm-l.tip::after { content: ""; position: absolute; border: .3125rem solid transparent; } .wide .fm-l.tip { right: .25rem; } .wide .fm-l.tip::after { right: -.25rem; top: calc(50% - .3125rem); border-right-width: 0; border-left: .5rem solid var(--c); }
++.tall .fm-l.tip { bottom: .25rem; } .tall .fm-l.tip::after { bottom: -.25rem; left: calc(50% - .3125rem); border-bottom-width: 0; border-top: .5rem solid var(--c); }
++.fm-i.chg::after { content: ""; position: absolute; inset: 0; background: var(--s); opacity: 0; pointer-events: none; animation: fm-once 1.2s ease-out; } @keyframes fm-once { from { opacity: .45; } to { opacity: 0; } }
++</style>
+ <!-- The signs of the page's states: Phosphor Icons, light weight. MIT License. Copyright (c) 2023 Phosphor Icons. The notice stands in the page's script, beside the two marks of the reading list. -->
+@@ -1508,2 +1549,167 @@ const kindIcon = kind => kindKey(kind) ? stIcon(kindKey(kind), kind) : kind;
+ const badge = (kind, label) => `<div class="st"><span class="sk">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>${label}`}</span></div>`;
++// The plan as a diagram at the top of the work flow, from the items, their lanes and their `after`. mapPlan() works out what stands where, mapHtml() draws it for the room there is, and a
++// reading in which nothing of it changed takes what is there. Each item stands in it once, and each thing it waits for is a line or, where no free way leads, words on its card.
++L10N.ko.fm = { now: n => n ? n === 1 ? "지금 한 건을 진행하고 있습니다" : `지금 ${n}건을 함께 진행하고 있습니다` : "지금 진행하는 작업이 없습니다", all: "모든 작업이 끝났습니다", closed: "이 허브는 닫혔습니다", you: ids => `답할 차례: ${ids}`,
++  holds: (id, n) => `<b>${id}</b>${/[013678lmnr]$/i.test(id) ? "이" : "가"} 끝나야 ${n}건이 이어집니다`, merged: (k, n) => `${n}건 중 ${k}건 병합`, steps: ["테스트 작성 중", "구현 중", "전체 검증 중"],
++  at: k => ["지금", "다음", "그다음"][k] || `${["세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"][k - 3] || k} 단계 뒤`, done: "병합됨", later: "그 뒤", more: n => `앞서 병합된 ${n}건`, alone: "따로 대기", next: ids => `${ids} 다음`, waits: ids => `먼저 끝나야 하는 작업: ${ids}`,
++  bad: (gone, loop) => `${[gone && `계획에 없는 작업(${gone})`, loop && `서로를 기다리는 작업(${loop})`].filter(Boolean).join("과 ")}의 선은 그리지 않았습니다.` };
++L10N.en.fm = { now: n => n ? n === 1 ? "One item is under way" : `${n} items are under way` : "Nothing is under way now", all: "All work is done", closed: "This hub is closed", you: ids => `Your turn: ${ids}`,
++  holds: (id, n) => `${n} items follow once <b>${id}</b> is done`, merged: (k, n) => `${k} of ${n} merged`, steps: ["Writing the test", "Writing the code", "Full check"],
++  at: k => ["Now", "Next", "After that"][k] || `In ${k} steps`, done: "Merged", later: "Later", more: n => `${n} merged before`, alone: "Waits for no other", next: ids => `after ${ids}`, waits: ids => `after ${ids}`,
++  bad: (gone, loop) => `Not drawn: lines ${[gone && `to items that are not in the plan (${gone})`, loop && `between items that wait for each other (${loop})`].filter(Boolean).join(" and ")}.` };
++const MAP = { room: 68, key: "", plan: null, drawn: 0, html: "", more: false }, MAP_WAYS = 6; // room: the width the diagram has, in the browser's text size (mapFit); more: the list of the older merged items is open. MAP_WAYS: the places a gap has for lines across it
++// The items in the order of the lanes, and who waits for whom. What is merged, and what has not begun before one that runs, holds nothing up; a line that another path says is left out.
++function mapPlan(items) {
++  const by = new Map(), gone = [], loop = [];
++  for (const i of items) if (!by.has(i.id)) by.set(i.id, { ...i, n: by.size, pre: [], post: [] });
++  const N = [...by.values()], reach = (a, b, seen = new Set()) => a === b || a.post.some(x => !seen.has(x) && (seen.add(x), reach(x, b, seen)));
++  const add = (a, b) => { if (a.at === "done" || b.at === "done" || (a.at === "next" && b.at === "now") || b.pre.includes(a)) return; if (reach(b, a)) { loop.push(`${b.id} ↔ ${a.id}`); return; } a.post.push(b); b.pre.push(a); };
++  for (const b of N) if (by.has(b.prev)) add(by.get(b.prev), b);
++  for (const b of N) for (const id of b.after) if (by.has(id)) add(by.get(id), b); else if (b.at !== "done") gone.push(`${b.id} → ${id}`);
++  for (const b of N) for (const a of [...b.pre]) if (a.post.some(x => x !== b && reach(x, b))) { a.post.splice(a.post.indexOf(b), 1); b.pre.splice(b.pre.indexOf(a), 1); }
++  const memo = (key, f) => { const g = n => n[key] ??= f(n, g); N.forEach(g); };
++  memo("s", (n, g) => n.at !== "next" ? 0 : 1 + Math.max(0, ...n.pre.map(g)));
++  memo("tail", (n, g) => 1 + Math.max(0, ...n.post.map(g)));
++  for (const n of N) { const all = new Set(), go = x => x.post.forEach(y => { if (!all.has(y)) { all.add(y); go(y); } }); go(n); n.holds = all.size; }
++  const open = N.filter(n => n.at !== "done"), first = open.filter(n => !n.pre.length && n.tail > 2).sort((a, b) => b.tail - a.tail || b.holds - a.holds || a.n - b.n)[0];
++  if (first) (function go(n) { n.main = true; n.post.filter(x => x.tail === n.tail - 1).forEach(go); })(first);
++  const most = open.filter(n => !n.pre.length && n.holds > 1).sort((a, b) => b.holds - a.holds || b.tail - a.tail || a.n - b.n)[0];
++  // The newest pull request first.
++  return { N, open, most, gone, loop, done: N.filter(n => n.at === "done").sort((a, b) => (b.pr || 0) - (a.pr || 0) || b.n - a.n) };
++}
++// The parts that hang together, each with its tracks: a chain keeps its track and goes on with the child that has the longest tail, and what branches off stands beside it, the deepest first.
++// `in`: the items that count; a line to another one is said in words. grow: a card is as wide as what it opens or what it waits for.
++function mapParts(nodes, grow) {
++  const set = new Set(nodes), pre = n => n.pre.filter(x => set.has(x)), post = n => n.post.filter(x => set.has(x)), seen = new Set(), parts = [];
++  for (const n of nodes) if (!seen.has(n)) { const part = [], go = x => { if (seen.has(x)) return; seen.add(x); part.push(x); [...pre(x), ...post(x)].forEach(go); }; go(n); parts.push(part.sort((a, b) => a.n - b.n)); }
++  for (const part of parts) {
++    for (const n of part) n.from = pre(n).sort((a, b) => b.s - a.s || (b.lane === n.lane) - (a.lane === n.lane) || a.n - b.n)[0];
++    const kids = u => post(u).filter(v => v.from === u), put = new Set(), rows = [];
++    const tree = n => { const chain = []; for (let u = n; u; u = kids(u).filter(v => v.s > u.s).sort((a, b) => b.tail - a.tail || (b.lane === u.lane) - (a.lane === u.lane) || a.n - b.n)[0]) { chain.push(u); put.add(u); } rows.push(chain); for (const u of chain.reverse()) for (const v of kids(u)) if (!put.has(v)) tree(v); };
++    const roots = part.filter(n => !n.from); tree(roots[0]); roots.slice(1).sort((a, b) => b.s - a.s || a.n - b.n).forEach(tree);
++    const cell = new Map(), key = (s, t) => `${s}:${t}`; part.tracks = rows.length;
++    rows.forEach((row, t) => { for (const n of row) { n.a = n.b = n.t = t; cell.set(key(n.s, t), n); } });
++    if (!grow) continue;
++    for (const u of part) for (const v of post(u)) for (let s = u.s + 1; s < v.s; s++) if (!cell.has(key(s, u.t))) cell.set(key(s, u.t), u); // the way of a line over several stages stays free
++    const over = (n, of) => { if (!of.length) return; const a = Math.min(...of.map(x => x.a)), b = Math.max(...of.map(x => x.b)); while (n.a > a && !cell.has(key(n.s, n.a - 1))) cell.set(key(n.s, --n.a), n); while (n.b < b && !cell.has(key(n.s, n.b + 1))) cell.set(key(n.s, ++n.b), n); };
++    const up = [...part].sort((a, b) => b.s - a.s);
++    for (const n of up) over(n, kids(n));
++    for (const n of up.reverse()) if (pre(n).length > 1 || (n.from && post(n.from).length === 1)) over(n, pre(n));
++  }
++  return parts;
++}
++// The lines of cards that stand on one grid. A line leaves its card in the middle, goes along the stages, and crosses them only in the gap between two, on one of the places it has there.
++// Two lines share a stretch only where they come from one card or lead to one; one that finds no such way is said in words. n.i: the card's stage, counted among those that stand on this grid.
++function mapLines(nodes) {
++  const WAYS = MAP_WAYS, set = new Set(nodes), used = new Map(), width = new Map(), out = [], edges = nodes.flatMap(u => u.post.filter(v => set.has(v)).map(v => ({ u, v, main: !!(u.main && v.main && v.tail === u.tail - 1) })));
++  const free = (s, c) => !nodes.some(n => n.i === s && n.a * 2 - 1 < c && n.b * 2 + 1 > c), all = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
++  for (const e of edges.sort((a, b) => b.main - a.main || (a.v.i - a.u.i) - (b.v.i - b.u.i) || a.u.n - b.u.n || a.v.n - b.v.n)) {
++    const { u, v } = e, outs = [...new Set([u.a + u.b, u.t * 2])], ins = [...new Set([v.a + v.b, v.t * 2, ...all(v.a, v.b).map(t => t * 2)])], ways = [], at = k => .5 + .35 * k;
++    // A way: where it goes along the stages ([gap it starts in, place there, gap it ends in, place there, track]) and where across ([gap, place, from, to]).
++    if (u.i === v.i) for (let k = 0; k < WAYS; k++) ways.push({ along: [[u.i, k, u.i, WAYS, outs[0]], [v.i, k, v.i, WAYS, ins[0]]], x: [u.i, k, outs[0], ins[0]] });
++    else {
++      const lo = Math.max(u.a, v.a) * 2, hi = Math.min(u.b, v.b) * 2; if (lo <= hi) for (const c of [(lo + hi) / 2, u.t * 2, ...all(lo, hi)]) if (c >= lo && c <= hi) ways.push({ along: [[u.i + 1, -1, v.i, WAYS, c]] });
++      const late = [], early = []; for (const o of outs) for (const i of ins) for (let k = 0; k < WAYS; k++) { late.push({ along: [[u.i + 1, -1, v.i, k, o], [v.i, k, v.i, WAYS, i]], x: [v.i, k, o, i] }); early.push({ along: [[u.i + 1, -1, u.i + 1, k, o], [u.i + 1, k, v.i, WAYS, i]], x: [u.i + 1, k, o, i] }); }
++      ways.push(...(v.from === u ? [...early, ...late] : [...late, ...early]));
++    }
++    const spots = w => [...w.along.flatMap(([g, k, h, m, c]) => { const s = []; for (let q = g; q <= h; q++) for (let p = q === g ? k : -1; p <= (q === h ? m : WAYS); p++) s.push(`a${q}:${p}:${c}`); return s; }), ...(w.x ? all(Math.min(w.x[2], w.x[3]), Math.max(w.x[2], w.x[3])).map(c => `x${w.x[0]}:${w.x[1]}:${c}`) : [])];
++    const way = ways.find(w => (w.x ? w.x[2] !== w.x[3] : true) && w.along.every(([g, , h, , c]) => all(g, h - 1).every(s => h === g || free(s, c))) && spots(w).every(p => (used.get(p) || []).every(o => o.u === u || o.v === v)));
++    if (!way) { v.words.push(u.id); continue; }
++    for (const p of spots(way)) used.set(p, [...(used.get(p) || []), e]);
++    for (const [g, k] of [way.x || [v.i, 0], [v.i, 0]]) width.set(g, Math.max(width.get(g) || 0, at(k) + .85));
++    out.push({ ...e, way, at });
++  }
++  return { lines: out, width };
++}
++// As many letters as two lines of this width hold, cut at a word. A letter of Korean, Chinese or Japanese is about as wide as it is high, and one of the Latin script about half of that.
++function mapCut(text, room) {
++  const wide = c => /[\u1100-\u11ff\u2e80-\ud7ff\uf900-\ufaff\uff00-\uffef]/.test(c) ? .92 : c === " " ? .3 : /[A-Z]/.test(c) ? .68 : .54, words = text.split(/\s+/).filter(Boolean), size = w => [...w].reduce((n, c) => n + wide(c), 0);
++  let n = 0, x = 0, line = 1; const most = Math.min(room, 16) / .875;
++  for (const w of words) { const z = size(w); if (x && x + .3 + z > most) { line++; x = 0; } if (line > 2 || (line === 2 && n < words.length - 1 && x + .3 + z > most - 1)) break; x += (x ? .3 : 0) + z; n++; }
++  return n === words.length ? words.join(" ") : n ? `${words.slice(0, n).join(" ")}…` : `${[...words[0]].slice(0, Math.max(1, Math.floor(most * 1.6))).join("")}…`;
++}
++function mapHtml(m, room) {
++  const F = T.fm, wide = room >= 58.75, own = m.N.filter(n => n.own), named = m.open.every(n => n.short), none = [];
++  const least = named ? T.lang === "ko" ? 3.65 : 4.75 : 6.25, deepest = Math.max(0, ...m.open.map(n => n.s)), left = m.done.length ? 9.25 : 0;
++  const most = (more, cap) => Math.max(1, Math.min(cap, Math.floor((room - left - 14.5 - more) / ((named ? 5.4 : 8) + 1.5)))), later = wide && deepest > most(0, 5) ? most(13.5, 4) + 1 : Infinity; // the stage from which on the rest is a list
++  const card = (n, place, w, list) => {
++    const now = n.at === "now", waits = n.pre.map(p => p.id), name = n.short || mapCut(n.title, w), on = n.at === "done" ? 8 : Math.min(8, Math.max(0, n.phases)), says = n.step && n.step !== n.label ? n.step : n.label;
++    const body = `<span class="fm-n">${esc(name)}</span>${now ? `<small>${esc(says)}</small>` : ""}${n.words.length ? `<small class="fm-w" data-w="${esc(n.words.join(" "))}" aria-hidden="true">${esc(F.next(n.words.join(", ")))}</small>` : ""}${n.at === "next" && !waits.length && !n.hold ? `<small>${F.alone}</small>` : ""}`;
++    const inner = `<span class="fm-t"><b>${esc(n.id)}</b>${n.sign}</span>${now ? `<span class="fm-d">${body}<span class="fm-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span></span>` : body}<span class="fm-v">${now ? "" : `, ${esc(n.label)}`}${waits.length ? `, ${esc(F.waits(waits.join(", ")))}` : ""}</span>`;
++    const tag = okId(n.id) ? "a" : "div"; return `<${tag} class="fm-i k-${n.kind} is-${n.at}${n.on ? " on" : ""}${n.main ? " main" : ""}${!wide && !list && n.at !== "done" && w < 7 ? " slim" : ""}"${tag === "a" ? ` href="#i-${n.id}"` : ""} data-k="${esc(n.id)}" title="${esc(`${n.id} ${n.title}`)}"${place ? ` style="${place}"` : ""}>${inner}</${tag}>`;
++  };
++  // One grid: the stages that are used follow each other on one axis, each after the gap in front of it, and the tracks stand on the other after one for the names of the stages.
++  const grid = (nodes, tracks, rest, side, w, parted) => {
++    const at = [...new Set([...nodes.map(n => n.s), ...(rest.length ? [later] : [])])].sort((a, b) => a - b); for (const n of nodes) n.i = at.indexOf(n.s);
++    const { lines, width } = mapLines(nodes), place = (p, q, c, d) => `grid-area:${wide ? `${c}/${p}/${d}/${q}` : `${p}/${c}/${q}/${d}`}`;
++    const gap = i => Math.max(i && (wide ? 1.5 : 1.125), width.get(i) || 0), put = i => 2 * i + 1, rem = x => `${Math.round(x * 1000) / 1000}rem`;
++    const seg = (e, x, p, q, c, d, a, z, tip) => `<i class="fm-l${x ? " x" : ""}${e.main ? " main" : ""}${tip ? " tip" : ""}" data-l="${esc(`${e.u.id}>${e.v.id}`)}" style="${place(p, q, c, d)};--a:${rem(a)};--z:${rem(z)}" aria-hidden="true"></i>`;
++    const drawn = lines.sort((a, b) => a.main - b.main).map(e => { const { along, x } = e.way, c = y => 2 * y + 3; return along.map(([g, k, h, k2, y]) => seg(e, false, put(g), put(h) + 1, c(y) - 1, c(y) + 1, k < 0 ? 0 : e.at(k), k2 === MAP_WAYS ? 0 : gap(h) - e.at(k2), k2 === MAP_WAYS && along.at(-1)[4] === y)).join("") + (x ? seg(e, true, put(x[0]), put(x[0]) + 1, c(Math.min(x[2], x[3])), c(Math.max(x[2], x[3])), e.at(x[1]), 0) : ""); }).join("");
++    const size = s => wide ? s === 0 ? "minmax(13rem,18rem)" : s === later ? "minmax(12rem,20rem)" : `minmax(${named ? 5.4 : 8}rem,14rem)` : "auto";
++    const stages = at.map((s, i) => `${rem(gap(i))} ${size(s)}`).join(" "), across = wide ? `auto repeat(${tracks},auto auto .375rem .375rem) minmax(0,1fr)` : `${side}rem repeat(${tracks},minmax(0,9rem) minmax(0,9rem) .1875rem .1875rem)`;
++    return `<div class="fm-c" style="grid-template:${wide ? `${across}/${stages}` : `${stages}/${across}`}">${at.map((s, i) => { const here = nodes.filter(n => n.s === s).sort((a, b) => a.a - b.a), n = s === later ? rest.length : here.length;
++      return `<h4 class="s${s === later ? "l" : s}" style="${place(put(i) + 1, put(i) + 2, 1, 2)}">${s === later ? F.later : F.at(s)}${parted ? "" : ` ${n}`}</h4>${s === later ? `<div class="fm-g" style="${place(put(i) + 1, put(i) + 2, 2, -1)}">${rest.map(x => card(x, "", 8, true)).join("")}</div>` : here.map(x => card(x, place(put(i) + 1, put(i) + 2, 4 * x.a + 2, 4 * x.b + 4), wide ? s ? w : 8.25 : (x.b - x.a + 1) * (w + .375) - 1.375)).join("")}`; }).join("")}${drawn}</div>`;
++  };
++  for (const n of m.N) n.words = [];
++  const shown = m.open.filter(n => n.s < later), deep = m.open.filter(n => n.s >= later), rest = [], stack = n => { if (rest.includes(n) || n.pre.some(p => deep.includes(p) && !rest.includes(p))) return; rest.push(n); [...n.post].sort((a, b) => b.tail - a.tail || a.n - b.n).forEach(stack); };
++  deep.sort((a, b) => a.s - b.s || a.n - b.n).forEach(stack);
++  rest.forEach((n, k) => { if (!k || n.pre.length !== 1 || n.pre[0] !== rest[k - 1]) n.words = n.pre.map(p => p.id); });
++  let body = "";
++  if (wide && shown.length) {
++    let t = 0; for (const part of mapParts(shown)) { for (const n of part) { n.a += t; n.b += t; n.t += t; } t += part.tracks; }
++    const cols = Math.min(later - 1, deepest); body = grid(shown, t, rest, 0, cols ? Math.min(14, (room - left - 14.5 - (rest.length ? 13.5 : 0)) / cols - 1.5) - 1 : 0);
++  } else if (shown.length) {
++    // Parts side by side as long as each track keeps its least width. One that is too wide for the room is cut between two tracks, and what leads over the cut is said in words.
++    const side = room >= 33.75 ? 4 : 0, fits = Math.max(1, Math.floor((room - side + .375) / (least + .375))), bands = [];
++    const parts = mapParts(shown, true).flatMap(part => part.tracks <= fits ? [part] : Array.from({ length: Math.ceil(part.tracks / fits) }, (_, k) => part.filter(n => Math.floor(n.t / fits) === k)).flatMap(cut => mapParts(cut, true)));
++    for (const p of parts) { let b = bands.find(b => b.n + p.tracks <= fits); if (!b) bands.push(b = { n: 0, nodes: [] }); for (const n of p) { n.a += b.n; n.b += b.n; n.t += b.n; } b.n += p.tracks; b.nodes.push(...p); }
++    for (const b of bands) for (const n of b.nodes) n.words = n.pre.filter(x => !b.nodes.includes(x)).map(x => x.id);
++    body = bands.map(b => grid(b.nodes, b.n, none, side, Math.min(18, (room - side + .375) / b.n - .375), bands.length > 1)).join("");
++  }
++  const few = wide ? 7 : room >= 33.75 ? 6 : 4, top = m.done.length > few ? few - 1 : few, old = m.done.slice(top), line = n => card(n, "", wide ? 7 : 10, true);
++  const done = m.done.length ? `<div class="fm-o"><h4>${F.done} ${m.done.length}</h4><div>${m.done.slice(0, top).map(line).join("")}${old.length ? `<details class="fm-more"><summary>${F.more(old.length)}</summary>${old.map(line).join("")}</details>` : ""}</div></div>` : "";
++  const now = m.open.filter(n => n.at === "now"), you = now.filter(n => n.kind === "you"), merged = own.filter(n => n.at === "done").length, rank = { done: 0, now: 1, next: 2 };
++  const head = `<div class="fm-h"><b>${m.closed ? F.closed : m.open.length ? F.now(now.length) : F.all}</b>${you.length ? `<span class="fm-y k-you">${esc(F.you(you.map(n => n.id).join(", ")))}</span>` : ""}${m.most ? `<span class="fm-k">${F.holds(esc(m.most.id), m.most.holds)}</span>` : ""}<span class="fm-p"><span aria-hidden="true">${[...own].sort((a, b) => rank[a.at] - rank[b.at] || a.n - b.n).map(n => `<i class="c-${n.at}${n.at === "next" ? "" : ` k-${n.kind}`}"></i>`).join("")}</span>${F.merged(merged, own.length)}</span>${m.gone.length || m.loop.length ? `<span class="fm-bad">${esc(F.bad(m.gone.join(", "), m.loop.join(", ")))}</span>` : ""}</div>`;
++  return [head, `<div class="fm-b ${wide ? "wide" : room >= 33.75 ? "tall" : "tall bare"}">${done}${body}</div>`];
++}
++// The diagram for the page as it is drawn now, from what was worked out before when nothing of it changed.
++function mapDraw(items, line) {
++  const key = JSON.stringify([T.lang, S.closed, items]);
++  if (key !== MAP.key) { MAP.key = key; MAP.plan = { ...mapPlan(items), closed: S.closed }; MAP.drawn = 0; }
++  if (MAP.drawn !== MAP.room) { MAP.drawn = MAP.room; MAP.html = mapHtml(MAP.plan, MAP.room); }
++  MAP.line = line;
++  return `<div class="fm">${MAP.html[0]}${line}${MAP.html[1]}</div>`;
++}
++// It goes where the hub's sentence of steps stood, which becomes one line under its head. Put in after the page is made, since another experiment changes the line that draws this section.
++const withMap = (html, items) => items.length ? html.replace(/(<button type="button" class="sm-b sm-all"[^]*?<\/button>)(<div class="lane-h">[^]*?<\/div>)?/, (_, button, line) => button + mapDraw(items, line || "")) : html;
++const mapRoom = e => Math.floor(e.clientWidth / parseFloat(getComputedStyle(document.documentElement).fontSize) * 4) / 4;
++// The room it has, once its section stands in its column (moved) and when one unfolds (fitIds): with another one it is drawn again, before anything is seen of the first. It is watched also
++// while it has no size. wait: the page is being put together, and nothing in it has its place yet.
++function mapFit() {
++  const e = app.querySelector(".fm"); if (!e) return;
++  if (mapSize) { mapSize.disconnect(); mapSize.observe(e); }
++  if (!e.clientWidth) return;
++  const room = mapRoom(e);
++  if (room !== MAP.room) { MAP.room = MAP.drawn = room; MAP.html = mapHtml(MAP.plan, room); const had = document.activeElement, k = e.contains(had) && had.dataset.k; e.innerHTML = MAP.html[0] + MAP.line + MAP.html[1]; if (k) for (const x of e.querySelectorAll("[data-k]")) if (x.dataset.k === k) x.focus({ preventScroll: true }); }
++  const more = e.querySelector(".fm-more"); if (more) more.open = MAP.more;
++}
++const mapSize = typeof ResizeObserver === "function" ? new ResizeObserver(([{ target }]) => { if (target.clientWidth && mapRoom(target) !== MAP.room) mapFit(); }) : null;
++document.addEventListener("toggle", e => { if (e.target.classList?.contains("fm-more")) MAP.more = e.target.open; }, true);
++// An item whose place changed moves there once, the one whose state changed is marked once, and a new line comes in. Only when the plan itself changed, and only with the motion of the page in full.
++function mapAt() {
++  const box = MAP.key && !lessMotion() && !["mid", "off"].includes(document.documentElement.dataset?.motion) && app.querySelector(".fm-b"); if (!box) return null;
++  const o = box.getBoundingClientRect(), state = e => /is-\w+/.exec(e.className) + kindOfNode(e);
++  return { key: MAP.shown, lines: new Set([...app.querySelectorAll(".fm-b [data-l]")].map(e => e.dataset.l)), cards: new Map([...app.querySelectorAll(".fm-b [data-k]")].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.k, { e, x: r.x - o.x, y: r.y - o.y, shown: r.width > 0, state: state(e) }]; })) };
++}
++function mapMoved(was) {
++  MAP.shown = MAP.key;
++  if (!was || !booted || was.key === MAP.key) return;
++  const now = mapAt(); if (!now) return;
++  for (const [k, n] of now.cards) {
++    const o = was.cards.get(k); if (!o || !o.shown || !n.shown) continue;
++    if (o.x !== n.x || o.y !== n.y) n.e.animate([{ transform: `translate(${o.x - n.x}px, ${o.y - n.y}px)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], { duration: 600, easing: EASE });
++    if (o.state !== n.state) n.e.classList.add("chg");
++  }
++  for (const e of app.querySelectorAll(".fm-b [data-l]")) if (!was.lines.has(e.dataset.l)) e.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1 }], { duration: 900 });
++}
+ // live.js answers: the sync takes the developer's answers to the to-dos (sync.cjs, POST /answer) and lists the ones the hub
+@@ -2666,4 +2872,10 @@ ${sec("decision", T.decidedH, decided, hubDec.length ? "decided" : "")}
+ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="items"><li>${T.noneYet}</li></ul>`)}`;
+-  // All that a drawing shows. The signal's beat is none of it: it moves anew where it stands.
+-  const shows = html.replaceAll("radar beat", "radar ") + levelHtml() + JSON.stringify([L && L.talk, L && L.talkWeb, answerAt()]), news = steadyHtml(shows) !== steadyHtml(drawn);
++  // What the diagram shows of an item, in the sign, the colour and the words of its card. on: somebody works on it now, or it waits for the developer: its stub is filled then, and its sign stands still, since each one that moves costs the page its share at rest.
++  const planned = withMap(html, FLOW.flatMap((l, lane) => l.items.map((i, k) => {
++    const id = String(i.id), [kind, label] = bandOf(i), done = i.status === "merged", runs = !done && paceOf(id) === "run", now = !["todo", "merged"].includes(stageOf(i)) || i.status === "blocked" || kind === "you" || (!done && runs), work = !S.closed && !i.hold && (runs || i.status === "review"), key = stKey(label);
++    return { id, lane, own: !!l.countsAsPr, prev: k ? String(l.items[k - 1].id) : "", after: list(i.after).map(String), title: String(i.title || i.id), short: String(i.short || "").trim(), phases: Number(i.phases) || 0, pr: Number(i.pr) || 0, hold: !!i.hold, at: done ? "done" : now ? "now" : "next", kind, label,
++      step: runs && kind === "work" && !i.hold && T.fm.steps[i.phases || 0] || "", on: work || kind === "you", sign: key ? stIcon(key, "", true) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>` };
++  })));
++  // All that a drawing shows. The signal's beat is none of it: it moves anew where it stands. Of the diagram it is the plan, and not the form it has in the room there is.
++  const shows = MAP.key + html.replaceAll("radar beat", "radar ") + levelHtml() + JSON.stringify([L && L.talk, L && L.talkWeb, answerAt()]), news = steadyHtml(shows) !== steadyHtml(drawn);
+   if (quiet && shows === drawn) {
+@@ -2677,3 +2889,4 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+   holdStill();
+-  app.innerHTML = unmarked(html);
++  const stood = mapAt(); MAP.wait = true;
++  app.innerHTML = unmarked(planned);
+   app.querySelectorAll("ol.todo > li").forEach((e, k) => { e.dataset.row = rowNames[k]; });
+@@ -2691,2 +2904,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
+   moved(was);
++  mapMoved(stood);
+   if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
+@@ -2709,2 +2923,3 @@ function spotOf(e) {
+   if (e.dataset.drop) return JSON.stringify(["drop", e.dataset.drop]); // also once the reason over it is gone
++  if (e.matches(".fm-i")) return JSON.stringify(["map", e.dataset.k]);
+   const row = e.closest("li, .node, .wn-row"), id = row && row.querySelector(".stub b, .id b, .wn-id"), body = row && row.querySelector(".request-body"), said = [];
+@@ -2899,2 +3114,3 @@ const roomOf = b => { const c = getComputedStyle(b.parentNode); return b.parentN
+ function fitIds() {
++  if (!MAP.wait) mapFit();
+   // Larger letters than usual: the lines that are shortened at the usual size may then be as many as they need.
+@@ -3328,2 +3544,3 @@ function roll(t, from, to) {
+ function moved(was) {
++  MAP.wait = false; mapFit(); // before anything reads where it stands
+   if (!booted) { // the first drawing of a run

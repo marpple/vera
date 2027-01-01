@@ -173,7 +173,9 @@ const ANSWER = /^(?:\*|main|ol|li|form|button|textarea)(?![\w-])|\.(?:sec|sec-b|
 const hidesAnswer = r => HIDES.test(r.body) && ANSWER.test(lastPart(r.selector));
 
 // The page without what the preview's fold-sections adds to one with no section folded: the button and the mark on each section's stub, and the list of the to-dos there.
-const noFolds = html => html.replace(/<button type="button" class="fd-b"[^>]*><\/button>|<i class="fd-m"[^>]*><\/i>/g, "")
+// And without the diagram that flow-map puts at the top of the work flow: the hub's sentence of steps stands where it stood before.
+const noMap = html => html.replace(/<div class="fm"><div class="fm-h">[\s\S]*?<\/div>(<div class="lane-h">[\s\S]*?<\/div>)?<div class="fm-b [\s\S]*?<\/div>(?=\n  <div class="lane)/, "$1");
+const noFolds = html => noMap(html).replace(/<button type="button" class="fd-b"[^>]*><\/button>|<i class="fd-m"[^>]*><\/i>/g, "")
   .replace(/<div class="rail-t">(<h2>.*?<\/h2>)<nav class="td-nav"[^>]*>(?:<button [^>]*><b>[^<]*<\/b><\/button>)+<\/nav><\/div>/, "$1");
 
 // The walkthrough's or a document's page without what the preview's view-settings adds: a script in the head, a sheet, a script at the end, and the two places of the walkthrough's own script that ask how much may move.

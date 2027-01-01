@@ -55,13 +55,13 @@ const strip = row => row.replace(/<span class="sr-i" title="([^"]*)">.*?<\/span>
 
 test("each lane's band and the work flow's head have a summary button, and every lane starts in full, in both locales", async () => {
   const en = await draw(state(TWO));
-  assert.ok(en.flow().includes(`<div class="sec-b"><button type="button" class="sm-b sm-all" data-sum-all aria-pressed="false">${ICON}Summarize all</button><div class="lane-h"><span>One</span> <span><i>→</i>Two</span></div>`), "before the order of the work, beside which it stands");
+  assert.ok(noFolds(en.flow()).includes(`<div class="sec-b"><button type="button" class="sm-b sm-all" data-sum-all aria-pressed="false">${ICON}Summarize all</button><div class="lane-h"><span>One</span> <span><i>→</i>Two</span></div>`), "before the order of the work, beside which it stands");
   assert.deepEqual(en.lanes().map(l => [l.name, l.sum, l.button, l.cards, l.rows.length]), [["One", false, "false", 2, 0], ["Two &amp; &lt;more&gt;", false, "false", 2, 0]]);
   assert.ok(en.flow().includes(`<button type="button" class="sm-b" data-sum="1" aria-pressed="false">${ICON}Summary</button></div><div class="flow">`), "the button ends the band");
   const ko = await draw(state(TWO, { lang: "ko" }));
   assert.ok(ko.flow().includes(`data-sum-all aria-pressed="false">${ICON}전체 요약</button>`) && ko.flow().includes(`data-sum="0" aria-pressed="false">${ICON}요약</button>`));
   // Without the order of the work the button stands alone, and without a lane there is none.
-  assert.ok((await draw(state(TWO, { flowSummary: "" }))).flow().includes(`Summarize all</button>\n  <div class="lane">`));
+  assert.ok(noFolds((await draw(state(TWO, { flowSummary: "" }))).flow()).includes(`Summarize all</button>\n  <div class="lane">`));
   assert.doesNotMatch((await draw(state([]))).flow(), /sm-b/);
 });
 
