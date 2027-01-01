@@ -597,7 +597,9 @@ async function syncWorkers(S, ps, discovered, errors) {
     entry.say = sayOf(said, entry.state === "working");
     if (!waiting.length && ["done", "idle"].includes(entry.state)) {
       const { failure, outcome } = a.mainAgent || {}, failed = failedTurn(a);
-      if (failed || !outcome) entry.stop = stopOf(failed, failure || {}, String(failed && failure && failure.message || said).trim());
+      const words = String(failed && failure && failure.message || said).trim();
+      if (failed || !outcome) entry.stop = stopOf(failed, failure || {}, words);
+      if (entry.stop === "limit") entry.until = iso(liftedAt(words, failure && failure.resetsAt, (a.mainAgent || {}).stateStartedAt || a.stateStartedAt)); // read as for the hub's own limit (noteLimit)
     }
     if (entry.wait && ["Bash", "exec", "exec_command"].includes(a.toolName)) {
       entry.tool = a.toolName;
@@ -740,6 +742,7 @@ function resetAt(text, from) {
     return [on(0), ...(year ? [] : [on(1)])].find(ms => ahead(ms, from)); // with no year or no day: the next one
   } catch {} // a zone this Node does not know
 }
+const liftedAt = (said, resets, at) => ahead(resets, at) ? resets : resetAt(said, at); // Orca's own number first
 const LIMIT = "limit ", LIFTED_MS = 60000, UNKNOWN_MS = [30 * 60000, 60 * 60000]; // how long after the limit is lifted the hub is woken; without a time, after the first stop and after each further one
 const CUT = { ko: "사용 한도로 멈춘 턴이 남아 있습니다", en: "A turn that a usage limit cut off" };
 // Orca names the kind of the error (mainAgent.failure): Codex has one for its usage limit. Claude Code's rate_limit is any refusal with
@@ -754,7 +757,7 @@ function anew(before = Infinity) {
 }
 // Noted once for each turn: Orca can forget how a turn ended.
 function noteLimit(at, said, resets, handle) {
-  const last = wakes.limit, until = ahead(resets, at) ? resets : resetAt(said, at);
+  const last = wakes.limit, until = liftedAt(said, resets, at);
   if (last && last.at === at) return;
   anew();
   keep("limit", { at, until, due: until ? Math.max(until, at) + LIFTED_MS : at + UNKNOWN_MS[last && !last.until && unanswered(last.at) ? 1 : 0], handle });
@@ -1101,6 +1104,7 @@ function readTranscript(file) {
       // tool (tool_use) or the line is cut off (none yet); an API error ends the turn whatever stop_reason it carries.
       c.ended = o.isApiErrorMessage === true || (!!msg.stop_reason && !TURN_GOES_ON.has(msg.stop_reason));
       c.stop = o.isApiErrorMessage === true ? stopOf(true, { error: o.error }, String(c.say || "").trim()) : undefined;
+      c.until = c.stop === "limit" ? iso(liftedAt(c.say, undefined, t)) : undefined;
       if (c.ended) c.endedAt = t; // when the turn ended: later lines that open no turn (a local /cost) do not move it
     }
   }
@@ -1142,6 +1146,7 @@ function syncAppWorkers(S, errors) {
         turnKind: c.waits && c.waits.item === w.item ? c.waits.kind : null, // its last ask, question or done since the hub or the developer wrote to it: it waits on the hub
         say: sayOf(c.say, !!open || !c.ended),
         stop: open || !c.ended ? undefined : c.stop,
+        until: open || !c.ended || !c.stop ? undefined : c.until,
         background: bg.length - gone.length, // background commands, agents, and workflows still running
         bgGoneAt: gone.length ? new Date(Math.max(...gone)).toISOString() : null, // the latest a task with no end stopped counting
         // A notice of a task's end still queued for the worker after its turn ended: the later of the two times

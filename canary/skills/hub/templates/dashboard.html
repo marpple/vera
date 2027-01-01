@@ -368,6 +368,7 @@ body { padding-top: 20px; } /* room over the header, as wide as the side margin 
 @media (prefers-reduced-motion) { .bot, .bot b, .bot b::before, .bot b::after { animation: none !important; transition: none !important; } }
 .about { min-width: 0; display: flex; flex-direction: column; padding: 14px 18px 15px; }
 .pulse { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 12px; margin-bottom: 14px; }
+.about .ended { margin: -6px 0 14px; font-size: 13px; line-height: 1.5; color: var(--text-2); word-break: keep-all; } /* a touch screen shows no title */
 .sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 13px; color: var(--text-2); }
 .identity { font-size: 25px; font-weight: 800; letter-spacing: -.025em; line-height: 1.25; margin-bottom: 16px; overflow-wrap: anywhere; }
 .identity b { display: block; color: var(--clay); font-size: 14px; font-weight: 800; letter-spacing: 0; line-height: 1.4; margin-bottom: 2px; }
@@ -1304,7 +1305,7 @@ const L10N = {
     headAllMerged: (t, n) => `${t}: PR ${n}개를 모두 병합했다`,
     activity: { check: "세션 확인", unknown: "활동 미확인", idle: "유휴", wait: "대기 중" },
     counts: (run, wait, check, unknown) => [`${run}명 작업 중`, wait && `${wait}명 대기`, check && `${check}명 확인 필요`, unknown && `${unknown}명 미확인`].filter(Boolean).join(" · "),
-    cut: { error: "오류로 멈췄습니다", limit: "사용 한도로 멈췄습니다" }, stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
+    cut: { error: "오류로 멈췄습니다", limit: "사용 한도로 멈췄습니다" }, cutUntil: at => ` · 풀리는 시각 ${at}`, cutLast: say => `마지막으로 읽은 상태: ${say}`, stopped: m => `작업자 멈춤 ${m}분`, sameStep: m => `같은 단계 ${m}분째`,
     turn: (at, n) => `${at}부터 전체 검사 차례를 기다리는 중 · 앞에 ${n}건`,
     ciPass: "CI 통과", ciFail: n => `CI 실패 ${n}건`, ciPending: (p, t) => `CI 진행 중 ${p}/${t}`, ciRead: (ci, a) => `${ci} · ${a} 확인`,
     pushedAfter: "승인 뒤 커밋 추가됨", ciNone: "CI 결과 아직 없음", mergePushed: "승인한 뒤에 커밋이 더 올라왔습니다. 허브가 그 커밋을 아직 확인하지 않았습니다.", mergeRunning: "CI가 아직 끝나지 않았습니다.",
@@ -1397,7 +1398,7 @@ const L10N = {
     headAllMerged: (t, n) => n === 1 ? `${t}: the PR is merged` : `${t}: all ${n} PRs are merged`,
     activity: { check: "Check session", unknown: "Activity unknown", idle: "Idle", wait: "Waiting" },
     counts: (run, wait, check, unknown) => [`${run} working`, wait && `${wait} waiting`, check && `${check} to check`, unknown && `${unknown} unknown`].filter(Boolean).join(" · "),
-    cut: { error: "Stopped by an error", limit: "Stopped by a usage limit" }, stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
+    cut: { error: "Stopped by an error", limit: "Stopped by a usage limit" }, cutUntil: at => ` · limit until ${at}`, cutLast: say => `At the last reading: ${say}`, stopped: m => `Worker stopped ${m} min`, sameStep: m => `Same step for ${m} min`,
     turn: (at, n) => `Full check waiting for its turn since ${at}, behind ${n} ${n === 1 ? "other" : "others"}`,
     ciPass: "CI passed", ciFail: n => `CI failed: ${n}`, ciPending: (p, t) => `CI running ${p}/${t}`, ciRead: (ci, a) => `${ci} · read ${a}`,
     pushedAfter: "Commits after the approval", ciNone: "No CI result yet", mergePushed: "Commits were pushed after the approval: the hub has not checked them yet.", mergeRunning: "CI has not finished yet.",
@@ -1721,6 +1722,8 @@ const jump = id => okId(id) && CARDS.has(String(id)) ? `<a href="#i-${id}">${id}
 const STAGES = ["todo", "active", "review", "walk", "pr", "ready", "merged"];
 const mins = iso => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 60000)); };
 const ago = iso => { const m = mins(iso); return m === null ? "" : m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
+// When a usage limit is lifted, or "" where that is not known: a clock time, with its day unless that is today. The day that comes with midnight is an age, no change (steadyHtml).
+const liftAt = iso => { const d = new Date(iso || NaN), today = d.toDateString() === new Date(Date.now()).toDateString(); return isNaN(d) ? "" : (today ? "" : `\x01${T.hubCard.limitDay(d, "").trim()}\x02 `) + `${two(d.getHours())}:${two(d.getMinutes())}`; };
 // Orca's agentWait (worktree ps --agent-wait) is e.g. { source: "hook", since: <ms> }; a reason, when present, is shown.
 // Takes a live worker entry; without a reason it names the command the worker is stopped on.
 const WAIT = {
@@ -1925,7 +1928,7 @@ const itemName = row => { const id = row && row.querySelector(".wn-id, .id b"), 
 const textNodes = () => { const w = document.createTreeWalker(app, 4), nodes = []; for (let n; (n = w.nextNode());) nodes.push(n); return nodes; }; // 4: text nodes
 // The ages and the numbers in a text node as [where, how long]: what goes on while the rest of its row stays. The digits of an id, a commit,
 // a version, a date or a clock time are none. steady(): the text with one sign in place of each.
-const valuesIn = n => n.parentElement.closest(".wn-id, .id, a[href]") ? [] : [...n.data.matchAll(new RegExp(`(?<![\\w#.:-])(?:${T.hAgo("\\d+", "\\d+")}|${T.minAgo("\\d+")}|${T.justNow}|\\d+)(?!\\w|[.:-]\\d)`, "g"))].map(m => [m.index, m[0].length]);
+const valuesIn = n => n.parentElement.closest(".wn-id, .id, a[href]") ? [] : [...n.data.matchAll(new RegExp(`(?<![\\w#.:-])(?:${T.hAgo("\\d+", "\\d+")}|${T.minAgo("\\d+")}|${unmarked(T.justNow)}|\\d+)(?!\\w|[.:-]\\d)`, "g"))].map(m => [m.index, m[0].length]);
 const steady = n => valuesIn(n).reduceRight((text, [k, len]) => text.slice(0, k) + "\0" + text.slice(k + len), n.data);
 // The text nodes that say these texts one after the other in the row with this name, or null: the page has no such row or place, or more than one.
 function itemRun(name, texts) {
@@ -2141,7 +2144,7 @@ document.addEventListener("click", e => {
 function render(quiet, still = false) { // still: nothing slides to its new place
   qaHold();
   const picked = selectHold();
-  T = (S && L10N[S.lang]) || L10N.ko;
+  T = labels((S && L10N[S.lang]) || L10N.ko);
   document.documentElement.lang = T.lang;
   if (!S) {
     drawn = ""; app.innerHTML = `<div class="ask">${T.noState}</div>`;
@@ -2389,6 +2392,8 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
     if (["done", "waiting", "blocked"].includes(w.state) || mins(w.at) >= STOPPED_MIN) return "check";
     return w.at ? "idle" : "unknown";
   };
+  // What ended a worker's turn, in the page's words: until when a limit holds where the page knows it, and as last read where it cannot read the worker now.
+  const cutOf = w => { const at = w.stop === "limit" && liftAt(w.until), say = T.cut[w.stop] && T.cut[w.stop] + (at ? T.cutUntil(at) : ""); return say && (stale || psOld) ? T.cutLast(say) : say; };
   const readings = new Map();
   const activityOf = id => {
     if (!readings.has(id)) readings.set(id, readActivity(id));
@@ -2397,7 +2402,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   // A worker's own words show only while it is at work: its turn runs, by the sync's `state`, and it waits for nothing in it ("run" above).
   const wordsOf = id => activityOf(String(id)) === "run" && agentOf(String(id)).w.say || "";
   // After that the hub's sentence stands. A turn that an error or a usage limit ended (`stop`, sync.cjs) says so in the page's words: nothing else tells why that worker stands still.
-  const stopOf = (w, id) => w && w.stop && !turnOf(String(id)) && activityOf(String(id)) !== "run" && T.cut[w.stop] || "";
+  const stopOf = (w, id) => w && w.stop && !turnOf(String(id)) && activityOf(String(id)) !== "run" && cutOf(w) || "";
   const paceOf = id => {
     const state = activityOf(id);
     return state === "run" || state === "wait" ? state : state === "prompt" ? "" : "rest";
@@ -2436,11 +2441,11 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
     const age = sig && sig[0] === "watch" ? sig[1] : w && !turn ? ago(w.at) : "";
     return rowOf(id, sw, tone, rowText(id, detail, tone), age);
   }).sort((a, b) => rank(a) - rank(b));
-  // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent. One that is cleaned up is not listed.
+  // Below them, in the same list, a worker that is there and rests: it waits for an approval or a parent, or an error stopped it, which its item's card says too. One that is cleaned up is not listed.
   const shownRows = new Set(nowRows.map(r => r.id));
   const restRows = S.closed ? [] : S.workers.filter(w => w && w.tone !== "done" && !shownRows.has(String(w.item))).map(w => {
-    const id = String(w.item);
-    return rowOf(id, w, "idle", w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet), "");
+    const id = String(w.item), stop = items[id]?.status !== "merged" && stopOf(W[id], id);
+    return rowOf(id, w, "idle", stop || w.state || (items[id] ? statusOf(items[id])[0] : T.noneYet), stop ? ago(W[id].at) : "");
   });
   const listed = [...nowRows, ...restRows];
   const workers = trunk => listed.length ? `<div class="wn${trunk}"><p class="wn-h">${T.workersH(listed.length)}<span>${workerCounts(listed)}</span></p>${listed.map(r => r.html).join("")}</div>` : "";
@@ -2546,8 +2551,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   const HK = waitsEnd ? { ...T.hubCard, closing: T.close.waits } : T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
   const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
   // A hub that a usage limit stopped waits for the limit (hubState in sync.cjs): the card says until when, and what helps sooner, in place of the error's own words, and is never cut (.whole): what helps stands last.
-  const limited = !!HS && HS.state === "waiting" && HS.cause === "limit", lifts = new Date(limited && HS.until || NaN), liftsAt = `${two(lifts.getHours())}:${two(lifts.getMinutes())}`;
-  const limitSay = limited && HK.limitSay(isNaN(lifts) ? "" : lifts.toDateString() === new Date(Date.now()).toDateString() ? liftsAt : HK.limitDay(lifts, liftsAt));
+  const limited = !!HS && HS.state === "waiting" && HS.cause === "limit", limitSay = limited && HK.limitSay(liftAt(HS.until));
   // A hub at a prompt of its own session (cause "prompt") waits for the developer, and nothing here answers it. asksFor: the page's words for its kind.
   const prompted = !!HS && HS.state === "waiting" && HS.cause === "prompt", asksFor = prompted && Object.hasOwn(HK.prompt, HS.prompt) ? HS.prompt : "any";
   const hubIs = HS && (limited ? HK.limitHead : prompted ? HK.promptHead : HK.head[HS.state]) + (hubM ? " " + lasts.replace(/<\/?b>/g, "") : "");
@@ -2579,7 +2583,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   const warns = [stateBroken && !gone && !S.closed && { id: "FILE", tone: "bad", kind: T.warn.state, text: T.warn.broken, how: T.warn.brokenHow },
     stale && { id: "SYNC", tone: "bad", kind: T.warn.sync, text: gone ? T.warn.gone : T.warn.stopped(ago(L.at)), how: gone ? T.warn.goneHow : T.warn.stoppedHow }].filter(Boolean);
   if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
-  if (waitsEnd) todoN = todo.unshift({ id: "", tone: "end", kind: T.close.tabs[2], waitKind: T.close.next, text: T.close.text(endN), opts: `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: T.close.how[!stale && list(L?.answers).some(a => a && a.kind === "close") ? "sent" : stale || !answerAt() || !L.asked ? "chat" : "page"] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
+  if (waitsEnd) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: T.close.next, text: T.close.text(endN), opts: `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: T.close.how[!stale && list(L?.answers).some(a => a && a.kind === "close") ? "sent" : stale || !answerAt() || !L.asked ? "chat" : "page"] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
   if (warns.length) todoN = todo.unshift(...warns);
   if (prompted) todoN = todo.unshift({ id: "HUB", tone: "do", kind: asksFor === "permission" ? WAIT[T.lang].permission : T.kWait, opens: hubOpens, text: HK.prompt[asksFor] + (lasts && ` · ${lasts.replace(/<\/?b>/g, "")}`),
     how: HK.promptHow + (asksFor === "question" && openDecisions.length ? " " + HK.promptBoth : ""), tail: H.count ? HK.waits(...waits) : "" });
@@ -2587,6 +2591,8 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
     const why = Object.hasOwn(HK.cause, HS.cause) ? HS.cause : "";
     todoN = todo.unshift({ id: "HUB", kind: HK.check, opens: hubOpens, text: HK.mute(lasts.replace(/<\/?b>/g, ""), why ? HK.cause[why] : esc(apiErr)), how: HK.help[why || "type"], tail: H.count ? HK.waits(...waits) : "" });
   }
+  // A to-do without an id has a number, counted among its own kind alone: it stays while one of the page's own, or a worker's prompt, stands over it.
+  todo.filter(t => !t.id && !t.no).forEach((t, k) => { t.no = two(k + 1); });
   // What waits: an item in todo that is not on hold or parked. One that a worker is on stands in "now" and counts as started. Next: all it follows (`after`, and the
   // item before it in its lane) are past todo, and so is an id state.js does not hold. Later: the others, two that wait for each other among them.
   const idle = new Set(S.lanes.flatMap(l => l.items).filter(i => i.status === "todo" && !onIt(String(i.id))).map(i => String(i.id)));
@@ -2686,6 +2692,8 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   // The wording that tells the developer to leave the work alone (todoLeft) stands only while the hub is known to work on.
   // While messages lie unhandled it tells the developer neither to rest nor that the hub goes on, and leaves the messages to the HUB card.
   // During a usage limit the card says that the hub waits, and leaves until when to the HUB card: its sentence holds also where the page does not know that time.
+  // Of a hub that is late, and without a live.js, it says no more than that nothing waits for the developer. A live.js that holds no reading of the hub's session, as on the Claude app, is no sign of trouble: there it still says that the hub goes on.
+  const unsure = late || lagging && !limited || liveMissing && !S.closed;
   const restLine = left => { const n = T.todoNone.length, k = Math.floor(restAt * (n + T.todoLeft.length)); return k < n ? T.todoNone[k] : left ? T.todoLeft[k - n] : T.todoNone[k % n]; };
   restAt = todoN ? null : restAt ?? Math.random();
   // Where an item under way stands, in words written for the developer. Never the line its worker wrote last in its own session: that one names commands,
@@ -2705,7 +2713,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
     const panel = ([key, head, of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><div class="rn-fh"><span>${head}</span><span>${of.length}</span></div><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
       of.length > 3 ? `<li><b>+${of.length - 3}</b><em></em><span>${of.slice(3).map(x => esc((x.i || x).id)).join(" · ")}</span></li>` : ""}</ul></div>`;
     const bars = lists.length > 1 ? `<div class="rn-d">${lists.map(([key, head]) => `<button type="button" data-board="${key}" aria-pressed="${key === at}" aria-label="${head}" title="${head}"></button>`).join("")}</div>` : "";
-    return `<div class="rn"><div class="rn-s">${RUN_ART}${lost.length ? T.lostNone : RD.none}</div><div class="rn-b"><b>${lost.length || lagging && !limited ? T.todoNoneLag[0] : restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : limited ? T.todoNoneLimit : lagging ? T.todoNoneLag[1] : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
+    return `<div class="rn"><div class="rn-s">${RUN_ART}${lost.length ? T.lostNone : RD.none}</div><div class="rn-b"><b>${lost.length || unsure ? T.todoNoneLag[0] : restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : limited ? T.todoNoneLimit : unsure ? T.todoNoneLag[1] : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
   };
   // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
   if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
@@ -2719,8 +2727,8 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   const bits = (of, room = most) => { let k = 0; while (k < of.length && (room -= cells(of[k])) >= 0) k++; return of.slice(0, k).join("") + (of.length > k ? `<span class="fd-c">+${of.length - k}</span>` : ""); };
   // The first ids of those a chip counts, three at most, in so many letters; the first of them whatever its length, unless they are `spare`: then they go where the chip has no room for them, where the others get fewer (fitFolds).
   const which = (ids, letters = 24, spare = false) => { let k = spare ? 0 : 1; while (k < Math.min(3, ids.length) && ids.slice(0, k + 1).join(" ").length <= letters) k++; return !k ? "" : ` <small${spare ? " data-spare" : ` data-ids="${esc(JSON.stringify(ids.slice(0, k)))}" data-of="${ids.length}"`}>${esc(idsOf(ids.slice(0, k), ids.length))}</small>`; };
-  const todoId = (t, k) => t.id || String(k + 1).padStart(2, "0"), isSent = t => t.kind === T.walkAsked || !!t.act && t.act.opts.includes('<div class="sent" '); // walkAsked: sent from the walkthrough page
-  const open = todo.map((t, k) => isSent(t) ? "" : todoId(t, k)).filter(Boolean), sentN = todo.length - open.length;
+  const todoId = t => t.id || t.no, isSent = t => t.kind === T.walkAsked || !!t.act && t.act.opts.includes('<div class="sent" '); // walkAsked: sent from the walkthrough page
+  const open = todo.map((t, k) => isSent(t) ? "" : todoId(t)).filter(Boolean), sentN = todo.length - open.length;
   const active = listed.map(r => activityOf(r.id)), runN = active.filter(a => a === "run").length, lookN = active.filter(a => a === "check").length, runs1 = listed.find(r => r.on);
   // An item whose every to-do has its answer out waits for the hub, whatever its card says.
   const out = i => { const own = todo.filter(t => t.id === i.id); return own.length > 0 && own.every(isSent); }, filled = stops.filter(s => s.here.length);
@@ -2730,7 +2738,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   for (const [k, html] of [
     ["ask", (todoN ? (open.length || !todo.length ? bit(FD.yours, open.length || 1, "you", which(open)) : "") + (sentN ? bit(FD.sent, sentN, "done") : "") + (todo.length ? "" : says(esc(ask))) : lost.length ? "" : says((READ[S.lang] || READ.ko).none)) + (lost.length ? says(T.lostLine) : "")],
     ["status", filled.map(s => bit(s.name, s.here.length, s.you ? "you" : s.k === "active" && s.here.some(i => paceOf(String(i.id)) === "run") || ["review", "pr"].includes(s.k) ? "run" : "", which(s.here.map(i => i.id), 6, true))).join("") || says(T.noneYet)],
-    ["agents", (hubCard && closing ? `<span class="fd-s you">${HK.closing}</span>` : "") + (prompted && !limited ? `<span class="fd-s you">${hubSay}</span>` : "") + (lookN ? bit(FD.look, lookN, "you") : "") + bit(FD.run, runN, runN ? "run" : "") + bit(FD.wait, listed.length - runN - lookN)
+    ["agents", (hubCard && closing ? `<span class="fd-s you">${HK.closing}</span>` : "") + (prompted && !limited ? `<span class="fd-s you">${hubSay}${lasts && ` · ${lasts.replace(/<\/?b>/g, "")}`}</span>` : "") + (lookN ? bit(FD.look, lookN, "you") : "") + bit(FD.run, runN, runN ? "run" : "") + bit(FD.wait, listed.length - runN - lookN)
       + (runs1 && !late && !stalled && !limited ? says(`<b>${esc(runs1.id)}</b> ${esc(W[runs1.id]?.say || items[runs1.id]?.title || "")}`) : HS && (!prompted || limited) ? says(hubIs) : "")],
     ["flow", (yoursAt.length ? bit(FD.yours, yoursAt.length, "you", which(yoursAt)) : "") + (bits(FLOW.map(l => { const n = l.items.filter(i => i.status === "merged").length; return bit(esc(l.name), `${n}/${l.items.length}`, n === l.items.length ? "done" : ""); }), 12) || says(T.noneYet))],
     ["check", bits(byStep.map(i => { const n = stepOf(i), live = ["active", "walk", "pr", "review", "ready"].includes(i.status); return bit(esc(i.id), `${n}/8`, n === 8 ? "done" : "", `<i class="fd-p" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < n ? ' class="on"' : k === n && live ? ' class="now"' : ""}></i>`).join("")}</i>`); })) || says(T.noneYet)],
@@ -2739,14 +2747,14 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   ]) LINES[k] = html;
   // Two to-dos or more have a list on the stub of their section, a chip each: its id in the colour of its own stub, quiet once its answer is out.
   // Its name says the kind of the to-do as well, and a number where two would still be the same: one id can stand on several.
-  const names = todo.map((t, k) => `${FD.to(esc(todoId(t, k)))}, ${t.waitKind || t.kind}`), nameOf = k => { const n = names.slice(0, k).filter(x => x === names[k]).length; return names[k] + (n ? ` (${n + 1})` : ""); };
-  const jumps = todo.length > 1 ? `<nav class="td-nav" aria-label="${FD.list}">${todo.map((t, k) => `<button type="button" class="tn-${toneOf(t)}${isSent(t) ? " done" : ""}" data-to="${k}" aria-label="${nameOf(k)}${isSent(t) ? `, ${FD.sent}` : ""}"><b>${esc(todoId(t, k))}</b></button>`).join("")}</nav>` : "";
+  const names = todo.map((t, k) => `${FD.to(esc(todoId(t)))}, ${t.waitKind || t.kind}`), nameOf = k => { const n = names.slice(0, k).filter(x => x === names[k]).length; return names[k] + (n ? ` (${n + 1})` : ""); };
+  const jumps = todo.length > 1 ? `<nav class="td-nav" aria-label="${FD.list}">${todo.map((t, k) => `<button type="button" class="tn-${toneOf(t)}${isSent(t) ? " done" : ""}" data-to="${k}" aria-label="${nameOf(k)}${isSent(t) ? `, ${FD.sent}` : ""}"><b>${esc(todoId(t))}</b></button>`).join("")}</nav>` : "";
   const asks = todoN
-    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? bulkBand() : ""}${todoList(todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || String(k + 1).padStart(2, "0"))}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}${t.left || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`))}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`, jumps)
+    ? sec("ask", `${T.todoH}<b>${esc(todoN)}</b>`, `${ask && !todo.length ? `<div>${esc(ask)}</div>` : ""}${todo.length ? bulkBand() : ""}${todoList(todo.map((t, k) => `<li class="tn-${toneOf(t)}">${t.opens ? `<button type="button" class="stub opens" data-hub title="${T.hubCard.tip}" aria-label="${T.sessionOf("HUB")}"><b>HUB</b><small>${kindIcon(t.kind)}</small></button>` : `<span class="stub"><b>${esc(t.id || t.no)}</b><small>${kindIcon(t.kind)}</small>${refsOf(t).length ? `<span class="links">${refsOf(t).join("")}</span>` : ""}</span>`}<div class="request-body"><div class="q">${titleOf(t)}${t.refs && t.links ? ` ${t.links}` : ""}</div>${t.note || ""}${(t.act ? t.act.opts : t.opts) ? `<div class="opts">${t.act ? t.act.opts : t.opts}</div>` : ""}${t.act && t.act.more || ""}${t.left || ""}<div class="how">${t.act && !t.keepHow ? t.act.how : t.how}${t.keepHow && t.act && [T.ansWait, T.ansLate].includes(t.act.how) ? ` ${t.act.how}` : ""}${t.tail ? `<span class="tail">${t.tail}</span>` : ""}</div></div></li>`))}`, "requests", `${T.askHead(esc(S.owner))} · ${esc(todoN)}`, jumps)
     // Nothing to do: the section stays, with a card of its own in place of the to-dos, and under it what there is to read.
     : sec("ask", `${T.todoH}<b>0</b>`, todoList([]) + noneCard() + (over ? "" : reading(RD)), "requests", T.todoH);
 
-  const html = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>
+  const html = `<header class="top"><div class="ticket"${figs ? "" : ' style="--stub: 0px"'}>${figs || "<i></i>"}<div class="about"><div class="pulse">${sync}<span class="vw-g">${docsTop}<button type="button" class="vw-b" id="vw-b" aria-haspopup="dialog" aria-expanded="false" aria-controls="vw" aria-label="${T.view.name}" title="${T.view.name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h8.8M17.2 7H20M4 17h2.8M11.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button></span></div>${S.closed ? `<p class="ended">${T.hubClosed}</p>` : ""}
 <div class="identity">${identity && identity !== feature ? `<b>${staged ? T.projectStage(S.stage, S.stages, esc(identity)) : esc(identity)}</b>` : ""}${esc(feature)}</div>${facts}${next}</div></div>${listTop}${prs.length ? prog : ""}</header>
 <div class="mini${BAR ? " on" : ""}"><div class="line">${prs.length ? `<b class="pct">${esc(pct)}%</b>` : ""}<span class="name" title="${esc(full)}">${identity && identity !== feature ? `<small>${repoUrl ? `<a class="repo" href="${repoUrl}" target="_blank" rel="noopener" title="${esc(S.repo)}"><span>${esc(identity)}</span>${GH}</a>` : esc(identity)}</small>` : ""}<span>${esc(feature)}</span></span>${since}${sync}${todoN ? `<a class="todo" href="#requests">${T.toDos(esc(todoN))} ↘</a>` : ""}${docsMini}</div>${listMini}${prs.length ? `<div class="mprog" aria-hidden="true">${prog.slice(prog.indexOf("<span"), -6)}</div>` : ""}</div>
 ${head ? `<h1>${esc(head)}</h1>` : ""}
@@ -2773,7 +2781,7 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   const was = still ? null : seen();
   const had = document.activeElement, FOCUS = "a[href], button, form.say textarea, input[data-reason], .kept-t", spot = had && had !== app && app.contains(had) && had.matches(FOCUS) ? spotOf(had) : "", caret = spot && had.matches("textarea, input") ? [had.selectionStart, had.selectionEnd] : null;
   holdStill();
-  app.innerHTML = html;
+  app.innerHTML = unmarked(html);
   app.querySelectorAll("ol.todo > li").forEach((e, k) => { e.dataset.row = rowNames[k]; });
   bulkTop();
   for (const e of app.querySelectorAll(".kept-t")) e.scrollTop = tops.get(e.textContent) || 0;
@@ -2831,7 +2839,7 @@ function showFolds(still = lessMotion()) {
     for (const a of [...body.getAnimations(), ...stub.getAnimations()]) a.cancel();
     sec.classList.toggle("folded", on); sec.classList.remove("folding");
     b.setAttribute("aria-expanded", String(!on)); sec.querySelector(".fd-m").dataset.tip = on ? T.folds.open : T.folds.shut;
-    if (on) { sec.insertAdjacentHTML("beforeend", foldLine(name)); fitFolds(); } else { line.remove(); fitIds(); fitSay(); readFit(); } // what a drawing measured while it was hidden had no size
+    if (on) { sec.insertAdjacentHTML("beforeend", unmarked(foldLine(name))); fitFolds(); } else { line.remove(); fitIds(); fitSay(); readFit(); } // what a drawing measured while it was hidden had no size
     if (still) continue;
     // The height it ends with: of a folded one, that of its stub where the line is lower. The line has it from the first frame on, and a stub that unfolds grows along: neither steps. All hold
     // their ends until the first is done: a browser may start one a frame late, and the page would show the end of it for that frame.
@@ -3488,8 +3496,14 @@ function inPhase() { for (const a of loops(app)) a.startTime = loopsFrom; }
 const REST_MS = 60000;
 let stirred = Date.now(), resting = false, loopsFrom = 0, drawn = "", pointer = ""; // loopsFrom: the zero of the movements without end; drawn: what the last drawing said; pointer: where it was last
 // What a page says, without what goes on by itself: the ages (the HUB card's comes with the first minute), the signal's beat, the list that shows on the card of no to-do, the title in the folded line, and the bar that a scroll brought.
+// An age stands between two marks, which the labels below set and no drawing shows (unmarked): one in the words of the hub or of a worker has none, and is a change.
 L10N.ko.ages = { unit: "분|시간|일", end: "전|째", now: "방금" }; L10N.en.ages = { unit: "min|h|d", end: "ago", now: "just now" };
-const steadyHtml = html => html.replace(new RegExp(` ?(?:for )?(?:(?:<b>)?\\d+(?:</b>)? ?(?:${T.ages.unit})(?![a-z]) ?)+(?:${T.ages.end})?| ?(?:${T.ages.now})|<span class="hb-time">[^]*?</span>|<a class="nw-p"[^]*?</a>| on(?=" data-list=)|(data-board="\\w+" aria-pressed=|class="mini)(?:"\\w+"| on)`, "g"), "$1");
+const unmarked = html => html.replace(/[\x01\x02]/g, "");
+const markAges = (text, { unit, end, now }) => text.replace(new RegExp(` ?(?:for )?(?:(?:<b>)?\\d+(?:</b>)? ?(?:${unit})(?![a-z]) ?)+(?:${end})?| ?(?:${now})`, "g"), "\x01$&\x02");
+const aged = (of, ages, ...keys) => Object.fromEntries(keys.map(k => [k, (...a) => markAges(of[k](...a), ages)]));
+const labels = t => ({ ...t, ...aged(t, t.ages, "minAgo", "hAgo", "waitMin", "stopped", "sameStep", "syncLost"), justNow: markAges(t.justNow, t.ages), hubCard: { ...t.hubCard, ...aged(t.hubCard, t.ages, "lasts") } });
+for (const lang of Object.keys(READ)) Object.assign(READ[lang], aged({ ...READ[lang] }, L10N[lang].ages, "hours", "days"));
+const steadyHtml = html => html.replace(/ ?\x01[^\x02]*\x02|<span class="hb-time">[^]*?<\/span>|<a class="nw-p"[^]*?<\/a>| on(?=" data-list=)|(data-board="\w+" aria-pressed=|class="mini)(?:"\w+"| on)/g, "$1");
 const holdStill = () => { const d = document.documentElement.dataset; if (d) if (resting || S && S.closed) d.rest = ""; else delete d.rest; };
 // Going to rest and waking: each mark goes from the picture it shows to the one it turns into, in place of a jump. A ping and the signal of a track fade where they are.
 function ease() {
@@ -4235,7 +4249,7 @@ html[data-view="s"] {
   --col: 60px; --pad: 12px;
   :is(main, .mini > .line, .mini > div, #vs, #vc) { max-width: 1760px; } .sec { --rail: 56px; }
   .top .ticket { --stub: 212px; } .ticket .figs { flex-direction: row; align-items: center; gap: 14px; min-height: 0; padding: 12px 12px 10px; > div { flex: 1; min-width: 0; } span { margin-top: 3px; padding-top: 3px; } } .ticket .figs .pct { margin: 0; padding: 0; font-size: 60px; }
-  .top .about { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(62%); align-items: center; gap: 6px 18px; padding: 10px 14px; > * { margin: 0; } > .identity { order: 1; font-size: 21px; b { display: inline; margin-right: 10px; } } > .pulse { order: 2; gap: 8px; } > .facts { order: 3; } > :is(.next, .hnow) { order: 4; min-height: 0; padding: 0; border: 0; } }
+  .top .about { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(62%); align-items: center; gap: 6px 18px; padding: 10px 14px; > * { margin: 0; } > .identity { order: 1; font-size: 21px; b { display: inline; margin-right: 10px; } } > .pulse { order: 2; gap: 8px; } > .facts { order: 3; } > :is(.next, .hnow) { order: 4; min-height: 0; padding: 0; border: 0; } > .ended { order: 5; grid-column: 1 / -1; } }
   .top .pulse .docs { padding: 5px 7px; } .next b { padding-inline: 6px; } .bk-lead { padding: 7px 10px; } .bk button { padding: 5px 12px; }
   /* A to-do is two lines: what it is and what waits for it, then its choices in a row, with the field on what is left of that row. Its stub holds the id over its links. */
   ol.todo { --send: 52px; gap: 3px; align-content: start; } ol.todo.todo .stub { padding: 8px 3px 7px; }

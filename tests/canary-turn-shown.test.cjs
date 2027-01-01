@@ -222,6 +222,13 @@ for (const { name, root } of copies(FEATURE)) for (const lang of ["ko", "en"]) {
     }
   });
 
+  // Orca lists no worker for it yet, or no longer: nothing of a worker stands beside the turn.
+  test(`${name}, ${lang}: the card of an item with no worker entry in live.js says that its check waits, and nothing once its turn came`, async () => {
+    const none = { live: { workers: {} } }, now = html => (html.match(/<div class="now">.*?<\/div>/g) || []).map(words);
+    assert.deepEqual(now((await page(file, { lang, ...none })).html), [say(2)]);
+    assert.deepEqual(now((await page(file, { lang, turns: null, ...none })).html), []);
+  });
+
   test(`${name}, ${lang}: a prompt, a review and a stopped sync keep what is true of them`, async () => {
     const wait = { wait: { source: "hook", since: 1 }, waits: [{ wait: { source: "hook", since: 1 }, terminal: "term_1" }] };
     assert.ok(!(await page(file, { lang, worker: wait })).row.includes(say(2)), "the prompt is what the developer has to see");

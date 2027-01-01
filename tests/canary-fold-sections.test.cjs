@@ -570,7 +570,8 @@ for (const { name, root } of copies(NAME)) {
     // A permission prompt of the hub's own session waits for the developer: in the words of its card, in red, first, and once.
     for (const lang of ["en", "ko"]) for (const workers of [runs, {}]) {
       const p = await open(file, { lang, live: { hubSession: { state: "waiting", cause: "prompt", since }, workers } }), said = p.html().match(/<div class="hb-say">(.*?)<\/div>/)[1], html = (await open(file, { lang, folds: ["agents"], live: { hubSession: { state: "waiting", cause: "prompt", since }, workers } })).sec("agents").html;
-      assert.ok(html.includes(`<div class="fd-l"><div><span class="fd-s you">${said}</span><span class="fd-c`), html);
+      const lasts = p.html().match(/<div class="q">[^<]*( · [^<]*)<\/div>/)[1]; // for how long, in the words of the to-do
+      assert.ok(html.includes(`<div class="fd-l"><div><span class="fd-s you">${said}${lasts}</span><span class="fd-c`), html);
       assert.equal(html.match(/class="fd-s/g).length, workers === runs ? 2 : 1);
     }
   });
@@ -719,7 +720,7 @@ for (const { name, root } of copies(NAME)) {
       return { id, first: li.match(/<button type="button" class="opt [^>]*>|<textarea[^>]*>|<input[^>]*>/)[0], scrollIntoView: () => went.push([id, "in view"]), getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0 }), querySelector: q => q === ".q" ? { textContent: words(li) } : firstOf(held, q) };
     });
     const chips = [...html.matchAll(/<button type="button" class="tn-[^"]*" data-to="(\d+)"[^>]*><b>([^<]*)<\/b><\/button>/g)].map(([, to, textContent]) => { const e = { dataset: { to }, textContent, parentElement: { matches: () => false, dataset: {} }, matches: () => false, hasAttribute: () => true, setAttribute() {}, removeAttribute() {}, closest: q => q === "button[data-to]" ? e : null }; return e; });
-    assert.deepEqual(chips.map(b => b.textContent), ["N5", "02", "PLAN", "K1", "CODE-N5", "N1", "N2", "N3"]);
+    assert.deepEqual(chips.map(b => b.textContent), ["N5", "01", "PLAN", "K1", "CODE-N5", "N1", "N2", "N3"]);
     assert.match(rows[0].first, /^<input [^>]*data-reason=/, "a permission prompt asks for its reason: its two buttons act at once, and a held Enter would press the one with the focus");
     p.app.querySelectorAll = q => q === ".td-nav button" ? chips : q.startsWith("ol.todo > li") ? rows : [];
     for (const [k, chip] of chips.entries()) {
