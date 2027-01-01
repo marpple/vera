@@ -102,6 +102,8 @@ for (const { name, root } of copies(NAME)) for (const lang of ["ko", "en"]) {
     for (const [o, want] of [[{}, [S.read[0][0], S.read[0][0]]], [{ live: low }, [again[0].options[1].name, "Claude Code"]]]) { const { html } = await open(t, data, o), now = facts(html); assert.deepEqual([[now[0].value, now[2].value], rows(parts(html).set), text(html).includes(S.already)], [want, [], false], "one that is asked once more is no longer settled"); }
     const old = ["merge", "deploy", "built", "merge-x"].map(id => ({ id, name: `name-${id}`, option: "No", text: `said-${id}` })), once = await open(t, { settled: old, questions: [question("merge-2", "settings", { bulk: false }), question("deploy-2", "settings"), question("built-2", "made")] });
     assert.deepEqual(rows(parts(once.html).set), ["✓ name-deploy: No said-deploy", "✓ name-merge-x: No said-merge-x"], "nor is any other, and deploy-2 is another wait and not the first once more");
+    const twice = ["merge", "deploy", "level", "merge-2", "deploy-2", "level-2"].map(id => ({ id, name: `name-${id}`, option: "No", text: `said-${id}` })), last = await open(t, { settled: twice, questions: [question("built-2", "made")] });
+    assert.deepEqual(rows(last.html).filter(r => r.startsWith("✓")).map(r => r.split(" ")[1]), ["name-deploy:", "name-merge-2:", "name-deploy-2:", "name-level-2:"], "of two answers to one question only the last is shown");
     assert.ok(!text((await open(t)).html).includes(S.already), "nothing of it stands there where nothing was settled");
   });
 

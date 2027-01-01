@@ -119,6 +119,7 @@ for (const { name, root } of copies(NAME)) {
     is(['- S6 (worker-agent): "Which?" Answer: "Codex". In the chat.', '- S7 (worker-agent): "Which?" Answer: "Codex" (`agent: codex`). In the chat.'], SETTLED);
     is(['- S6 (worker-agent): "Which?" Answer: "Codex". In the chat.', '- S7 (defaults): "These?" Answer: "These". In the chat.'], FIX("S6 (worker-agent) lacks its value, such as (`agent: codex`)", "S7 (defaults) lacks `Shown with it:` and its values"));
     assert.deepEqual(h.note([{ id: "worker-agent", ask: "?", skipped: true }, { id: "defaults", ask: "?", skipped: true }]), { code: 0, said: SETTLED }, "a skip takes the place of a line that lacks its value");
+    is(['- S6 (defaults): "These?" Answer: "These". In the chat. Shown with it: "A: b"', '- S7 (level, open): "How much?" Not answered.', '- S8 (defaults, open): "These?" Not answered.'], SETTLED);
   });
 
   test(`${name}: an id with a number behind it follows the rules of its first form, on the page and in the terminal`, t => {
