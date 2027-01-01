@@ -237,6 +237,21 @@ details > summary { cursor: pointer; color: var(--text-3); font-weight: 600; fon
   .boot .rail-h::before { transform-origin: top; animation: m-grow var(--t4) var(--ease) backwards; animation-delay: calc(260ms + var(--k, 0) * 70ms); }
   @keyframes m-drop { from { opacity: 0; transform: translateY(-8px); } } @keyframes m-lift { from { opacity: 0; transform: translateY(10px); } } @keyframes m-grow { from { transform: scaleY(0); } }
 }
+/* One page at a time: every page is drawn, and the screen shows the open one. Paper shows them all. The bar over it names the page; on the long page it holds the button alone. */
+@media screen { [data-off] { display: none !important; } } @media print { #pages, .pgn, .pgend { display: none; } }
+#pages { max-width: 75rem; margin: 0 auto; padding: 0 20px 9px; } .pgb { display: flex; justify-content: flex-end; align-items: center; gap: 9px 12px; padding: 0 12px; border: solid transparent; border-width: 0 1px; }
+#pages button, #pages .home { min-height: 2.5rem; font: 700 var(--f14, .875rem)/1.3 var(--sans); } #pages .home { padding: 0 12px; border: 1px solid var(--line); border-radius: 2px; color: var(--text); } #pages .home:hover { background: none; border-color: var(--clay); } #pages svg, .mini [data-form] svg { flex: none; width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; }
+#pages [data-form], #pages [data-go] { display: flex; align-items: center; justify-content: center; gap: 7px; } .mini [data-form] { display: grid; padding: 7px; }
+html[data-form="pages"] .mini { display: none; }
+html[data-form="pages"] { #app { min-height: calc(100vh - var(--bar) - var(--dock, 0px)); } .i-draw { animation: none; } #pages { position: sticky; z-index: 6; top: 0; max-width: none; background: var(--bg); } .pgb { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; max-width: calc(75rem - 40px); margin: 0 auto; padding: 8px 12px; border: 1px solid var(--text); background: var(--card); } }
+#pgName { font: 800 var(--f15, .9375rem)/1.3 var(--sans); text-align: center; text-wrap: balance; } #pgName:focus { outline: none; } #pgName small { display: block; font: 400 var(--f13, .8125rem)/1.4 var(--sans); color: var(--text-3); }
+.pgm { display: flex; flex-wrap: wrap; justify-content: center; } #pages .pgm button { flex: 1 1 24px; max-width: 38px; min-width: 24px; min-height: 24px; padding: 0 1px; border: 0; background: none; } .pgm button::before { content: ""; display: block; height: 5px; background: var(--perf); } .pgm .rd::before { background: var(--text-2); } .pgm [aria-current]::before { height: 9px; background: var(--clay); } .pgm button:hover::before { background: var(--text); }
+.pgn { margin-bottom: 7px; padding: 12px var(--pad); background: var(--card); border-left: 3px solid var(--amber); } .pgend { display: flex; justify-content: flex-end; margin-top: 14px; } .pgend button { padding: 12px 18px; font-size: var(--f15, .9375rem); } .pgend p { padding: 12px 0; font-weight: 600; } div.chh:hover { background: none; }
+@media (max-width: 62.5em) { html[data-form="pages"] { #pages :is(.home, [data-form]) { min-width: 2.5rem; padding: 0 9px; justify-content: center; > span { display: none; } } } }
+@media (max-width: 47.5em) { html[data-form="pages"] { #pgw { display: contents; } #pgName { grid-area: 1 / 3; } .pgm { grid-area: 2 / 1 / auto / -1; } #pages [data-go="1"] { grid-area: 1 / 4; } #pages [data-form] { grid-area: 1 / 5; } } }
+@media (max-width: 37.5em) { #pages { padding-inline: 12px; } html[data-form="pages"] { .pgb { gap: 5px 4px; padding: 7px; } #pgName { font-size: .875rem; } #pages [data-go] { min-width: 2.5rem; padding: 0 9px; > span { display: none; } } } .pgend button { flex: 1; } }
+/* Where the bar would take too much of the window it goes with the page: the buttons in one line, and the name and the marks under them. */
+@media (max-width: 22em), (max-height: 24em) { html[data-form="pages"] #pages { position: static; } } @media (max-width: 22em) { html[data-form="pages"] { .pgb { display: flex; flex-wrap: wrap; justify-content: space-between; } #pgName, .pgm { order: 1; flex: 1 0 100%; } #pages .pgb > :is(a, button) { min-width: 0; flex: 1 1 0; padding: 0 2px; } } }
 /* Scrollbars: the native ones are hidden, so none takes room. A thin thumb floats over whatever scrolls. */
 :root, :root * { scrollbar-width: none; } :root::-webkit-scrollbar, :root *::-webkit-scrollbar { display: none; }
 .sb { position: fixed; z-index: 9; border-radius: var(--r-full); background: var(--text-3); opacity: 0; pointer-events: none; transition: opacity .45s ease, height .15s ease, width .15s ease, margin .15s ease; touch-action: none; }
@@ -296,7 +311,7 @@ html:is([data-view="r"], [data-view="l"]) .r > :is(u, button) { padding-right: 4
 <body>
 <style>#vc{display:flex;align-items:center;gap:8px;max-width:75rem;flex-wrap:wrap;min-height:36px;margin:0 auto;padding:0 20px;font:800 .6875rem/1 system-ui,sans-serif;letter-spacing:.16em;color:#d2d3ca}#vc i{width:7px;height:7px;background:#ffdc00}#vc span{text-box:trim-both cap alphabetic}#vc a{display:inline-flex;align-items:center;gap:7px;align-self:stretch;margin-left:auto;color:#bcbeb5;text-decoration:none;letter-spacing:.1em;transition:color .12s}#vc a:hover,#vc a:focus-visible{color:#ffdc00}#vc svg{width:.9375rem;height:.9375rem;fill:currentColor}body{padding-top:0}</style>
 <div id="vc"><i></i><span>VERA CANARY</span><a href="https://github.com/marpple/vera" target="_blank" rel="noopener" title="GitHub"><span>PREVIEW 0.1.22</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
-<main id="app"></main><aside id="reviewDock" hidden></aside><dialog id="composer"></dialog>
+<nav id="pages" hidden></nav><main id="app"></main><aside id="reviewDock" hidden></aside><dialog id="composer"></dialog>
 <script src="highlight.min.js"></script>
 <script>
 /* Fixed renderer for one PR walkthrough. Never edit this file: the worker writes walkthroughs/<id>-w<n>.js, the hub
@@ -312,6 +327,9 @@ const L10N = {
     lang: "ko",
     pageTitle: "PR 워크스루",
     toTop: "맨 위로",
+    pgFirst: "표지", pgCh: (k, n) => `코드 해설 ${k}/${n}`, pgFiles: both => both ? "결정과 전체 파일" : "전체 파일", pgOf: (k, n) => `전체 ${n}쪽 중 ${k}쪽`, pgs: "모든 쪽",
+    pgPrev: "이전", pgNext: "다음", pgTo: t => `다음: ${t} →`, pgLast: can => can ? "마지막 쪽입니다. 승인은 아래 막대에서 합니다." : "마지막 쪽입니다.", pgRead: "읽음",
+    pgAll: "한 화면에 모두 보기", pgAllS: "브라우저의 찾기는 열린 쪽만 찾습니다. 한 화면에 모두 보면 전체에서 찾습니다.", pgOne: "한 쪽씩 보기",
     docTitle: (i, r) => `${i} 워크스루 ${r}회차`,
     steps: ["먼저 볼 것", "약속과 증거", "실행 흐름", "코드 해설", "리뷰와 위험", "질의응답"],
     st: { todo: "대기", active: "작업 중", review: "리뷰 중", walk: "워크스루 대기", pr: "PR 열림·CI", ready: "병합 준비됨", merged: "병합됨", blocked: "막힘" },
@@ -501,6 +519,9 @@ const L10N = {
     lang: "en",
     pageTitle: "PR walkthrough",
     toTop: "Back to top",
+    pgFirst: "Overview", pgCh: (k, n) => `Guide ${k}/${n}`, pgFiles: both => both ? "Decisions and files" : "All files", pgOf: (k, n) => `Page ${k} of ${n}`, pgs: "All pages",
+    pgPrev: "Previous", pgNext: "Next", pgTo: t => `Next: ${t} →`, pgLast: can => can ? "This is the last page. You approve in the bar below." : "This is the last page.", pgRead: "read",
+    pgAll: "Show everything on one page", pgAllS: "The browser's search finds only the open page. With everything on one page it finds all of it.", pgOne: "Read page by page",
     docTitle: (i, r) => `${i} walkthrough round ${r}`,
     steps: ["Look first", "Promises and proof", "Flow", "The code, explained", "Review and risks", "Q&A"],
     st: { todo: "Waiting", active: "Working", review: "In review", walk: "Walkthrough waiting", pr: "PR open · CI", ready: "Ready to merge", merged: "Merged", blocked: "Blocked" },
@@ -919,13 +940,13 @@ const fileHead = (path, more) => `<div class="fh" title="${esc(path)}"><b>${unbr
 // changed since, so where the hub approves, the page names nobody.
 const hubApproves = () => ["medium", "high"].includes(S?.autonomy);
 function hubReviews(i) { return i?.status === "walk" && hubApproves(); }
-function banner() {
+function banner(above) { // above: only what is said above all else, for the pages that do not show the ticket
   // What GitHub says of the item's PR (live.js) holds before state.js does: a dropped item keeps its `pr`, and one can be merged there before the hub recorded it.
   const i = me(), on = prOf(i)?.state, merged = i && (i.status === "merged" || on === "MERGED"), shut = !merged && on === "CLOSED", line = (t, stop) => `<div class="say${stop ? " stop" : ""}">${t}</div>`;
   // The worker writes the next round before the hub records it as the item's, which before the approval waits for its review: a page newer than the recorded round is no earlier one, and nobody can approve it yet.
   const newer = !!i && ID_RE.test(String(i.walkthrough || "")) && nth(id) > nth(i.walkthrough);
   const latest = i && i.walkthrough && i.walkthrough !== id && !newer && walkHref(i.walkthrough) ? ` <a href="${walkHref(i.walkthrough)}">${T.latest}</a>` : "";
-  if (i && i.walkApproved === id) return line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : shut ? T.closedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
+  if (i && i.walkApproved === id) return above && !latest ? "" : line(`${hubApproves() ? T.approvedAny : T.approved} ${prLink(i)} ${merged ? T.mergedDot : shut ? T.closedDot : ""}${latest ? `${T.changedLater}${latest}` : T.askAnytime}`);
   if (latest) return line(`${T.older}${latest}`);
   if (replaced(i)) return line(T.replaced);
   if (stopped(i)) return line(T.stopped);
@@ -934,6 +955,7 @@ function banner() {
   if (gone && (i.status === "todo" || D.afterApproval)) return line(gone.trim());
   if (i?.pr && i.status === "todo" && !merged) return line(T.parked(prLink(i))); // only an item the developer parked or dropped is back at todo with a PR (cleanup.md)
   if (D.afterApproval) return merged ? line(`${T.afterMerged} ${prLink(i)} ${T.mergedDot}`) : S?.autonomy === "high" ? line(`${T.afterOpenHigh} ${prLink(i)}`) : line(`${T.owner(esc(D.owner))}${T.afterOpen} ${prLink(i)}`, true);
+  if (above) return "";
   if (merged) return line(`${prLink(i)} ${T.mergedDot}`); // merged on GitHub while its round waited
   if (hubApproves()) return line(open ? `${T.hubReviewPr} ${prLink(i)}` : gone + T.hubReview);
   if (i && i.status === "walk" && !newer) return line(`${T.owner(esc(D.owner))}${open ? (inbox?.ready ? T.readAskPr : T.prOpen)(prLink(i)) : gone + (inbox?.ready ? T.readAsk : T.walkAsk + " " + T.noPrYet)}`, true);
@@ -1092,11 +1114,97 @@ const guideCode = (f, n) => DIFF && sameHead(DIFF) ? arr(DIFF.code).find(c => c.
 const chapters = () => arr(D.guide).length ? arr(D.guide).map(c => ({ title: c.title, text: c.text, parts: arr(c.parts).filter(p => p && p.file && Number(p.from) > 0).map(p => ({ file: p.file, code: guideCode(p.file, Number(p.from)), from: Number(p.from), to: Math.min(Math.max(Number(p.from), Number(p.to) || 0), Number(p.from) + 199), points: arr(p.notes).filter(n => n && Number(n.line) > 0 && n.text).map(n => [Number(n.line), n.text]) })) })) : arr(D.flow).filter(f => f.file && f.code).map(f => ({ title: f.title, text: f.note || "", parts: [{ file: f.file, from: Number(f.line), to: Number(f.line) + String(f.code).replace(/\n$/, "").split("\n").length - 1, code: f.code, points: [] }] }));
 const READ_KEY = "vera-read-" + location.pathname + "#" + id; // two hubs on one machine may have an item of the same name
 let READ = new Set(); try { READ = new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]")); } catch {}
+// ---- one page at a time. Every page is drawn: `on` names the page a part stands on, and the sheet hides what is not on the open one, so a turn draws nothing again and paper
+// shows all. A page is known by the address that opens it: 1 is the ticket, s<n> a section, c<n> a chapter of the guide, files what stands around the guide in section 4. The
+// long page has none of these marks. A document without the bar (#pages) is the long page.
+const FORM_KEY = "vera-walk-form", nav = document.getElementById("pages");
+const keptForm = () => { let kept; try { kept = localStorage.getItem(FORM_KEY); } catch {} return nav && kept !== "long" ? "pages" : "long"; };
+let form = keptForm(), page = "1", L = [], canApprove = false; // L: the pages of this round, in order; canApprove: whether the bar at the foot offers an approval now
+const paged = () => form === "pages";
+if (nav) document.documentElement.dataset.form = form;
+const on = keys => paged() ? ` data-p="${keys}"${keys.split(" ").includes(page) ? "" : " data-off"}` : "", group = (key, html) => paged() ? `<div${on(key)}>${html}</div>` : html;
+const pagesOf = sec => L.filter(x => x.secs.includes(sec)).map(x => x.key).join(" "), readKey = key => key[0] === "c" ? Number(key.slice(1)) - 1 : key; // READ holds a chapter by its number, and any other page by its key
+// The page of a section, and the first chapter that is not read for the guide; and the page that shows a line: its chapter, or the list of files.
+const pageOf = sec => (L.find(x => x.secs.includes(sec) && !(sec === 4 && READ.has(readKey(x.key)))) || L.find(x => x.secs.includes(sec)) || L[0]).key;
+const pageAt = (path, line) => { const c = line ? chapterOf(path, line) : -1; return c >= 0 ? "c" + (c + 1) : "files"; };
+// A section that holds nothing of this round says so at the foot of the page before it, in place of a page of its own.
+function setPages() {
+  L = [];
+  if (!paged()) return;
+  let cs = []; try { cs = chapters(); } catch {} // section 4 says itself that it cannot be read
+  const empty = { 3: !arr(D.flow).length && !arr(D.map?.links).length, 5: ![D.review, D.risks, D.followups].some(x => arr(x).length), 6: !arr(D.qa).some(x => !approvalSaid(x)) };
+  L.push({ key: "1", name: T.pgFirst, secs: [] });
+  for (let n = 1; n <= 6; n++) {
+    if (n === 4) L.push(...cs.map((c, k) => ({ key: "c" + (k + 1), name: T.pgCh(k + 1, cs.length), title: c.title, secs: [4] })), { key: "files", name: T.pgFiles(arr(D.design).length + arr(D.data).length), secs: [4] });
+    else if (empty[n]) L.at(-1).secs.push(n);
+    else L.push({ key: "s" + n, name: T.steps[n - 1], secs: [n] });
+  }
+  if (!L.some(x => x.key === page)) page = page[0] === "s" ? pageOf(Number(page.slice(1))) : "files";
+}
+const FORM_ICON = { long: '<path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h8"/>', pages: '<path d="M3 5h7v14H3zM14 5h7v14h-7z"/>' };
+const formButton = small => { const to = paged() ? "long" : "pages", says = paged() ? T.pgAll : T.pgOne; return `<button data-form="${to}" title="${paged() ? T.pgAllS : says}" aria-label="${says}"><svg viewBox="0 0 24 24" aria-hidden="true">${FORM_ICON[to]}</svg>${small ? "" : `<span>${says}</span>`}</button>`; };
+const fill = (box, html) => { if (box && box.was !== html) { box.innerHTML = html; box.was = html; } }; // only what changed, so the focus and the pointer stay on a button that did not
+function drawNav() {
+  if (!nav) return;
+  nav.hidden = false;
+  fill(nav, `<div class="pgb">${paged() ? `<a class="home" href="dashboard.html" title="${T.home}" aria-label="${T.home}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v7H4zM14 4h6v4h-6zM14 12h6v8h-6zM4 15h6v5H4z"/></svg><span>${T.home}</span></a><button data-go="-1" aria-label="${T.pgPrev}">←<span>${T.pgPrev}</span></button><div id="pgw"></div><button class="main" data-go="1" aria-label="${T.pgNext}"><span>${T.pgNext}</span>→</button>` : ""}${formButton()}</div>`);
+  if (paged()) {
+    const k = L.findIndex(x => x.key === page);
+    fill(document.getElementById("pgw"), `<h2 id="pgName" tabindex="-1">${L[k].name} <small>${T.pgOf(k + 1, L.length)}</small></h2><div class="pgm" role="group" aria-label="${T.pgs}">${L.map((x, n) => { const done = READ.has(readKey(x.key)), says = esc(x.name + (x.title ? ": " + String(x.title).replaceAll("`", "") : "") + (done ? " · " + T.pgRead : "")); return `<button data-to="${x.key}"${done ? ' class="rd"' : ""}${n === k ? ' aria-current="page"' : ""} title="${says}" aria-label="${says}"></button>`; }).join("")}</div>`);
+    nav.querySelector('[data-go="-1"]').disabled = !k; nav.querySelector('[data-go="1"]').disabled = k === L.length - 1;
+  }
+  sizeNav();
+}
+// What sticks or stops under the bar at the top is told its height; one that goes with the page covers nothing.
+function sizeNav() { const s = document.documentElement.style; if (paged()) s.setProperty?.("--bar", (getComputedStyle(nav).position === "sticky" ? nav.offsetHeight : 0) + "px"); else s.removeProperty?.("--bar"); }
+if (nav && typeof ResizeObserver === "function") new ResizeObserver(sizeNav).observe(nav);
+// A page opens at its top, with the bar where it stands: what is over the bar comes back into the window only where it was in it.
+const toHead = () => { scrollTo({ top: Math.max(0, Math.min(scrollY, app.getBoundingClientRect().top + scrollY - nav.offsetHeight)), behavior: "instant" }); document.getElementById("pgName")?.focus({ preventScroll: true }); };
+const address = () => { try { history.replaceState(history.state, "", "#" + page); } catch {} }; // no entry of its own: Back leaves the walkthrough
+function show(key) { page = key; app.querySelectorAll("[data-p]").forEach(e => e.toggleAttribute("data-off", !e.dataset.p.split(" ").includes(page))); drawNav(); address(); }
+function turn(key) { show(key); toHead(); }
+// One page on or back. Who goes on from a page has read it; the last one has no way on and counts once it is reached so.
+function go(by) {
+  const k = L.findIndex(x => x.key === page), to = L[k + by];
+  if (!to) return;
+  const said = READ.size;
+  if (by > 0) { READ.add(readKey(page)); if (!L[k + 2]) READ.add(to.key); }
+  if (READ.size > said) { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} if (page[0] === "c") { repaint(4); updateDock(); } }
+  turn(to.key);
+}
+// An element of a part that is drawn again is the one of its kind and its words, at its place among equals, in the nearest part with a name.
+const alikes = (box, was) => [...box.querySelectorAll(was.tag)].filter(x => x.textContent === was.text);
+const trace = e => { const box = e.closest("[id]"), was = { id: box.id, tag: e.tagName, text: e.textContent }; return { ...was, n: alikes(box, was).indexOf(e) }; };
+const again = was => { const box = document.getElementById(was.id); return was.n < 0 ? box : box && alikes(box, was)[was.n]; };
+function keepFocus(box, then) { const had = document.activeElement, was = had && had !== box && box.contains?.(had) && trace(had); then(); if (was) again(was)?.focus({ preventScroll: true }); }
+// The other form, with what stood under the bar at the top at the same height in the window.
+function setForm(to, keep) {
+  const edge = Math.max(0, ...[nav, document.querySelector(".mini.on")].map(e => e?.getBoundingClientRect().bottom || 0)) + 24;
+  const spot = document.elementsFromPoint?.(innerWidth / 2, edge).find(e => e !== app && app.contains(e) && !e.closest(".mini, .pgn, .pgend")), was = spot && trace(spot), y = spot && spot.getBoundingClientRect().top;
+  form = to; document.documentElement.dataset.form = to;
+  if (keep) try { localStorage.setItem(FORM_KEY, to); } catch {}
+  if (!D) return;
+  if (!paged() && page[0] === "c") cur = readKey(page);
+  render();
+  const now = was && (again(was) || document.getElementById(was.id));
+  if (paged()) { if (now) show(now.closest("[data-p]")?.dataset.p.split(" ")[0] || page); else address(); }
+  if (now && now !== app) scrollBy({ top: now.getBoundingClientRect().top - y, behavior: "instant" });
+  peek();
+  if (keep) (document.querySelector(".mini.on [data-form]") || nav.querySelector("[data-form]"))?.focus({ preventScroll: true });
+}
+// The arrows turn the page where they have no other work: not in a text, a form, a list that is open over the page, or a box that scrolls sideways.
+document.addEventListener("keydown", e => {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!by || !paged() || !L.length || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing || e.target.closest?.("input, textarea, select, [contenteditable], dialog, [role=menu], .mail")) return;
+  for (let x = e.target; x; x = x.parentElement) if (x.scrollWidth > x.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return;
+  e.preventDefault(); go(by);
+});
+if (nav) for (const type of ["storage", "pageshow"]) window.addEventListener(type, () => { if (keptForm() !== form) setForm(keptForm()); });
 const openCh = cs => cur === undefined ? cs.findIndex((_, k) => !READ.has(k)) : cur;
 function chapter(c, k, cs, open) {
   const done = READ.has(k), names = [...new Set(c.parts.map(p => base(p.file)))].map(unbroken).join(" · ");
   const part = p => { PTS = arr(p.points); const R = excerpt(p.file, p.from, p.to, p.code), h = `${fileHead(p.file, `<i class="pm">${p.from}–${p.to}</i>`)}${R.length ? codeHtml(R, p.file) : `<p class="nodiff">${T.noCode}</p>`}`; PTS = null; return h; };
-  return `<li class="ch${open ? " open" : ""}${done ? " done" : ""}" id="ch${k}"><button class="chh" data-ch="${k}" aria-expanded="${open}">${stub(k + 1)}<span class="in"><span class="tt">${sayIn(c.title)}</span></span><span class="end">${done ? `<b>${T.readDone}</b>` : `<span class="mono">${names}</span>`}</span></button>${open ? `<div class="chb">${c.text ? `<p class="gt">${say(c.text)}</p>` : ""}${c.parts.map(part).join("")}<div class="chf"><button class="${done ? "" : "main"}" data-read="${k}">${done ? T.readUndo : k === cs.length - 1 ? T.readLast : T.readNext}</button></div></div>` : ""}</li>`;
+  return `<li class="ch${open ? " open" : ""}${done ? " done" : ""}" id="ch${k}"${on("c" + (k + 1))}><${paged() ? 'div class="chh"' : `button class="chh" data-ch="${k}" aria-expanded="${open}"`}>${stub(k + 1)}<span class="in"><span class="tt">${sayIn(c.title)}</span></span><span class="end">${done ? `<b>${T.readDone}</b>` : `<span class="mono">${names}</span>`}</span></${paged() ? "div" : "button"}>${open ? `<div class="chb">${c.text ? `<p class="gt">${say(c.text)}</p>` : ""}${c.parts.map(part).join("")}${paged() && !done ? "" : `<div class="chf"><button class="${done ? "" : "main"}" data-read="${k}">${done ? T.readUndo : k === cs.length - 1 ? T.readLast : T.readNext}</button></div>`}</div>` : ""}</li>`;
 }
 function fileItem(f, told) {
   const a = Number(f.added) || 0, r = Number(f.removed) || 0, on = openFiles.has(f.path), d = on && fileDiff(f.path), n = openF().filter(x => x.now && x.file === f.path).length;
@@ -1121,10 +1229,10 @@ function fileRows(files, told) {
 }
 function secGuide() {
   const files = arr(D.files), data = arr(D.data), design = arr(D.design), cs = chapters(), o = openCh(cs), told = f => cs.some(c => c.parts.some(p => p.file === f.path)), read = cs.filter((_, k) => READ.has(k)).length;
-  return `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><details class="src"><summary class="tt">${say(d.decision)}</summary><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}${d.rule ? `<dt>${T.ruleL}</dt><dd>${ruleRef(d.rule)}</dd>` : ""}</dl></details></div><span></span></li>`).join("")}</ul>` : ""}
-${data.length ? `<p class="h">${T.dataH}</p><ul class="rows nm">${data.map(d => `<li>${stub(d.table)}<div class="in"><p class="tt">${d.column ? `${esc(d.column)} ` : ""}${say(d.stores)}</p>${d.safe ? `<p>${T.safe}${say(d.safe)}</p>` : ""}</div><span></span></li>`).join("")}</ul>` : ""}
-${cs.length ? `<p class="h">${T.guideH}<small>${T.readOf(read, cs.length)}</small></p><ol class="rows">${cs.map((c, k) => chapter(c, k, cs, k === o)).join("")}</ol>` : ""}
-<div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div>${fileRows(files, told)}`;
+  return `${group("files", `${design.length ? `<p class="h">${T.designH}</p><ul class="rows">${design.map((d, k) => `<li>${stub(k + 1)}<div class="in"><details class="src"><summary class="tt">${say(d.decision)}</summary><dl class="kv"><dt>${T.because}</dt><dd>${say(d.why)}</dd>${d.rejected ? `<dt>${T.notChosen}</dt><dd>${say(d.rejected)}</dd>` : ""}${d.rule ? `<dt>${T.ruleL}</dt><dd>${ruleRef(d.rule)}</dd>` : ""}</dl></details></div><span></span></li>`).join("")}</ul>` : ""}
+${data.length ? `<p class="h">${T.dataH}</p><ul class="rows nm">${data.map(d => `<li>${stub(d.table)}<div class="in"><p class="tt">${d.column ? `${esc(d.column)} ` : ""}${say(d.stores)}</p>${d.safe ? `<p>${T.safe}${say(d.safe)}</p>` : ""}</div><span></span></li>`).join("")}</ul>` : ""}`)}
+${cs.length ? `<p class="h"${on("c1")}>${T.guideH}<small>${T.readOf(read, cs.length)}</small></p><ol class="rows">${cs.map((c, k) => chapter(c, k, cs, paged() || k === o)).join("")}</ol>` : ""}
+${group("files", `<div class="bar"><p class="h">${T.allFiles(files.length)}<small>${T.untold(files.filter(f => !told(f)).length)}</small></p><button data-split="1">${split ? T.uni : T.two}</button></div>${fileRows(files, told)}`)}`;
 }
 function secReview() {
   const rs = verdicts().reverse(), of = (r, state) => r.findings.filter(f => f.state === state).length, later = r => r.findings.filter(f => f.state === "kept" && !onPage(f)).length, count = r => T.left(r.findings.length, of(r, "fixed")) + (of(r, "again") ? ` · ${T.againN(of(r, "again"))}` : "") + (later(r) ? ` · ${T.keptN(later(r))}` : "") + (of(r, "kept") - later(r) ? ` · ${T.docNoteN(of(r, "kept") - later(r))}` : "") + (of(r, "old") ? ` · ${T.oldN(of(r, "old"))}` : ""), name = r => T.reviewRound(esc(r.round), r.verdict === "PASS");
@@ -1158,7 +1266,7 @@ function secQa() {
 function includesLine(f, line) {
   return f?.file && f.code && Number.isSafeInteger(f.line) && f.line > 0 && line >= f.line && line < f.line + String(f.code).replace(/\n$/, "").split("\n").length;
 }
-const lead = k => { const i = me(), done = k === 0 && (i && (i.walkApproved === id || ["merged", "todo"].includes(i.status) || replaced(i)) || S?.autonomy === "high"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); const text = done ? T.leadDone : k === 1 && docsOnly() ? T.docsLead(arr(D.purpose?.spec).length) : k === 2 && !arr(D.flow).length ? "" : T.leads[k]; return `<div class="lead"><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b>${text ? `<span>${text}</span>` : ""}</div>`; };
+const lead = k => { const i = me(), done = k === 0 && (i && (i.walkApproved === id || ["merged", "todo"].includes(i.status) || replaced(i)) || S?.autonomy === "high"), n = [firstCount, () => arr(D.purpose?.spec).length, () => arr(D.flow).length, () => chapters().length, () => openF().length, () => arr(D.qa).filter(x => !approvalSaid(x)).length][k](); const text = done ? T.leadDone : k === 1 && docsOnly() ? T.docsLead(arr(D.purpose?.spec).length) : k === 2 && !arr(D.flow).length ? "" : T.leads[k]; return `<div class="lead"${k === 3 ? on(chapters().length ? "c1" : "files") : ""}><b>${T.steps[k]}${n ? `<small>${T.leadN[k](n)}</small>` : ""}</b>${text ? `<span>${text}</span>` : ""}</div>`; };
 const mark = (d, c) => `<path${c ? ` class="${c}"` : ""} pathLength="1" d="${d}"/>`;
 const ICONS = [mark("M3 3h18v18H3z") + mark("M7 12l4 4 6-8", "i-draw"), mark("M9 3h6M10 3v6L4 20h16L14 9V3") + mark("M7.5 15h9", "i-draw"),
   mark("M2.3 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M2.3 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0") + mark("M6.7 6H11q3 0 3 3t3 3", "i-draw") + mark("M6.7 18H11q3 0 3-3", "i-draw") + mark("M17.3 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0"), mark("M8 6l-6 6 6 6M16 6l6 6-6 6") + mark("M14 4l-4 16", "i-draw"),
@@ -1168,7 +1276,7 @@ function section(k) { try { return lead(k) + SECS[k](); } catch (e) { console.er
 // What was open stays open when a part is drawn again: each fold is known by its section, its chapter or file, its label and its place among equals.
 // A fold that holds what the page is showing (data-hold) is open whatever it was.
 function folds(box) { const n = {}; return [...box.querySelectorAll("details")].map(d => { const own = d.closest(".ch, .fi"), t = [d.closest(".sec")?.id, own?.id || own?.dataset.file, d.querySelector("summary")?.textContent].join("|"); return [t + "#" + (n[t] = (n[t] || 0) + 1), d]; }); }
-function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); box.innerHTML = hold(html); for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k) || d.dataset.hold != null; }
+function draw(box, html) { const was = new Map(folds(box).map(([k, d]) => [k, d.open])); keepFocus(box, () => { box.innerHTML = hold(html); }); for (const [k, d] of folds(box)) if (was.has(k)) d.open = was.get(k) || d.dataset.hold != null; }
 const SECS = [secFirst, secPromise, secFlow, secGuide, secReview, secQa];
 function repaint(n) { // one section again, so that a click neither moves the page nor restarts the rest
   const el = document.getElementById("b" + n); if (!el) return;
@@ -1182,6 +1290,7 @@ const lessMotion = () => typeof matchMedia !== "function" || document.documentEl
 let booted = false, shutT;
 // The first drawing of a round: the ticket comes down and the sections rise in turn.
 function boot() {
+  if (paged()) booted = true; // a page is there at once, also after a turn
   if (booted || lessMotion() || !app.classList) return;
   booted = true;
   app.querySelectorAll(".sec").forEach((e, k) => e.style.setProperty("--k", k));
@@ -1266,8 +1375,8 @@ const acts = () => me()?.pr ? { ...T.actions, ...T.actionsPr } : T.actions;
 function updateDock() {
   if (!dock) return;
   dock.hidden = !inbox;
-  if (!inbox) return foot();
-  const t = acts();
+  if (!inbox) { canApprove = false; return foot(); }
+  const t = acts(), could = canApprove;
   const btn = a => '<button data-review="'+a+'">'+t[a]+'</button>';
   const enabled = ["very-low","low","medium"].includes(inbox.level);
   // The merge approval of this item, when this page shows its latest round and the sync takes answers (as the dashboard's Merge button).
@@ -1287,9 +1396,11 @@ function updateDock() {
   const says = late ? t.late : merging ? t.mergeSent : stop ? stop : i && i.hold ? t.held + i.hold : inbox.approved ? t.approved : between ? t.between : canMerge && i.walkApproved && i.walkApproved !== id ? t.mergeChanged : "";
   const buttons = (enabled ? btn("ask")+btn("change") : "")+(inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "");
   dock.hidden = !(buttons || says || inbox.mail.length || last); // a bar with nothing to press and nothing to say is not drawn: the count of the reading alone is no reason for it
-  dock.innerHTML = hold('<div class="strip"><div role="status">'+esc(says)+'</div><div class="meter">'+meter()+
+  canApprove = /data-review="(?:proceed|merge)"/.test(buttons);
+  if (could !== canApprove && document.getElementById("pgLast")) document.getElementById("pgLast").textContent = T.pgLast(canApprove);
+  keepFocus(dock, () => { dock.innerHTML = hold('<div class="strip"><div role="status">'+esc(says)+'</div><div class="meter">'+meter()+
     (inbox.mail.length ? '<details class="mail"><summary>'+t.wait+' '+inbox.mail.length+'</summary><div>'+inbox.mail.map(m => '<p><b>'+(m.action === "proceed" && !m.late ? t.waitChat : t.wait)+' · '+t[m.action]+'</b> '+unbroken(m.file ? m.file+":"+m.line : id)+'<br>'+wraps(esc(m.text))+'</p>').join("")+'</div></details>' : "")+
-    (last ? '<a href="#s6" title="'+esc(last.a)+'">'+t.answer+' ↗</a>' : "")+'</div><div class="commands">'+buttons+'</div></div>');
+    (last ? '<a href="#s6" title="'+esc(last.a)+'">'+t.answer+' ↗</a>' : "")+'</div><div class="commands">'+buttons+'</div></div>'); });
   if (open && dock.querySelector(".mail")) dock.querySelector(".mail").open = true;
   foot();
 }
@@ -1443,6 +1554,7 @@ function render() {
   T = S && Object.hasOwn(L10N, String(S.lang)) ? L10N[S.lang] : L10N.ko;
   document.documentElement.lang = T.lang;
   document.title = T.pageTitle;
+  if (nav) nav.hidden = true;
   if (!ID_RE.test(id)) { app.innerHTML = `<div class="warn">${T.badAddress}</div>`; return; }
   if (!D) { app.innerHTML = `<div class="warn">${T.noWalk(esc(id))}</div>`; return; }
   document.title = T.docTitle(D.item, D.round);
@@ -1451,20 +1563,23 @@ function render() {
   const rounds = `<span class="rounds">${T.roundL}<b>${latest > 1 ? Array.from({ length: latest }, (_, k) => k + 1 === Number(D.round) ? `<u>${k + 1}</u>` : `<a href="walkthrough.html?w=${esc(D.item)}-w${k + 1}">${k + 1}</a>`).join("") : esc(D.round)}</b></span>`;
   const name = String(D.item), size = name.length > 5 ? `font-size:${Math.max(18, Math.floor(300 / name.length)) / 16}rem` : "", kind = Object.hasOwn(T.kinds, String(D.kind)) ? T.kinds[D.kind] : "";
   if (dock && app.contains(dock)) app.after(dock);
-  draw(app, `${hubGone || broken ? `<div class="warn">${hubGone ? T.hubClosed : T.broken}</div>` : ""}
-<header class="ticket"><div class="figs${kind ? " kinded" : ""}"><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b style="${size}">${esc(D.item)}</b>${rounds}${kind ? `<span>${T.kindL}<b>${kind}</b></span>` : ""}<span>${T.figs[0]}<b>${files.length}</b></span><span>${T.figs[1]}<b>+${sum("added")}${sum("removed") ? ` −${sum("removed")}` : ""}</b></span><span>${T.figs[3]}<b>${last ? (last.verdict === "PASS" ? T.passed : T.fixing) : T.waiting}</b></span></div>
+  setPages();
+  const above = paged() && banner(true);
+  draw(app, `${hubGone || broken ? `<div class="warn">${hubGone ? T.hubClosed : T.broken}</div>` : ""}${above ? `<div class="pgn"${on(L.slice(1).map(x => x.key).join(" "))}>${above}</div>` : ""}
+<header class="ticket"${on("1")}><div class="figs${kind ? " kinded" : ""}"><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><b style="${size}">${esc(D.item)}</b>${rounds}${kind ? `<span>${T.kindL}<b>${kind}</b></span>` : ""}<span>${T.figs[0]}<b>${files.length}</b></span><span>${T.figs[1]}<b>+${sum("added")}${sum("removed") ? ` −${sum("removed")}` : ""}</b></span><span>${T.figs[3]}<b>${last ? (last.verdict === "PASS" ? T.passed : T.fixing) : T.waiting}</b></span></div>
 <div class="about"><h1>${say(D.title)}</h1>
 <dl class="whys"><dt>${T.why}</dt><dd>${say(p.why)}</dd><dt>${T.then}</dt><dd>${say(p.after)}</dd></dl>
 ${facts(i, rounds)}
 <div class="act">${banner()}<div id="slot"></div></div></div></header>
-<div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><div class="rest"><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}<i class="ind"></i></nav></div>${prChip(i, true)}</div></div>
-${SECS.map((_, k) => `<section class="sec" id="s${k + 1}" aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${section(k)}</div></section>`).join("")}`);
+<div class="mini" id="mini"><div><a class="home" href="dashboard.html"><i>←</i>${T.home}</a><div class="rest"><b>${esc(D.item)}</b><span class="nm">${esc(D.title)}</span><nav class="toc">${T.toc.map((t, k) => `<a href="#s${k + 1}">${t}</a>`).join("")}<i class="ind"></i></nav></div>${prChip(i, true)}${nav ? formButton(true) : ""}</div></div>
+${SECS.map((_, k) => `<section class="sec" id="s${k + 1}"${on(pagesOf(k + 1))} aria-label="${T.steps[k]}"><div class="rail-h"><i></i><i></i><h2><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span class="w">${T.rail[k]}</span><span class="n">${T.steps[k]}</span><b>${k + 1}</b></h2></div><div class="sec-b" id="b${k + 1}">${section(k)}</div></section>`).join("")}${L.map((x, k) => `<div class="pgend"${on(x.key)}>${L[k + 1] ? `<button class="main" data-go="1">${T.pgTo(L[k + 1].title ? sayIn(L[k + 1].title) : L[k + 1].name)}</button>` : `<p id="pgLast">${T.pgLast(canApprove)}</p>`}</div>`).join("")}`);
   reveal = null;
-  updateDock(); peek(); boot();
+  drawNav(); updateDock(); peek(); boot();
 }
 // The section the reader is in: the last one whose head passed under the bar at the top, and the last of all at the foot of the page.
 // Where the sections cannot be measured it is none (-1), and a form is then about the whole pull request.
 function inView() {
+  if (paged()) return Math.max(0, (L.find(x => x.key === page)?.secs[0] || 1) - 1);
   try { const tops = SECS.map((_, k) => document.getElementById("s" + (k + 1)).getBoundingClientRect().top); return scrollY + innerHeight > document.documentElement.scrollHeight - 4 ? SECS.length - 1 : Math.max(0, tops.filter(y => y < 130).length - 1); }
   catch { return -1; }
 }
@@ -1495,6 +1610,7 @@ function showCode(path, from, to, pickLine) {
   pick = pickLine ? { key: path, line: pickLine } : null;
 }
 function toCode(path) {
+  if (paged()) app.querySelectorAll("[data-off] :is(.r.pick, .r.lit)").forEach(r => r.classList.remove("pick", "lit")); // two chapters may hold one line: the page that is open shows it
   const row = app.querySelector("#b4 .r.pick, #b4 .r.lit"), box = row || app.querySelector(`#b4 .ch.open`) || [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path);
   box?.scrollIntoView({ block: row ? "center" : "start" });
   row?.querySelector("button")?.focus({ preventScroll: true });
@@ -1504,14 +1620,19 @@ function toCode(path) {
 // that holds the step now. Step 1, the purpose, is the ticket at the top: #1, the link that opens the page, leaves it at its top and
 // scrolls nowhere. #3:<flow step>:<line> and #4:<file>:<line> lead to a line.
 const STEP = [0, 0, 3, 3, 4, 2, 5, 6];
-function navigateToStep() {
+function navigateToStep(moved) { // moved: in a page that was open already
   const s = /^#s([1-6])$/.exec(location.hash), m = /^#(\d)(?::(\d+):(\d+))?$/.exec(location.hash), n = Number(m?.[1]) || 0, k = Number(m?.[2]), line = Number(m?.[3]), guards = location.hash === "#risks", sec = s ? Number(s[1]) : guards ? 5 : STEP[n] || 0; // #risks: the guards of section 5, from the areas of section 1
+  const own = /^#(c[1-9]\d*|files)$/.exec(location.hash)?.[1]; // a page's own address, which leads to the same place on the long one
   navigate = !D;
+  if (own && own !== "files") cur = Number(own.slice(1)) - 1;
   let path = "";
   if (m?.[2] && n === 3 && arr(D?.flow)[k]) { const f = D.flow[k]; at = { k }; path = f.file; showCode(path, line || f.line, line || f.line, line); }
   if (m?.[2] && n === 4 && arr(D?.files)[k]) { path = D.files[k].path; if (line) showCode(path, line, line, line); else { openFiles.add(path); reveal = path; } }
+  if (paged() && D) { setPages(); page = path ? pageAt(path, line || (n === 3 ? Number(D.flow[k].line) : 0)) : own || (sec ? pageOf(sec) : "1"); }
   render();
-  if (!app.querySelector || !sec) return;
+  if (paged() && moved) toHead();
+  if (own && !paged()) return (own === "files" ? app.querySelector("#b4 .bar") : document.getElementById("ch" + cur))?.scrollIntoView({ block: "start" });
+  if (!app.querySelector || !sec || paged() && !path && !guards) return;
   if (path && line) return toCode(path);
   (path ? [...app.querySelectorAll(".fi")].find(x => x.dataset.file === path) : guards && document.getElementById("risks") || document.getElementById("s" + sec))?.scrollIntoView({ block: "start" });
 }
@@ -1519,10 +1640,14 @@ function navigateToStep() {
 const used = e => { if (byeT && !composer.contains(e.target)) shut(); };
 function clicked(e) {
   used(e);
-  if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(); // the same link again: the address does not change
+  if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(true); // the same link again: the address does not change
   const b = e.target.closest?.("button"); if (!b || !D) return;
   const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} };
   if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole, near: true }); // a button of the bar names no place
+  if (d.to) return turn(d.to);
+  if (d.go) return go(Number(d.go));
+  if (d.form) return setForm(d.form, true);
+  if (d.read != null && paged()) { READ.delete(Number(d.read)); keep(); repaint(4); drawNav(); updateDock(); return document.getElementById("pgName")?.focus({ preventScroll: true }); } // a page is counted by going on from it (go), and only taken back here
   if (d.read != null) { // read: this chapter closes and the next unread one opens
     const k = Number(d.read), n = chapters().length;
     if (READ.has(k)) { READ.delete(k); cur = k; } else { READ.add(k); const next = [...Array(n).keys()].find(j => j > k && !READ.has(j)) ?? [...Array(n).keys()].find(j => !READ.has(j)); cur = next ?? -1; }
@@ -1536,7 +1661,7 @@ function clicked(e) {
     const f = d.k != null ? D.flow[Number(d.k)] : edgeAt(D.edges[Number(d.e)]); if (!f?.file) return;
     at = d.k != null ? { k: Number(d.k) } : { e: Number(d.e) };
     const from = Number(f.line) || 1, n = f.code ? String(f.code).replace(/\n$/, "").split("\n").length : 1;
-    showCode(f.file, from, from + n - 1); repaint(3); repaint(4); toCode(f.file);
+    showCode(f.file, from, from + n - 1); repaint(3); repaint(4); if (paged()) turn(pageAt(f.file, from)); toCode(f.file);
   }
   else if (d.f != null) { openFiles.has(d.f) ? openFiles.delete(d.f) : openFiles.add(d.f); repaint(4); focus(`[data-f="${CSS.escape(d.f)}"]`); }
   else if (d.split) { split = !split; try { localStorage.setItem("vera-diff", split ? "two" : "one"); } catch {} if (split && !openFiles.size && D.files?.[0]) { openFiles.add(D.files[0].path); reveal = D.files[0].path; } repaint(4); focus("[data-split]"); }
@@ -1582,7 +1707,7 @@ async function tick() {
   if (navigate && D) { lastKey = key; navigateToStep(); }
   else if (key !== lastKey) { lastKey = key; render(); }
 }
-window.addEventListener("hashchange", () => { navigateToStep(); });
+window.addEventListener("hashchange", () => { navigateToStep(true); });
 window.addEventListener("resize", peek);
 window.addEventListener("scroll", peek, { passive: true });
 for (const k of ["mouseover", "focusin", "focusout"]) document.addEventListener(k, hint);

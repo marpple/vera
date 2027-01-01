@@ -12,6 +12,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { noViews, unwrapped } = require("./page.cjs");
+const { asPreview } = require("./helpers.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const read = (...f) => fs.readFileSync(path.join(ROOT, ...f), "utf8");
@@ -698,8 +699,8 @@ test("the bar is fixed at the foot of the window under the sheet, and the page a
   assert.ok(CSS.split("\n").some(l => l.startsWith("@media (prefers-reduced-motion: no-preference)")));
 });
 
-test("Stable's page is the preview's but for the channel's strip and the display settings, and neither opens a dialog over the page", () => {
-  assert.equal(noViews(PAGE).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), STABLE);
+test("Stable's page is the preview's but for the channel's strip and the preview's experiments, and neither opens a dialog over the page", () => {
+  assert.equal(noViews(PAGE).replace(/\n<style>#vc\{.*\n<div id="vc">.*/, ""), noViews(asPreview("templates/walkthrough.html")));
   for (const part of ["docNoteH", 'class="skipped"', 'class="areas"', 'class="pfs', "data-hold", 'id="risks"', 'class="fx"', "fixDraft", "(hover: none)", 'class="strip"', 'class="kinds"', 'class="tk"', "composer.show()", "--dock"]) assert.ok(STABLE.includes(part), part);
   assert.ok(!STABLE.includes("showModal"), "the sheet leaves the page in reach");
 });

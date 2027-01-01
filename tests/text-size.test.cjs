@@ -15,7 +15,7 @@ const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8"), 
 const said = (rules, selector, prop) => rules.filter(r => r.selector === selector).flatMap(r => [...r.body.matchAll(new RegExp(`(?:^|[;\\s])${prop}: ?([^;]+)`, "g"))].map(m => m[1].trim()));
 const SIZE = /(?:^|[;\s])(?:font(?:-size)?|--(?:f1\d|h[12]|fig)): ?([^;]+)/g;
 // What is drawn and holds no text may stay in px: dots, lines, arrows, the scrollbars' thumbs and the button back to the top.
-const DRAWN = /::(?:before|after)|\.sb|#toTop|\.ind\b|\.hop|\bi(?::first-child)?$|^\.bye > i|^#vc i/, BOX = /(?:^|[;\s])(grid-template-columns|(?:min-|max-)?(?:width|height)|--(?:stub|rail|rl|tk|st|bar)): ?([^;]+)/g;
+const DRAWN = /::(?:before|after)|\.sb|#toTop|\.ind\b|\.hop|\bi(?::first-child)?$|^\.bye > i|^#vc i|\.pgm button$/, BOX = /(?:^|[;\s])(grid-template-columns|(?:min-|max-)?(?:width|height)|--(?:stub|rail|rl|tk|st|bar)): ?([^;]+)/g;
 
 for (const [what, root, name] of ALL) {
   const html = read(`${root}skills/hub/templates/${name}`), rules = sheets(html), title = `${what}, ${name}`;
