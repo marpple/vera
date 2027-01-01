@@ -176,7 +176,7 @@ index 0000000..5db8f07
 +  console.log(out.join("\n"));
 +}
 diff --git a/skills/hub/references/staging.md b/skills/hub/references/staging.md
-index e4dd384..9ec40e5 100644
+index e4dd384..6f33ea5 100644
 --- a/skills/hub/references/staging.md
 +++ b/skills/hub/references/staging.md
 @@ -97,2 +97,9 @@ A stage can start when every stage it needs is closed and its hub folder does no
@@ -197,4 +197,4 @@ index e4dd384..9ec40e5 100644
 @@ -283 +290,3 @@ When the developer drops a stage, first write "Dropped: <reason>" under its subh
  Dropping a stage also takes its number out of `Order:`, in the edit that writes "Dropped:".
 +
-+**A dropped stage that took a document.** What it did not do of it goes into the follow-ups of its own report before its hub closes: its close asks about it and hands it over like everything else. When it had no hub yet, give the developer the line of that document, which its `handover.md` names: a session started with it says who took it, and goes on from it once the developer says so.
++**A dropped stage that took a document.** What it did not do of it goes into the follow-ups of its own report before its hub closes: its close asks about it and hands it over like everything else. When it had no hub yet, `node <this skill's folder>/scripts/takeover.cjs <root>/_hub/ <that stage's folder name> --project <project file>`, without `--take`, names it after `taken:`. Give the developer the line of that document, which its `handover.md` names: a session started with it says who took it, and goes on from it once the developer says so.

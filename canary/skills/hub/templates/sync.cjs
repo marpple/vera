@@ -1609,7 +1609,7 @@ const optionsOf = d => {
 const planOf = s => { const t = JSON.stringify([s.workerCap || null, rows(s.lanes).map(l => [l.name, rows(l.items).filter(i => i.status !== "merged").map(i => [i.id, i.title, i.after || null, i.ext || null])])]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What a page showed of a to-do, as a short hash: of a decision its text, options and recommendation, and with PLAN the plan; of a merge its head, its PR, its round and
 // what it sets off (ext); of a blocked item the reason (ext). The same words as the two pages' shownHash.
-const shownHash = (s, kind, x) => { if (kind === "close") return closeAsked(x); const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
+const shownHash = (s, kind, x) => { if (kind === "close") return closeAsked(x); if (kind === "handover") return JSON.stringify([x.id, x.line, x.why]); const t = JSON.stringify(kind === "decision" ? [x.text, x.options || null, x.recommend || null, x.id === "PLAN" ? planOf(s) : null] : kind === "merge" ? [x.head, x.pr, x.walkthrough, x.ext || null] : [x.ext || null]); let h = 0; for (let k = 0; k < t.length; k++) h = (h * 31 + t.charCodeAt(k)) >>> 0; return h.toString(16); };
 // What GitHub said last about the item's PR that stops a merge as asked (the dashboard's mergeStop).
 const mergeStopped = i => { const p = lastPr(i); return !!p && (p.state === "MERGED" || p.state === "CLOSED" || p.merge === "DIRTY" || p.ci === "fail"); };
 // The autonomy levels the header of the dashboard offers, the one state.js holds now (absent or unknown: low), and the kind of
@@ -1634,6 +1634,16 @@ function closeSaid(asks, said) {
   if (!of.every(([, a]) => typeof a.note === "string" && a.note.length <= 2000)) return { why: "words" };
   return { answers: of.map(([e, a]) => ({ n: e.n, option: a.option, by: a.by, note: a.note.trim() })) };
 }
+// What the developer wants once a hand-over failed (references/cleanup.md, "It did not take it"), from the closing page: "again" or "close", as `option`. It counts for the failure the page
+// showed alone. The hub may write the same words twice, so a failure is told by what the scripts see: when the sync first saw it, and how many such answers were handled before it, without those a later one took the place of.
+KINDS.push("handover");
+const fellOver = s => !s.closed && s.closing?.session === "failed";
+// answers/handover.fell stands while it is failed, and its time says since when. It is read from the disk each time, since a wait of the hub that
+// began before the failure judges the answer as well; and the hub's own --feedback, which it runs between two launches, takes it away.
+const FELL = path.join(ANSWERS, "handover.fell");
+const noteFall = s => { try { if (!fellOver(s)) return fs.rmSync(FELL, { force: true }); fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 }); fs.writeFileSync(FELL, "", { flag: "wx" }); } catch {} };
+const fellAt = () => { try { return fs.statSync(FELL).mtimeMs; } catch { return 0; } };
+const failureOf = s => ({ ...s.closing, id: `${fellAt()}.${[".done.json", ".gone.json"].flatMap(end => answerMail(end)).filter(a => a.kind === "handover" && !marked(a.id, "replaced")).length}` });
 // The open to-do an answer names, as state.js has it now: null when there is none (answered, merged, another level).
 function todoFor(s, kind, ref) {
   if (kind === "note") { const [, about, to] = noted(ref); return about ? todoFor(s, about, to) : null; } // open as long as the to-do it is about
@@ -1642,6 +1652,7 @@ function todoFor(s, kind, ref) {
   if (kind === "decision") { const d = rows(s.decisions).find(x => x.status === "open" && decRef(x) === ref); return d && clickable(d) && !itemsOf(s).some(i => i.hold && ref === "CODE-" + i.id) ? { d } : null; }
   if (kind === "seen") { const d = /^CUT-\d+$/.test(ref) && rows(s.decisions).find(x => x.id === ref); return d && d.by === "hub" && d.status === "answered" && d.verdict !== "base" && !d.seen ? { d } : null; }
   if (kind === "close") { const d = ref === "close" && !s.closed && s.closing?.left > 0 ? closeAsks() : []; return d.length ? { d } : null; }
+  if (kind === "handover") return ref === "handover" && fellOver(s) ? { d: failureOf(s) } : null;
   if (kind === "need") return needsOf(s).includes(ref) ? {} : null;
   // An update they asked for stays open until the hub runs a copy that is not older than it: by this copy's own version, never
   // by the last lookup, so a sync that starts again, or --feedback, which looks nothing up, does not set it aside.
@@ -1670,7 +1681,7 @@ function staleWhy(s, a, t) {
   if (a.kind === "walk" && !samePr(a, t.i)) return PR_CHANGED;
   if (a.kind === "merge" && (t.i.head !== a.head || t.i.pr !== a.pr || (t.i.walkthrough || null) !== a.round)) return "the PR head or the walkthrough round changed";
   // One stored before the pages sent the hash has none, and is read as it was.
-  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "close" ? "the report changed after they answered" : a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
+  if (a.shownHash != null && a.shownHash !== shownHash(s, a.kind, t.d || t.i)) return a.kind === "close" ? "the report changed after they answered" : a.kind === "handover" ? "the hand-over failed anew after they answered" : a.kind === "decision" ? "the decision's text, options or recommendation changed" : "the item's ext, which the page showed, changed";
   return "";
 }
 const marked = (id, how, dir = ANSWERS) => fs.existsSync(path.join(dir, `${id}.${how}`));
@@ -1881,7 +1892,7 @@ function answerRequest(req, res) {
       const s = readState(), app = s.runtime === "claude-app";
       // As POST /walk: an Orca page is a file: tab, whose Origin is "null" or absent; an app page is this server's own.
       if (app ? req.headers.origin !== "http://" + req.headers.host : ![undefined, "null"].includes(req.headers.origin)) return end(403);
-      if (s.closed && b.kind === "close") return end(409, { why: "closed" });
+      if (s.closed && ["close", "handover"].includes(b.kind)) return end(409, { why: "closed" });
       if (s.closed || !KINDS.includes(b.kind) || typeof b.ref !== "string" || !b.ref || b.ref.length > (b.kind === "note" ? 2010 : 2000)) return end(400);
       const t = todoFor(s, b.kind, b.ref);
       if (!t) return end(409, { why: "gone" });
@@ -1905,7 +1916,7 @@ function answerRequest(req, res) {
       const text = typeof b.text === "string" ? b.text.trim() : "";
       if (text.length > 2000) return end(400);
       const a = { id: crypto.randomUUID(), at: Date.now(), action: "answer", kind: b.kind, ref: b.ref, level: s.autonomy || "low" };
-      if (["decision", "merge", "blocked", "close"].includes(b.kind)) {
+      if (["decision", "merge", "blocked", "close", "handover"].includes(b.kind)) {
         if (b.shownHash == null) return end(400, { why: "old" }); // a tab from before the update cannot say what it showed: it sends them to the chat
         if (b.shownHash !== shownHash(s, b.kind, t.d || t.i)) return end(409, { why: "changed" }); // they answered something else
         a.shownHash = b.shownHash;
@@ -1934,6 +1945,9 @@ function answerRequest(req, res) {
         if (why) return end(409, { why });
         if (then !== "close" && !(then === "go-on" && answers.some(a => rows(t.d.find(e => e.n === a.n).options).some(o => o.name === a.option && o.does === "work")))) return end(409, { why: "then" });
         Object.assign(a, { answers, then });
+      } else if (b.kind === "handover") {
+        if (!["again", "close"].includes(b.option)) return end(400);
+        a.option = b.option;
       } else if (b.kind === "blocked") {
         if (!text) return end(400);
         a.text = text;
@@ -1974,7 +1988,7 @@ function answerRequest(req, res) {
       const tmp = path.join(ANSWERS, a.id);
       fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });
       fs.renameSync(tmp, tmp + ".json");
-      for (const old of open) if (old.stale && old.kind === a.kind && (old.ref === a.ref || a.kind === "level")) setAside(old.id); // the new answer replaces the one the to-do changed under
+      for (const old of open) if (old.stale && old.kind === a.kind && (old.ref === a.ref || a.kind === "level")) { if (a.kind === "handover") mark(old.id, "replaced"); setAside(old.id); } // the new answer replaces the one the to-do changed under
       for (const old of open) if (old.stale && old.kind === twin[0] && old.ref === twin[1]) setAside(old.id); // and an approval or a note that went stale: it never comes back over the later word
       end(201, { id: a.id });
       try { if (lastLive) writeLive(lastLive); } catch {} // the page shows the answer as sent at its next read
@@ -2722,8 +2736,9 @@ function writeLive(live) {
   if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
+    try { const s = readState(); noteFall(s); if (fellOver(s)) live.failed = failureOf(s).id; else delete live.failed; } catch { if (lastLive?.failed) live.failed = lastLive.failed; } // which failed hand-over the closing page may send a word on
     // The answers the hub has not handled: the dashboard draws its answer buttons only when this list is there.
-    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.answers ? { answers: a.answers } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
+    live.answers = openAnswers().filter(a => !a.stale).map(a => ({ id: a.id, at: a.at, kind: a.kind, ref: a.ref, ...(a.option != null ? { option: a.option } : {}), ...(a.explain ? { explain: true } : {}), ...(a.text ? { text: a.text } : {}), ...(a.answers ? { answers: a.answers, then: a.then } : {}), ...(a.unit ? { unit: a.unit } : {}), ...(a.shownHash ? { shownHash: a.shownHash } : {}), ...(a.kind === "walk" ? { round: a.round } : {}), ...(late(ANSWERS, a.id) ? { late: true } : {}) }));
     // While the hub waits at its close: the report it takes the decisions for. A page can offer an answer for that one alone, and none with a sync that does not write this.
     // One of the two files cut off in the middle of a write changes nothing of it.
     try { const t = todoFor(readState(), "close", "close"); if (t) live.asked = closeAsked(t.d); else delete live.asked; } catch { if (lastLive?.asked) live.asked = lastLive.asked; }
@@ -2941,6 +2956,7 @@ if (require.main !== module) {
 } else if (process.argv.includes("--answered")) {
   markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
 } else if (process.argv.includes("--feedback")) {
+  try { noteFall(readState()); } catch {}
   feedback(process.argv.includes("--follow"));
 } else if (process.argv.includes("--wait")) {
   waitForWorkers(process.argv.includes("--now"));
