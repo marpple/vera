@@ -103,7 +103,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: a server takes away no process id but its own, and leaves the page to the server that took its place`, async t => {
-    const h = hub(t, root), next = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    const h = hub(t, root), next = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)"], { stdio: "ignore" });
     atEnd(t, () => next.kill("SIGKILL"));
     assert.equal(h.run("--start").code, 0);
     const pid = h.read("start-page.pid");
@@ -266,7 +266,7 @@ for (const { name, root } of copies(NAME)) {
     const pids = codes.map(c => c[1]), pid = await until("one of them to leave", () => { const left = [...new Set(pids)].filter(lives); return left.length === 1 && left[0]; });
     assert.deepEqual([codes.map(c => c[0]), h.read("start-page.pid")], [[0, 0], pid]);
     await until("the page to read the door of the one that stays", async () => (await h.post())[0] === 201);
-    const kid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }), stop = of => assert.deepEqual(h.blind("--stop"), { code: 0, said: `not ended: ps does not tell whose pid ${of} is. The server of this folder ends by itself at its next look, within 0.001 seconds\n` });
+    const kid = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)"], { stdio: "ignore" }), stop = of => assert.deepEqual(h.blind("--stop"), { code: 0, said: `not ended: ps does not tell whose pid ${of} is. The server of this folder ends by itself at its next look, within 0.001 seconds\n` });
     atEnd(t, () => kid.kill("SIGKILL"));
     stop(pid), await h.ends(pid);
     assert.deepEqual([h.live().ended, h.live().port], ["stopped", undefined], "an open page reads that it ended");
@@ -282,7 +282,7 @@ for (const { name, root } of copies(NAME)) {
       const { port, token } = h.live(), pid = h.read("start-page.pid"), { code, said } = h.blind("--start");
       assert.deepEqual([code, said.startsWith(`running: pid ${pid}`), h.live().port, h.live().token], [0, true, port, token], said);
     }
-    const h = hub(t, root), kid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }), other = http.createServer((req, res) => res.writeHead(403).end('{"why":"token"}'));
+    const h = hub(t, root), kid = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)"], { stdio: "ignore" }), other = http.createServer((req, res) => res.writeHead(403).end('{"why":"token"}'));
     await new Promise(done => other.listen(0, "127.0.0.1", done)), atEnd(t, () => { kid.kill("SIGKILL"), other.close(); });
     for (const port of [undefined, other.address().port]) { // what a server left that was cut off, and its port has somebody else since
       fs.writeFileSync(h.at("start-page.pid"), String(kid.pid)), fs.writeFileSync(h.at("start-page.js"), `window.START_PAGE = ${JSON.stringify({ at: 1, port, token: "x" })};\n`);

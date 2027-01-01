@@ -28,12 +28,17 @@ function clearGitEnv(env = process.env) {
 // every test file loads this first; an environment that a test writes from nothing has to hand it on (sync-ends.test.cjs).
 process.env.VERA_TEST_PID = String(process.pid);
 
+// The process that runs a test file gets a folder of its own as temp folder, and takes back what a dead run left. What it starts,
+// another test file included, keeps that folder.
+const main = (require.main && require.main.filename) || "", isTest = path.dirname(main) === __dirname && main.endsWith(".test.cjs");
+if (isTest && !process.env.VERA_TEST_RUN) require("./run-folder.cjs").begin();
+
 // A test that lists a folder of this repo without its row in FOLDERS of tools/test-changed.cjs stops here: the check before
 // a push would not pick it for a file added there (#878). A file the test loads counts as the test. It fails at its end too,
 // since a caller can take the error for an empty folder, as fs.globSync does. Not seen: `git ls-files`, fs.promises, readdir
 // and opendir with a callback, cpSync and what a script the test starts lists. Such a test gets its row by hand.
-const main = (require.main && require.main.filename) || "", stopped = new Set();
-if (path.dirname(main) === __dirname && main.endsWith(".test.cjs")) for (const name of ["readdirSync", "opendirSync"]) {
+const stopped = new Set();
+if (isTest) for (const name of ["readdirSync", "opendirSync"]) {
   const list = fs[name];
   fs[name] = function (dir) {
     let at = "..";

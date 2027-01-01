@@ -34,6 +34,7 @@ for (const [name, args] of Object.entries(ways)) {
   const env = { ...process.env, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0", VERA_TRANSCRIPTS: path.join(top, "none") };
   const own = value && typeof value === "object" ? value[name] : value;
   if (own === null) delete env.VERA_TEST_PID; else if (own !== undefined) env.VERA_TEST_PID = own;
+  if (own !== undefined) env.NODE_OPTIONS = "--require " + JSON.stringify(path.join(path.dirname(first), "longest-life.cjs")); // an end of its own
   if (args[0] === "--start") { execFileSync(process.execPath, command, { env }); record(name, fs.readFileSync(path.join(dir, "sync.pid"), "utf8")); }
   else record(name, spawn(process.execPath, command, { env, stdio: "ignore" }).pid);
 }
@@ -91,7 +92,7 @@ function guarded(top) {
 const WATCHER = Number(process.env.SYNC_ENDS_WATCHER);
 const held = async () => { while (WATCHER) { try { process.kill(WATCHER, 0); } catch { return; } await sleep(100); } };
 
-async function started(t, copy, value) {
+async function started(t, copy, value, life) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-ends-")));
   for (const name of Object.keys(WAYS)) {
     fs.mkdirSync(path.join(top, name));
@@ -100,7 +101,7 @@ async function started(t, copy, value) {
   }
   fs.writeFileSync(path.join(top, "starter.cjs"), STARTER);
   const guard = guarded(top);
-  const kid = spawn(process.execPath, [path.join(top, "starter.cjs"), JSON.stringify({ first: path.join(__dirname, "git-env.cjs"), top, ways: WAYS, value })], { stdio: ["ignore", "ignore", "inherit"] });
+  const kid = spawn(process.execPath, [path.join(top, "starter.cjs"), JSON.stringify({ first: path.join(__dirname, "git-env.cjs"), top, ways: WAYS, value })], { env: { ...process.env, ...(life && { VERA_TEST_LIFE_MS: life }) }, stdio: ["ignore", "ignore", "inherit"] });
   const gone = () => kid.exitCode !== null || kid.signalCode !== null, left = () => running(top, recorded(top)).filter(name => name !== "starter");
   const end = async signal => { if (!gone()) kid.kill(signal); await until("the starter to exit", gone); };
   atEnd(t, async () => {
@@ -111,6 +112,7 @@ async function started(t, copy, value) {
     guard.kill("SIGKILL"); // last: while a step before it fails, the guard still ends what is left after this file
   });
   await until("the starter to start each of them", () => { if (gone()) assert.fail("the starter ended by itself"); return Object.keys(WAYS).every(name => recorded(top)[name]); });
+  if (life) return { left };
   const cycle = async name => { const file = path.join(top, name, "live.js"); fs.rmSync(file, { force: true }); await until(`a cycle of the ${name}`, () => fs.existsSync(file)); };
   for (const name of ["loop", "detached"]) await cycle(name);
   assert.deepEqual(left().sort(), ALL, "each of them runs");
@@ -142,6 +144,12 @@ for (const copy of Object.keys(COPIES)) {
     for (const name of ["loop", "detached"]) await s.cycle(name);
   });
 }
+
+test("a sync started without VERA_TEST_PID here ends by itself when its longest life is over, though nothing else ends it", async t => {
+  const s = await started(t, "Stable", null, "6000");
+  await until("the syncs to end", () => !s.left().length).catch(() => {});
+  assert.deepEqual(s.left(), [], "these still run, while their starter lives");
+});
 
 // This file's own tests start syncs that watch no test or the starter: a signal that ends the file must leave none of them either.
 // Each run here is this file with one of its tests, in a temp folder of its own.
@@ -245,4 +253,10 @@ test("no test starts a sync.cjs with an environment that leaves VERA_TEST_PID ou
   const found = fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs") && name !== path.basename(__filename))
     .flatMap(name => uncovered(fs.readFileSync(path.join(__dirname, name), "utf8")).map(call => `${name}: ${call.trim()}`));
   assert.deepEqual(found, [], "start the environment with ...process.env, or give it VERA_TEST_PID: process.env.VERA_TEST_PID");
+});
+
+// specreview.test.cjs still has one, which its own cleanup ends but a signal does not.
+test("no test starts a process that waits without end and names no folder", () => {
+  const found = fs.readdirSync(__dirname).filter(name => name.endsWith(".cjs") && name !== "specreview.test.cjs" && /"-e", "setInterval\(\(\) => \{\}, \d+\)"(?:\]|, "(?!\/))/.test(fs.readFileSync(path.join(__dirname, name), "utf8")));
+  assert.deepEqual(found, [], "let it wait with setTimeout, or name a folder of the test in its command");
 });
