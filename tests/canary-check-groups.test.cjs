@@ -20,7 +20,7 @@ const rule5 = root => (text(root, "references/worker-spec.md").match(/^5\. VERIF
 const gate = name => `echo "begin ${name}" >> "$LOG"; n=0; while [ ! -e "$LOG.${name}" ] && [ $((n += 1)) -lt 6000 ]; do sleep 0.05; done; echo "end ${name}" >> "$LOG"`;
 const ago = s => new Date(Date.now() - s * 1000).toISOString();
 
-// line(name, folder): one line of the protocol with that check. free(gb): the memory vm_stat shows from now on.
+// line(name, folder): one line of the protocol with that check. session(names): those lines in folder a, by one session that the test can kill: done is when the last of them has ended. free(gb): the memory vm_stat shows from now on.
 function lab(t, root, { gb = 64, env = {} } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-groups-"))), log = path.join(dir, "log"), bin = path.join(dir, "bin"), places = path.join(dir, "cache", "vera-check-turns"), lines = [];
   atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true }));
@@ -28,11 +28,12 @@ function lab(t, root, { gb = 64, env = {} } = {}) {
   fs.mkdirSync(bin), fs.mkdirSync(places, { recursive: true });
   const free = n => (fs.writeFileSync(path.join(dir, "vm.next"), `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${Math.round(n * 65536)}.\nPages purgeable: 0.\nFile-backed pages: 0.\n`), fs.renameSync(path.join(dir, "vm.next"), path.join(dir, "vm")));
   free(gb), fs.writeFileSync(path.join(bin, "vm_stat"), `#!/bin/sh\ncat "${path.join(dir, "vm")}"\n`, { mode: 0o755 });
+  const turn = `node "${path.join(ROOT, root, "skills/hub/scripts/checkturn.cjs")}"; `, session = (...names) => line(names, "a", "", true);
   const line = (name, folder = "a", check = gate(name), other = false) => {
     fs.mkdirSync(path.join(dir, folder), { recursive: true });
-    const text = `node "${path.join(ROOT, root, "skills/hub/scripts/checkturn.cjs")}"; ${check}`;
+    const text = Array.isArray(name) ? name.map(n => turn + gate(n)) : [turn + check];
     // `other`: a line of another session, as a reviewer's: this test is the process above the shell of every other one.
-    const p = spawn(other ? process.execPath : "/bin/sh", other ? ["-e", `require("node:child_process").spawn("/bin/sh", ["-c", process.argv[1]], { stdio: "inherit" }).on("close", c => process.exit(c))`, text] : ["-c", text], { cwd: path.join(dir, folder), detached: true, stdio: ["ignore", "ignore", "pipe"],
+    const p = spawn(other ? process.execPath : "/bin/sh", other ? ["-e", `let left = process.argv.length - 1; for (const l of process.argv.slice(1)) require("node:child_process").spawn("/bin/sh", ["-c", l], { stdio: "inherit" }).on("close", c => --left || process.exit(c))`, ...text] : ["-c", ...text], { cwd: path.join(dir, folder), detached: true, stdio: ["ignore", "ignore", "pipe"],
       env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, VERA_CACHE_DIR: path.join(dir, "cache"), VERA_CHECK_TURN_MINUTES: "5", VERA_CHECK_TURN_LOOK_MS: "200", LOG: log, ...env } });
     let err = ""; p.stderr.on("data", d => err += d), lines.push(p), p.err = () => err;
     p.done = new Promise(r => p.on("close", code => r(code)));
@@ -42,7 +43,7 @@ function lab(t, root, { gb = 64, env = {} } = {}) {
   const launcher = () => fs.writeFileSync(path.join(bin, "node"), `#!${process.execPath}\nrequire("node:child_process").spawn(process.execPath, process.argv.slice(2), { stdio: "inherit" }).on("close", c => process.exit(c));\n`, { mode: 0o755 });
   const turns = () => { try { const n = Math.max(...fs.readdirSync(places).map(f => +(f.match(/^turns\.(\d+)\.json$/) || [])[1]).filter(Boolean)); return JSON.parse(fs.readFileSync(path.join(places, `turns.${n}.json`), "utf8")); } catch { return []; } };
   const read = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : []);
-  return { dir, line, free, launcher, read, turns, put: list => fs.writeFileSync(path.join(places, "turns.1.json"), JSON.stringify(list)),
+  return { dir, line, session, free, launcher, read, turns, put: list => fs.writeFileSync(path.join(places, "turns.1.json"), JSON.stringify(list)),
     runs: (...names) => until(`${names.join(", ")} at work`, () => names.every(n => read().includes(`begin ${n}`))), waits: (p, words) => until(`it says "${words}"`, () => p.err().includes(words)),
     open: (...names) => names.forEach(n => fs.writeFileSync(`${log}.${n}`, "")) };
 }
@@ -139,6 +140,43 @@ for (const { name, root } of copies(FEATURE)) {
     await waits(other, "turn: waiting for the full check in " + path.join(dir, "a"));
     await sleep(600), assert.ok(!read().includes("begin other"));
     open("a", "b", "other"), assert.deepEqual(await Promise.all([a, b, other].map(p => p.done)), [0, 0, 0]);
+  });
+
+  test(`${name}: two lines that wait for one turn both end with their session and give their places in the line back`, async t => {
+    const { dir, line, session, read, runs, waits, turns, open } = lab(t, root), other = line("other", "b");
+    await runs("other");
+    const two = session("a", "b");
+    await until("both to stand in the line as one check", () => turns().length === 3 && turns().filter(e => e.by === two.pid).length === 2 && turns().filter(e => e.set).length === 1);
+    two.kill("SIGKILL"), await until("both to say that their session is gone", () => two.err().match(/^turn: ended: the session that started this is gone/gm)?.length === 2);
+    await two.done, assert.deepEqual(turns().map(e => e.cwd), [path.join(dir, "b")]);
+    const next = line("next", "c");
+    await waits(next, "turn: waiting for the full check in " + path.join(dir, "b"));
+    open("other", "next"), await next.done;
+    assert.deepEqual(read(), ["begin other", "end other", "begin next", "end next"], "neither of the two checks began");
+  });
+
+  test(`${name}: a turn that a second line joined is kept for the first, whose check runs, when their session is gone`, async t => {
+    const { dir, line, session, read, runs, waits, turns, open } = lab(t, root, { gb: 3.5 }), two = session("a", "b");
+    await waits(two, "turn: waiting for a group of the same full check");
+    await until("one of the two to run its check", () => read().length);
+    const [mine] = read().map(l => l.slice(-1)), other = line("other", "c");
+    await waits(other, "turn: waiting for the full check in " + path.join(dir, "a"));
+    two.kill("SIGKILL"), await waits(two, "turn: ended: the session that started this is gone");
+    assert.equal(turns().length, 2, "the place of the line that waited is given back");
+    await sleep(1000), assert.deepEqual([read(), turns()[0].cwd], [["begin " + mine], path.join(dir, "a")], "the turn is not given back while that check runs");
+    open(mine), await two.done, await runs("other"), open("other"), await other.done;
+    assert.deepEqual(read(), ["begin " + mine, "end " + mine, "begin other", "end other"]);
+  });
+
+  test(`${name}: behind a launcher of node the line's shell holds the place also when ps told it only while the line waited`, async t => {
+    const { dir, line, launcher, runs, waits, turns, open } = lab(t, root), other = line("other", "b");
+    await runs("other");
+    launcher(), fs.writeFileSync(path.join(dir, "first"), ""), fs.writeFileSync(path.join(dir, "bin", "ps"), `#!/bin/sh\ncase "$1" in -A) rm "${dir}/first" 2> /dev/null && exit 2; echo x > "${dir}/told";; esac\nexec /bin/ps "$@"\n`, { mode: 0o755 });
+    const a = line("a");
+    await waits(a, "turn: waiting"), await until("the line to ask again", () => fs.existsSync(path.join(dir, "told"))), await sleep(1000);
+    open("other"), await runs("a");
+    assert.deepEqual(turns().map(e => e.pid), [a.pid], "not the launcher, which has ended");
+    open("a"), assert.equal(await a.done, 0);
   });
 
   test(`${name}: a full check that another session starts in the same worktree still waits for its turn`, async t => {

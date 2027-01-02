@@ -9,7 +9,7 @@ index c35cae7..8f1ddfe 100644
  
 diff --git a/skills/hub/pages/start-page.html b/skills/hub/pages/start-page.html
 new file mode 100644
-index 00000000..9a980741
+index 00000000..d4ec8a7b
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
 @@ -0,0 +1,339 @@
@@ -95,7 +95,7 @@ index 00000000..9a980741
 +      fixed: ["이슈로 남기는 일", "여기서 바꾸실 수 없습니다. 바꾸시려면 허브 채팅에서 말씀해 주세요"], after: "이슈는 시작한 뒤에 등록합니다.", filed: "등록한 이슈:" },
 +    lines: { take: "하나씩 정하시거나, 허브의 추천대로 한 건, 한 묶음 또는 남은 것 모두에 답하실 수 있습니다. 맨 아래 단추는 무엇으로 시작하는지 먼저 보여 드리고, 거기서 누르시기 전에는 아무것도 보내지 않습니다.", read: "이 화면은 읽기만 합니다. 답은 허브 채팅에서 번호로 해 주세요.", sent: "정하신 답을 허브가 받았습니다. 이제 허브의 세션에서 이어집니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.",
 +      old: "이 화면을 연 뒤에 질문이 바뀌었습니다. 허브가 드린 화면을 다시 열어 주세요.", silent: "답을 받는 서버가 응답하지 않아 지금은 여기서 답을 받지 않습니다. 허브 채팅에서 번호로 답해 주세요.", form: "허브가 질문을 쓰고 있어 잠시 답을 받지 않습니다. 다 쓰면 어떻게 이어 가실지 여기에 나옵니다.", file: "파일로 연 화면이어서 여기서는 답을 받지 않습니다. 허브가 드린 링크로 여시거나 허브 채팅에서 번호로 답해 주세요.",
-+      started: "허브가 이미 시작했습니다. 여기서 답하지 않으신 것은 허브 채팅에서 정했습니다. 이 화면은 읽기만 합니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", stopped: "허브가 여기서 답을 받는 일을 끝냈습니다. 허브 채팅에서 번호로 답해 주세요.", nobody: "사흘 동안 답이 없어 여기서 답을 받는 일을 끝냈습니다. 출발 정보도 오래되었으니 허브 채팅에서 새 화면을 달라고 하시거나 번호로 답해 주세요." }, unsent: "여기서 고르신 답은 보내지 않았습니다.",
++      started: "허브가 이미 시작했습니다. 여기서 답하지 않으신 것은 허브 채팅에서 정했습니다. 이 화면은 읽기만 합니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", stopped: "허브가 여기서 답을 받는 일을 끝냈습니다. 허브 채팅에서 번호로 답해 주세요.", lost: "이 화면을 연 허브의 세션이 끝나 지금은 여기서 답을 받지 않습니다. 같은 이름으로 허브를 다시 시작하시면 이 화면이 답을 다시 받습니다.", nobody: "사흘 동안 답이 없어 여기서 답을 받는 일을 끝냈습니다. 출발 정보도 오래되었으니 허브 채팅에서 새 화면을 달라고 하시거나 번호로 답해 주세요." }, unsent: "여기서 고르신 답은 보내지 않았습니다.",
 +    fails: { changed: "답이 닿기 전에 질문이 바뀌어 저장하지 않았습니다. 허브가 드린 화면을 다시 열어 주세요.", sent: "이 질문들의 답이 이미 허브에 있어 다시 저장하지 않았습니다. 바꾸실 것이 있으면 허브 채팅에서 말씀해 주세요.", started: "허브가 이미 시작해서 답을 저장하지 않았습니다. 바꾸실 것은 허브 채팅에서 말씀해 주세요.", form: "허브가 질문을 쓰고 있어 답을 저장하지 않았습니다. 잠시 뒤에 다시 눌러 주세요.",
 +      missing: "답과 허브의 질문이 서로 맞지 않아 저장하지 않았습니다. 화면을 새로 고치고 다시 보내 주세요.", option: "허브의 질문에 없는 답이 있어 저장하지 않았습니다. 화면을 새로 고치고 다시 보내 주세요.", bulk: "하나씩 정하셔야 하는 질문에 한꺼번에 누른 답이 있어 저장하지 않았습니다. 화면을 새로 고치고 그 질문에 직접 답해 주세요.", words: "덧붙이신 말이 너무 길거나 받지 않는 질문에 있어 저장하지 않았습니다. 질문마다 2,000자까지 적으실 수 있으니 줄여서 다시 보내 주세요.",
 +      host: "이 주소에서 온 답은 받지 않아 저장하지 않았습니다. 허브가 드린 링크로 화면을 다시 열어 주세요.", token: "답을 받는 서버가 다시 시작되어 저장하지 않았습니다. 한 번 더 눌러 주세요.", request: "보낸 내용을 서버가 읽지 못해 저장하지 않았습니다. 화면을 새로 고치고 다시 보내 주세요.", size: "보내신 내용이 모두 합쳐 너무 길어 저장하지 않았습니다. 덧붙이신 말을 줄여서 다시 보내 주세요.",
@@ -124,7 +124,7 @@ index 00000000..9a980741
 +      fixed: ["Kept as an issue", "It cannot be changed here. To change it, say so in the hub chat"], after: "The issue is filed after the start.", filed: "Filed as an issue:" },
 +    lines: { take: "Decide them one at a time, or take the hub's recommendation for one, a group or all that is left. The button at the foot of the page first shows what the hub starts with, and nothing is sent before you press there.", read: "This page is to read only. Answer by number in the hub chat.", sent: "The hub has your answers and goes on in its own session. To change one, say so in the hub chat.",
 +      old: "The questions changed after this page was opened. Open the page the hub gave you again.", silent: "The server that takes the answers does not respond, so this page takes none now. Answer by number in the hub chat.", form: "The hub is writing the questions, so this page takes no answer for a moment. How to go on stands here once it is done.", file: "This page was opened as a file, so it takes no answer here. Open it by the hub's link, or answer by number in the hub chat.",
-+      started: "The hub has started already. What was not answered here was settled in the hub chat, and this page is to read only. To change something, say so in the hub chat.", stopped: "The hub takes no answers here any more. Answer by number in the hub chat.", nobody: "Nothing was answered for three days, so this page takes no answers any more. What the hub starts from is old by now too: ask for a new page in the hub chat, or answer there by number." }, unsent: "What you chose here was not sent.",
++      started: "The hub has started already. What was not answered here was settled in the hub chat, and this page is to read only. To change something, say so in the hub chat.", stopped: "The hub takes no answers here any more. Answer by number in the hub chat.", lost: "The session of the hub that opened this page has ended, so it takes no answers now. Start the hub again with the same name, and this page takes them again.", nobody: "Nothing was answered for three days, so this page takes no answers any more. What the hub starts from is old by now too: ask for a new page in the hub chat, or answer there by number." }, unsent: "What you chose here was not sent.",
 +    fails: { changed: "The questions changed before your answers arrived, so nothing was saved. Open the page the hub gave you again.", sent: "The hub already has answers to these, so nothing was saved again. To change one, say so in the hub chat.", started: "The hub has started already, so nothing was saved. Say what you want to change in the hub chat.", form: "The hub is writing the questions, so nothing was saved. Press again in a moment.",
 +      missing: "Your answers and the hub's questions do not match, so nothing was saved. Load this page again and send them again.", option: "One answer is no option of the hub's question, so nothing was saved. Load this page again and send them again.", bulk: "A press on several answered a question that has to be decided by itself, so nothing was saved. Load this page again and answer that one yourself.", words: "Your words are too long, or stand where none are taken, so nothing was saved. 2,000 characters fit with each question: shorten them and send again.",
 +      host: "No answer is taken from this address, so nothing was saved. Open the page again by the hub's link.", token: "The server that takes the answers was started again, so nothing was saved. Press the button once more.", request: "The server could not read what was sent, so nothing was saved. Load this page again and send them again.", size: "All of it together is too long, so nothing was saved. Shorten your own words and send again.",
@@ -362,7 +362,7 @@ index 80e16f2..2d8ca0c 100644
  | `spec.md` alone, its first line `Project:` | The start of a stage ended early, or a session is still at it | Ask the developer whether the session that wrote it is still open: if it is, it finishes there. If it is gone, go on with [staging.md](staging.md), "Starting a stage", from its step 2, so that its deploy waits are still confirmed |
 diff --git a/skills/hub/references/start-page.md b/skills/hub/references/start-page.md
 new file mode 100644
-index 00000000..ddbfa4b6
+index 00000000..a1da6104
 --- /dev/null
 +++ b/skills/hub/references/start-page.md
 @@ -0,0 +1,152 @@
@@ -382,7 +382,7 @@ index 00000000..ddbfa4b6
 +|---|---|
 +| `write:` | Do "Write the questions" |
 +| `open:` | Do "Open the page and wait". When the facts it names are more than an hour old, do "Write the questions" first |
-+| `waits:` | The page takes answers. Do "Open the page and wait" from its step 1, which changes nothing that runs |
++| `waits:` | The page takes answers. Do "Open the page and wait" from its step 1, which changes nothing that runs. Its step 2 makes the page this session's: the server ends some time after the session that ran it last |
 +| `take:` | Do "Take the answers" |
 +| `fix:` | Write each answer that it names once more, by "Ask in the terminal", step 3, and leave the old line as it is. Do nothing else before |
 +| `chat:` | Do "Ask in the terminal" from its step 2 |
@@ -547,7 +547,7 @@ index 71b2c690..67b0d565 100644
 +++ b/skills/hub/scripts/prune.cjs
 @@ -39,2 +39,3 @@ const ALSO = ["answers", "decisions", "talks", "walk-feedback", "reading.js", "w
  const MB = 1024 * 1024;
-+ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid", "start-page.own.json", "start-page.facts.json", "start-page.chat.json", "start-page.note.json", "start-page.issues.json"); // pages.cjs: the start page; startserve.cjs: what the start page asked, what it reads, and its server, which takes its pid away; startsteps.cjs: what the questions were made of, what they become when the terminal asks, and the texts of the issues it files
++ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid", "start-page.owner", "start-page.own.json", "start-page.facts.json", "start-page.chat.json", "start-page.note.json", "start-page.issues.json"); // pages.cjs: the start page; startserve.cjs: what the start page asked, what it reads, and its server, which takes its pid away; startsteps.cjs: what the questions were made of, what they become when the terminal asks, and the texts of the issues it files
  const WORK = /\.(patch|bundle)$/i;
 diff --git a/skills/hub/scripts/startcrew.cjs b/skills/hub/scripts/startcrew.cjs
 new file mode 100644
@@ -671,10 +671,10 @@ index 00000000..2ee343f8
 +module.exports = { handed, FILE };
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
-index 00000000..1f7981e5
+index 0000000..05fcad1
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,353 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -722,18 +722,20 @@ index 00000000..1f7981e5
 +//   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
 +// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. For a script that reads no language, the one to "level" also holds the level, the one to "worker-agent" the agent and the one to "worker-count" the count, each as its option does. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
 +// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
-+//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody", and
++//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped", "nobody" or "lost", and
 +//   `dashboard` says whether dashboard.html was there when the server ended.
 +//
 +// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js and dashboard.html are there or the folder
 +// is gone, and after 72 hours in which the hub wrote nothing and no answer came: a start left on a Friday evening can be answered on Monday morning, and its facts are old after that.
++// So long it waits for a session that lives. It ends once the one that ran --start last is gone for longer than it may (owner.cjs): start-page.owner names it, and a session that goes on with the start becomes it by --start.
 +//   started: pid <n>[, <address>], running: ..., stopped: ..., not ended: ..., none: ..., answered: <id>      exit 0
 +//   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started or listed
 +//   usage: ...             exit 2
 +//   cannot serve: <why>    no server can run here, or ended: <what>, none runs any more for --follow: exit 3, and the hub asks in the terminal
++//   ended: the session ... --follow alone, once the session that started it is gone (owner.cjs): exit 4, and nobody reads it
 +const crypto = require("node:crypto"), fs = require("node:fs"), http = require("node:http"), path = require("node:path");
 +const { execFileSync, spawn } = require("node:child_process");
-+const { writeTemp, rename } = require("./statefile.cjs");
++const { writeTemp, rename } = require("./statefile.cjs"), { findOwner, ownerToName, ownerGone, OWNER_GONE, alone } = require("./owner.cjs");
 +
 +const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
 +const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
@@ -752,7 +754,7 @@ index 00000000..1f7981e5
 +const [dir, command, ...rest] = process.argv.slice(2);
 +let hub = "";
 +try { hub = fs.statSync(dir).isDirectory() ? fs.realpathSync.native(dir) : ""; } catch {} // none: the usage. native: the name as the disk holds it, since macOS reaches one folder in any letter case
-+const ASKED = path.join(hub, "start-page.json"), LIVE = path.join(hub, "start-page.js"), PID = path.join(hub, "start-page.pid"), ANSWERS = path.join(hub, "answers"), STATE = path.join(hub, "state.js");
++const ASKED = path.join(hub, "start-page.json"), LIVE = path.join(hub, "start-page.js"), PID = path.join(hub, "start-page.pid"), OWNER = path.join(hub, "start-page.owner"), ANSWERS = path.join(hub, "answers"), STATE = path.join(hub, "state.js");
 +
 +// What the page shows of a fact, and the kind of each: startfacts.cjs says what they are. A fact that was read has all of them, and one that was not has some or none.
 +const list = of => v => Array.isArray(v) && v.every(of), one = (...of) => v => of.includes(v), flag = one(true, false), none = of => v => v === null || of(v), count = v => Number.isInteger(v) && v >= 0, time = v => said(v) && !Number.isNaN(Date.parse(v)), agent = v => isObj(v) && flag(v.installed) && (v.signedIn === undefined || flag(v.signedIn));
@@ -867,7 +869,7 @@ index 00000000..1f7981e5
 +  if (!alive(pid)) return false;
 +  // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8, and macOS reaches one folder by its name in NFC or in NFD.
 +  const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
-+  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env, stdio: ["ignore", "pipe", "ignore"] }).trim().normalize("NFC").endsWith(`startserve.cjs ${hub} --serve`.normalize("NFC")); }
++  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env, stdio: ["ignore", "pipe", "ignore"] }).trim().normalize("NFC").endsWith(`startserve.cjs ${hub} --serve`.normalize("NFC")); }
 +  catch { return null; }
 +}
 +
@@ -953,19 +955,22 @@ index 00000000..1f7981e5
 +  const leave = ended => {
 +    const id = named();
 +    if (!id || id === process.pid) try { show({ ended: door.ended || ended, dashboard: fs.existsSync(path.join(hub, "dashboard.html")) }); } catch {} // another id: the page is that server's now
-+    if (id === process.pid) fs.rmSync(PID, { force: true });
++    if (id === process.pid) for (const file of [PID, OWNER]) fs.rmSync(file, { force: true });
 +    process.exit(0);
 +  };
-+  const wrote = file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
++  const wrote = file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } }, seen = {};
 +  server.on("error", e => tell(flat(e))).listen(Number(process.env.VERA_PORT) || 0, "127.0.0.1", () => {
 +    for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => leave("stopped"));
-+    try { put(PID, String(process.pid)); show(door = { port: server.address().port, token }); } catch (e) { fs.rmSync(PID, { force: true }); return tell(flat(e)); }
++    try { put(OWNER, process.env.VERA_START_OWNER || "{}"); put(PID, String(process.pid)); show(door = { port: server.address().port, token }); } catch (e) { for (const file of [PID, OWNER]) fs.rmSync(file, { force: true }); return tell(flat(e)); }
 +    tell("");
 +    setInterval(() => {
 +      if (named() !== process.pid) leave("stopped"); // --stop took the id away, the folder is gone, or a server that was started after this one has it
 +      if (fs.existsSync(STATE)) door = { ended: "started" }; // it takes none any more, and stays until the open page can lead to the dashboard
 +      if (door.ended && fs.existsSync(path.join(hub, "dashboard.html"))) leave("started");
 +      if (Date.now() - Math.max(...[PID, ASKED, ANSWERS].map(wrote)) > NOBODY) leave("nobody");
++      const asks = wrote(ASKED), lost = alone(OWNER, seen, CYCLE, asks !== seen.asks); // the hub wrote what it asks: a session is at work
++      seen.asks = asks;
++      if (lost) leave("lost");
 +      again();
 +    }, CYCLE);
 +  });
@@ -973,12 +978,14 @@ index 00000000..1f7981e5
 +
 +const problems = wrong => wrong.map(why => `problem: ${why}`).join("\n");
 +async function start() {
-+  const { wrong } = load(), pid = named(), mine = own(pid);
++  const { wrong } = load(), pid = named(), owner = JSON.stringify({ owner: ownerToName() });
 +  if (fs.existsSync(STATE)) return say("problem: state.js is there, so this start has ended", 1);
 +  if (wrong.length) return say(problems(wrong), 1);
++  if (pid) put(OWNER, owner); // before the look: a server that runs is this session's from now on, and one that ends in this moment is seen to be gone
++  const mine = own(pid);
 +  if (mine || mine === null && await answers()) return say(`running: pid ${pid}${address()}`);
 +  // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
-+  const child = spawn(process.execPath, [__filename, hub, "--serve"], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"] });
++  const child = spawn(process.execPath, [__filename, hub, "--serve"], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, VERA_START_OWNER: owner } });
 +  const done = why => { say(why ? `cannot serve: ${why}` : `started: pid ${child.pid}${address()}`, why ? 3 : 0); process.exit(); };
 +  child.on("message", done).on("error", e => done(flat(e))).on("exit", () => done("the server ended at once"));
 +  setTimeout(() => { child.kill("SIGKILL"); done(`it did not listen within ${LIMIT / 1000} seconds`); }, LIMIT);
@@ -987,7 +994,7 @@ index 00000000..1f7981e5
 +async function stop() {
 +  const pid = named(), mine = own(pid);
 +  if (!mine) {
-+    fs.rmSync(PID, { force: true });
++    for (const file of [PID, OWNER]) fs.rmSync(file, { force: true });
 +    return say(mine === null ? `not ended: ps does not tell whose pid ${pid} is. The server of this folder ends by itself at its next look, within ${CYCLE / 1000} seconds` : "none: no server of this folder runs");
 +  }
 +  process.kill(pid, "SIGTERM");
@@ -996,6 +1003,7 @@ index 00000000..1f7981e5
 +}
 +
 +async function feedback(wait) {
++  const owner = wait ? findOwner() : null;
 +  for (let there = wait && own(named()) !== false, fitted = Date.now(); ; there = alive(named())) { // looked at before the list, so that an answer saved right before the end is still seen
 +    const { wrong, asked } = load(), list = saved(".json").map(a => a.asked === asked ? a : { ...a, stale: "the questions changed after they answered" });
 +    if (asked) {
@@ -1003,6 +1011,7 @@ index 00000000..1f7981e5
 +      if (!wait || list.length) return say(JSON.stringify(list));
 +    } else if (!wait || !there || Date.now() - fitted > 2 * CYCLE) return say(problems(wrong), 1); // whether an answer is stale cannot be told. A wait goes on while the file is only being written
 +    if (!there) return say("ended: no server of this folder runs, so no answer can come", 3);
++    if (ownerGone(owner)) return say(OWNER_GONE, 4);
 +    await sleep(Math.min(CYCLE, 1000));
 +  }
 +}

@@ -36,6 +36,8 @@ async function hub(t, file, { env = { ...LIMITS, ...NO_NAP }, state = {}, first 
   for (const name of ["claude", "gh", "osascript"]) script(name, "echo '{}'");
   put(at("machine.cjs"), `const fs = require("fs"), now = Date.now, exists = fs.existsSync, read = name => { try { return fs.readFileSync(${JSON.stringify(bin + path.sep)} + name, "utf8"); } catch { return ""; } };
 Date.now = () => now() + Number(read("ahead")) * 1000;
+const cp = require("child_process"), spawn = cp.spawn;
+cp.spawn = (...a) => { const kid = spawn(...a); if ([a[0], ...a[1]].includes("claude") && read("moment")) { fs.appendFileSync(${JSON.stringify(at("hung"))}, kid.pid + "\\n"); process.kill(process.pid, "SIGKILL"); } return kid; };
 fs.existsSync = file => { if (String(file).endsWith("state.js") && read("throws")) throw new Error(read("throws")); return exists(file); };`);
   let ahead = 0;
   const now = () => Date.now() + ahead * 1000;
@@ -202,7 +204,7 @@ both("the time a computer slept does not count", async (t, file) => {
 both("on the Claude app a live --wait or a written state.js is the sign of the hub; without one the loop ends after the longer limit, and its page reads that first", async (t, file) => {
   const h = await hub(t, file, { state: { runtime: "claude-app" }, env: { ...LIMITS, ...NO_NAP, VERA_CYCLE_MS: "600" } }); // it serves the end for five cycles
   const ps = body => h.put(h.at("ps"), "#!/bin/sh\n" + body, 0o755), asked = () => fs.readFileSync(h.at("asked"), "utf8").length;
-  ps("exit 1\n"); // from before the wait on: no answer whether it is one
+  ps('case "$1" in -A | -ww) exec /bin/ps "$@";; esac\nexit 1\n'); // from before the wait on: it is told its session by the list and the two commands, and the loop gets no answer whether it is one
   const wait = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--wait"], { env: { ...process.env, ...h.env }, stdio: "ignore" });
   atEnd(t, () => wait.kill("SIGKILL"));
   await until("the wait", () => fs.existsSync(path.join(h.dir, "wait.pid")));
@@ -255,6 +257,16 @@ for (const [end, [orcaToo, how]] of Object.entries(ENDS)) both(`a child that han
   if (end === "--stop") assert.equal(h.live().ended, undefined, "an end that was asked for is no lost session");
 });
 
+both("a loop that is killed in the moment it started a talk leaves no session of it", async (t, file) => {
+  const h = await hub(t, file);
+  h.hang("claude");
+  h.put(h.at("moment"), "1");
+  await h.ask();
+  await until("the loop to end", () => !h.runs(h.pid));
+  await until("what it started to end", () => !h.hung().length, 15000);
+  assert.match(fs.readFileSync(h.at("hung"), "utf8"), /^\d+\n$/, "claude never began: it would have written its own number");
+});
+
 both("a talk ends at its own limit, and an orca that takes no SIGTERM at the limit of a command, and the loop goes on", async (t, file) => {
   const h = await hub(t, file, { env: { ...LIMITS, ...NO_NAP, VERA_TALK_MS: "500", VERA_CALL_MS: "500" } });
   h.hang("claude");
@@ -263,6 +275,16 @@ both("a talk ends at its own limit, and an orca that takes no SIGTERM at the lim
   h.hang("inbox");
   const { errors } = await h.next();
   assert.ok(errors.some(e => e.startsWith("orca inbox")), JSON.stringify(errors));
+});
+
+both("a session that Orca does not open within the limit of a command frees the button: the next press opens one", async (t, file) => {
+  const h = await hub(t, file, { env: { ...LIMITS, ...NO_NAP, VERA_CALL_MS: "500" } }), { port, token } = h.live().focus;
+  const press = () => fetch(`http://127.0.0.1:${port}/focus/N1?t=${token}`, { method: "POST", signal: AbortSignal.timeout(20000) }).then(r => r.status, () => "no answer in 20 s");
+  h.put(h.at("activate.json"), "{}");
+  h.hang("activate"); // and takes no SIGTERM
+  assert.equal(await press(), 502);
+  fs.rmSync(h.at("activate.hang"));
+  assert.equal(await press(), 204);
 });
 
 both("an error in one cycle stands in live.js, and the next cycle runs", async (t, file) => {

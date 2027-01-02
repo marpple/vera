@@ -45,18 +45,20 @@
 //   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
 // An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. For a script that reads no language, the one to "level" also holds the level, the one to "worker-agent" the agent and the one to "worker-count" the count, each as its option does. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
 // What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
-//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped" or "nobody", and
+//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped", "nobody" or "lost", and
 //   `dashboard` says whether dashboard.html was there when the server ended.
 //
 // The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js and dashboard.html are there or the folder
 // is gone, and after 72 hours in which the hub wrote nothing and no answer came: a start left on a Friday evening can be answered on Monday morning, and its facts are old after that.
+// So long it waits for a session that lives. It ends once the one that ran --start last is gone for longer than it may (owner.cjs): start-page.owner names it, and a session that goes on with the start becomes it by --start.
 //   started: pid <n>[, <address>], running: ..., stopped: ..., not ended: ..., none: ..., answered: <id>      exit 0
 //   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started or listed
 //   usage: ...             exit 2
 //   cannot serve: <why>    no server can run here, or ended: <what>, none runs any more for --follow: exit 3, and the hub asks in the terminal
+//   ended: the session ... --follow alone, once the session that started it is gone (owner.cjs): exit 4, and nobody reads it
 const crypto = require("node:crypto"), fs = require("node:fs"), http = require("node:http"), path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
-const { writeTemp, rename } = require("./statefile.cjs");
+const { writeTemp, rename } = require("./statefile.cjs"), { findOwner, ownerToName, ownerGone, OWNER_GONE, alone } = require("./owner.cjs");
 
 const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
 const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
@@ -75,7 +77,7 @@ const say = (line, code = 0) => { console.log(line); process.exitCode = code; },
 const [dir, command, ...rest] = process.argv.slice(2);
 let hub = "";
 try { hub = fs.statSync(dir).isDirectory() ? fs.realpathSync.native(dir) : ""; } catch {} // none: the usage. native: the name as the disk holds it, since macOS reaches one folder in any letter case
-const ASKED = path.join(hub, "start-page.json"), LIVE = path.join(hub, "start-page.js"), PID = path.join(hub, "start-page.pid"), ANSWERS = path.join(hub, "answers"), STATE = path.join(hub, "state.js");
+const ASKED = path.join(hub, "start-page.json"), LIVE = path.join(hub, "start-page.js"), PID = path.join(hub, "start-page.pid"), OWNER = path.join(hub, "start-page.owner"), ANSWERS = path.join(hub, "answers"), STATE = path.join(hub, "state.js");
 
 // What the page shows of a fact, and the kind of each: startfacts.cjs says what they are. A fact that was read has all of them, and one that was not has some or none.
 const list = of => v => Array.isArray(v) && v.every(of), one = (...of) => v => of.includes(v), flag = one(true, false), none = of => v => v === null || of(v), count = v => Number.isInteger(v) && v >= 0, time = v => said(v) && !Number.isNaN(Date.parse(v)), agent = v => isObj(v) && flag(v.installed) && (v.signedIn === undefined || flag(v.signedIn));
@@ -190,7 +192,7 @@ function own(pid) {
   if (!alive(pid)) return false;
   // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8, and macOS reaches one folder by its name in NFC or in NFD.
   const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
-  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, env, stdio: ["ignore", "pipe", "ignore"] }).trim().normalize("NFC").endsWith(`startserve.cjs ${hub} --serve`.normalize("NFC")); }
+  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env, stdio: ["ignore", "pipe", "ignore"] }).trim().normalize("NFC").endsWith(`startserve.cjs ${hub} --serve`.normalize("NFC")); }
   catch { return null; }
 }
 
@@ -276,19 +278,22 @@ function serve() {
   const leave = ended => {
     const id = named();
     if (!id || id === process.pid) try { show({ ended: door.ended || ended, dashboard: fs.existsSync(path.join(hub, "dashboard.html")) }); } catch {} // another id: the page is that server's now
-    if (id === process.pid) fs.rmSync(PID, { force: true });
+    if (id === process.pid) for (const file of [PID, OWNER]) fs.rmSync(file, { force: true });
     process.exit(0);
   };
-  const wrote = file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+  const wrote = file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } }, seen = {};
   server.on("error", e => tell(flat(e))).listen(Number(process.env.VERA_PORT) || 0, "127.0.0.1", () => {
     for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => leave("stopped"));
-    try { put(PID, String(process.pid)); show(door = { port: server.address().port, token }); } catch (e) { fs.rmSync(PID, { force: true }); return tell(flat(e)); }
+    try { put(OWNER, process.env.VERA_START_OWNER || "{}"); put(PID, String(process.pid)); show(door = { port: server.address().port, token }); } catch (e) { for (const file of [PID, OWNER]) fs.rmSync(file, { force: true }); return tell(flat(e)); }
     tell("");
     setInterval(() => {
       if (named() !== process.pid) leave("stopped"); // --stop took the id away, the folder is gone, or a server that was started after this one has it
       if (fs.existsSync(STATE)) door = { ended: "started" }; // it takes none any more, and stays until the open page can lead to the dashboard
       if (door.ended && fs.existsSync(path.join(hub, "dashboard.html"))) leave("started");
       if (Date.now() - Math.max(...[PID, ASKED, ANSWERS].map(wrote)) > NOBODY) leave("nobody");
+      const asks = wrote(ASKED), lost = alone(OWNER, seen, CYCLE, asks !== seen.asks); // the hub wrote what it asks: a session is at work
+      seen.asks = asks;
+      if (lost) leave("lost");
       again();
     }, CYCLE);
   });
@@ -296,12 +301,14 @@ function serve() {
 
 const problems = wrong => wrong.map(why => `problem: ${why}`).join("\n");
 async function start() {
-  const { wrong } = load(), pid = named(), mine = own(pid);
+  const { wrong } = load(), pid = named(), owner = JSON.stringify({ owner: ownerToName() });
   if (fs.existsSync(STATE)) return say("problem: state.js is there, so this start has ended", 1);
   if (wrong.length) return say(problems(wrong), 1);
+  if (pid) put(OWNER, owner); // before the look: a server that runs is this session's from now on, and one that ends in this moment is seen to be gone
+  const mine = own(pid);
   if (mine || mine === null && await answers()) return say(`running: pid ${pid}${address()}`);
   // detached: a session of its own, which a signal to the group of the command that ran this does not reach.
-  const child = spawn(process.execPath, [__filename, hub, "--serve"], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"] });
+  const child = spawn(process.execPath, [__filename, hub, "--serve"], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, VERA_START_OWNER: owner } });
   const done = why => { say(why ? `cannot serve: ${why}` : `started: pid ${child.pid}${address()}`, why ? 3 : 0); process.exit(); };
   child.on("message", done).on("error", e => done(flat(e))).on("exit", () => done("the server ended at once"));
   setTimeout(() => { child.kill("SIGKILL"); done(`it did not listen within ${LIMIT / 1000} seconds`); }, LIMIT);
@@ -310,7 +317,7 @@ async function start() {
 async function stop() {
   const pid = named(), mine = own(pid);
   if (!mine) {
-    fs.rmSync(PID, { force: true });
+    for (const file of [PID, OWNER]) fs.rmSync(file, { force: true });
     return say(mine === null ? `not ended: ps does not tell whose pid ${pid} is. The server of this folder ends by itself at its next look, within ${CYCLE / 1000} seconds` : "none: no server of this folder runs");
   }
   process.kill(pid, "SIGTERM");
@@ -319,6 +326,7 @@ async function stop() {
 }
 
 async function feedback(wait) {
+  const owner = wait ? findOwner() : null;
   for (let there = wait && own(named()) !== false, fitted = Date.now(); ; there = alive(named())) { // looked at before the list, so that an answer saved right before the end is still seen
     const { wrong, asked } = load(), list = saved(".json").map(a => a.asked === asked ? a : { ...a, stale: "the questions changed after they answered" });
     if (asked) {
@@ -326,6 +334,7 @@ async function feedback(wait) {
       if (!wait || list.length) return say(JSON.stringify(list));
     } else if (!wait || !there || Date.now() - fitted > 2 * CYCLE) return say(problems(wrong), 1); // whether an answer is stale cannot be told. A wait goes on while the file is only being written
     if (!there) return say("ended: no server of this folder runs, so no answer can come", 3);
+    if (ownerGone(owner)) return say(OWNER_GONE, 4);
     await sleep(Math.min(CYCLE, 1000));
   }
 }

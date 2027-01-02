@@ -44,7 +44,7 @@ function available() {
   try {
     if (process.platform === "linux") return Number(/^MemAvailable:\s+(\d+) kB$/m.exec(fs.readFileSync("/proc/meminfo", "utf8"))[1]) * 1024 / GB;
     if (process.platform !== "darwin") return null;
-    const out = execFileSync("vm_stat", { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+    const out = execFileSync("vm_stat", { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] });
     const n = re => Number(re.exec(out)[1]);
     return (n(/^Pages free:\s+(\d+)\.$/m) + n(/^File-backed pages:\s+(\d+)\.$/m) + n(/^Pages purgeable:\s+(\d+)\.$/m)) * n(/page size of (\d+) bytes/) / GB;
   } catch { return null; } // the command failed, or a line is not there

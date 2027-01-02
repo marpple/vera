@@ -113,7 +113,7 @@ The developer picks a level when the hub starts (default `low`) and may change i
 | `state.good.js`, `state.good.1.js`, `state.good.2.js` | `statecheck.cjs`: copies of `state.js` that passed; never edited by you |
 | `starts.json` | `startcheck.cjs`: its `ok:` lines |
 | `report.md`, `report.json` | `report.cjs`, at the close: the final report, in your words ([references/cleanup.md](references/cleanup.md)) |
-| `live.js`, `sync.pid`, `sync.log`, `sync.port` | `sync.cjs`: worker activity, prompt waits, and CI, every 15-60 s; `sync.port` is the port on `127.0.0.1` where it takes the dashboard's "Open session" request, which shows a worker's worktree in Orca |
+| `live.js`, `sync.pid`, `sync.log`, `sync.port` | `sync.cjs`: worker activity, prompt waits, and CI, every 15 s to 5 min; `sync.port` is the port on `127.0.0.1` where it takes the dashboard's "Open session" request, which shows a worker's worktree in Orca |
 | `wakes.json` | `sync.cjs`: how often and when it woke you for what was overdue |
 | `md/<path>.js` | `sync.cjs`: a copy of each Markdown file the pages link, which `doc.html?f=<path>` draws; never edited by you |
 | `protocol.md` | you, from [references/worker-spec.md](references/worker-spec.md): at step 5 of [references/start.md](references/start.md), and again on a resume after the protocol changed |

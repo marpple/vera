@@ -18,7 +18,8 @@
 // or "decision: none ..." when the page ended with no decision. In place of approved it prints "decision: changed (round
 // <n>): ..." when spec.md, at the first read of that approval, was not the text the page opened with, which
 // spec-review/r<n>.md keeps: nothing is approved. A later read prints the same, whatever spec.md holds by then. stop ends
-// an open page and prints "stopped: ...", "nothing open: ...", or "decided: ..." when a decision came first. A usage error
+// an open page and prints "stopped: ...", "nothing open: ...", or "decided: ..." when a decision came first. A page whose hub
+// is closed or gone is ended by its keeper, which start leaves behind it (pagewatch.cjs). A usage error
 // prints "refused: ..." and exits 2.
 //   VERA_SPEC_REVIEW_WAIT_MS: how long start waits for the address, 10000 by default; VERA_SPEC_REVIEW_GRACE_MS: how
 //   long read waits for a decision on its way from a page that is still open, 4000 by default (tests).
@@ -33,25 +34,26 @@ function refuse(msg) {
   process.exit(2);
 }
 
-const [cmd, hubArg, ...rest] = process.argv.slice(2);
+const [cmd, hubArg, ...rest] = process.argv.slice(2), keeper = cmd === "watch";
 const USAGE = "usage: node specreview.cjs start <hub> [--title <text>] | read <hub> | stop <hub>";
-if (!["start", "read", "stop"].includes(cmd) || !hubArg) refuse(USAGE);
+if (!keeper && !["start", "read", "stop"].includes(cmd) || !hubArg) refuse(USAGE);
 let title = null;
 if (cmd === "start" && rest.length) {
   if (rest.length !== 2 || rest[0] !== "--title" || !rest[1]) refuse(USAGE);
   title = rest[1];
-} else if (rest.length) refuse(USAGE);
+} else if (rest.length && !keeper) refuse(USAGE);
 
 const hub = path.resolve(hubArg);
 const file = path.join(hub, "spec.md");
 if (cmd === "start" && !fs.existsSync(file)) refuse(`no spec.md in ${hub}`);
 const spec = filereview({
-  hub, file, dir: path.join(hub, "spec-review"), what: "spec review", inChat: "confirm the spec in the chat",
+  hub, file, dir: path.join(hub, "spec-review"), what: "spec review", inChat: "confirm the spec in the chat", script: __filename,
   waitMs: ms("VERA_SPEC_REVIEW_WAIT_MS", 10000), graceMs: ms("VERA_SPEC_REVIEW_GRACE_MS", 4000),
 });
 
 process.stdout.on("error", () => process.exit(0));
-spec[cmd](title).then(
+if (keeper) spec.watch(rest.slice(1)).catch(e => { console.error(e.message); process.exit(1); });
+else spec[cmd](title).then(
   ({ out, code }) => process.stdout.write(out + "\n", () => process.exit(code)),
   e => process.stdout.write(`failed: ${e.message}\n`, () => process.exit(1)),
 );

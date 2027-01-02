@@ -79,7 +79,7 @@ index 671391d..c42df72 100644
  When `needs` in `state.js` already holds an `update:` entry, replace it with this line and go on without asking. Otherwise relay the line in the developer's language and ask whether to update now, and run the commands only on their yes. On Claude Code and the Claude app, then run `claude plugin list --json` and repeat the update with `--scope <scope>` for each `vera@mco` entry still at the old version.
 diff --git a/skills/hub/scripts/updatefirst.cjs b/skills/hub/scripts/updatefirst.cjs
 new file mode 100644
-index 0000000..ae2bbf3
+index 0000000..9fb1d14
 --- /dev/null
 +++ b/skills/hub/scripts/updatefirst.cjs
 @@ -0,0 +1,148 @@
@@ -116,7 +116,7 @@ index 0000000..ae2bbf3
 +const xdg = process.env.XDG_CACHE_HOME, caches = process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
 +  : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache"));
 +const real = p => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-+const printed = (command, ...args) => execFileSync(command, args, { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
++const printed = (command, ...args) => execFileSync(command, args, { encoding: "utf8", timeout: 15000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
 +// The folders of this repository's checkouts, the main one first. Claude Code loads what a project installed in its linked worktrees too.
 +function checkouts(cwd) {
 +  try { return printed("git", "-C", cwd, "worktree", "list", "--porcelain").split("\n").filter(l => l.startsWith("worktree ")).map(l => real(l.slice(9))); } catch { return [real(cwd)]; }

@@ -129,11 +129,11 @@ for (const copy of Object.keys(COPIES)) {
     assert.ok(!fs.existsSync(path.join(s.top, "loop", "sync.pid")), "the loop ended as --stop ends it, and took its sync.pid along");
   });
 
-  for (const [value, what] of [[null, "without VERA_TEST_PID"], [NO_PID, "with a VERA_TEST_PID that is no process id"]]) test(`${copy}: a sync started ${what} goes on after its starter is gone`, async t => {
+  for (const [value, what] of [[null, "without VERA_TEST_PID"], [NO_PID, "with a VERA_TEST_PID that is no process id"]]) test(`${copy}: a loop started ${what} goes on after its starter is gone`, async t => {
     const s = await started(t, copy, value);
     await s.end("SIGKILL");
     await sleep(PAUSE);
-    assert.deepEqual(s.left().sort(), ALL, "none of them ended with the starter");
+    assert.deepEqual(s.left().filter(name => ["detached", "loop"].includes(name)).sort(), ["detached", "loop"], "no loop ended with the starter"); // a wait does: waits-end.test.cjs
     for (const name of ["loop", "detached"]) await s.cycle(name);
   });
 

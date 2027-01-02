@@ -327,4 +327,10 @@ function movedTag(h, git) {
   assert.strictEqual(spawnSync("git", ["fetch", "-q", "origin"], { cwd: h.wt }).status, 1);
 }
 
-module.exports = { movedTag, unchannel, asPreview, sleep, until, atEnd, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab };
+// `node` in this folder is from now on a launcher, as Volta's: it starts the real one as its child with the same words, and ends with it. note: a folder for its exit code and the process above it.
+const launcher = (bin, note) => require("node:fs").writeFileSync(require("node:path").join(bin, "node"), `#!${process.execPath}
+const note = (name, n) => ${note ? `require("node:fs").writeFileSync(${JSON.stringify(note + "/")} + name, String(n))` : "0"};
+note("above", process.ppid), require("node:child_process").spawn(process.execPath, process.argv.slice(2), { stdio: "inherit" }).on("close", c => { note("code", c); process.exit(c ?? 1); });
+`, { mode: 0o755 });
+
+module.exports = { movedTag, unchannel, asPreview, sleep, until, atEnd, wholeFetch, shownNow, publishDecision, FAKE_PLANNOTATOR, fakeOrca, ROLLUPS, SHOW, COLOURED, livePrs, fakeGh, GIT_SETTINGS, gitLab, launcher };

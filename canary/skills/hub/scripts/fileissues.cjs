@@ -21,7 +21,7 @@ function fileIssues(dir, texts) {
   if (!/^[0-9a-f]{8}$/.test(id)) throw Error("handover.taken names no id, so nothing tells an issue that was filed already: handover.md, \"Taking over from a closed hub\", step 2, says how to go on");
   if (user && !LOGIN.test(user)) throw Error("ghUser in state.js there is not a GitHub login");
   // No shell is between this and gh, and no line holds a token.
-  const ask = (args, input, env) => { const r = spawnSync("gh", args, { encoding: "utf8", input, env, timeout: 60000, maxBuffer: 1 << 28 }); if (r.error || r.status !== 0) throw Error(r.error ? flat(r.error.code === "ENOENT" ? "gh is not installed" : r.error.message) : flat(r.stderr).slice(0, 300) || `gh ended with ${r.status ?? r.signal}`); return r.stdout.trim(); };
+  const ask = (args, input, env) => { const r = spawnSync("gh", args, { encoding: "utf8", input, env, timeout: 60000, killSignal: "SIGKILL", maxBuffer: 1 << 28 }); if (r.error || r.status !== 0) throw Error(r.error ? flat(r.error.code === "ENOENT" ? "gh is not installed" : r.error.message) : flat(r.stderr).slice(0, 300) || `gh ended with ${r.status ?? r.signal}`); return r.stdout.trim(); };
   const { CLICOLOR_FORCE, GH_FORCE_TTY, ...env } = process.env, accounts = {}, as = repo => {
     const host = repo.split("/").length === 3 ? repo.split("/")[0].toLowerCase() : process.env.GH_HOST || "github.com"; if (!user) return env;
     return accounts[host] ||= (bare => ({ ...bare, [host === "github.com" || host.endsWith(".ghe.com") ? "GH_TOKEN" : "GH_ENTERPRISE_TOKEN"]: ask(["auth", "token", "--hostname", host, "--user", user], undefined, bare) }))(Object.fromEntries(Object.entries(env).filter(([k]) => !TOKENS.includes(k))));
@@ -39,7 +39,7 @@ function fileIssues(dir, texts) {
     try { rename(writeTemp(at("report.json"), `${JSON.stringify(report, null, 1)}\n`, temps), at("report.json")); } finally { for (const tmp of temps) fs.rmSync(tmp, { force: true }); }
     lines.push(`${word}: ${called}: ${url}`);
   } catch (e) { lines.push(`failed: ${called}: ${flat(e.message)}`); }
-  for (const [name, ...more] of [["report.cjs"], ["pages.cjs", "closing"]]) { const r = spawnSync(process.execPath, [path.join(__dirname, name), dir, ...more], { encoding: "utf8", timeout: 60000 }); if (r.status !== 0) { lines.push(`not shown: ${flat(r.stdout || r.stderr || r.error?.message).slice(0, 300)}`); break; } }
+  for (const [name, ...more] of [["report.cjs"], ["pages.cjs", "closing"]]) { const r = spawnSync(process.execPath, [path.join(__dirname, name), dir, ...more], { encoding: "utf8", timeout: 60000, killSignal: "SIGKILL" }); if (r.status !== 0) { lines.push(`not shown: ${flat(r.stdout || r.stderr || r.error?.message).slice(0, 300)}`); break; } }
   return lines;
 }
 // What is wrong with a text, or "".
