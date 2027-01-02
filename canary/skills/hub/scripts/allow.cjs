@@ -5,7 +5,8 @@
 //   node allow.cjs remove <worktree>
 //   node allow.cjs check <worktree>                      exit 1 while anything it wrote is still there
 //   node allow.cjs explain <worktree> <file>             what a refused line was refused for; the file holds the line
-//   node allow.cjs turn                                  the first part of the line a full check starts with, or "none:" and exit 1
+//   node allow.cjs turn <hub>                            the first part of the line a full check starts with, or "none:" and exit 1
+// write takes --hub <hub> too: a hub that runs from a copy of its own has a line of its own (hubcopy.cjs), and the copy asks which hub it is.
 // It writes only <worktree>/.claude/settings.local.json, <worktree>/.codex/rules/vera-hub.rules, a
 // .gitignore in each of .claude and .codex that keeps them out of git, and a record in the worktree's git
 // dir. It never sets a permission mode and never writes user settings; only explain reads them. write exits 1 only when it
@@ -97,7 +98,14 @@ const wrongName = (b) => (/^(origin|refs)\//.test(b) ? "starts with origin/ or r
 // Below high, the first part of the line a full check takes its turn with (checkturn.cjs, protocol rule 5) runs without a prompt: the exact
 // command, with no wildcard, so an argument or another spelling still asks. The script runs no command, so the rule lets nothing else through.
 // High allows Bash already. Codex gets none: a prefix rule cannot end a command.
-const TURN = require("./checkturn.cjs").LINE;
+const own = (() => { try { return require("./hubcopy.cjs"); } catch { return null; } })(), at = process.argv.indexOf("--hub");
+const HUB = process.argv[2] === "turn" ? process.argv[3] : at > 0 ? process.argv[at + 1] : undefined;
+if (own && ["turn", "write"].includes(process.argv[2])) {
+  if (HUB) own.guard(HUB);
+  else if (own.COPIED) { console.error("usage: this is a hub's own copy of Vera, so name the hub: allow.cjs turn <hub>, or allow.cjs write ... --hub <hub>"); process.exit(2); }
+}
+if (at > 0) process.argv.splice(at, 2);
+const OWN = own && HUB ? own.turnLine(HUB) : undefined, TURN = OWN ?? require("./checkturn.cjs").LINE;
 const claudeRules = (level, base) => (base ? { ...RULES[level], deny: [...RULES[level].deny, ...PUSHES.flatMap((p) => pushTo(p, base))] }
   : level !== "high" && TURN ? { ...RULES[level], allow: [...RULES[level].allow, `Bash(${TURN})`] } : RULES[level]);
 const KEYS = ["allow", "ask", "deny"];
@@ -239,7 +247,8 @@ const CODEX_IGNORE = "# vera hub allow.cjs: removed with its allow list\nrules/v
 
 const [cmd, arg, level, given] = process.argv.slice(2);
 if (cmd === "turn") {
-  console.log(TURN || "none: the path of this folder holds a character that the shell or a permission rule could read as more than itself, so no line names checkturn.cjs and full checks take no turns");
+  console.log(TURN || (OWN === "" ? "none: the path of the copies or of the hub holds a character that the shell or a rule could read as more than itself, or what stands beside the copies as checkturn.cjs is not Vera's, so full checks take no turns"
+    : "none: the path of this folder holds a character that the shell or a permission rule could read as more than itself, so no line names checkturn.cjs and full checks take no turns"));
   process.exit(TURN ? 0 : 1);
 }
 if (!arg || !["write", "remove", "check", "explain"].includes(cmd) || (cmd === "write" && !Object.hasOwn(RULES, level)) || (cmd === "explain" && !level)) {

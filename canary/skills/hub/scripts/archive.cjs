@@ -45,6 +45,7 @@ const refuse = why => {
 };
 const args = process.argv.slice(2);
 if (args.length !== 1) refuse("usage: archive.cjs <hub folder>");
+require("./hubcopy.cjs").guard(args[0]);
 const statePath = path.join(args[0], "state.js");
 const archivePath = path.join(args[0], "archive.js");
 

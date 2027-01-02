@@ -880,6 +880,18 @@ const MOVE_SAY = {
   in: id => `For the move of the update: another terminal than the one that recorded the install holds the Run. If the invocation started you after that install, you are the receiving session: finish the resume as references/update.md, "Receiving session" says, close the request with --answered ${id} there, and launch nothing.`,
   "": () => `For the move of the update: install nothing, and launch nothing unless references/update.md, "A shell that died" or "One more launch", allows it. ${MOVE_HOW} An outgoing session with ownership unknown or that folder gone handles nothing else of this hub.`
 };
+// Where a hub with a copy of its own runs from (references/own-copy.md), said in each notice that wakes it: after a compaction a hub in Codex may have no other
+// reminder. state.js lies where workers write, so only a folder among the copies is named, once its files are those its origin.json says (hubcopy.cjs).
+function runsFrom({ skill }) {
+  if (!skill) return "";
+  try {
+    const place = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), "vera-canary@mco".split("@")[0]), name = path.basename(path.dirname(skill)), at = path.join(place, name, "hub");
+    const { files } = JSON.parse(fs.readFileSync(path.join(at, "..", "origin.json"), "utf8")), inside = fs.readdirSync(at, { recursive: true, withFileTypes: true }), sum = f => crypto.createHash("sha256").update(fs.readFileSync(path.join(at, f))).digest("hex");
+    if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && fs.realpathSync(path.dirname(path.dirname(skill))) === fs.realpathSync(place) && fs.realpathSync(skill) === path.join(fs.realpathSync(place), name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
+      return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
+  } catch { /* it is gone, or a file of it */ }
+  return " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
+}
 let toWake = [], nudging = false, renewed = 0, moved = false; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one; the hub is in another terminal than the Run names (hubState)
 function wakeOverdue(S) {
   if (!toWake.length || nudging) return;
@@ -890,7 +902,7 @@ function wakeOverdue(S) {
   const rebind = moved ? `Your session is in another terminal than this Run names: first run orca orchestration run-use --id ${S.runId} there (references/handover.md, "A new terminal"). ` : "";
   const id = crypto.createHash("sha256").update([S.runId, named[0].key, count(named[0]), renewed].join(" ")).digest("hex").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-a$4-$5");
   const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
-    rebind + [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
+    rebind + [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}.${runsFrom(S)} This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
       named.some(t => t.key.startsWith(LIMIT)) && 'Go on with that turn first, as references/handover.md, "After a usage limit", says.',
       rest && `Handle ${move ? "the rest" : "it"} now, before lastMsgId moves past it: the messages after lastMsgId (orca orchestration inbox --terminal run:${S.runId} --limit 50 --json --full), what node <hub>/sync.cjs --feedback lists, what lookAgain in state.js says to look at, and each free place (step 6 of references/start.md); then remove lookAgain or write the next time, and update state.js.`].filter(Boolean).join(" "),
     ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, (...said) => done(retry, ...said)); } catch (e) { done(retry, e); } }; // one that cannot be started is a refused one
@@ -1508,7 +1520,7 @@ function wakeHub() {
   };
   const send = (retry = ["--retry-request", RENEWED.get(id) || id]) => { try {
     execFile("orca", ["orchestration", "send", "--to", "run:" + s.runId, "--type", "question", "--subject", due[0].subject,
-      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed.", ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, done);
+      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed." + runsFrom(s), ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, done);
   } catch (e) { done(e); } };
   send();
 }

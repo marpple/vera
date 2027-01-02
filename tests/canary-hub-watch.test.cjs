@@ -223,6 +223,7 @@ const at = (m, s = 0) => min(m) + s * 1000, isoAt = (m, s) => new Date(at(m, s))
 const mail = (n, m, o = {}) => ({ id: `msg_${n}`, sequence: n, type: "status", subject: `N${n}: pr-open`, body: "", from_handle: "dispatch:ctx_1", created_at: isoAt(m), ...o });
 const inbox = (...messages) => ({ result: { messages } });
 const done = (m, o) => agent("term_hub", { state: "done", stateStartedAt: at(m) }, { lastAssistantMessage: "N1 is in review.", ...o }), IDLE = done(-5);
+const sha = text => require("node:crypto").createHash("sha256").update(text).digest("hex");
 const TITLED = { ...STATE, title: "Night hours", lang: "en" }, HANDLED = { ...STATE, lastMsgId: "msg_1" };
 const ID = n => `00000000-0000-4000-8000-00000000000${n}`, ASK = { action: "ask", round: "N1-w1", text: "Why?" };
 const decision = id => ({ decisions: [{ id, status: "open", text: "Off by default?", options: ["Yes", "No"] }] }), YES = ref => ({ action: "answer", kind: "decision", ref, option: "Yes" });
@@ -294,6 +295,37 @@ test("the wake says what is overdue, since when, and what to do, and counts as n
   h.orca("inbox", inbox(mail(1, 0), mail(2, 3, { type: "question", subject: "hub: overdue", body, from_handle: "term_hub" })));
   h.write(HANDLED);
   assert.deepStrictEqual([(await h.see(20)).state, h.live().hub.count, h.wakes().length], ["waiting", 0, 1]);
+});
+
+test("each notice names the folder a hub with a copy of its own runs from, or says that the copy is missing, and is as before for a hub without one", { timeout: 120000 }, async t => {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "canary-hub-watch-copies-"))), was = process.env.VERA_SKILLS_DIR;
+  t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  const copy = path.join(top, "copies/vera-canary/0.1.0/hub"), out = path.join(top, "elsewhere/vera-canary/0.1.0/hub");
+  const copied = d => { // two files, and the sums of them
+    fs.mkdirSync(path.join(d, "scripts"), { recursive: true }), fs.writeFileSync(path.join(d, "SKILL.md"), ""), fs.writeFileSync(path.join(d, "scripts/a.cjs"), "a");
+    fs.writeFileSync(path.join(d, "../origin.json"), JSON.stringify({ files: { "SKILL.md": sha(""), "scripts/": "", "scripts/a.cjs": sha("a") } }));
+    return d;
+  }, other = v => copied(copy.replace("0.1.0", v)), changed = other("0.3.0"), missing = other("0.4.0"), added = other("0.5.0"), alias = copy.replace("0.1.0", "0.6.0"), theirs = copied(copy.replace("vera-canary", "vera")), link = path.join(top, "link"), one = path.join(top, "elsewhere/0.1.0");
+  copied(copy), copied(out), fs.writeFileSync(path.join(changed, "scripts/a.cjs"), "b"), fs.rmSync(path.join(missing, "scripts/a.cjs")), fs.writeFileSync(path.join(added, "b"), ""), fs.symlinkSync(path.dirname(path.dirname(copy)), link), fs.symlinkSync(path.dirname(copy), path.dirname(alias)), fs.symlinkSync(path.dirname(copy), one);
+  process.env.VERA_SKILLS_DIR = path.join(top, "copies");
+  const h = await undone(t);
+  if (was === undefined) delete process.env.VERA_SKILLS_DIR; else process.env.VERA_SKILLS_DIR = was;
+  const body = c => c.replace(/^.* --body /, "").replace(/ --retry-request \S+$/, ""), HERE = ` This hub runs from its own copy of Vera: this skill's folder is ${copy}.`;
+  const LOST = " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
+  await h.see(3);
+  const plain = body(h.wakes()[0]);
+  for (const [m, skill, says] of [[8, copy, HERE], [18, copy.replace("0.1.0", "0.2.0"), LOST], [38, out, LOST], [78, `${top}/copies/vera-canary/../../elsewhere/vera-canary/0.1.0/hub`, LOST], [138, changed, LOST], [198, missing, LOST], [258, added, LOST], [318, `${link}/0.1.0/hub`, HERE], [378, alias, LOST], [438, theirs, LOST], [498, `${one}/hub`, LOST]]) {
+    h.write({ ...STATE, skill });
+    await h.see(m);
+    assert.equal(body(h.wakes().at(-1)), plain.replace(" This is a local notice", `${says} This is a local notice`), skill);
+  }
+  const notices = () => h.calls().filter(c => c.includes(": page answer --body ")).map(body), BEFORE = "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed.";
+  for (const [n, skill, says] of [[1, undefined, ""], [2, copy, HERE], [3, changed, LOST]]) {
+    h.write({ ...HANDLED, ...decision(`Q${n}`), skill }), h.page("answers", n, 498, YES(`Q${n}`));
+    await h.next();
+    await until("the notice of an answer", () => notices().length === n);
+    assert.equal(notices().at(-1), BEFORE + says);
+  }
 });
 
 test("no wake goes to a hub in a turn, at a prompt or a question, not listed, on the Claude app or without a Run; one goes out once its turn is over", { timeout: 120000 }, async t => {

@@ -1,10 +1,10 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index c35cae7..dd77cb0 100644
+index c35cae7..7088a2c 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -130,2 +130,4 @@ The developer picks a level when the hub starts (default `low`) and may change i
  
-+**Your folder.** "This skill's folder" is the one this text came from, until [references/own-copy.md](references/own-copy.md) gives a new hub another: read it after step 1, before you ask or write anything. If it is gone already, use the newest version folder beside it.
++**Your folder.** "This skill's folder" is `skill` in `state.js`. Without it: where this text came from, until [own-copy.md](references/own-copy.md) gives a new hub one: read it after step 1, before you ask or write. If it is gone, use your client's newest version folder.
 +
  **`doctor` alone after the name** (`/vera:hub doctor`). No hub starts or resumes: follow [references/doctor.md](references/doctor.md) and nothing below. A slug or a feature that holds the word is none.
 @@ -201,3 +203,3 @@ After every event:
@@ -17,6 +17,15 @@ index c35cae7..dd77cb0 100644
 -| Ending a `sync.cjs` process yourself, by any means (`pkill`, `killall`, `kill`), such as to restart a sync that seems stale: a pattern such as `sync.cjs` matches the sync of every hub on this machine, whose dashboard loses its live data until that hub starts it again, and after a reboot the pid in `sync.pid` can belong to another program | `node <hub>/sync.cjs --stop`, which ends only this hub's sync; to restart it, run that, copy `sync.cjs` from `templates/` again, then start it as "Resume" does |
 +| Ending a `sync.cjs` process yourself, by any means (`pkill`, `killall`, `kill`): a pattern matches the sync of every hub on this machine, and after a reboot the pid in `sync.pid` can be another program's | `node <hub>/sync.cjs --stop`, which ends only this hub's sync; to restart it, run that, copy `sync.cjs` from `templates/` again, then start it as "Resume" does |
  | A spec that says "see above" or relies on your chat | Workers see only their spec file; fill every slot |
+diff --git a/skills/hub/references/allow-list.md b/skills/hub/references/allow-list.md
+index 320905b..b8046ca 100644
+--- a/skills/hub/references/allow-list.md
++++ b/skills/hub/references/allow-list.md
+@@ -8,2 +8,4 @@ At every level, each worker's worktree gets permission rules for Claude Code and
+ 
++**A hub with a copy of its own** (`skill` in `state.js`, [own-copy.md](own-copy.md)) adds `--hub <hub>` to every `write`, before any other option. The line for a full check is another one there: `node "<the folder of the copies>/checkturn.cjs" "<hub>"`. It names no version, so it stays the same when the hub changes to another, and no worker needs a new one. That small file reads which copy the hub runs from, and runs the script of that copy only when it is the very file the copy was made with. In every other case the check runs without a turn. When something else stands in its place, there is no line and no rule.
++
+ **Deletion at every level.** Very low and Low add only the `rm` rules and, for Claude Code, the body edit below. Claude Code allows `Bash(rm *)` (High already allows Bash). Codex allows the `rm` argument prefix, which can authorize execution outside its sandbox. This covers direct relative and absolute paths and options. A variable or compound shell command may need a runtime check. Other commands, even ones in the same request, keep their own rules. Scripts and shell wrappers receive no new allowance. User and managed restrictions and the stop list still apply. Never change a client mode or bypass a prompt.
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
 index eaae1cb..cda05bd 100644
 --- a/skills/hub/references/cleanup.md
@@ -25,12 +34,21 @@ index eaae1cb..cda05bd 100644
  A hub that was closed by an older version has a `report.md` and no `report.json`. Leave its report as it was written, and add a link or a deleted entry to it by hand.
 +
 +**The copy of this skill, last of all.** When `state.js` has a `skill`, run `node <skill folder>/scripts/owncopy.cjs --closed <hub>` after the last step above, once nothing of the close waits for an answer. It deletes the copies that no open hub uses. When it prints `refused:`, run it once more, in Codex outside the sandbox. Refused again, the copy stays for now: tell the developer in one sentence, and the hub is closed all the same. When it prints `folder:`, that is this skill's folder from then on ([own-copy.md](own-copy.md)).
+diff --git a/skills/hub/references/handover.md b/skills/hub/references/handover.md
+index 80e16f2..89c4122 100644
+--- a/skills/hub/references/handover.md
++++ b/skills/hub/references/handover.md
+@@ -81,3 +81,3 @@ On Orca the sync waits with you: `hubSession` is `waiting` with the cause `limit
+ 
+-- **This skill's folder.** The plugin's files are in the account's own folder, so after a session that was opened again the path you used before the stop can be another account's copy, or gone. Take the folder from this session: the hook's message names `SKILL.md` in it, and so does the invocation of the skill. Run no script of this skill by a path from before the stop.
++- **This skill's folder.** The plugin's files are in the account's own folder, so after a session that was opened again the path you used before the stop can be another account's copy, or gone. When `state.js` has a `skill`, that is the folder, under every account ([own-copy.md](own-copy.md), "Later"). Otherwise take the folder from this session: the hook's message names `SKILL.md` in it, and so does the invocation of the skill. Run no script of this skill by a path from before the stop.
+ - **A `send` that reopened a worker.** A result with `delivery` `reopened` and the warning `turn_start_unobserved` says that the text was typed in and that nobody saw a turn start. Do not send again at once. Write a `lookAgain` two minutes on, and then look: `orca orchestration worker-read --dispatch <the new id>` and the worker's row in `orca worktree ps --agent-wait --json`. A turn that began after the send, or your text in its output: it has it. A session at an empty prompt with no turn since the send, or an `escalation` with `stopReason: needs-input` for that dispatch: it never got it. Send the same text once more, and write the `dispatchId` of that result into the worker's `dispatch`, as [SKILL.md](../SKILL.md) says of a `send` to a worker that is done.
 diff --git a/skills/hub/references/own-copy.md b/skills/hub/references/own-copy.md
 new file mode 100644
-index 0000000..49fdd10
+index 0000000..6d7ee75
 --- /dev/null
 +++ b/skills/hub/references/own-copy.md
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,40 @@
 +# Running from a copy of your own
 +
 +The folder this text came from belongs to your client. An update can take it away while you work: Codex does so after each release, as soon as anybody opens a session. So a new hub on Orca makes a copy of this skill that no client knows, and runs from that. On the Claude app, leave this out.
@@ -55,9 +73,20 @@ index 0000000..49fdd10
 +
 +- **Once `state.js` is there**, [start.md](start.md), step 5, writes the copy into it as `skill` and has the script note that this hub holds it. Until then your session holds it, for three days.
 +- **After a compaction before that**, run the line above again. It names the same copy.
-+- **When this skill's folder is gone** while you work, run from the newest version folder of your client, and go on.
-+- **A hub that resumes** runs from the folder its text came from, as before. Leave `skill` as it is. A hub whose `state.js` has no `skill` was started before this, or without a copy: make none for it.
++- **When you go on** after a compaction, in a session that was opened again, under another account or in the other client, this skill's folder is the one `state.js` names as `skill`, also when the text or the skill of your session names another. When the `VERSION` there is not that of the text you hold, read its `SKILL.md` whole first. What the client it came from needs, such as its update command, stands in `origin.json` beside that folder, and the scripts read it there.
++- **`wrong folder:`** from a script: you ran it from another folder than that one, and it did nothing. Run the line it gives, and stay in that folder. This reaches you also where no hook reminds you, as in Codex before the developer trusted it.
++- **When the copy is missing or damaged**, the scripts say so. Run from the newest version folder of your client, leave `skill` as it is, tell the developer once in one sentence, and ask nothing.
++- **A hub whose `state.js` has no `skill`** was started before this, or without a copy: make none for it. It runs from the folder its text came from, as before.
 +- **At the close**, the last paragraph of [cleanup.md](cleanup.md) gives the copy back.
++
++## When an update was installed
++
++[update.md](update.md) sends you here once you verified the new version, for a hub whose `state.js` has a `skill`. Do it before a new session, or this one after `/reload-plugins`, goes on with the hub: that session would be led back to the old copy, and the update would never end. The new version's folder is the one in your client's plugin folder that is named `hub` and whose `VERSION` is the new one.
++
++1. Run `node <the new version's folder>/scripts/owncopy.cjs "<the new version's folder>"`.
++2. In one edit of `state.js`, write the old value of `skill` into the log line of the update, unless one is logged there already, and change `skill`. On `copy:` it is the folder after that word: then run `node <that folder>/scripts/owncopy.cjs --named <hub>`. On `client:` take it out: the hub goes on without a copy of its own, and you say so in one sentence.
++
++The old copy stays until the hub is closed, but its scripts print `wrong folder:` from now on. When no new session takes the hub and you go on with it, you run the new version: read its `SKILL.md` whole, and copy the templates as "Resume" there does.
 +
 +Never delete a copy yourself, and never change one: another hub may run from it.
 diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
@@ -68,6 +97,54 @@ index 4acc1d2..697dbd1 100644
     **A running hub whose `state.js` has no `baseBranch`** takes the `base` that its items which are not stacked already have (`main` when none has one), not the repo's default: it writes it into `state.js`, and fills `<hub base branch>` in the protocol with the same value, so that the pages, the sync, the preflight and the workers read one branch.
 +   **The copy you run from.** When `owncopy.cjs` printed `copy:` at the start, write that folder into `state.js` as `skill`, then run `node <this skill's folder>/scripts/owncopy.cjs --named <hub>`: from then on the copy stays for as long as this hub is open ([own-copy.md](own-copy.md)). When it prints `refused:`, run it once more, in Codex outside the sandbox. Refused again, take `skill` out again, go on from the newest version folder of your client, and tell the developer in one sentence that this hub runs without a copy of its own. Without a copy leave `skill` out.
  6. **Start items that can start**, but none while the `PLAN` decision is open ("The work plan" below): up to the cap (workers with tone `support` do not count) while fewer items than the cap wait for the developer (backpressure: splitting.md, "How many workers at once"). An item whose core shape depends on an `open` decision (a table key, a contract field, a screen flow) does not start until it is answered; prefer items free of open decisions. An item that had a worker before is set `todo` first, by [worker-model.md](worker-model.md), "A replacement worker". For each, one at a time:
+diff --git a/skills/hub/references/update.md b/skills/hub/references/update.md
+index 671391d..6554186 100644
+--- a/skills/hub/references/update.md
++++ b/skills/hub/references/update.md
+@@ -12,3 +12,3 @@ When `needs` in `state.js` already holds an `update:` entry, replace it with thi
+ 
+-A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do.
++A session loads the new copy only after `/reload-plugins` (Claude Code and the Claude app) or when it starts, and you must not go on with this skill's old text beside the new scripts. So once the commands succeed, do [own-copy.md](own-copy.md), "When an update was installed", when `state.js` has a `skill`, and then ask the developer to run `/reload-plugins` and invoke this skill again as this session was invoked, and end your turn; in another agent, a hub that has a `state.js` moves to a new session as [handover.md](handover.md), "Moving a running hub", says, and otherwise the developer invokes the skill in a new session. In Codex, tell them too that the new session asks them to trust Vera's compaction hook again (`/hooks`), and does not run it until they do.
+ 
+@@ -35,2 +35,3 @@ For a page answer, keep its exact id and version. Check the installed version fi
+ 2. **Update.** Run the commands of that line, with the `--scope` repeat of "Asking", only for the requested version. When the line is missing or names another version, run `latest.cjs` once more. If it still does, close the request with `node <hub>/sync.cjs --update-failed <id>`, say why, and go on as the hub: the page offers what the sync reads next. Verify the installed version with the client's plugin list or the installed skill's `VERSION`. A command exit alone proves neither installation nor takeover.
++   **Once it is verified, and before step 4 records it, when `state.js` has a `skill`**, do [own-copy.md](own-copy.md), "When an update was installed": the one edit that comes after step 1. When the developer gives the move up later, write the old one back, and copy the templates of that copy again, as Resume does.
+ 3. **When the commands fail.** Relay the error. Only for a confirmed failed install with the old copy intact, close that page request with `--update-failed <id>` as in step 2 and continue. If the result is uncertain, pause and verify before retrying.
+diff --git a/skills/hub/scripts/archive.cjs b/skills/hub/scripts/archive.cjs
+index 9bf5a44..73f4ba3 100644
+--- a/skills/hub/scripts/archive.cjs
++++ b/skills/hub/scripts/archive.cjs
+@@ -47,2 +47,3 @@ const args = process.argv.slice(2);
+ if (args.length !== 1) refuse("usage: archive.cjs <hub folder>");
++require("./hubcopy.cjs").guard(args[0]);
+ const statePath = path.join(args[0], "state.js");
+diff --git a/skills/hub/scripts/compacted.cjs b/skills/hub/scripts/compacted.cjs
+index 7946ef1..d9daa9f 100644
+--- a/skills/hub/scripts/compacted.cjs
++++ b/skills/hub/scripts/compacted.cjs
+@@ -21,3 +21,9 @@ const { execFileSync } = require("node:child_process");
+ 
+-const SKILL = path.resolve(__dirname, "..", "SKILL.md"), HANDOVER = path.resolve(__dirname, "..", "references", "handover.md");
++// The folder a hub reads from, which its state.js names (hubcopy.cjs), else this one. It is loaded here for the same reason as the reader below.
++function placeOf(hub) {
++  let at = { folder: path.resolve(__dirname, "..") };
++  try { at = require("./hubcopy.cjs").inForce(hub); } catch { /* this folder */ }
++  return { SKILL: path.join(at.folder, "SKILL.md"), HANDOVER: path.join(at.folder, "references", "handover.md"),
++    says: at.copy ? [`This hub runs from a copy of Vera of its own: ${at.folder} is this skill's folder, also where the text or the skill of this session names another one.`] : at.lost ? [require("./hubcopy.cjs").lostLine(at)] : [] };
++}
+ 
+@@ -57,4 +63,5 @@ const startSync = hub => `start the sync (node "${path.join(hub, "sync.cjs")}" -
+ function blockOf(hub, resumed) {
++  const { SKILL, HANDOVER, says } = placeOf(hub);
+   if (resumed) return [
+-    `Vera hub: this session was opened again, and this folder has an open hub: ${hub}`,
++    `Vera hub: this session was opened again, and this folder has an open hub: ${hub}`, ...says,
+     `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${HANDOVER}: bind the Run to this terminal, ${startSync(hub)}, then the inbox reconcile.`,
+@@ -63,3 +70,3 @@ function blockOf(hub, resumed) {
+   return [
+-    `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`,
++    `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`, ...says,
+     `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
 diff --git a/skills/hub/scripts/doctor.cjs b/skills/hub/scripts/doctor.cjs
 index 54bb220..1969a6e 100644
 --- a/skills/hub/scripts/doctor.cjs
@@ -82,6 +159,60 @@ index 54bb220..1969a6e 100644
 -const SKILL = path.join(__dirname, ".."), PLUGIN_ROOT = path.join(SKILL, "..", "..");
 +const SKILL = path.join(__dirname, "..");
  const DAY_MS = 24 * 60 * 60 * 1000, MB = 1024 * 1024;
+diff --git a/skills/hub/scripts/hubcopy.cjs b/skills/hub/scripts/hubcopy.cjs
+new file mode 100644
+index 0000000..c123883
+--- /dev/null
++++ b/skills/hub/scripts/hubcopy.cjs
+@@ -0,0 +1,48 @@
++"use strict";
++// Where a hub reads from: `skill` in its state.js, a copy that owncopy.cjs made, and nothing else says it (references/own-copy.md). Loaded by the scripts
++// of a compaction and a resume and by allow.cjs, never run.
++//   inForce(hub)    { folder } of a hub that names no copy: the folder this runs in, as before. { folder, copy: true } once the copy is compared with the
++//                   sums of its origin.json. { folder, lost }, the client's folder, for one that is missing, damaged or no copy: `lost` is what was named
++//   guard(hub)      ends a script that is in another folder than that one before it does anything: two versions never change the files of one hub. It never
++//                   does so for a hub without a copy, or one whose copy is gone. With `tell` the script says of a lost one, after its own lines
++//   turnLine(hub)   the first part of a worker's line for a full check (checkturn.cjs), "" for none, undefined for a hub that names no copy, but for one that
++//                   asks in its copy: a start writes the protocol before `skill`. It names turnline.cjs, put beside the copies as checkturn.cjs, and so no version
++const fs = require("node:fs");
++const path = require("node:path");
++const { PLACE, SKILL, LINE, NAME, ORIGIN, onDisk, real, isFolder, json, whole, client, nameOf, own, isLine, LINE_TEXT } = require("./owncopy.cjs");
++const { topFields } = require("./statefile.cjs");
++
++// state.js lies where workers write, so what it names counts only as one of the copies, and is named by the folder of the copies, never by a link to it.
++function isCopy(skill) {
++  const dir = path.join(PLACE, nameOf(skill)), hub = path.join(dir, "hub");
++  return path.isAbsolute(skill) && NAME.test(nameOf(skill)) && real(path.dirname(path.dirname(skill))) === real(PLACE) && path.basename(skill) === "hub"
++    && isFolder(dir) && isFolder(hub) && whole(hub, json(path.join(dir, "origin.json")).files);
++}
++function inForce(hub) {
++  let skill;
++  try { ({ skill } = topFields(fs.readFileSync(path.join(hub, "state.js"), "utf8"), ["skill"])); } catch { /* no state.js yet */ }
++  if (!skill || typeof skill !== "string") return { folder: SKILL };
++  return isCopy(skill) ? { folder: path.join(PLACE, nameOf(skill), "hub"), copy: true } : { folder: (ORIGIN && client()) || SKILL, lost: skill.replace(/\s+/g, " ").slice(0, 300) };
++}
++const lostLine = ({ folder, lost }) => `This hub's own copy of Vera, ${lost}, is missing or damaged, so it runs from ${folder}. Leave \`skill\` as it is, tell the developer in one sentence, and ask nothing.`;
++
++const word = text => /^[\w./:=@%+,-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
++function guard(hub, tell) {
++  const at = inForce(hub), script = path.basename(process.argv[1]);
++  if (onDisk(at.folder) !== onDisk(SKILL)) {
++    console.log(`wrong folder: ${at.lost ? lostLine(at) : `this hub runs from ${at.folder}, and this script is in ${SKILL}.`} Nothing was done. From now on that is this skill's folder: when its VERSION is not that of the text you hold, read its SKILL.md whole first. Run it there: ${["node", path.join(at.folder, "scripts", script), ...process.argv.slice(2)].map(word).join(" ")}`);
++    process.exit(2);
++  }
++  if (tell && at.lost) process.on("exit", () => console.log(lostLine(at)));
++}
++
++function turnLine(hub) {
++  const at = inForce(hub), line = `node "${LINE}" "${onDisk(hub)}"`;
++  if (!at.copy && !at.lost && !ORIGIN) return undefined;
++  if (!fs.lstatSync(LINE, { throwIfNoEntry: false })) try { // named as a hold of no copy, so that a start removes what a dead run left
++    const tmp = own(".used", "line");
++    fs.mkdirSync(PLACE, { recursive: true }), fs.writeFileSync(tmp, LINE_TEXT, { mode: 0o444 }), fs.renameSync(tmp, LINE);
++  } catch { /* no line then */ }
++  return isLine() && /^[\p{L}\p{M}\p{N}_ .\/@+=,%"-]+$/u.test(line) && line.split('"').length === 5 ? line : "";
++}
++module.exports = { inForce, lostLine, guard, turnLine, COPIED: Boolean(ORIGIN) };
 diff --git a/skills/hub/scripts/latest.cjs b/skills/hub/scripts/latest.cjs
 index 62b6f64..b5ab9d1 100644
 --- a/skills/hub/scripts/latest.cjs
@@ -104,10 +235,10 @@ index 62b6f64..b5ab9d1 100644
 +module.exports = { parse, newer, ownVersion, commands, latest, URL_DEFAULT, ROOT: PLUGIN_ROOT, ORIGIN };
 diff --git a/skills/hub/scripts/owncopy.cjs b/skills/hub/scripts/owncopy.cjs
 new file mode 100644
-index 0000000..598edbb
+index 0000000..5fb5e12
 --- /dev/null
 +++ b/skills/hub/scripts/owncopy.cjs
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,217 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Gives a hub a copy of this skill of its own, which no client's update takes away (references/own-copy.md), and removes the copies no hub uses.
@@ -132,6 +263,7 @@ index 0000000..598edbb
 +//   a copy nobody uses         any start and any close; a damaged one, the start that needs it. It is moved aside in one step to .old-<pid>-<12 letters>-
 +//                              <copy>, looked at again there, and put back when anybody uses it by now
 +//   .new-, .old- of a dead run any start and any close, in the same way
++//   checkturn.cjs              any start and any close, once it stands there alone: the line of a worker names it (turnline.cjs, hubcopy.cjs)
 +//   an empty folder            any start and any close
 +// What this script did not write (another folder, a link, a file somebody added) stays, and so does the copy it is in.
 +// Exit 0; 2 with refused: and the usage.
@@ -145,6 +277,8 @@ index 0000000..598edbb
 +const PLUGIN = "vera@mco", SKILL = path.join(__dirname, ".."), START_MS = 3 * 24 * 60 * 60 * 1000;
 +const PLACE = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), PLUGIN.split("@")[0]);
 +const NAME = /^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/, MARK = /^\.used-(.+)-[0-9a-f]{12}$/, CUT = /^\.(new|old)-(\d+)-[0-9a-f]{12}(?:-(\d+\.\d+\.\d+(?:-[0-9a-f]{8})?))?$/;
++const LINE = path.join(PLACE, "checkturn.cjs"), LINE_TEXT = (() => { try { return fs.readFileSync(path.join(__dirname, "turnline.cjs")); } catch { return ""; } })(); // read now: a close deletes the copy this runs from
++const isLine = () => { try { return fs.lstatSync(LINE).isFile() && fs.readFileSync(LINE).equals(LINE_TEXT); } catch { return false; } };
 +const sha = data => createHash("sha256").update(data).digest("hex"), real = (p, of = fs.realpathSync) => { try { return of(p); } catch { return path.resolve(p); } };
 +const onDisk = hub => real(hub, fs.realpathSync.native); // in the letter case of the disk; a root stays as its client names it, for the turn line
 +const list = dir => { try { return fs.readdirSync(dir).sort(); } catch (e) { if (/^(ENOENT|ENOTDIR)$/.test(e.code)) return []; throw e; } }; // it throws in doubt
@@ -235,6 +369,7 @@ index 0000000..598edbb
 +      else if (NAME.test(name) && ours(dir) && !used(name) && drop(dir, name)) went.push(path.join(dir, "hub"));
 +    } catch { /* the next start or close looks again */ }
 +    for (const file of marks()) if (gone(path.join(PLACE, path.basename(file).match(MARK)[1])) && !holds(file)) fs.rmSync(file, { force: true });
++    if (list(PLACE).join() === path.basename(LINE) && isLine()) fs.rmSync(LINE, { force: true });
 +    for (const dir of [PLACE, path.dirname(PLACE), ...(process.env.VERA_SKILLS_DIR ? [] : [path.join(os.homedir(), ".vera")])]) fs.rmdirSync(dir); // only an empty one goes
 +  } catch { /* so here */ }
 +  return went;
@@ -317,11 +452,12 @@ index 0000000..598edbb
 +  say(0, ...(lines.length ? lines : ["ok: this hub had no copy of its own"]));
 +}
 +const [first, second, ...more] = process.argv.slice(2);
-+if (first && !first.startsWith("-") && !second) start(first);
++if (require.main !== module) module.exports = { PLACE, SKILL, LINE, NAME, ORIGIN, onDisk, real, isFolder, json, whole, client, nameOf, own, isLine, LINE_TEXT };
++else if (first && !first.startsWith("-") && !second) start(first);
 +else if (["--named", "--closed"].includes(first) && second && !more.length) try { (first === "--named" ? hold : close)(path.resolve(second)); } catch (e) { say(2, `refused: ${e.message}`); }
 +else { console.error("usage: node owncopy.cjs <the folder the text came from> | --named <hub> | --closed <hub>"); process.exitCode = 2; }
 diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
-index 44da47b..2e15810 100644
+index 44da47b..a761b59 100644
 --- a/skills/hub/scripts/statecheck.cjs
 +++ b/skills/hub/scripts/statecheck.cjs
 @@ -42,3 +42,3 @@
@@ -342,10 +478,57 @@ index 44da47b..2e15810 100644
 +  for (const k of ["closed", "hubWorktree", "skill"]) {
 +    if (T[k] !== S[k]) out.push(`warn: ${k}: ${k === "skill" ? "owncopy.cjs" : "the compaction hook"} reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
    }
-@@ -418,2 +419,3 @@ function main() {
+@@ -415,2 +416,3 @@ function main() {
+   if (dir === undefined) refuse(USAGE);
++  require("./hubcopy.cjs").guard(dir);
+   const [S, buffer] = load(path.join(dir, "state.js"));
+@@ -418,2 +420,3 @@ function main() {
    for (const k of ["lanes", "workers", "decisions", "log"]) if (!Array.isArray(S[k])) problem(k, "it", S[k], "a list");
 +  if ("skill" in S && S.skill !== "" && !(typeof S.skill === "string" && path.isAbsolute(S.skill))) problem("skill", "it", S.skill, "the full path owncopy.cjs printed after copy:");
    if ("closed" in S && typeof S.closed !== "boolean") problem("closed", "it", S.closed, "true or false");
+diff --git a/skills/hub/scripts/trimlog.cjs b/skills/hub/scripts/trimlog.cjs
+index 9e619a0..503eae6 100644
+--- a/skills/hub/scripts/trimlog.cjs
++++ b/skills/hub/scripts/trimlog.cjs
+@@ -28,2 +28,3 @@ const args = process.argv.slice(2);
+ if (args.length !== 1) refuse("usage: trimlog.cjs <hub folder>");
++require("./hubcopy.cjs").guard(args[0], true);
+ const statePath = path.join(args[0], "state.js");
+diff --git a/skills/hub/scripts/turnline.cjs b/skills/hub/scripts/turnline.cjs
+new file mode 100644
+index 0000000..1d1b1c7
+--- /dev/null
++++ b/skills/hub/scripts/turnline.cjs
+@@ -0,0 +1,29 @@
++#!/usr/bin/env node
++"use strict";
++// Stands beside the copies of this skill as checkturn.cjs (hubcopy.cjs: turnLine), and is what a worker's line for a full check names:
++//   node "<the folder of the copies>/checkturn.cjs" "<hub>"; <the full check>
++// Below high a worker runs that line without a prompt, so it names no version and never changes: this finds the copy the hub runs from now, and takes the
++// turn with the checkturn.cjs of that copy. It reads the hub's state.js, which lies where workers write, as text, and loads a script only when it
++// lies in a copy beside this file, with no link on the way, and is the very file that copy was made with. Else the check runs without a turn. Exit 0.
++// Two versions of Vera put this file in the same place, so its text stays as it is: one that has to change gets another name, and workers another line.
++const fs = require("node:fs");
++const path = require("node:path");
++const { createHash } = require("node:crypto");
++
++const PLACE = fs.realpathSync(__dirname), COPY = /^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/;
++function load(name, script) {
++  const file = path.join(PLACE, name, "hub", "scripts", script);
++  if (!COPY.test(name) || fs.realpathSync(file) !== file) throw Error(`${file} is no script of a copy`);
++  const { files } = JSON.parse(fs.readFileSync(path.join(PLACE, name, "origin.json"), "utf8"));
++  if (createHash("sha256").update(fs.readFileSync(file)).digest("hex") !== files[`scripts/${script}`]) throw Error(`${file} changed since the copy was made`);
++  return require(file);
++}
++try {
++  const text = fs.readFileSync(path.join(process.argv[2], "state.js"), "utf8");
++  let reader, why = Error("there is no copy of Vera");
++  for (const name of fs.readdirSync(PLACE).filter(n => COPY.test(n))) try { reader = reader || load(name, "statefile.cjs"); } catch (e) { why = e; }
++  if (!reader) throw why;
++  const { skill } = reader.topFields(text, ["skill"]), copy = path.dirname(String(skill));
++  if (fs.realpathSync(path.dirname(copy)) !== PLACE || path.basename(skill) !== "hub") throw Error("state.js names no copy of Vera");
++  load(path.basename(copy), "checkturn.cjs").turn();
++} catch (e) { process.stderr.write(`turn: ${String(e.message).replace(/\s*\n\s*/g, " ")}; the check runs without a turn\n`); }
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
 index 93c90cc..909b326 100644
 --- a/skills/hub/templates/state.js
@@ -354,3 +537,32 @@ index 93c90cc..909b326 100644
    protocolFrom: "",          // what scripts/protocolhash.cjs printed when protocol.md was written (references/start.md step 5): a resume writes it again when this changes
 +  // skill: "/Users/alex/.vera/skills/<plugin>/0.1.0/hub": the copy of this skill that this hub runs from, only when owncopy.cjs printed one (references/own-copy.md). A copy that no open hub names is deleted.
    hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (references/upgrade.md, "From hashes in the old form")
+diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
+index cef262b..cd1a12d 100644
+--- a/skills/hub/templates/sync.cjs
++++ b/skills/hub/templates/sync.cjs
+@@ -845,2 +845,14 @@ const MOVE_SAY = {
+ };
++// Where a hub with a copy of its own runs from (references/own-copy.md), said in each notice that wakes it: after a compaction a hub in Codex may have no other
++// reminder. state.js lies where workers write, so only a folder among the copies is named, once its files are those its origin.json says (hubcopy.cjs).
++function runsFrom({ skill }) {
++  if (!skill) return "";
++  try {
++    const place = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), "vera@mco".split("@")[0]), name = path.basename(path.dirname(skill)), at = path.join(place, name, "hub");
++    const { files } = JSON.parse(fs.readFileSync(path.join(at, "..", "origin.json"), "utf8")), inside = fs.readdirSync(at, { recursive: true, withFileTypes: true }), sum = f => crypto.createHash("sha256").update(fs.readFileSync(path.join(at, f))).digest("hex");
++    if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && fs.realpathSync(path.dirname(path.dirname(skill))) === fs.realpathSync(place) && fs.realpathSync(skill) === path.join(fs.realpathSync(place), name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
++      return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
++  } catch { /* it is gone, or a file of it */ }
++  return " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
++}
+ let toWake = [], nudging = false, renewed = 0, moved = false; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one; the hub is in another terminal than the Run names (hubState)
+@@ -855,3 +867,3 @@ function wakeOverdue(S) {
+   const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
+-    rebind + [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
++    rebind + [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}.${runsFrom(S)} This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
+       named.some(t => t.key.startsWith(LIMIT)) && 'Go on with that turn first, as references/handover.md, "After a usage limit", says.',
+@@ -1472,3 +1484,3 @@ function wakeHub() {
+     execFile("orca", ["orchestration", "send", "--to", "run:" + s.runId, "--type", "question", "--subject", due[0].subject,
+-      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed.", ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, done);
++      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed." + runsFrom(s), ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, done);
+   } catch (e) { done(e); } };
