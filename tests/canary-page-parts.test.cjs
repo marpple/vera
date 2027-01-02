@@ -188,7 +188,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: what another tab decided is shown at once by a page that has read what it shows, as the closing page has once it read state.js, and else at its next reading`, async t => {
-    const q = question(1), entry = { ...q, options: q.options.map((o, k) => ({ ...o, does: ["work", "later"][k] })), of: [], group: "bug", when: "w", leave: "l", size: "s", evidence: "e", mark: "seen", undo: false }, s = skill(t, root, { files: { ...HUB, "report.json": JSON.stringify({ ...JSON.parse(REPORT), followUps: [entry] }) } });
+    const q = question(1), entry = { ...q, options: q.options.map((o, k) => ({ ...o, does: ["work", "later"][k] })), of: [], group: "bug", when: "w", leave: "l", size: "s", evidence: "e", mark: "seen", undo: false }, s = skill(t, root, { files: { "state.js": 'window.HUB_STATE = { lang: "en", repo: "acme/app", closing: { left: 1 } };\n', "report.json": JSON.stringify({ ...JSON.parse(REPORT), followUps: [entry] }) } });
     assert.deepEqual(s.run("closing"), [0, "ok: closing.html\n", ""]);
     const textContent = s.built("closing").match(/id="report">([\s\S]*?)<\/script>/)[1], { asked } = JSON.parse(textContent);
     for (const state of [null, { closing: { left: 1 } }]) {
