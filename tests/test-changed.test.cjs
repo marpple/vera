@@ -30,6 +30,7 @@ test("it picks a changed test, the tests that name a changed file, and the tests
   assert.deepStrictEqual(picked("tests/mergecheck.test.cjs"), ["tests/mergecheck.test.cjs"]);
   assert.deepStrictEqual(pick(["tools/canary/hub-watch.patch"], TESTS), { run: [...ALWAYS, "tests/canary.test.cjs"].sort(), unnamed: [] }, "a patch of the preview picks the tests that name the packager");
   assert.deepStrictEqual(picked("skills/hub/scripts/mergecheck.cjs"), ["tests/gh-account.test.cjs", "tests/mergecheck.test.cjs"]);
+  assert.deepStrictEqual(pick(["skills/hub/scripts/new.cjs"], [...TESTS, ["tests/folder.test.cjs", 'fs.readdirSync(path.join(root, "skills"))']]).run.includes("tests/folder.test.cjs"), true, "a test that enumerates every file in a named folder runs for a new file there");
   assert.deepStrictEqual(picked("canary/skills/hub/scripts/preflight.cjs"), ["tests/gh-account.test.cjs"], "a packaged copy has the name of its root file");
   assert.deepStrictEqual(picked("canary/skills/hub/scripts/mergecheck.cjs"), ["tests/gh-account.test.cjs"], "a test that never names canary reads no file there");
   assert.deepStrictEqual(picked("canary/skills/hub/templates/dashboard.html"), [], "nor does the test of the Stable page");

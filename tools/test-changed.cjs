@@ -75,7 +75,7 @@ const PACKAGER = "tools/package-canary.cjs", PACKAGER_READS = "tools/canary/";
 function pick(changed, tests, folders = FOLDERS) {
   const picked = new Set(), unnamed = [];
   const isTest = (file) => /^tests\/[^/]+\.test\.cjs$/.test(file);
-  const names = (text, file) => { const top = file.includes("/") ? file.split("/")[0] : ""; return text.includes(path.posix.basename(file)) && (!top || top === "tests" || text.includes(top)); };
+  const names = (text, file) => { const top = file.includes("/") ? file.split("/")[0] : ""; if (!top || top === "tests") return text.includes(path.posix.basename(file)); const folderRead = text.includes(`path.join(root, "${top}")`) && /readdirSync|walk\(/.test(text); return (text.includes(path.posix.basename(file)) && text.includes(top)) || folderRead; };
   for (const file of changed) {
     if (isTest(file)) picked.add(file);
     // The packager reads its folder: a patch there changes what each test that builds the preview gets.
