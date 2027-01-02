@@ -69,7 +69,9 @@ async function lab(t, { args, turn }, root, env = {}, how = "") {
       kill: async () => { if (plain) assert.equal(endOwn([{ pid: Number(read("session")), at: Date.now(), words: dir }]).length, 1); else p.kill("SIGKILL"); await until("the session to exit", () => p.signalCode || p.exitCode !== null); },
       ended: async () => { await until("the wait to end", s.over, 60000).catch(e => assert.fail(`${e.message}; it said "${s.said()}"`)); return { code: Number(s.over()), took: Date.now() - began }; } };
     // Until it knows its session: on a busy computer ps may give it no answer within its 20 seconds, and it asks again after 5, 15 and 30 seconds and then once a minute. A wait that never asks goes on below, where it has to end.
-    await until("it to know its session", () => (how === "none" || how === "late" ? s.asked() : how === "between" ? fs.existsSync(file("now")) : s.answered()) || s.over(), how === "none" || how === "late" ? 10000 : 120000).catch(() => {});
+    // Below a node it asks for the commands too, and a session that ends before that answer is one it never knew.
+    const told = () => !(how === "launcher" || how === "direct" || how === "bare" && !turn) || read("answered").includes("args=");
+    await until("it to know its session", () => (how === "none" || how === "late" ? s.asked() : how === "between" ? fs.existsSync(file("now")) : s.answered() && told()) || s.over(), how === "none" || how === "late" ? 10000 : 120000).catch(() => {});
     s.missed = s.asked() - 1;
     return s;
   };
