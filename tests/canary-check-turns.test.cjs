@@ -12,7 +12,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { copies, stableHas, whileExperiment } = require("./channel.cjs");
-const { until, atEnd, sleep } = require("./helpers.cjs");
+const { until, atEnd, sleep, launcher } = require("./helpers.cjs");
 const { endOwn, held } = require("./own.cjs");
 
 const ROOT = path.join(__dirname, ".."), FEATURE = "check-turns";
@@ -110,10 +110,10 @@ for (const { name, root } of copies(FEATURE)) {
   for (const signal of ["SIGTERM", "SIGHUP", "SIGKILL"]) test(`${name}: a script ended by ${signal} while it waits lets its check run and holds up nobody`, async t => {
     const { script, line, read, holds, waits, end } = lab(t, root), a = line("sleep 60");
     await holds(a);
-    const b = line(`${check("b", 60)}`), [, waiting] = await waits(1);
+    const b = line(`${check("b", 60)}`, { cwd: "b" }), [, waiting] = await waits(1);
     endOwn([{ pid: waiting.pid, at: Date.parse(waiting.since), words: script }], signal);
     await until("b's check runs without a turn", () => read().includes("begin b"));
-    const c = line(check("c"));
+    const c = line(check("c"), { cwd: "c" });
     await waits(1), end(a);
     assert.equal((await c.done).code, 0, "c waited for a alone");
     assert.deepEqual([read(), b.exitCode], [["begin b", "begin c", "end c"], null]);
@@ -214,6 +214,28 @@ for (const { name, root } of copies(FEATURE)) {
     let late; const r = await Promise.race([line(check("a", 0), { env: { PATH: `${bin}:${process.env.PATH}` } }).done, new Promise(done => (late = setTimeout(done, 80000)))]);
     clearTimeout(late);
     assert.deepEqual([r ? r.err : "the script did not end", read()], ["turn: taken at once\n", ["begin a", "end a"]]);
+  });
+
+  // A launcher, as Volta's, ends with the script: a place in its name is free before the check began.
+  for (const [what, fails] of [["the processes", "-A"], ["the commands", "args="]]) test(`${name}: behind a launcher of node a place that is free at once is the shell's, also where ps gave no answer on ${what} at first`, async t => {
+    const { dir, line, read, open, holds } = lab(t, root), bin = path.join(dir, "bin"), env = { PATH: `${bin}:${process.env.PATH}` };
+    fs.mkdirSync(bin), launcher(bin), fs.writeFileSync(path.join(bin, "first"), "");
+    fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\ncase "$*" in *${fails}*) rm "${bin}/first" 2> /dev/null && exit 2;; esac\nexec /bin/ps "$@"\n`, { mode: 0o755 });
+    const a = line(gate("a"), { env });
+    await until("its check to begin", () => read().length);
+    const b = line(check("b"), { cwd: "b", env });
+    await until("the second to be told its place", () => /turn: /.test(b.err()));
+    assert.match(b.err(), /^turn: waiting for the full check in /);
+    assert.deepEqual([fs.existsSync(path.join(bin, "first")), (await holds(a))[0].pid, read()], [false, a.pid, ["begin a"]]);
+    open("a"), await b.done;
+    assert.deepEqual(read(), ["begin a", "end a", "begin b", "end b"]);
+  });
+
+  test(`${name}: behind a launcher of node a ps that never answers keeps no check from running`, async t => {
+    const { dir, line, read } = lab(t, root), bin = path.join(dir, "bin");
+    fs.mkdirSync(bin), launcher(bin), fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\nexit 2\n", { mode: 0o755 });
+    const r = await line(check("a", 0), { env: { PATH: `${bin}:${process.env.PATH}` } }).done;
+    assert.deepEqual([r.err, read()], ["turn: taken at once\n", ["begin a", "end a"]]);
   });
 
   test(`${name}: the check runs when the script is missing, with the join the protocol gives`, async t => {

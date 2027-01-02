@@ -47,7 +47,7 @@ const WAITS = {
 };
 
 // A folder for one wait, which wait(name) starts under a session of its own. A check that holds the only turn goes before a turn, until free().
-// how: "none" where its `ps` answers nothing, "first" and "late" where it gives the first question alone no answer and "late" comes back before the second, "launcher" where `node` is
+// how: "none" where its `ps` answers nothing, "first" and "late" where it gives the first question alone no answer and "late" holds the second until kill() saw the session exit, "launcher" where `node` is
 // one and has a shell above it, "direct" where it has none, and "bare" where the session is a plain `node` under a shell and starts the wait with no launcher and no shell between, and as "between" with a `ps` that takes two seconds
 // for its second question, in which the test gets the session. other(): from then on it gives the session another start time.
 async function lab(t, { args, turn }, root, env = {}, how = "") {
@@ -58,20 +58,21 @@ async function lab(t, { args, turn }, root, env = {}, how = "") {
   const session = async (name, line) => {
     const dir = at(name), bin = path.join(dir, "bin"), file = f => path.join(dir, f), read = f => { try { return fs.readFileSync(file(f), "utf8"); } catch { return ""; } };
     fs.mkdirSync(bin, { recursive: true });
-    fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\necho "$@" >> "${dir}/asked"\n[ -e "${dir}/none" ] && exit 2\nrm "${dir}/first" 2> /dev/null && exit 2\ncase "$*" in *args=*) [ -e "${dir}/between" ] && touch "${dir}/now" && sleep 2;; esac\n/bin/ps "$@" | sed "/^ *$(cat "${dir}/other" 2> /dev/null || echo none) /s/ 20[0-9][0-9]/ 1999/"\necho "$@" >> "${dir}/answered"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\necho "$@" >> "${dir}/asked"\n[ -e "${dir}/none" ] && exit 2\nrm "${dir}/first" 2> /dev/null && exit 2\nn=0; while [ -e "${dir}/hold" ] && [ $n -lt 300 ]; do n=$((n+1)); sleep 0.05; done\ncase "$*" in *args=*) [ -e "${dir}/between" ] && touch "${dir}/now" && sleep 2;; esac\n/bin/ps "$@" | sed "/^ *$(cat "${dir}/other" 2> /dev/null || echo none) /s/ 20[0-9][0-9]/ 1999/"\necho "$@" >> "${dir}/answered"\n`, { mode: 0o755 });
     const plain = how === "bare" || how === "between", one = plain || how === "direct", late = how === "first" || how === "late";
     if (how === "launcher" || how === "direct") launcher(bin, how === "direct" && dir); // one writes the exit code: the outer shell, or the launcher where there is none
-    else if (late && !line || how === "none" || how === "between") fs.writeFileSync(file(late ? "first" : how), "");
+    else if (late && !line || how === "none" || how === "between") fs.writeFileSync(file(late ? "first" : how), ""), how === "late" && fs.writeFileSync(file("hold"), "");
     fs.writeFileSync(file("line"), line || `node ${args(t, root, dir, all).map(a => `"${a}"`).join(" ")}${one ? "" : ` > "${dir}/said" 2>&1`}${turn ? `; touch "${dir}/ran"` : ""}\n`);
     const began = Date.now(), p = spawn(...(plain ? ["/bin/sh", ["-c", '"$0" -e "$1" "$2"; :', process.execPath, ONE, dir]] : [process.execPath, ["-e", one && !line ? ONE : SESSION, dir]]), { detached: true, stdio: "ignore", env: { ...all, PATH: [bin, all.PATH].join(path.delimiter) } });
     groups.push(held(p));
     const looks = f => read(f).split("\n").filter(l => l.includes("stat=")).length, s = { said: () => read("said"), over: () => read("code").trim() || (plain && ENDED.test(read("said")) ? "-" : ""), above: () => [read("above"), String(p.pid)], ran: () => fs.existsSync(file("ran")), asked: () => looks("asked"), answered: () => looks("answered"), other: () => fs.writeFileSync(file("other"), String(p.pid)),
-      kill: async () => { if (plain) assert.equal(endOwn([{ pid: Number(read("session")), at: Date.now(), words: dir }]).length, 1); else p.kill("SIGKILL"); await until("the session to exit", () => p.signalCode || p.exitCode !== null); },
+      kill: async () => { if (plain) assert.equal(endOwn([{ pid: Number(read("session")), at: Date.now(), words: dir }]).length, 1); else p.kill("SIGKILL"); await until("the session to exit", () => p.signalCode || p.exitCode !== null); fs.rmSync(file("hold"), { force: true }); },
       ended: async () => { const code = await until("the wait to end", s.over, 60000).catch(e => assert.fail(`${e.message}; it said "${s.said()}"`)); return { code: Number(code), took: Date.now() - began }; } };
-    // Until it knows its session: on a busy computer ps may give it no answer within its 20 seconds, and it asks again after 5, 15 and 30 seconds and then once a minute. A wait that never asks goes on below, where it has to end.
-    // Below a node it asks for the commands too, and a session that ends before that answer is one it never knew.
+    // Until ps has answered what tells its session, which is not yet that it read the answer: on a busy computer ps may give it none within its 20 seconds, and it asks again after 5, 15 and 30 seconds
+    // and then once a minute. Below a node that is the question for the commands too. For "none" and "late" it is enough that it asked. A wait that got no answer at all goes on below, where it has to end.
     const told = () => !(how === "launcher" || how === "direct" || how === "bare" && !turn) || read("answered").includes("args=");
     await until("it to know its session", () => (how === "none" || how === "late" ? s.asked() : how === "between" ? fs.existsSync(file("now")) : s.answered() && told()) || s.over(), how === "none" || how === "late" ? 10000 : 120000).catch(() => {});
+    assert.ok(!s.answered() || told() || s.over(), `${name}: ps answered which processes there are, but in 120 s not the question for their commands, so it cannot know its session`);
     s.missed = s.asked() - 1;
     return s;
   };

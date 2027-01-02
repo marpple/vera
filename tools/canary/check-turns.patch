@@ -141,7 +141,7 @@ new file mode 100644
 index 0000000..2a9d93d
 --- /dev/null
 +++ b/skills/hub/scripts/checkturn.cjs
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,172 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Lets the full checks of workers and reviewers take turns on one machine. An agent runs one line of two parts,
@@ -298,6 +298,8 @@ index 0000000..2a9d93d
 +    if (owner.line && owner.line !== shell.pid) shell = { pid: owner.line, ...(seen([owner.line]) || new Map()).get(owner.line) };
 +    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : [...l.filter(e => !earlier(e)), me])), k = list.findIndex(mine), [head] = list;
 +    if (k < PLACES) {
++      // The place is the shell's. Where ps did not tell it, a launcher of node may stand for it, so ps is asked once more: a place in that one's name is free before the check began.
++      if (owner.missed === 0 && !owner.line && Object.assign(owner, findOwner(), { missed: 1 }).line) continue;
 +      change(l => l.map(e => (mine(e) ? { ...me, pid: shell.pid, born: shell.born || "", group: shell.group === shell.pid, at: new Date().toISOString() } : e)));
 +      return say(told ? `taken after ${Math.round(waited / 1000)} s` : "taken at once");
 +    }

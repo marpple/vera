@@ -146,7 +146,7 @@ index 2a9d93d..654be55 100644
    // A place this shell still holds is of a line it ran before: a shell that runs many lines waits for none of its own.
    const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === shell.pid && e.born === (shell.born || "");
    for (let told; ;) {
-@@ -151,9 +185,15 @@ function main() {
+@@ -151,11 +185,17 @@ function main() {
        return endLine(owner.line);
      }
      // Told only now: until then a launcher of node, which ends with this script, can have stood for the shell, and a place in its name would be free before the check began.
@@ -162,10 +162,12 @@ index 2a9d93d..654be55 100644
 +    const own = setOf(list[k]), before = list.slice(0, k), sets = new Set(before.map(setOf).filter(s => s !== own)).size, beside = before.filter(e => setOf(e) === own).length;
 +    const head = before.find(e => setOf(e) !== own) || list[0];
 +    if (sets < PLACES && room(beside)) {
+       // The place is the shell's. Where ps did not tell it, a launcher of node may stand for it, so ps is asked once more: a place in that one's name is free before the check began.
+       if (owner.missed === 0 && !owner.line && Object.assign(owner, findOwner(), { missed: 1 }).line) continue;
        change(l => l.map(e => (mine(e) ? { ...me, pid: shell.pid, born: shell.born || "", group: shell.group === shell.pid, at: new Date().toISOString() } : e)));
        return say(told ? `taken after ${Math.round(waited / 1000)} s` : "taken at once");
      }
-@@ -161,7 +201,7 @@ function main() {
+@@ -163,7 +203,7 @@ function main() {
        change(l => l.filter(e => !mine(e)));
        return say(`waited ${LONGEST / 60000} min, the longest (VERA_CHECK_TURN_MINUTES); the check runs without a turn`);
      }

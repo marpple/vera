@@ -194,6 +194,8 @@ function main() {
     const own = setOf(list[k]), before = list.slice(0, k), sets = new Set(before.map(setOf).filter(s => s !== own)).size, beside = before.filter(e => setOf(e) === own).length;
     const head = before.find(e => setOf(e) !== own) || list[0];
     if (sets < PLACES && room(beside)) {
+      // The place is the shell's. Where ps did not tell it, a launcher of node may stand for it, so ps is asked once more: a place in that one's name is free before the check began.
+      if (owner.missed === 0 && !owner.line && Object.assign(owner, findOwner(), { missed: 1 }).line) continue;
       change(l => l.map(e => (mine(e) ? { ...me, pid: shell.pid, born: shell.born || "", group: shell.group === shell.pid, at: new Date().toISOString() } : e)));
       return say(told ? `taken after ${Math.round(waited / 1000)} s` : "taken at once");
     }
