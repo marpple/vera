@@ -147,7 +147,7 @@ for (const { name, root } of copies(NAME)) for (const [lang, W] of Object.entrie
 
   it("what \"Automatic\" says is what references/splitting.md has the hub do", () => {
     const said = fs.readFileSync(path.join(ROOT, root, "skills/hub/references/splitting.md"), "utf8"), [, q] = crew(root, lang);
-    for (const rule of ["The ceiling is worked out once, and the free memory and the other hubs change while you run.", "`startcheck.cjs` reads them at each count and each start", "With no worker of yours at work, one may always start.", "it never lowers the number", "or at any time later, is the ceiling from then on"]) assert.ok(said.includes(rule), rule); for (const words of W.again) assert.ok(q.options[0].text.includes(words), q.options[0].text);
+    for (const rule of ["The free memory and the other hubs change while you run.", "`startcheck.cjs` reads them at each count and each start", "With no worker of yours at work, one may always start.", "it never lowers the number", "or at any time later, is the ceiling from then on"]) assert.ok(said.includes(rule), rule); for (const words of W.again) assert.ok(q.options[0].text.includes(words), q.options[0].text);
   });
 }
 

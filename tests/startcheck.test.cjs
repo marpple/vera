@@ -10,7 +10,7 @@
 // the end, and in two runs of three never again. With four places and three workers nothing went wrong. With one place left both
 // items would have had their `ok:`. So the check counts what state.js cannot hold yet: the `ok:` it gave another item in the
 // last 60 s (starts.json), and the worker the sync found in the Run that state.js does not name (live.js).
-// The third: workerCap is worked out once, at the start, and the memory and the other hubs change while the hub runs (#721). With a
+// The third: workerCap is worked out at the start, and the memory and the other hubs change while the hub runs (#721). With a
 // number nobody named, the check holds what the machine does not carry at that moment. Its readings are given from outside, as in
 // tests/ceiling.test.cjs, which holds the numbers themselves: a `vm_stat` first on PATH, the cores, a home and workspaces of the test's own.
 require("./git-env.cjs");
@@ -453,6 +453,61 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     h.sees([], 0, { workersStale: true });
     assert.strictEqual(h.places(), "places: 1 of 4 free; taken by A1, A2, A3; next: G1, F1");
     assert.deepStrictEqual(h.start(), GO("G1"));
+  });
+
+  // A hub that started while little memory was free kept a ceiling of 1 to its end.
+  const MORE = (n, cap) => `; ceiling: ${n}, above the workerCap of ${cap}: the machine has room for more (references/splitting.md, "What the machine carries now")`;
+  test(`${channel}: with no place left under a ceiling the machine set, the count names the higher number it carries now`, t => {
+    const h = crowded(t, 1, { workerCap: 1 }), line = "places: 0 of 1 free; taken by A1; next: G1, F1";
+    assert.strictEqual(h.places(), line + MORE(4, 1), "32 GB are free");
+    h.memory(4.5);
+    assert.strictEqual(h.places(), line + MORE(2, 1), "room for one beside the worker at work, whose memory is taken already");
+    h.memory(32);
+    h.beside(2);
+    assert.strictEqual(h.places(), line + MORE(2, 1), "the other hubs leave two");
+    // Written as the line says, the number holds: the places are free, and the item starts.
+    h.state({}, { workerCapBy: "machine", workerCap: 2, workers: [{ item: "A1", tone: "active" }] }, [lane(item("A1", "active")), lane(item("G1", "todo"))]);
+    h.sees();
+    assert.strictEqual(h.places(), "places: 1 of 2 free; taken by A1; next: G1");
+    assert.deepStrictEqual(h.start(), GO("G1"));
+  });
+
+  test(`${channel}: the count names no higher number where the machine has no room, nothing waits for a place, or a reading failed`, t => {
+    const h = crowded(t, 1, { workerCap: 1 }), line = "places: 0 of 1 free; taken by A1; next: G1, F1";
+    h.memory(3.9);
+    assert.strictEqual(h.places(), line, "room for the one at work alone");
+    h.memory(null);
+    assert.strictEqual(h.places(), line, "a memory that could not be read is no room");
+    h.memory(32);
+    h.sees([], 0, { workersStale: true });
+    assert.strictEqual(h.places(), line, "the sync could not tell which workers run");
+    h.sees();
+    h.beside(3);
+    assert.strictEqual(h.places(), line, "the other hubs leave one");
+    h.beside(0);
+    const top = { workerCapBy: "machine", workerCap: 1, workers: [{ item: "A1", tone: "active" }] };
+    h.state({}, top, [lane(item("A1", "active")), lane(item("G1", "todo", { hold: true }))]);
+    assert.strictEqual(h.places(), "places: 0 of 1 free; taken by A1; next: none");
+    h.state({}, { ...top, closed: true }, [lane(item("A1", "active")), lane(item("G1", "todo"))]);
+    assert.strictEqual(h.places(), "places: 0 of 1 free; taken by A1; next: G1", "a closed hub starts nothing");
+    // F1 has its ok and no memory yet: 4.5 GB are room for it and for no other.
+    const two = crowded(t, 1, { workerCap: 2 });
+    two.memory(4.5);
+    assert.deepStrictEqual(two.start("F1"), GO("F1"));
+    assert.strictEqual(two.places(), "places: 0 of 2 free; taken by A1, F1 (ok given, not started yet); next: G1, F1");
+    two.memory(5.5);
+    assert.strictEqual(two.places(), "places: 0 of 2 free; taken by A1, F1 (ok given, not started yet); next: G1, F1" + MORE(3, 2));
+    const less = crowded(t, 3, { workerCap: 3 });
+    less.memory(0.5);
+    assert.strictEqual(less.places(), "places: 0 of 3 free; taken by A1, A2, A3; next: G1, F1", "and it never goes down");
+  });
+
+  test(`${channel}: the count never names another number for one the developer named, nor for a hub from before this field`, t => {
+    for (const workerCapBy of ["developer", undefined]) {
+      const h = crowded(t, 1, { workerCap: 1, workerCapBy });
+      assert.strictEqual(h.places(), "places: 0 of 1 free; taken by A1; next: G1, F1");
+      assert.strictEqual(h.readings(), 0, "and the machine is not read");
+    }
   });
 
   test(`${channel}: a worker of its own that has been quiet for days still has its memory, which is not taken off twice`, t => {
