@@ -34,7 +34,8 @@ function start(t, root, lang, own, env) {
   const data = () => JSON.parse(fs.readFileSync(h.at("start-page.json"), "utf8")), left = () => data().questions.filter(q => q.group === "left"), lines = () => fs.readFileSync(h.at("spec.md"), "utf8").split("\n").filter(l => /^- S\d+ \(left-/.test(l)).map(l => l.replace(/^- S\d+ /, ""));
   const page = async more => { atEnd(t, () => h.run("startserve.cjs", "--stop")); assert.match(h.run("startserve.cjs", "--start"), /^(started|running)/); const at = await open(h, more); at.n = id => data().questions.findIndex(q => q.id === id) + 1; return at; };
   const note = answers => { fs.writeFileSync(h.at("note.json"), JSON.stringify({ lang, answers })); return h.run("startsteps.cjs", "--note", h.at("note.json")); };
-  return { ...h, closed, ask, data, left, lines, page, note, answer: () => JSON.parse(fs.readFileSync(h.at("answers", h.saved()[0]), "utf8")).answers.filter(a => a.id.startsWith("left-")) };
+  const questions = () => JSON.parse(fs.readFileSync(h.at(fs.existsSync(h.at("start-page.json")) ? "start-page.json" : "start-page.chat.json"), "utf8")).questions;
+  return { ...h, closed, ask, data, questions, left, lines, page, note, answer: () => JSON.parse(fs.readFileSync(h.at("answers", h.saved()[0]), "utf8")).answers.filter(a => a.id.startsWith("left-")) };
 }
 // The computer that runs the tests, with 3.4 GB of free memory and a little more at each reading. The page says how much where that sets the number of workers; a start folder of start.cjs reads none of it.
 function memoryMoves(t) {
@@ -267,6 +268,19 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual(h.links(), [one.url, "", two.url]); for (const f of ["report.md", "closing.html"]) assert.ok([one, two].every(i => fs.readFileSync(h.night.at(f), "utf8").includes(i.url)), f);
     assert.ok([one, two].every(i => fs.readFileSync(h.at("start-page.html"), "utf8").includes(i.url)), "the start page is built again"); assert.match(h.file([id]), /^problem: .*asks for no issue/); assert.equal(h.gh().issues.length, 2);
     const at = await open(h), li = at.li(at.n ? at.n(id) : h.data().questions.findIndex(x => x.id === id) + 1); assert.ok(li.includes(`<a href="${one.url}">`), "opened again"); assert.ok(!text(li).includes(SAYS.en.after) && !li.includes('data-do="redo"'));
+  });
+
+  it("a page that is open shows each link once the issue is filed, without being loaded again, while its server runs, once it ended and after an answer in the chat, and draws nothing where nothing changed", async t => {
+    for (const how of ["runs", "ended", "chat"]) {
+      const h = filing(t, root, [0, 1, 0, { pick: 0, issue: "https://x.test/old" }]); h.asks(3); const at = await h.page(), ids = h.left().map(e => e.id), n = ids.map(at.n), shown = () => n.map(i => at.li(i).match(/<p class="filed">[^<]*<a href="(.*?)">/)?.[1]);
+      assert.equal(h.live().links, undefined, "no link is written while the page takes answers");
+      if (how === "chat") { h.run("startsteps.cjs", "--chat"); h.note([...h.questions().filter(x => !ids.includes(x.id)).map(x => ({ id: x.id, ask: "?", answer: x.options?.[0].name || "Start", ...(x.id === "level" ? { value: "low" } : x.id === "worker-agent" ? { value: "claude" } : x.id === "worker-count" ? { value: "auto" } : x.id === "defaults" ? { shown: [{ name: "a", text: "b" }] } : {}) }))]); } else { await finish(at, h); h.run("startsteps.cjs", "--take"); }
+      if (how === "ended") h.run("startserve.cjs", "--stop"); await at.p.tick(); at.p.run("var drawn = 0; { const draw = PAGE.draw; PAGE.draw = () => { drawn++; return draw(); }; }");
+      const written = async () => { for (const _ of [1, 2]) { const last = h.live().at; if (how === "runs") await until("the server to write again", () => h.live().at > last); } }, still = async what => { const was = at.p.run("drawn"); await written(); await at.p.tick(); await at.p.tick(); assert.equal(at.p.run("drawn"), was, `${how}: ${what}`); };
+      await still("before"); assert.deepEqual(shown(), [undefined, undefined, undefined]); const before = h.live(); h.file(); const [one, two] = h.gh().issues.map(i => i.url); assert.ok(one && two, how);
+      await written(); await at.p.tick(); assert.deepEqual([shown(), at.p.run("drawn")], [[one, undefined, two], 1], `${how}: both at once, and what asks for no issue has none`); await still("after");
+      const { at: _, links, ...now } = h.live(), { at: __, links: ___, ...was } = before; assert.deepEqual(now, was, "nothing else of start-page.js is other than it was");
+    }
   });
 
   it("a start that is cut before the first, between two, or after one was filed and before its link was written files each once, also when another session goes on", async t => {

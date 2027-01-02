@@ -751,7 +751,7 @@ index 00000000..cb921241
 +  const { load, answerTo } = require("./startserve.cjs"), { data: start, wrong, asked } = load(path.join(hub, asks(hub)));
 +  if (wrong.length) cannot(`${asks(hub)} does not fit: ${wrong.join("; ")}`);
 +  // What a closed hub handed over and has its issue by now: the page shows each link, also of one that was filed after the questions were written.
-+  const links = start.questions.some(q => q.of) ? Object.fromEntries(require("./startleft.cjs").handed(hub).all.filter(e => e.url).map(e => [e.id, e.url])) : undefined;
++  const links = start.questions.some(q => q.of) ? require("./startleft.cjs").linked(hub) : undefined;
 +  return { lang: start.lang, asked, start: { ...start, links }, dashboard: fs.existsSync(path.join(hub, "dashboard.html")), answer: answerTo(asked) };
 +}
 +// A finished report. project: the hub is a stage of one, and its report says what comes next.

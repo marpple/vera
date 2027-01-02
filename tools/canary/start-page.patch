@@ -12,7 +12,7 @@ new file mode 100644
 index 00000000..d4ec8a7b
 --- /dev/null
 +++ b/skills/hub/pages/start-page.html
-@@ -0,0 +1,339 @@
+@@ -0,0 +1,341 @@
 +<!doctype html>
 +<html lang="en" data-phase="start">
 +<head>
@@ -153,6 +153,8 @@ index 00000000..d4ec8a7b
 +  for (const i of [1, 2]) { const html = stageTab(i, to[i], soon[i]); if (html !== STAGES[i]) document.getElementById("tabs").children[i].innerHTML = (STAGES[i] = html) + may[i]; }
 +};
 +const read = async () => { live = await load("start-page.js", "START_PAGE") || live; heard = true; if (live?.answer?.asked === asked) drop(); if (dashboard || live?.dashboard || S || mode() !== "take") await follow(); }, sent = () => live?.answer?.asked === asked ? live.answer : kept;
++// The link of each issue, as the page was built and as start-page.js says since.
++const links = () => ({ ...P.links, ...live?.links });
 +// Whether the page takes the answers ("take"), or why not: none once state.js stands, whatever else is said. A server that ended without a word leaves its port behind: one that wrote nothing for two minutes is silent.
 +const mode = () => (old || live?.asked && live.asked !== asked) && (!S || live?.answer) ? "old" : sent() ? "sent" : S ? "started" : live?.ended || (!live ? "read" : !live.asked ? "form" : P.runtime === "claude-app" && location.protocol === "file:" ? "file" : !live.port ? "read" : Date.now() - live.at < 120000 ? "take" : "silent");
 +const running = () => !!S; // the hub runs: what has no answer here waits for nobody: it was settled in the chat
@@ -161,9 +163,9 @@ index 00000000..d4ec8a7b
 +const over = q => q.group === "settings" || q.group === "made", all = P.questions.map((q, i) => ({ ...q, n: i + 1, title: q.ask, name: over(q) && q.name, kd: over(q) ? "" : q.name, ask: !["rest", "left"].includes(q.group), answer: q.given && { ...q.given, by: "close" } })), PAST = P.handed || [];
 +const PAGE = {
 +  lang, stage: 0, leads: ["", dashboard && "dashboard.html"], soon: T.soon, secs: T.secs, art: { env: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12zM12 6.5v5M9.5 9h5", set: "M6 3v18M6 5h11l-2 4 2 4H6", made: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3", left: "M4 5h16v11H9l-5 4z", dec: "M3 3h18v18H3zM7 12l4 4 6-8", touch: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l4 2", plan: "M4 5h16M4 12h10M4 19h6M17 15l2 2 3-4" },
-+  groups: ["settings", "made", ...PAST.map(h => h.hub), "yours", "rest"].map((g, i) => all.filter(q => i > 1 && i < PAST.length + 2 ? q.of?.hub === g : q.group === g && !q.of)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: e => { const url = P.links?.[e.id]; return url ? `<p class="filed">${T.past.filed} ${link(url, url)}</p>` : e.of?.file && mode() === "take" && answer(e)?.option === e.of.file ? `<p class="filed">${T.past.after}</p>` : ""; }, draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
++  groups: ["settings", "made", ...PAST.map(h => h.hub), "yours", "rest"].map((g, i) => all.filter(q => i > 1 && i < PAST.length + 2 ? q.of?.hub === g : q.group === g && !q.of)), asks: all, kind: e => esc(e.kd), cells: e => e.cells.map(c => [esc(c.name), c.text, c.mark]), filed: e => { const url = links()[e.id]; return url ? `<p class="filed">${T.past.filed} ${link(url, url)}</p>` : e.of?.file && mode() === "take" && answer(e)?.option === e.of.file ? `<p class="filed">${T.past.after}</p>` : ""; }, draft: { key: `vera-start-${location.pathname}`, of: asked }, takes: () => mode() === "take", bulk: e => e.bulk, many: "bulk", seeks: true,
 +  given: e => { const a = sent()?.answers.find(a => a.id === e.id); return a?.option ? { option: a.option, by: a.by, note: a.text } : a ? null : e.answer || null; },
-+  ready: () => heard, sees: () => [stays(), mode(), sent()?.id, planned()], grows: ".pl", draw: () => closed(staffed(dialed(page()))), alert: () => fail, line: ".how",
++  ready: () => heard, sees: () => [stays(), mode(), sent()?.id, planned(), links()], grows: ".pl", draw: () => closed(staffed(dialed(page()))), alert: () => fail, line: ".how",
 +  door: () => S ? L?.walk || {} : live, read: () => read(), go: T.go, end: () => show(ending()), acts: { send: () => win.open && send(), plan: k => approve(k === "go") },
 +};
 +<!--TICKET_SCRIPT-->
@@ -619,10 +621,11 @@ new file mode 100644
 index 00000000..2ee343f8
 --- /dev/null
 +++ b/skills/hub/scripts/startleft.cjs
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,51 @@
 +"use strict";
 +// What closed hubs handed over to this start, as questions of its start page. startsteps.cjs asks for it, and no model writes these texts again. It writes nothing.
 +//   handed(<hub folder>, "ko" | "en" or none for the document's own) → { lang, hubs, questions, all, wrong }
++//   linked(<hub folder>) → the link of each of `all` that has one, by its id
 +// It reads each folder beside <hub> whose handover.taken names <hub> by its folder name, so a session that goes on with a start finds the same: handover.json as it was taken, and from report.json the links that were written since.
 +//   lang       the one it was asked for, else the one of the first document
 +//   hubs       [{ hub, name, filed: [{ title, option, note, url }] }]: the folder, the name of its feature, and what has its issue, with the link
@@ -668,13 +671,14 @@ index 00000000..2ee343f8
 +  for (const h of all.hubs) if (h.same) { h.name = `${h.name} (${h.hub})`; delete h.same; }
 +  return all;
 +}
-+module.exports = { handed, FILE };
++const linked = hub => Object.fromEntries(handed(hub).all.filter(e => e.url).map(e => [e.id, e.url]));
++module.exports = { handed, linked, FILE };
 diff --git a/skills/hub/scripts/startserve.cjs b/skills/hub/scripts/startserve.cjs
 new file mode 100644
 index 0000000..05fcad1
 --- /dev/null
 +++ b/skills/hub/scripts/startserve.cjs
-@@ -0,0 +1,353 @@
+@@ -0,0 +1,359 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Takes the developer's answers on the start page before a hub runs: a small server for one hub folder, which holds what the page sends against what was asked and
@@ -721,8 +725,8 @@ index 0000000..05fcad1
 +// It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 +//   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
 +// An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. For a script that reads no language, the one to "level" also holds the level, the one to "worker-agent" the agent and the one to "worker-count" the count, each as its option does. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
-+// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
-+//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped", "nobody" or "lost", and
++// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer, links }: when it was written, every 5 seconds; where to send; the hash of the questions as
++//   they are now, none while the form does not fit; and the answer they have, with `handled`; once they have one, the link of each issue of what the last close handed over, by the id of its question (startleft.cjs), for a page that is open. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped", "nobody" or "lost", and
 +//   `dashboard` says whether dashboard.html was there when the server ended.
 +//
 +// The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js and dashboard.html are there or the folder
@@ -735,7 +739,7 @@ index 0000000..05fcad1
 +//   ended: the session ... --follow alone, once the session that started it is gone (owner.cjs): exit 4, and nobody reads it
 +const crypto = require("node:crypto"), fs = require("node:fs"), http = require("node:http"), path = require("node:path");
 +const { execFileSync, spawn } = require("node:child_process");
-+const { writeTemp, rename } = require("./statefile.cjs"), { findOwner, ownerToName, ownerGone, OWNER_GONE, alone } = require("./owner.cjs");
++const { writeTemp, rename } = require("./statefile.cjs"), { findOwner, ownerToName, ownerGone, OWNER_GONE, alone } = require("./owner.cjs"), { linked } = require("./startleft.cjs");
 +
 +const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
 +const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
@@ -873,9 +877,15 @@ index 0000000..05fcad1
 +  catch { return null; }
 +}
 +
++const keep = said => put(LIVE, `window.START_PAGE = ${JSON.stringify(said)};\n`);
 +function show(door) {
-+  const { asked } = load(), answer = asked && answerTo(asked);
-+  put(LIVE, `window.START_PAGE = ${JSON.stringify({ at: Date.now(), ...door, asked, answer })};\n`);
++  const { data, asked } = load(), answer = asked && answerTo(asked), links = answer && data.questions.some(q => q.of) ? linked(hub) : undefined;
++  keep({ at: Date.now(), ...door, asked, answer, links });
++}
++// Issues are filed after the start too, when no server is left to say so: startsteps.cjs --file then puts their links beside what the last one wrote.
++function link() {
++  const last = shown();
++  if (last.at && !own(named())) keep({ ...last, links: linked(hub) });
 +}
 +const shown = () => { try { return JSON.parse(fs.readFileSync(LIVE, "utf8").replace(/^.*?= |;\n$/g, "")); } catch { return {}; } };
 +const address = () => (load().data || {}).runtime === "claude-app" ? `, http://127.0.0.1:${shown().port}/` : "";
@@ -1025,7 +1035,7 @@ index 0000000..05fcad1
 +}
 +
 +const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-+if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
++if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, link, AGENTS, COUNTS, LEVELS, first, keyOf, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
 +else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 +else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
 diff --git a/skills/hub/scripts/startsteps.cjs b/skills/hub/scripts/startsteps.cjs
@@ -1045,7 +1055,7 @@ index 00000000..c4a32fac
 +//   --chat        ends the page for this start: its server, and its questions, which become start-page.chat.json, so that the page can take no answer beside the terminal. An answer that came first counts
 +//   --note <file> puts answers of the terminal into spec.md: { lang, answers: [{ id, ask, answer, value, shown, words }] }, or { id, ask, skipped: true } for one they skipped. answer is the option or what they typed, value the level, agent or
 +//                 count for a script, shown the values that stood with "defaults" as [{ name, text }], and words what they added. It writes nothing when one of them lacks something
-+//   --file <file> files the issues that a `file:` line names (below), with their texts from <file>: [{ id, title, body }]. fileissues.cjs does it, says how each went, and files none twice. The start page is built again with the links, and a line "not shown: the start page: <why>" says that it was not
++//   --file <file> files the issues that a `file:` line names (below), with their texts from <file>: [{ id, title, body }]. fileissues.cjs does it, says how each went, and files none twice. The start page is built again with the links, one that is open gets them from start-page.js, and a line "not shown: the start page: <why>" says that it was not
 +// What the last close handed over (startleft.cjs) comes in by itself: --ask puts it among the questions and says under its line what each hub handed over, --take and --chat write what the close decided and nobody changed, and --note takes its ids too.
 +// The last five print the same line once they are done.
 +//   write:     no questions are there, or they do not fit: why       open:      they are written, and no server takes the answers       waits:    a server takes them, and none came
@@ -1060,7 +1070,7 @@ index 00000000..c4a32fac
 +//   One that was left open is - S<n> (<id>, open): and says so, and a level that was skipped in the terminal, which is low, - S<n> (level, skipped):. The last answer to an id holds, and a line that was left open takes none back. Each text stands in quotes as JSON writes it, on the one line, so that no text of a question or an answer begins a line of its own.
 +// Exit 0, 1 with a `problem:` line for each thing that is wrong, and then nothing was changed, or 2 for a wrong use.
 +const fs = require("node:fs"), path = require("node:path"), { execFileSync } = require("node:child_process");
-+const { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, hub, ASKED } = require("./startserve.cjs"), { handed, FILE } = require("./startleft.cjs");
++const { load, check, saved, answerTo, own, named, put, link, AGENTS, COUNTS, LEVELS, first, keyOf, hub, ASKED } = require("./startserve.cjs"), { handed, FILE } = require("./startleft.cjs");
 +
 +const at = name => path.join(hub, name), SPEC = path.join(hub, "spec.md"), CHAT = path.join(hub, "start-page.chat.json"), there = file => fs.existsSync(file), flat = e => String(e.message || e).replace(/\s+/g, " ").trim();
 +const T = {
@@ -1224,7 +1234,7 @@ index 00000000..c4a32fac
 +  if (wrong.length) return fail(wrong);
 +  for (const from of new Set(open.map(e => e.hub))) try { for (const line of fileIssues(path.join(path.dirname(hub), from), list.filter(t => of(t).hub === from).map(t => ({ ...t, n: of(t).n })))) console.log(line); }
 +  catch (e) { for (const t of list.filter(t => of(t).hub === from)) console.log(`failed: ${t.id}: ${flat(e)}`); }
-+  if (there(at("start-page.html"))) try { execFileSync(process.execPath, [path.join(__dirname, "pages.cjs"), hub, "start-page"], { encoding: "utf8", stdio: "pipe" }); } catch (e) { console.log(`not shown: the start page: ${flat(e.stdout?.trim() || e.stderr?.trim() || e)}`); } // it shows the links when it is opened again
++  if (there(at("start-page.html"))) try { link(); execFileSync(process.execPath, [path.join(__dirname, "pages.cjs"), hub, "start-page"], { encoding: "utf8", stdio: "pipe" }); } catch (e) { console.log(`not shown: the start page: ${flat(e.stdout?.trim() || e.stderr?.trim() || e)}`); }
 +  stand();
 +}
 +
