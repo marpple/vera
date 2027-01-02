@@ -525,7 +525,7 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   // a drawing and one line while none does: tests/canary-idle-news.test.cjs.
   const none = await page([own("A", "active")]);
   assert.doesNotMatch(none, /<h1>|<ol class="todo">/);
-  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>[^<]+<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>Under way<\/span><span>1<\/span><\/div><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
+  assert.match(none, /id="requests" aria-label="To do">.*?To do<b>0<\/b><\/h2><\/div><div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a".*?<\/svg>No to-do<\/div><div class="rn-b"><b>[^<]+<\/b><p>The hub is working on its own\.[^<]*<\/p><\/div><div class="rn-f"><div class="rn-t"><span>Under way<i>1<\/i><\/span><\/div><div class="rn-w"><div class="rn-p on" data-list="under"><ul class="rn-n"><li><b><a href="#i-A">A<\/a><\/b><em>Implementation<\/em>/);
   // A request that has no ticket is still shown, or the count would point at nothing.
   assert.match(await page([own("A", "active")], { ask: "Log in to the staging DB." }), /To do<b>1<\/b><\/h2><\/div><div class="sec-b"><div>Log in to the staging DB\.<\/div>/);
   // A hub wrote "nothing is needed now" there, and the page counted it as a to-do (#461). The page cannot read a sentence, so the rule says it,
@@ -829,8 +829,8 @@ both("the dashboard takes no worker for working, or for stopped, from a reading 
 both("with nothing to do the dashboard shows one card, with the items under way while the hub works on", async () => {
   const page = hub("templates/dashboard.html");
   // While the hub works on, the card names the item under way; without a sync it is the same card, and the list says only that the item was started.
-  const card = (text, head) => `<div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a"[^>]*>.*?</svg>[^<]+</div><div class="rn-b"><b>${text}</b><p>[^<]+</p></div><div class="rn-f"><div class="rn-w"><div class="rn-p on" data-list="under"><div class="rn-fh"><span>${head}</span><span>1</span></div><ul class="rn-n"><li><b>(?:<a [^>]*>)?B(?:</a>)?</b><em>[^<]+</em><span>[^<]+</span></li></ul></div>.*?</div></div></div></section>`;
-  for (const [lang, text, under, begun] of [["ko", "[^<]+", "진행 중인 작업", "시작한 작업"], ["en", "[^<]+", "Under way", "Started"]]) {
+  const card = (text, head) => `<div class="sec-b"><div class="rn"><div class="rn-s"><svg class="rn-a"[^>]*>.*?</svg>[^<]+</div><div class="rn-b"><b>${text}</b><p>[^<]+</p></div><div class="rn-f"><div class="rn-t"><button type="button" data-board="under" aria-pressed="true">${head}<i>1</i></button>.*?</div><div class="rn-w"><div class="rn-p on" data-list="under"><ul class="rn-n"><li><b>(?:<a [^>]*>)?B(?:</a>)?</b><em>[^<]+</em><span>[^<]+</span></li></ul></div>.*?</div></div></div></section>`;
+  for (const [lang, text, under, begun] of [["ko", "[^<]+", "진행 중", "시작함"], ["en", "[^<]+", "Under way", "Started"]]) {
     assert.match(await drawPage(quiet({ lang }), { at: before(0), workers: {}, prs: {} }), new RegExp(card(text, under)));
     assert.match(await drawPage(quiet({ lang }), null), new RegExp(card(text, begun)), "no sync: the same card, which does not say that the item is under way");
   }

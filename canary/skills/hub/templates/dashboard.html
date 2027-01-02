@@ -678,26 +678,25 @@ ol.todo li.busy::after { content: ""; position: absolute; left: var(--col); righ
 ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .sec-b:has(> ol.todo) { display: grid; }
 /* Nothing to do: a card that says so of the developer's to-dos, in the form of the HUB card further down, which says what the hub does: a stub and a body, and
-   under a dashed line the lists of its items that hold one (under way, next, stopped, merged), one of them showing. It names no HUB: that card does. */
+   under a dashed line the lists of its items that hold one (under way, next, stopped, merged), one of them showing, and a tab for each. It names no HUB: that card does. */
 .rn { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 55%, transparent); }
 .rn-s { grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 18px 2px; background: var(--good); color: var(--on-solid); font: 700 .8125rem/1.2 var(--sans); text-align: center; }
 .rn-a { width: calc(var(--col) * .5); height: calc(var(--col) * .5); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .rn-b { min-width: 0; padding: 16px clamp(14px, 2.4vw, 22px) 14px; } .rn-b:last-child { grid-row: 1 / span 2; align-self: center; } .rn-b > b { display: block; font: 800 clamp(1.125rem, 2.4vw, 1.3125rem)/1.2 var(--sans); letter-spacing: -.02em; color: var(--text); } .rn-b > p { margin: 5px 0 0; font-size: .875rem; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
-.rn-f { position: relative; min-width: 0; margin-right: 1px; padding: 10px clamp(14px, 2.4vw, 22px) 12px; border-top: 1px dashed var(--perf); font-size: .875rem; line-height: 1.45; color: var(--text-2); } .rn-fh { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 9px; font-weight: 800; color: var(--text-3); }
-/* the board: every list in one cell, as high as the highest, so a change of list moves nothing: the next one stands in its place at once */
-.rn-w { display: grid; overflow: hidden; } .rn-p { grid-area: 1 / 1; min-width: 0; visibility: hidden; } .rn-p.on { visibility: visible; }
-/* a bar for each list, the one that shows in green: a press shows its list. They stand in the room under the last row and take none of their own, so the card ends as it does with one list */
-.rn-d { position: absolute; right: clamp(14px, 2.4vw, 22px); bottom: 0; display: flex; gap: 3px; } .rn-d button { width: 1.125rem; height: .875rem; padding: 0; border: 0; background: none; cursor: pointer; } .rn-d button::before { content: ""; display: block; height: 4px; background: var(--line); }
-.rn-d button[aria-pressed="true"]::before { background: var(--good); } .rn-d button:focus-visible { outline: 2px solid var(--good); outline-offset: 1px; }
+.rn-f { min-width: 0; margin-right: 1px; padding: 10px clamp(14px, 2.4vw, 22px) 12px; border-top: 1px dashed var(--perf); font-size: .875rem; line-height: 1.45; color: var(--text-2); }
+/* the board: every list in one cell, as high as the highest, so a change of list moves nothing */
+.rn-w { display: grid; } .rn-p { grid-area: 1 / 1; min-width: 0; visibility: hidden; } .rn-p.on { visibility: visible; }
+/* a tab for each list with its name and count, in the form of the articles' tabs (.nw-h button), and the first name over the rows. They wrap where the card is narrow. One list alone has its name and count, and no button */
+.rn-t { display: flex; flex-wrap: wrap; gap: 0 5px; margin: -3px -12px 0; } .rn-t > * { border: 0; background: none; font: 600 1em/1.3 var(--sans); color: var(--text-3); } .rn-t button { cursor: pointer; } .rn-t button:hover { color: var(--text); }
 /* one row for each item of a list: its columns are those of the list, so the stages stand under each other */
 .rn-n { list-style: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0 12px; margin: 0; padding: 0; } .rn-n li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 8px 0 7px; border-top: 1px solid var(--line); }
 .rn-n b { font: bold 1.1875rem/1 var(--display, var(--sans)); letter-spacing: .02em; color: var(--good); } .rn-n b a { color: inherit; text-decoration: none; } .rn-n b a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; } .rn-n em { font-style: normal; font-weight: 700; white-space: nowrap; color: var(--text); } .rn-n span { min-width: 0; color: var(--text-3); overflow-wrap: anywhere; text-wrap: pretty; }
 /* what there is to read under it: a head with a tab for each list, the lists in one place, of which one shows, and a foot */
 .nw { margin-top: var(--gap); background: var(--card); color: var(--text-3); font-size: .875rem; line-height: 1.35; } .nw a { color: inherit; text-decoration: none; } .nw button { border: 0; background: none; color: var(--text-3); font: 600 .875rem/1.3 var(--sans); cursor: pointer; } .nw button:hover { color: var(--text); }
 .nw-h { display: flex; align-items: stretch; gap: 5px; padding: 0 7px 0 16px; } .nw-h > b { padding: 14px 0 13px; font-size: .9375rem; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
-.nw-h button { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 2rem; padding: 0 12px; white-space: nowrap; } .nw-h button i { font: 700 .8125rem/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--text-3); }
-.nw-h button[aria-pressed="true"] { color: var(--text); } .nw-h button[aria-pressed="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--clay); }
-/* beside the head's name, in one place: the tabs, or, folded, the line through which the titles pass */
+.nw-h button, .rn-t > * { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 2rem; padding: 0 12px; white-space: nowrap; } .nw-h button i, .rn-t i { font: 700 .8125rem/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.nw-h button[aria-pressed="true"], .rn-t button[aria-pressed="true"] { color: var(--text); } .nw-h button[aria-pressed="true"]::after, .rn-t button[aria-pressed="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--clay); }
+/* beside the head's name, in one place: the tabs, or, folded, the line with the first title not read yet */
 .nw-s { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); } .nw-s > * { grid-area: 1 / 1; } .nw-g { justify-self: end; display: flex; gap: 5px; } .nw.shut .nw-g { visibility: hidden; opacity: 0; }
 .nw.shut .nw-h { overflow: hidden; } .nw-p { min-width: 0; align-self: center; margin: 0 8px 0 10px; color: var(--text-2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nw-p:is(:hover, :focus-visible) { color: var(--text); }
 /* the lists' room, which folds to nothing and keeps them drawn, so that it can open and close by degrees (readFold). The room cuts them off, and not the
@@ -717,8 +716,8 @@ ol.todo li:first-child.busy::after { bottom: 4px; color: var(--bg); }
 .nw-n { display: inline-flex; align-items: center; gap: 7px; font-size: .8125rem; color: var(--text-2); } .nw-n > * { display: inline-flex; align-items: center; gap: 1px; } .nw-n svg { width: 10px; height: 10px; fill: currentColor; opacity: .75; } .nw .nw-c { position: relative; z-index: 1; } .nw .nw-c:hover { color: var(--text); }
 .nw-f { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 9px 7px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 40%, var(--card)); font-size: .8125rem; } .nw-f span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nw-f button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; font-size: .8125rem; } .nw-f svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .nw.shut .nw-f svg { transform: rotate(180deg); }
-@media (max-width: 28.75em) { .rn-n { grid-template-columns: auto minmax(min-content, 1fr); } .rn-n em { white-space: normal; overflow-wrap: break-word; } .rn-n span { grid-column: 2; } .nw-h { padding-left: 14px; } .nw-h button { padding: 0 5px; } .nw-h button[aria-pressed="true"]::after { left: 4px; right: 4px; } .nw-l li { padding-left: 14px; } .nw-f { padding-left: 14px; } }
-/* what moves: the title of the folded line, when a press unfolds the list (it leaves upward) or folds it (it comes up from below, a little past its place). One that only takes its turn stands there at once. Not for who asked for less motion. */
+@media (max-width: 28.75em) { .rn-n { grid-template-columns: auto minmax(min-content, 1fr); } .rn-n em { white-space: normal; overflow-wrap: break-word; } .rn-n span { grid-column: 2; } .nw-h { padding-left: 14px; } .nw-h button, .rn-t > * { padding: 0 5px; } .rn-t { margin-inline: -5px; } .nw-h button[aria-pressed="true"]::after, .rn-t button[aria-pressed="true"]::after { left: 4px; right: 4px; } .nw-l li { padding-left: 14px; } .nw-f { padding-left: 14px; } }
+/* what moves: the title of the folded line, when a press unfolds the list (it leaves upward) or folds it (it comes up from below, a little past its place). Not for who asked for less motion. */
 .nw-p.out { animation: nw-out .2s ease-in forwards; } .nw-p.in { animation: nw-in .45s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes nw-out { to { opacity: 0; transform: translateY(-110%); } } @keyframes nw-in { from { opacity: 0; transform: translateY(110%); } }
 @media (prefers-reduced-motion: reduce) { .nw-p { animation: none; } }
@@ -1157,11 +1156,11 @@ let lastBeat = "";
 // GeekNews and those on its front page, else three lists of Hacker News. A list holds all its stories, in a box as high as four of
 // them that scrolls by itself, and a list the sync could not read has no tab. sync.cjs fetches them into reading.js when this page
 // asks (POST /reading), and it asks only while the ticket is empty and the page is on the screen. live.js `reading` says that the
-// sync offers it (VERA_READING=0 turns it off). It starts folded: one line, through which the unread titles pass one at a time, and
+// sync offers it (VERA_READING=0 turns it off). It starts folded: one line with the first title not read yet, and
 // it unfolds at the story whose title stands there (readFold). A tab counts all the stories of its list, read or not.
 // A story whose title was opened is read: the page tells the sync its number (POST /reading with `read`), which keeps it for every hub of
 // this user, and reading.js names the read ones (`seen`). A read story keeps its place, and its rank, and turns quiet.
-const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_PEEK_MS = 6000, READ_OUT_MS = 200;
+const READ_ASK_MS = 60000, READ_GUARD_MS = 800, READ_OUT_MS = 200;
 // The marks before a story's points and comments: arrow-fat-up and chat-circle of Phosphor Icons, in the light weight.
 // MIT License. Copyright (c) 2023 Phosphor Icons. Permission is hereby granted, free of charge, to any person obtaining a copy of this
 // software and associated documentation files (the "Software"), to deal in the Software without restriction, including without
@@ -1176,11 +1175,11 @@ const READ_ICON = { up: "M228.24,115.76l-96-96a6,6,0,0,0-8.48,0l-96,96A6,6,0,0,0
 const RUN_ART = `<svg class="rn-a" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.3l2.8 2.8 5.2-6"/></svg>`;
 // `ranked`: the lists that are a ranking, whose rows carry their rank in place of the dot.
 const READ = {
-  ko: { none: "할 일 없음", runsHow: "허브가 스스로 진행하고 있습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", under: "진행 중인 작업", begun: "시작한 작업", next: "다음 작업", after: id => `${id} 뒤`, held: "멈춰 있는 작업", merged: "병합한 PR", h: "아티클", from: "geeknews", site: "GeekNews", unread: "안 읽음", lists: { new: "새 글", top: "인기" }, ranked: ["top"],
+  ko: { none: "할 일 없음", runsHow: "허브가 스스로 진행하고 있습니다. 결정이나 승인이 필요해지면 바로 이 자리에서 부르겠습니다.", under: "진행 중", begun: "시작함", next: "다음", after: id => `${id} 뒤`, held: "멈춤", merged: "병합", h: "아티클", from: "geeknews", site: "GeekNews", unread: "안 읽음", lists: { new: "새 글", top: "인기" }, ranked: ["top"],
     points: n => `추천 ${n}`, talk: n => `댓글 ${n}개`, hours: h => `${h}시간 전`, days: d => `${d}일 전`, at: x => `${x} 받음`, hide: "접기", show: "펼치기" },
-  en: { none: "No to-do", runsHow: "The hub is working on its own. When it needs a decision or an approval, it asks you right here.", under: "Under way", begun: "Started", next: "Up next", after: id => `After ${id}`, held: "Stopped", merged: "Merged PRs", h: "Articles", from: "hn", site: "Hacker News", unread: "Unread", lists: { top: "Top", new: "New", best: "This week" }, ranked: ["top", "best"],
+  en: { none: "No to-do", runsHow: "The hub is working on its own. When it needs a decision or an approval, it asks you right here.", under: "Under way", begun: "Started", next: "Next", after: id => `After ${id}`, held: "Stopped", merged: "Merged", h: "Articles", from: "hn", site: "Hacker News", unread: "Unread", lists: { top: "Top", new: "New", best: "This week" }, ranked: ["top", "best"],
     points: n => `${n} points`, talk: n => `${n} comments`, hours: h => `${h} h ago`, days: d => `${d} d ago`, at: x => `Fetched ${x}`, hide: "Fold", show: "Unfold" } };
-let NEWS = null, readTab = "", readIdle = false, readShown = false, readGuard = 0, readAsked = 0, readHide = true, readPeek = 0, readFour = 0;
+let NEWS = null, readTab = "", readIdle = false, readGuard = 0, readAsked = 0, readHide = true, readFour = 0;
 const readMine = new Set(), readTop = {}; // the stories opened on this page, and how far each list was scrolled
 // Folded until the reader unfolds it, on every page that opens: the choice is the page's own and ends with the tab, as that of the other folded lists.
 const readHidden = () => readHide;
@@ -1198,9 +1197,9 @@ const readOut = (href, cls, body, more = "") => `<a class="${cls}" href="${esc(h
 const readMark = (R, s) => /^\d{1,12}$/.test(s.id) ? ` data-story="${s.id}" data-from="${R.from}"` : "";
 // How old a story is, in one unit: the row has little room.
 const readAgo = (R, iso) => { const m = mins(iso); return m === null ? "" : m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : m < 1440 ? R.hours(Math.floor(m / 60)) : R.days(Math.floor(m / 1440)); };
-// The title in the folded line: the unread ones of the first list in turn, and all of them once every one was read.
+// The title in the folded line: the first one not read yet of the first list, and the first of all once every one was read. Only a story that was read or a new list changes it.
 function readPeekOf(R) {
-  const keys = readLists(R), all = keys ? NEWS.lists[keys[0]] : [], left = all.filter(s => !readIs(R, s)), from = left.length ? left : all, s = from[readPeek % (from.length || 1)];
+  const keys = readLists(R), all = keys ? NEWS.lists[keys[0]] : [], s = all.find(s => !readIs(R, s)) || all[0];
   return s ? readOut(readHref(R, s), "nw-p", esc(s.title), readMark(R, s)) : "";
 }
 function reading(R) {
@@ -1231,7 +1230,6 @@ function readFold(shut) {
   const R = READ[S.lang] || READ.ko, keys = readLists(R), id = shut ? "" : app.querySelector(".nw-p")?.dataset.story;
   if (!shut && keys && readTab && readTab !== keys[0]) { readTab = keys[0]; render(); } // still folded
   readHide = shut;
-  if (shut) readPeek = 0;
   const box = keys && app.querySelector(".nw");
   if (!box) return render();
   const p = box.querySelector(".nw-p"), b = box.querySelector(".nw-f button"), l = box.querySelector(".nw-l.on"), at = id && l.querySelector(`a[data-story="${id}"]`);
@@ -1263,35 +1261,10 @@ function readFit() {
 if (typeof MutationObserver === "function") new MutationObserver(readFit).observe(document.getElementById("app"), { childList: true });
 addEventListener("resize", readFit);
 document.addEventListener("scroll", e => { const l = e.target; if (l && l.classList && l.classList.contains("nw-l")) readTop[l.dataset.list] = l.scrollTop; }, true);
-// Folded, the next title takes the line every few seconds: while the page is seen, and the line is neither under the pointer nor has the focus.
-// The list that shows on the card of no to-do, by its name: the next one takes its place at each beat, in place, and never while the card is under the pointer or
-// has the focus, nor while text of the page is selected, nor for who asked for less motion, who has the bars.
+// The list of the card of no to-do whose tab was pressed, by its name; without one the first list shows. Nothing of the card changes by itself.
 let boardAt = "";
 // Which of its wordings the empty ticket has: drawn once each time the to-dos run out, and kept through every redraw until there is one again.
 let restAt = null;
-const boardPut = () => { const ps = [...app.querySelectorAll(".rn-p")]; if (!ps.some(p => p.dataset.list === boardAt)) return; // a redraw without that list shows its first one
-  for (const p of ps) { const on = p.dataset.list === boardAt; p.classList.toggle("on", on); }
-  for (const b of app.querySelectorAll("button[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === boardAt)); };
-function boardTurn() {
-  if (resting || selected()) return;
-  const w = S && !away() ? app.querySelector(".rn-w") : null, ps = w ? [...w.querySelectorAll(".rn-p")] : [];
-  if (ps.length < 2 || w.parentNode.matches(":hover, :focus-within") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
-  const k = Math.max(0, ps.findIndex(p => p.classList.contains("on")));
-  boardAt = ps[(k + 1) % ps.length].dataset.list;
-  boardPut();
-}
-// For who asked for less motion the line stands still, on the first unread title.
-// A plain cut, as the list's: at the pictures of the page's clock a fade this short was cut off in its middle, and drawn by the browser it cost a fifth more than all that the clock moves.
-setInterval(() => {
-  if (["mid", "off"].includes(chosen("motion"))) return; // nothing that only passes the time turns by itself
-  boardTurn();
-  if (resting || selected()) return;
-  const p = S && readShown && readHidden() && !away() ? app.querySelector(".nw-p") : null;
-  if (!p || p.matches(":hover, :focus") || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
-  readPeek++;
-  const next = readPeekOf(READ[S.lang] || READ.ko);
-  if (next) p.outerHTML = next;
-}, READ_PEEK_MS);
 // After a read of the page's files: takes what reading.js holds, and asks the sync for a newer one, once a minute at most.
 async function readNews() {
   if (!readIdle || !L || !L.reading || liveMissing || document.visibilityState !== "visible") return;
@@ -1317,8 +1290,8 @@ document.addEventListener("click", e => {
   if (at && Date.now() < readGuard && at.closest("#requests")) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   const story = at && at.closest("a[data-story]"), b = at && at.closest("button[data-read]"), to = b && b.dataset.read;
   if (story) return readStory(story.dataset.story, story.dataset.from);
-  const bar = at && at.closest("button[data-board]");
-  if (bar) { boardAt = String(bar.dataset.board); render(); app.querySelector(`button[data-board="${boardAt.replace(/\W/g, "")}"]`)?.focus({ preventScroll: true }); return; }
+  const list = at && at.closest("button[data-board]");
+  if (list) { boardAt = String(list.dataset.board); render(); app.querySelector(`button[data-board="${boardAt.replace(/\W/g, "")}"]`)?.focus({ preventScroll: true }); return; }
   if (!to) return;
   if (to === "hide" || to === "show") readFold(to === "hide");
   else { readTab = to; render(); }
@@ -3015,8 +2988,8 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   const runs = !over && !stale && !liveMissing && !hubBehind && !lagging && under.length > 0;
   // The card of an empty ticket says it of the developer's to-dos, and under a dashed line holds a list for each kind of item there is: those under way (each with
   // its stage and, while the hub works on, where it stands), those that come next (each with the item it follows), those on hold (each with
-  // why; a blocked one is a to-do, so this card never stands beside it), and the merged ones (each with its PR). A list names its first three and the others by their ids. One list shows, and the next takes its place at each
-  // beat (boardTurn); a run that is over has the merged ones alone. What the hub itself does stands on the HUB card, among the agents.
+  // why; a blocked one is a to-do, so this card never stands beside it), and the merged ones (each with its PR). A list names its first three and the others by their ids. One list shows, the first
+  // until the tab of another is pressed (boardAt); a run that is over has the merged ones alone. What the hub itself does stands on the HUB card, among the agents.
   // The wording that tells the developer to leave the work alone (todoLeft) stands only while the hub is known to work on.
   // While messages lie unhandled it tells the developer neither to rest nor that the hub goes on, and leaves the messages to the HUB card.
   // During a usage limit the card says that the hub waits, and leaves until when to the HUB card: its sentence holds also where the page does not know that time.
@@ -3037,15 +3010,16 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
       ["held", RD.held, all.filter(i => i.hold && !["merged", "blocked"].includes(i.status)), () => T.badge.hold, i => typeof i.hold === "string" && i.hold.trim() ? esc(i.hold) : text(i)],
       ["merged", RD.merged, all.filter(i => i.status === "merged" && !isJob(i)), i => prLink(i) || T.stage.merged, text],
     ].filter(l => l[2].length && (!over || l[0] === "merged"));
-    const at = lists.some(l => l[0] === boardAt) ? boardAt : lists[0]?.[0];
-    const panel = ([key, head, of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><div class="rn-fh"><span>${head}</span><span>${of.length}</span></div><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
+    if (!lists.some(l => l[0] === boardAt)) boardAt = ""; // its list is empty: the first one shows, and stays when that list fills again
+    const at = boardAt || lists[0]?.[0];
+    const panel = ([key, , of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
       of.length > 3 ? `<li><b>+${of.length - 3}</b><em></em><span>${of.slice(3).map(x => esc((x.i || x).id)).join(" · ")}</span></li>` : ""}</ul></div>`;
-    const bars = lists.length > 1 ? `<div class="rn-d">${lists.map(([key, head]) => `<button type="button" data-board="${key}" aria-pressed="${key === at}" aria-label="${head}" title="${head}"></button>`).join("")}</div>` : "";
-    return `<div class="rn"><div class="rn-s">${RUN_ART}${lost.length ? T.lostNone : RD.none}</div><div class="rn-b"><b>${lost.length || unsure ? T.todoNoneLag[0] : restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : limited ? T.todoNoneLimit : unsure ? T.todoNoneLag[1] : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-w">${lists.map(panel).join("")}</div>${bars}</div>` : ""}</div>`;
+    const tabs = lists.map(([key, head, of]) => lists.length > 1 ? `<button type="button" data-board="${key}" aria-pressed="${key === at}">${head}<i>${of.length}</i></button>` : `<span>${head}<i>${of.length}</i></span>`).join("");
+    return `<div class="rn"><div class="rn-s">${RUN_ART}${lost.length ? T.lostNone : RD.none}</div><div class="rn-b"><b>${lost.length || unsure ? T.todoNoneLag[0] : restLine(runs)}</b>${over ? "" : `<p>${runs ? RD.runsHow : limited ? T.todoNoneLimit : unsure ? T.todoNoneLag[1] : T.todoNoneHow}</p>`}</div>${lists.length ? `<div class="rn-f"><div class="rn-t">${tabs}</div><div class="rn-w">${lists.map(panel).join("")}</div></div>` : ""}</div>`;
   };
-  // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
+  // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a tab or a story must not answer it.
   if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
-  readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
+  readIdle = !todoN && !over;
   // What a folded section says beside its stub, which names it: the few values that tell whether it must be opened, and under them a sentence. What waits for the developer stands first and is
   // red, so that no fold hides it: how many to-dos they have not answered and which, and how many of the hub's own decisions they have not said they saw (seenFoot).
   const FD = T.folds, tight = chosen("view") === "s", most = tight ? 8 : 12; // at a glance the line may stand in the narrower column
@@ -3127,7 +3101,6 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
   stillOnItsWay(); // before anything reads the layout, so that the mark stands and does not run in anew
   placeMini();
   fitIds();
-  peekDrawn = readPeek;
   botShow();
   fitSay();
   qaDraw();
@@ -3953,8 +3926,8 @@ for (const type of ["animationstart", "animationcancel", "transitionrun"]) docum
 // The page at rest: a minute after the last input, or the last change of what it shows, nothing moves on it any more, and the next of either wakes it. Drawing the movements costs a
 // large part of a core, for as long as the page is on the screen. The readings of the files go on. A closed hub's page is never awake: only what an input asks for moves there, once.
 const REST_MS = 60000;
-let stirred = Date.now(), resting = false, loopsFrom = 0, drawn = "", peekDrawn = 0, pointer = ""; // loopsFrom: the zero of the movements without end; drawn: what the last drawing said; pointer: where it was last
-// What a page says, without what goes on by itself: the ages (the HUB card's comes with the first minute), the signal's beat, the list that shows on the card of no to-do, the title in the folded line, and the bar that a scroll brought.
+let stirred = Date.now(), resting = false, loopsFrom = 0, drawn = "", pointer = ""; // loopsFrom: the zero of the movements without end; drawn: what the last drawing said; pointer: where it was last
+// What a page says, without what goes on by itself: the ages (the HUB card's comes with the first minute), the signal's beat, and the bar that a scroll brought.
 // An age stands between two marks, which the labels below set and no drawing shows (unmarked): one in the words of the hub or of a worker has none, and is a change.
 L10N.ko.ages = { unit: "분|시간|일", end: "전|째", now: "방금" }; L10N.en.ages = { unit: "min|h|d", end: "ago", now: "just now" };
 const unmarked = html => html.replace(/[\x01\x02]/g, "");
@@ -3962,10 +3935,10 @@ const markAges = (text, { unit, end, now }) => text.replace(new RegExp(` ?(?:for
 const aged = (of, ages, ...keys) => Object.fromEntries(keys.map(k => [k, (...a) => markAges(of[k](...a), ages)]));
 const labels = t => ({ ...t, ...aged(t, t.ages, "minAgo", "hAgo", "waitMin", "stopped", "sameStep", "syncLost"), justNow: markAges(t.justNow, t.ages), hubCard: { ...t.hubCard, ...aged(t.hubCard, t.ages, "lasts") } });
 for (const lang of Object.keys(READ)) Object.assign(READ[lang], aged({ ...READ[lang] }, L10N[lang].ages, "hours", "days"));
-const PEEK = /<a class="nw-p"[^]*?<\/a>/g, turnless = html => html.replace(/ on(?=" data-list=)|(data-board="\w+" aria-pressed=|class="mini)(?:"\w+"| on)/g, "$1");
-// What the page turned over by itself stands there already: the list on the card of no to-do, the title in the folded line, the bar. Drawing all of it again for that cost as much as twenty pictures of the clock.
-const standsAlready = (shows, put = h => readPeek === peekDrawn ? turnless(h) : turnless(h).replace(PEEK, "")) => put(shows) === put(drawn);
-const steadyHtml = html => turnless(html).replace(PEEK, "").replace(/ ?\x01[^\x02]*\x02|<span class="hb-time">[^]*?<\/span>/g, "");
+const barless = html => html.replace(/(class="mini) on/g, "$1");
+// The bar that a scroll brought stands there already. Drawing all of it again for that cost as much as twenty pictures of the clock.
+const standsAlready = shows => barless(shows) === barless(drawn);
+const steadyHtml = html => barless(html).replace(/ ?\x01[^\x02]*\x02|<span class="hb-time">[^]*?<\/span>/g, "");
 const holdStill = () => { const d = document.documentElement.dataset; if (d) if (resting || S && S.closed) d.rest = ""; else delete d.rest; };
 // Going to rest and waking: each mark goes from the picture it shows to the one it turns into, in place of a jump. A ping and the signal of a track fade where they are.
 function ease() {
@@ -4594,7 +4567,7 @@ html[data-motion="off"] { scroll-behavior: auto; *, *::before, *::after { animat
 html[data-view="s"] { --f13: .75rem; --f14: .8125rem; --f15: .875rem; --f17: .875rem; } html[data-view="r"] { --f13: .875rem; --f14: .875rem; --f15: .9375rem; --f17: 1.0625rem; } html[data-view="l"] { --f13: .875rem; --f14: .9375rem; --f15: 1rem; --f17: 1.125rem; }
 html:not([data-view="m"]) {
   main .pill, .figs span, .sync, .next b, .top .docs, .facts, .hnow .k, .hnow .end, .hnow .w.on small, .mini .name small, ol.todo .stub small, ol.todo .tag, .bk-l .tag, .wn-age, .now .age, .plan time, .hb-slots small, .sum small, .sm-b, .node > .st, .sr-p, .sr-l .pill.pill,
-  .node .id .sess:disabled::after, .node .t .sess[data-fail]::after, .opens[data-fail]::after, .rail i > span, .tablewrap, .tablewrap thead th + th, li.logrow time, .rn-s, .nw-m, .nw-n, .nw-f, .nw-f button, .nw-h button i,
+  .node .id .sess:disabled::after, .node .t .sess[data-fail]::after, .opens[data-fail]::after, .rail i > span, .tablewrap, .tablewrap thead th + th, li.logrow time, .rn-s, .nw-m, .nw-n, .nw-f, .nw-f button, .nw-h button i, .rn-t i,
   .qa-fold, .qa-peek, .qa-head, .qa-now, .qa-note, .qa-end, .qa-put small, .qa-put button, .qa-sugg button { font-size: var(--f13); }
   .pill, .identity b, .hnow, .docs-list > *, .mini .since, .mini .todo, .bk, .bk button, ol.todo button.opt, ol.todo form.say textarea, ol.todo .prompt-info, ol.todo .how, ol.todo .sent.fail, .stage .lbl, .wn-h, .wn-what + .wn-say, .tk-foot, .hb-woke, .hb-time, .plan small,
   .lane-t > span, .node .sofar, .node .now, .node .foot, .sr-l, .tablewrap table, .sec-b:has(> .track), ul.items li, ul.decs .dq, ul.decs .ds, .fold, .rn-f, .nw, .nw button, .qa-put { font-size: var(--f14); }

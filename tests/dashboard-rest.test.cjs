@@ -38,8 +38,8 @@ for (const file of DASHBOARDS) {
 
   test(`${file}: the page rests a minute after the last input or change, and not before; time that passes is no change`, async () => {
     const p = await open(file);
-    // What a timer of the page turns by itself is none either: the lists of the card without a to-do, and the title in the folded line; nor is the bar that a scroll brought.
-    for (let s = 5; s < 60; s += 5) { await p.tick(); p.run(`boardAt = ["under", "next"][${s} % 2]; readPeek++; BAR = ${s > 30}`); assert.ok(!rests(p), `${s} s`); }
+    // Nor is the bar that a scroll brought.
+    for (let s = 5; s < 60; s += 5) { await p.tick(); p.run(`BAR = ${s > 30}`); assert.ok(!rests(p), `${s} s`); }
     await p.tick(); await p.tick();
     assert.ok(rests(p), "the sync wrote its time at each reading, and the ages went on");
     await wait(p, 4000);

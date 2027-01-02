@@ -279,7 +279,6 @@ for (const { name, root } of copies(NAME)) {
     const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
     assert.match(script, /const botCalm = \(\) => chosen\("motion"\) === "off" \|\|/, "the mascot's own steps");
     assert.match(script, /const lessMotion = \(\) => typeof matchMedia !== "function" \|\| chosen\("motion"\) === "off" \|\|/, "what slides when the page is drawn again");
-    assert.match(script, /setInterval\(\(\) => \{\n  if \(\["mid", "off"\]\.includes\(chosen\("motion"\)\)\) return;[^\n]*\n  boardTurn\(\);/, "the lists of articles and their line turn by themselves in neither");
     assert.match(script, /const e = !pageStill\(\) && \/\^#i-\//, "the outline of the card a link leads to");
   });
 

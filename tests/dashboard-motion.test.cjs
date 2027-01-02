@@ -107,16 +107,16 @@ for (const file of DASHBOARDS) {
     assert.ok(p.ctx.built > was && !/radar lost/.test(p.html()), "back: drawn at once, and not at the next half minute");
   });
 
-  // The card of no to-do turns its lists over, and the folded reading list its titles, every few seconds and in place.
-  test(`${file}: what the page turned over by itself is on it already, and the next reading puts nothing of the page in anew for it`, async () => {
+  // The bar comes by a scroll, without a redraw.
+  test(`${file}: the bar that a scroll brought is on the page already, and the next reading puts nothing of the page in anew for it`, async () => {
     const stories = [1, 2, 3].map(n => ({ id: String(n), title: `Story ${n}`, url: `https://www.example.com/${n}`, points: 1, comments: 1, at: NOW }));
     const p = await open(file, { live: { reading: true } }); p.run(`NEWS = { from: "hn", at: "${NOW}", lists: { top: ${JSON.stringify(stories)}, new: [], best: [] } }; readHide = true; render()`);
     let puts = 0, html = p.html(); Object.defineProperty(p.app, "innerHTML", { get: () => html, set: v => { html = v; puts++; } });
     const read = async (n, say = "Reads the code") => { puts = 0; p.set({ live: { ...LIVE, reading: true, workers: { N1: { state: "working", at: new Date(Date.parse(NOW) + n).toISOString(), say } } } }); await p.tick(); return puts; };
     assert.ok(/class="rn-p on" data-list="under"/.test(html) && /class="nw-p"[^>]*>Story 1</.test(html), "both are there");
-    assert.equal(await read(1000), 0, "nothing turned"); p.run('boardAt = "next"'); assert.equal(await read(2000), 0, "the other list");
-    p.run("BAR = true"); assert.equal(await read(3000), 0, "the bar that a scroll brought"); p.run("readPeek++"); assert.equal(await read(4000), 0, "the next title");
-    assert.equal(await read(6000, "Runs the tests"), 1, "what a worker says anew is drawn"); assert.ok(/Runs the tests/.test(html) && /class="rn-p on" data-list="next"/.test(html) && />Story 2</.test(html), "with what was turned to");
+    assert.equal(await read(1000), 0, "no news");
+    p.run("BAR = true"); assert.equal(await read(3000), 0, "the bar that a scroll brought");
+    assert.equal(await read(6000, "Runs the tests"), 1, "what a worker says anew is drawn"); assert.ok(/Runs the tests/.test(html) && /class="mini on"/.test(html), "with the bar");
   });
 
   // An answer on its way stands for twenty seconds without the sync's word, and a failure for a minute: nothing in the files says that they are over.
@@ -142,9 +142,6 @@ for (const file of DASHBOARDS) {
     const p = await open(file, { early: () => `${BROWSER} var FRAMES = [], requestAnimationFrame = f => FRAMES.push(f);` }), frame = async () => { for (const f of p.ctx.FRAMES.splice(0)) f(); await p.settle(); }, a = move(); put(p, a);
     await frame(); await p.tick(); await frame(); assert.deepEqual(clocks(p), [BEAT], "while its frames come it is in sight");
     await p.tick(); await p.tick(); assert.deepEqual(short(p), [], "a whole reading without its frame: no short timer"); assert.equal(p.ctx.document.visibilityState ?? "visible", "visible");
-    const list = on => ({ dataset: { list: on ? "under" : "next" }, classList: { contains: k => on && k === "on", add() {}, remove() {}, toggle() {} } }), ps = [list(true), list(false)], none = p.app.querySelector;
-    p.app.querySelector = q => q === ".rn-w" ? { querySelectorAll: () => ps, parentNode: { matches: () => false } } : q === ".nw-p" ? { matches: () => false, classList: { add() {} } } : null;
-    p.run("readShown = readHide = true; readPeek = 0; boardAt = 'under'"); await p.tick(6000); assert.deepEqual(p.run("[boardAt, readPeek]").join(), "under,0", "no list and no title turns over"); p.app.querySelector = none;
     p.loads.length = 0; p.set({ state: { ...STATE, title: "Second" } }); await p.tick(); assert.deepEqual([...p.loads].map(l => l.split("?")[0]), ["state.js"]); assert.match(p.ctx.document.title, /Second/); assert.doesNotMatch(p.html(), /Second/);
     await frame(); assert.match(p.html(), /Second/, "drawn with the first frame that comes"); assert.deepEqual(clocks(p), [BEAT]);
   });
