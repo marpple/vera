@@ -12,6 +12,7 @@ const { createHash } = require("node:crypto");
 const { execFile, execFileSync, spawn, spawnSync } = require("node:child_process");
 const { copies } = require("./channel.cjs");
 const { until, atEnd } = require("./helpers.cjs");
+const { endOwn } = require("./own.cjs");
 const { draw } = require("./page.cjs");
 const { behaviour } = require("./talk.cjs");
 
@@ -67,9 +68,10 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW], nig
   const node = (args, more = {}) => new Promise(done => execFile(process.execPath, args, { cwd: repo, env: { ...env, ...(Object.keys(more).length && { NODE_OPTIONS: `--require=${at("steps.cjs")}` }), ...more }, encoding: "utf8" },
     (e, out, err) => done({ code: e ? e.code ?? e.signal : 0, out: out.trim(), err, word: out.split(":")[0] })));
   const ps = () => execFileSync("ps", ["-A", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n").filter(l => l.includes(top)), pidOf = l => Number(l.trim().split(" ")[0]);
+  const end = (...only) => { const at = Date.now(); return endOwn(ps().map(pidOf).filter(pid => !only.length || only.includes(pid)).map(pid => ({ pid, at, words: top }))); }; // all of this test, or those named
   const sync = (...args) => node([path.join(hub, "sync.cjs"), ...args]), syncs = () => ps().filter(l => l.trimEnd().endsWith(path.join(hub, "sync.cjs"))).map(pidOf); // every loop of this hub's sync
   atEnd(t, async () => {
-    await until("the end of every process of the test", () => { const left = ps(); for (const l of left) try { process.kill(pidOf(l), "SIGKILL"); } catch {} return !left.length; });
+    await until("the end of every process of the test", () => { end(); return !ps().length; });
     spawnSync("chmod", ["-R", "u+w", top]), fs.rmSync(top, { recursive: true, force: true, maxRetries: 5 });
   });
   const live = () => { try { const s = read(hub, "live.js"); return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)); } catch { return {}; } };
@@ -80,7 +82,7 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW], nig
   spawnSync("git", ["init", "-q", repo]), await node([path.join(skill(OLD), "scripts/owncopy.cjs"), skill(OLD)]);
   const hash = (await run(OLD, "protocolhash.cjs")).out, said = await run(OLD, "allow.cjs", "turn", hub), turn = said.code ? "" : said.out; // none: the hub leaves that part out (references/worker-spec.md)
   const sh = line => new Promise(done => execFile("/bin/sh", ["-c", line], { cwd: repo, env, encoding: "utf8" }, (e, out) => done({ out: out.trim(), word: out.split(":")[0] })));
-  const w = { at, hub, sh, ps, put, edit, skill, copy, hash, node, sync, syncs, live, run, move, write, named, calls: () => maybe(calls), record: () => JSON.parse(maybe(path.join(hub, "move.json")) || null),
+  const w = { at, hub, sh, ps, end, put, edit, skill, copy, hash, node, sync, syncs, live, run, move, write, named, calls: () => maybe(calls), record: () => JSON.parse(maybe(path.join(hub, "move.json")) || null),
     with: (more, ...args) => node([path.join(copy(OLD), "scripts/move.cjs"), hub, ...args], more),
     // What the hub folder holds, by file, but for what a sync writes.
     held: (dir = hub) => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter(f => !SYNCS.test(f) && fs.statSync(path.join(dir, f)).isFile()).sort().map(f => [f, createHash("sha256").update(fs.readFileSync(path.join(dir, f))).digest("hex")])),
@@ -205,7 +207,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     w.put(w.at("mood"), "dead");
     const hangs = await swap();
     assert.match(hangs.out, new RegExp(`^no sync: .*${pid}`), hangs.out + hangs.err), assert.deepEqual([w.syncs(), w.rest()], [[pid], before], "no process is ended that the swap did not start");
-    process.kill(pid, "SIGKILL"), fs.rmSync(w.at("mood"));
+    assert.equal(w.end(pid).length, 1), fs.rmSync(w.at("mood"));
     assert.equal((await w.move()).word, "back"), await w.fits(OLD, "once it is gone");
   });
 
@@ -238,12 +240,12 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     const named = [];
     for (const own of [false, true]) {
       w.put(sync, "setInterval(() => {}, 1000);"), fs.mkdirSync(path.dirname(gone), { recursive: true }), fs.symlinkSync(process.execPath, gone);
-      const { pid } = spawn(gone, [sync], { stdio: "ignore" });
+      const kid = spawn(gone, [sync], { stdio: "ignore" }), { pid } = kid;
       await until("it to run", () => w.ps().some(l => l.includes(gone))), fs.rmSync(gone), w.cut({ since: 1, why: own ? "a reason" : "a long reason ".repeat(50) });
       if (own) w.put(path.join(w.hub, "sync.pid"), String(pid));
       const r = await w.move();
       assert.equal(r.word, "back", r.out), named.push({ own, lives: w.alive(pid), named: new RegExp(`cannot be told.* ${pid}\\b`).test(r.out) });
-      if (!own) process.kill(pid, "SIGKILL");
+      if (!own) kid.kill("SIGKILL");
     }
     assert.deepEqual(named, [{ own: false, lives: true, named: true }, { own: true, lives: false, named: false }]);
     // A call that began after the record was written got the pid of the one that wrote it.
