@@ -210,7 +210,7 @@ function syncOf(dir) {
   try { process.kill(pid, 0); } catch (e) { if (e.code !== "EPERM") return 0; }
   // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8, and macOS reaches a folder by its name in NFC or NFD.
   const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
-  const r = spawnSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env });
+  const r = spawnSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env });
   if (r.error || r.status !== 0) return pid;
   const cmd = r.stdout.normalize("NFC"), own = file => cmd.includes(file.normalize("NFC"));
   return own(path.join(dir, "sync.cjs")) || own(path.join(real(dir), "sync.cjs")) || /(^|\s)(\.\/)?sync\.cjs(\s|$)/.test(cmd) ? pid : 0;

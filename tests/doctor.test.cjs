@@ -334,6 +334,13 @@ test("each state a hub folder was left in has its line", async t => {
 
 // The stages of a project shown in Plannotator before it has a hub (staging.md, "The stages in Plannotator"): the folder then
 // holds approvals/ alone, and stays as the record when the project runs in stages.
+test("the sync of a hub with a long path is found where ps cuts a line that is not asked for whole", async t => {
+  const m = machine(), root = path.join(m.base, "a".repeat(120), "_hub"), dir = put(root, "closed", { "state.js": state({ closed: true }) }), pid = runSync(t, dir);
+  fs.writeFileSync(path.join(m.base, "ps"), '#!/bin/sh\ncase " $* " in *" -ww "*) exec /bin/ps "$@";; esac\n/bin/ps "$@" | cut -c1-80\n', { mode: 0o755 });
+  const r = await doctor(m, [root], { env: { PATH: m.base + ":/usr/bin:/bin" } });
+  assert.deepStrictEqual(of(r, "warn"), [`warn: ${dir}: the hub is closed, and its sync still runs (pid ${pid}): \`node ${q(path.join(dir, "sync.cjs"))} --stop\``]);
+});
+
 test("the folder that keeps a project's stages as Plannotator showed them is a note that says what it is, and no warning", async () => {
   const m = machine();
   const folder = (name, ...files) => { const dir = path.join(m.root, name); for (const f of files) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), "x\n"); } return dir; };

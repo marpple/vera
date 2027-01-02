@@ -104,6 +104,50 @@ for (const { name, root } of copies(NAME)) {
     assert.equal(h.read("../old"), String(kid.pid), "the new id takes the place of the old one at once: no other server reads a file that is being written");
   });
 
+  // Issue #1086. A program that stands for another one is a real tail or node, which SIGALRM ends after two minutes: an alarm outlives the exec. argv: what ps shows of it.
+  const program = (t, real, argv) => { const kid = spawn("/usr/bin/perl", ["-e", "alarm 120; my $real = shift; exec { $real } @ARGV", real, ...argv], { stdio: "ignore" }); atEnd(t, () => kid.kill("SIGKILL")); return kid; };
+  // A command of the script while the test goes on, so that a program it ended is seen to be gone: [code, what it said, whether the program lives].
+  const beside = async (h, kid, ...args) => { const k = spawn(process.execPath, [script(root), h.dir, ...args], { env: h.env, stdio: ["ignore", "pipe", "ignore"] }); let said = ""; k.stdout.on("data", d => { said += d; }); const code = await new Promise(done => k.on("close", done)); await sleep(100); return [code, said, kid.exitCode === null && kid.signalCode === null]; };
+  const shown = (kid, argv) => until("ps to show " + argv.join(" "), () => spawnSync("/bin/ps", ["-ww", "-p", String(kid.pid), "-o", "command="], { encoding: "utf8", env: { ...process.env, LC_ALL: "en_US.UTF-8" } }).stdout.normalize("NFC").trim() === argv.join(" ").normalize("NFC"));
+
+  test(`${name}: --stop ends no program whose command only ends with the words of the server, and says so, and no wait takes it for the server`, async t => {
+    const h = hub(t, root), words = [script(root), h.at(), "--serve"], editor = path.join(h.top, "editor.js"), node = path.join(h.top, "node"), TAIL = "/usr/bin/tail", NODE = process.execPath, stays = "setTimeout(() => {}, 300000)";
+    for (const file of [editor, node]) fs.writeFileSync(file, stays);
+    for (const [real, argv] of [[TAIL, [TAIL, "-f", ...words]], [TAIL, ["vim", "-f", ...words]], [TAIL, [TAIL, "-f", node, ...words]], [NODE, [NODE, editor, ...words]], [NODE, ["node", "editor.js", ...words]], [NODE, [NODE, node, ...words]], [NODE, [NODE, "-e", stays, ...words]]]) {
+      if (argv[1] === "editor.js") argv[1] = path.relative(process.cwd(), editor);
+      const kid = program(t, real, argv), names = () => fs.writeFileSync(h.at("start-page.pid"), String(kid.pid)), text = argv.join(" ");
+      await shown(kid, argv);
+      names();
+      assert.deepEqual(await beside(h, kid, "--stop"), [1, `not ended: pid ${kid.pid} is another program, whose command only ends with the words of the server. No server of this folder runs\n`, true], text);
+      assert.equal(h.run("--stop").said, "none: no server of this folder runs\n", "the id is taken away");
+      names(), assert.deepEqual(await beside(h, kid, "--feedback", "--follow"), [3, "ended: no server of this folder runs, so no answer can come\n", true], text);
+      if (!argv.includes(node) || real !== TAIL) continue;
+      names(); // a ps that names no program, where the command alone does not tell it
+      fs.writeFileSync(path.join(h.top, "ps"), '#!/bin/sh\ncase "$*" in *comm=*) exit 1;; esac\nexec /bin/ps "$@"\n', { mode: 0o755 });
+      const PATH = h.env.PATH; h.env.PATH = h.top + path.delimiter + PATH;
+      const [, said, stays] = await beside(h, kid, "--stop");
+      assert.deepEqual([said.split(" is.")[0], stays], [`not ended: ps does not tell whose pid ${kid.pid}`, true]);
+      h.env.PATH = PATH;
+    }
+  });
+
+  test(`${name}: --stop ends a server that another copy of the skill started, by each way its Node can be named`, async t => {
+    const h = hub(t, root), copy = path.join(h.top, "my skill", "startserve.cjs"), spaced = path.join(h.top, "my tools", "node");
+    for (const file of [copy, spaced]) fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(copy, "setTimeout(() => {}, 300000)"), fs.symlinkSync(process.execPath, spaced);
+    for (const node of ["node", process.execPath, spaced, "/gone for good/node"]) {
+      const argv = [node, copy, h.at(), "--serve"], kid = program(t, process.execPath, argv);
+      await shown(kid, argv);
+      fs.writeFileSync(h.at("start-page.pid"), String(kid.pid));
+      assert.deepEqual(await beside(h, kid, "--stop"), [0, `stopped: pid ${kid.pid}\n`, false], node);
+    }
+  });
+
+  test(`${name}: startserve.cjs and sync.cjs tell a Node by the same lines`, () => {
+    const lines = file => (fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8").match(/^function isNode\([\s\S]*?^}$/m) || [""])[0];
+    assert.ok(lines("templates/sync.cjs")), assert.equal(lines("scripts/startserve.cjs"), lines("templates/sync.cjs"));
+  });
+
   test(`${name}: a server takes away no process id but its own, and leaves the page to the server that took its place`, async t => {
     const h = hub(t, root), next = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)"], { stdio: "ignore" });
     atEnd(t, () => next.kill("SIGKILL"));
