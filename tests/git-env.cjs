@@ -77,12 +77,13 @@ function endLeft(since, first) {
   // Without the command, which a shell changes as it starts its last program: what has the id and the start that were read is the same process.
   const left = below(1), ended = require("./own.cjs").endOwn(left.map(({ pid, began }) => ({ pid, at: began })));
   const say = (what, found) => found.map((row) => `; ${what}: ${row.words.slice(0, 300)}`).join("");
-  return say("ended with it", left.filter((row) => ended.some(({ pid }) => pid === row.pid))) + say("not ended, since it can be older than the call", near.filter((row) => row.parent === 1 && !ours.includes(row)));
+  return say("ended with it", left.filter((row) => ended.some(({ pid }) => pid === row.pid))) + say("may still run, not ended since it can be older than the call", near.filter((row) => row.parent === 1 && !ours.includes(row)).map((row) => ({ words: `${row.pid} ${row.words}` })));
 }
 // One way to get there: macOS sometimes loses the end of an `input` of some 200 KB. Give a program that much as a file.
 const LIMIT = Number(process.env.VERA_TEST_CALL_MS) || 300000, programs = require("node:child_process");
 // Node drops a test that is registered in a hook, so it is registered from here.
 const atTop = require("node:async_hooks").AsyncLocalStorage.snapshot();
+const named = new Set();
 let ending = false;
 if (isTest) for (const name of ["spawnSync", "execFileSync", "execSync"]) {
   const call = programs[name];
@@ -99,7 +100,7 @@ if (isTest) for (const name of ["spawnSync", "execFileSync", "execSync"]) {
       if (code === "ENOBUFS") { if (error) throw error; return result; }
       const what = `did not end within ${options.timeout / 1000} s and was killed: ${args.flat().join(" ").slice(0, 300)}`, said = what + left;
       // In the list of failures too, also where the caller swallows the error. Once for a command: a beforeEach runs before this test as well.
-      if (ending) { console.error(said); process.exitCode = 1; } else if (![...stopped].some((other) => other.startsWith(what))) atTop(() => require("node:test")("a call that did not end", () => { throw Error(said); }));
+      if (ending) { console.error(said); process.exitCode = 1; } else if (!named.has(what)) { named.add(what); atTop(() => require("node:test")("a call that did not end", () => { throw Error(said); })); }
       stopped.add(said);
       throw Object.assign(Error(said), { code: "ETIMEDOUT" });
     }

@@ -116,7 +116,8 @@ const SPAWN = { spawn: 'spawnSync("git", ["apply", "-"], { input: "x" });', plai
   full: `try { execSync("git apply - & until ls $IDS | grep -q .; do sleep 0.05; done; yes", { maxBuffer: 99 }); } catch {}`,
   silent: 'process.env.PATH = process.env.BIN + "/no-ps:" + process.env.PATH; spawnSync("sh", ["-c", "git apply -; true"]);' };
 // Whole files: a call in a hook, where node drops a test that is registered, and one where the process is ending already.
-const FILES = { after: 'test("calls git", (t) => { t.after(() => { try { spawnSync("git", ["apply", "-"]); } catch {} }); });',
+const FILES = { longer: 'test("calls git", () => { for (const more of [["--longer"], []]) try { spawnSync("git", ["apply", "-", ...more]); } catch {} });',
+  after: 'test("calls git", (t) => { t.after(() => { try { spawnSync("git", ["apply", "-"]); } catch {} }); });',
   each: 'require("node:test").beforeEach(() => { spawnSync("git", ["apply", "-"]); }); test("calls git", () => {});',
   ending: 'process.on("exit", () => { try { spawnSync("git", ["apply", "-"]); } catch {} }); test("calls git", () => {});' };
 test("within one second the younger process is the one a short way above the other, also where the ids began again", () => {
@@ -148,8 +149,9 @@ test("a synchronous call that does not end is killed with what it left, and fail
     assert.strictEqual(code, ["full", "alone"].includes(name) ? 0 : 1, `${name}: the file did not end as it should: ${code} ${said}`);
     if (name !== "full") assert.match(name === "ending" ? "a call that did not end " + said : said.split("failing tests:")[1] || "", /a call that did not end[^]*did not end within (0\.9|3) s and was killed: .*git\W+apply\W+-/, `${name}: the list of failures does not name it: ${said}`);
     assert.deepStrictEqual(rest.map(lives), rest.map(() => true), `${name}: it ended what is not of the call`);
+    if (name === "longer") assert.strictEqual(said.split("failing tests:")[1].split("✖ a call that did not end").length - 1, 2, "the list does not name both commands");
     if (name === "each") assert.match(said, /✖ calls git/, "the test of the hook is shown as passed");
-    if (said.includes("in one second")) assert.match(said, /; not ended, since it can be older than the call: .*sleep 31/);
+    if (said.includes("in one second")) assert.match(said, /; may still run, not ended since it can be older than the call: \d+ .*sleep 31/);
     if (name === "silent") return assert.match(said, /; what it had started may still run: .*\bps\b/);
     await until(`${name}: the git that did not end to be gone`, () => !gits.some(lives), 8000); // it would live for 30 s
     if (["script", "below", "others", "alone"].includes(name)) assert.match(said, /; ended with it: .*sleep 30/, `${name}: it does not name the program that did not end`);
