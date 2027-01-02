@@ -67,7 +67,7 @@ async function lab(t, { args, turn }, root, env = {}, how = "") {
     groups.push(held(p));
     const looks = f => read(f).split("\n").filter(l => l.includes("stat=")).length, s = { said: () => read("said"), over: () => read("code").trim() || (plain && ENDED.test(read("said")) ? "-" : ""), above: () => [read("above"), String(p.pid)], ran: () => fs.existsSync(file("ran")), asked: () => looks("asked"), answered: () => looks("answered"), other: () => fs.writeFileSync(file("other"), String(p.pid)),
       kill: async () => { if (plain) assert.equal(endOwn([{ pid: Number(read("session")), at: Date.now(), words: dir }]).length, 1); else p.kill("SIGKILL"); await until("the session to exit", () => p.signalCode || p.exitCode !== null); },
-      ended: async () => { await until("the wait to end", s.over, 60000).catch(e => assert.fail(`${e.message}; it said "${s.said()}"`)); return { code: Number(s.over()), took: Date.now() - began }; } };
+      ended: async () => { const code = await until("the wait to end", s.over, 60000).catch(e => assert.fail(`${e.message}; it said "${s.said()}"`)); return { code: Number(code), took: Date.now() - began }; } };
     // Until it knows its session: on a busy computer ps may give it no answer within its 20 seconds, and it asks again after 5, 15 and 30 seconds and then once a minute. A wait that never asks goes on below, where it has to end.
     // Below a node it asks for the commands too, and a session that ends before that answer is one it never knew.
     const told = () => !(how === "launcher" || how === "direct" || how === "bare" && !turn) || read("answered").includes("args=");
@@ -162,6 +162,9 @@ for (const { name, root } of BOTH) test(`${name}: a wait whose session was gone 
   await mine.kill();
   const { code } = await mine.ended();
   assert.deepEqual([code, mine.said().match(ENDED), mine.asked()], [3, null, 2], mine.said());
+  const reads = ["4", ""]; // the shell empties the file before it writes its own code
+  mine.over = () => reads.shift();
+  assert.equal((await mine.ended()).code, 4, "the code that was seen counts");
 });
 
 for (const { name, root } of BOTH) test(`${name}: a wait whose session ended between the questions for it and for its command ends at once`, { timeout: 360000 }, async t => {
