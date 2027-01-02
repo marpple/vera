@@ -590,7 +590,8 @@ for (const channel of [".", "canary"]) {
   test(channel + ": a relative sync.cjs is left alone when lsof does not tell its folder, and a ps that cuts a line at a width is asked for the whole one", { timeout: 120000 }, async t => {
     const h = setup(t), k = await standIn(h);
     h.names(k);
-    for (const body of ["exit 1", "exec sleep 600"]) {
+    // The last two are paths that lsof did not give plain: it escapes some names, and adds why it could not look at a folder.
+    for (const body of ["exit 1", "exec sleep 600", "printf '%s\\n' 'n/x/a\\\\b'", "echo 'n/x/hub (stat: Permission denied)'"]) {
       const { code, said } = h.run(["--stop"], h.tool("lsof", body));
       assert.deepStrictEqual([code, await lives(k), h.pid()], [1, true, k.pid], said);
       assert.match(said, new RegExp("^not stopped: .*\\bpid " + k.pid + "\\b.*left alone"));
@@ -601,7 +602,7 @@ for (const channel of [".", "canary"]) {
     assert.deepStrictEqual(h.run(["--stop"], h.tool("ps", 'case " $* " in *" -ww "*) exec /bin/ps "$@";; esac; /bin/ps "$@" | cut -c1-40')), { code: 0, said: "stopped sync (pid " + own.pid + ")" });
   });
 
-  // The names are those of the main thread of Node on Linux, in src/node.cc of each line: none is set in 22, so it is the file's; MainThread in 24; node-MainThread in 26.
+  // The names are those of the main thread of Node on Linux, in src/node.cc of each line: none is set in 22, so it is the file's; MainThread in 24; node-MainThread in 26. NodeMain stands for one to come.
   test(channel + ": where ps names the program alone by a short name, as on Linux, only one that can be no Node tells another program", { timeout: 120000 }, async t => {
     const h = setup(t), named = path.join(h.top, "node"), spaced = path.join(h.top, "my tools", "node"), says = name => h.tool("ps", 'case " $* " in *comm=*) echo ' + name + ';; *) exec /bin/ps "$@";; esac');
     fs.writeFileSync(named, "setTimeout(() => process.exit(0), 120000);\n"), fs.mkdirSync(path.dirname(spaced)), fs.symlinkSync(NODE, spaced);
@@ -609,7 +610,7 @@ for (const channel of [".", "canary"]) {
     await h.shown(tail, [TAIL, "-f", named, h.file].join(" "));
     h.names(tail);
     assert.deepStrictEqual([h.run(["--stop"], says("tail")), await lives(tail)], [TAKEN(tail.pid), true]);
-    for (const name of ["node", "MainThread", "node-MainThread"]) {
+    for (const name of ["node", "MainThread", "node-MainThread", "NodeMain"]) {
       const other = h.program(NODE, [NODE, named, h.file]);
       await h.shown(other, [NODE, named, h.file].join(" "));
       h.names(other);
@@ -626,8 +627,10 @@ for (const channel of [".", "canary"]) {
     const k = h.program(NODE, ["node", "sync.cjs"], { cwd: gone });
     await until("it to run", () => fs.existsSync(path.join(gone, "ready")));
     fs.rmSync(gone, { recursive: true });
-    h.names(k);
-    assert.deepStrictEqual([h.run(["--stop"]), await lives(k)], [TAKEN(k.pid), true]);
+    for (const env of [{}, h.tool("lsof", "echo 'n" + gone + " (deleted)'")]) { // as on Linux
+      h.names(k);
+      assert.deepStrictEqual([h.run(["--stop"], env), await lives(k)], [TAKEN(k.pid), true]);
+    }
   });
 
   test(channel + ": a sync that ends right after ps told of it counts as stopped", { timeout: 120000 }, async t => {
