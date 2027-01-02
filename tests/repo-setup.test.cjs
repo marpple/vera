@@ -215,8 +215,9 @@ test("both guides and the template's checklist say in the same words when one pu
     for (const needle of ["it may hold several small fixes when all of these are true:",
       "they are of one area (the same script or the same part of a page)",
       "each is small and has its own issue, and the pull request closes each (`Closes #a`, `Closes #b`)",
+      "small findings kept from reviews that passed may share one issue for their area",
       "`## What` has a row for each fix, and each fix has its own test",
-      "A change stays alone in two cases, however small it is:",
+      "A change stays alone in two cases, however small it is, a kept finding included:",
       "it changes one of the five points of `AGENTS.md`, \"Check\", so that its run and its revert stay its own",
       "it adds a behaviour, or is a release or a promotion"])
       assert.ok(rule.includes(needle), `${rel} does not say: ${needle}`);

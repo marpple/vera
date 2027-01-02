@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// Runs the test files a change can break: the check before a push. CI runs the whole suite on every pull request, on a
+// Runs the test files a change can break: the full check of it. CI runs the whole suite on every pull request, on a
 // runner that runs nothing else; a whole `node --test` beside the runs of other sessions takes many minutes and fails in
 // tests the change never touched.
 //

@@ -152,14 +152,15 @@ test("README and CONTRIBUTING tell what a merge reaches: no existing install, an
   assert.ok(releasing.includes("gather the merged changes of a channel into one release"), "README.md keeps the advice to gather changes");
 });
 
-// CONTRIBUTING.md and .github/rulesets/main.json merge on the two checks with no approval; the release steps say the same.
+// CONTRIBUTING.md and .github/rulesets/main.json merge on the two checks with no approval; the release steps say the same, and
+// name the full check, which GitHub does not see (AGENTS.md, "The full check runs once").
 test("README's release steps ask for the checks and no approval, as the ruleset on record does", () => {
   const text = readme();
   const start = text.indexOf("\n## Releasing\n");
   assert.ok(start > 0, "README has no Releasing section");
   const section = text.slice(start, text.indexOf("\n## ", start + 1));
   assert.doesNotMatch(section, /reviewer has approved/);
-  for (const check of ["`test`", "`sandbox`"]) assert.ok(section.includes(check), `Releasing section does not name ${check}`);
+  for (const check of ["`test`", "`sandbox`", "the full check"]) assert.ok(section.includes(check), `Releasing section does not name ${check}`);
   assert.ok(section.includes("run a real hub from the release branch in the sandbox repo"), "Releasing section does not ask for a sandbox run of the release");
   assert.match(section, /An approval is not required/);
 });
