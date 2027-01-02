@@ -10,7 +10,7 @@
 // starts is known from the record, also when the swap is killed at the next moment (`pid`, `since`). So a call that takes a swap over first ends what is
 // left of it (end): a process that only slept would go on beside the call.
 // The record is move.json in the hub folder: { from, to: the two copies, step, run, term, at, failed, why, said, pid: who works on the swap,
-// since: when it first started a sync }. Its steps:
+// since: when it first started a sync, doubt: the processes that it could not tell }. Its steps:
 //   copy      the new copy is made                                    cut off: it starts again
 //   read      the hub reads, and everything is still of the old version   the same
 //   swap      the process `pid` stops the sync, lays the templates and starts the new sync   cut off: back to the old ones
@@ -40,7 +40,7 @@ if (require.main !== module) { module.exports = { FROM }; return; }
 const [dir, ...args] = process.argv.slice(2), TO = args[0] === "--to" ? args[1] : "", does = args[0] || "";
 if (!dir || dir.startsWith("-") || !["", "--to", "--swap", "--done", "--child"].includes(does) || does === "--to" && !parse(TO)) { console.error("usage: node move.cjs <hub> [--to <version> | --swap | --done]"); process.exit(2); }
 const hub = path.resolve(dir), RECORD = path.join(hub, "move.json"), SYNC = path.join(hub, "sync.cjs"), MS = Number(process.env.VERA_MOVE_MS) || 60000, GONE_MS = Number(process.env.VERA_GONE_MS) || MS + 300000;
-const doubt = new Set(), unsure = () => { const all = [...doubt]; doubt.clear(); return all.length ? [`It cannot be told whose these processes are, so they were left alone: ${all.join(", ")}. Tell the developer so in one sentence.`] : []; };
+const doubt = new Set(), unsure = () => { const all = [...doubt].filter(id => Number.isInteger(id) && alive(id)); return all.length ? [`It cannot be told whose these processes are, so they were left alone: ${all.join(", ")}. Tell the developer so in one sentence.`] : []; };
 const say = (first, ...more) => { console.log([first, ...unsure(), ...more].join("\n")); process.exit(0); }, sleep = ms => new Promise(r => setTimeout(r, ms));
 const put = (file, text) => rename(writeTemp(file, text, []), file);
 const node = (...a) => { const r = spawnSync(process.execPath, a, { encoding: "utf8", cwd: process.cwd() }); return { ok: r.status === 0, out: String(r.stdout).trim(), err: String(r.stderr).trim() }; };
@@ -94,7 +94,7 @@ function remains({ pid, at, since }) {
     return left && !kind.endsWith("?");
   });
 }
-// Ends all of that for certain, and no other process: no signal is sent anywhere else. One of them can start another one meanwhile, so it looks again.
+// Ends all of that for certain, and no other process. It is the one place that sends a signal here; the sync that runs is stopped by `sync.cjs --stop`, which knows it by sync.pid. One of them can start another one meanwhile, so it looks again.
 async function end(r) {
   for (let k = 0, all; k < 3 && (all = remains(r)).length; k++) for (const sign of ["SIGTERM", "SIGKILL"]) {
     const now = sign === "SIGTERM" ? all : remains(r).filter(p => all.some(a => a.id === p.id && a.born === p.born));
@@ -132,10 +132,10 @@ async function back(r, why) {
   r = keep(r, "swap", { pid: process.pid, ...(!r.why && { why, failed: (r.failed || 0) + 1 }) });
   lay(SKILL, r.to);
   for (let k = 0, ended = false; k < 3 && !ended && mine(); k++) { ended = stop(); await end({ since: r.since }); }
-  const no = await start(OWN), what = `the change-over to ${isCopy(String(r.to)) ? version(r.to) : "the newer version"} did not work: ${r.why}.`, left = ["", ...unsure()].join(" ");
+  const no = await start(OWN), what = `the change-over to ${isCopy(String(r.to)) ? version(r.to) : "the newer version"} did not work: ${r.why}.`, left = [...doubt];
   if (!mine()) return record();
-  return no ? keep(record(), "stuck", { said: `no sync: ${what} The files of ${OWN} are back, but no sync of this hub runs: ${no}. Tell the developer so in one sentence.${left}` })
-    : keep(record(), "failed", { said: `back: ${what} This hub runs ${OWN} as before, and its sync runs again.${left}` });
+  return no ? keep(record(), "stuck", { said: `no sync: ${what} The files of ${OWN} are back, but no sync of this hub runs: ${no}. Tell the developer so in one sentence.`, doubt: left })
+    : keep(record(), "failed", { said: `back: ${what} This hub runs ${OWN} as before, and its sync runs again.`, doubt: left });
 }
 // state.js names the new copy: only once its sync runs. The same text but for that one value.
 function name(r) {
@@ -199,6 +199,7 @@ async function main() {
       if (open()) r = r.step === "swapped" && isCopy(String(r.to)) ? name(r) : await back(r, "it was cut off");
     }
     if (/^swap/.test(r.step)) { const now = held(); say(now ? WAIT : now === false ? STOP() : UNKNOWN); } // another call goes on with it
+    for (const id of Array.isArray(r.doubt) ? r.doubt : []) doubt.add(id); // the process of the swap could not say it
     if (r.said) say(String(r.said).replace(/\s+/g, " ").slice(0, 600), r.step === "off" ? `Nothing was changed: this skill's folder is ${SKILL}, and its text holds.` : `Read ${path.join(SKILL, "SKILL.md")} whole again: it holds, and the newer text does not.`,
       ...(r.step === "stuck" ? [`At your next event run this, it tries once more: ${line(SKILL)}`] : []));
   }

@@ -50,8 +50,9 @@ function moveLine(hub, at = inForce(hub)) {
 function whose(text, hub) {
   const same = (a, b) => path.isAbsolute(a) && onDisk(a) === onDisk(b), isFile = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
   if (/\/(sync|scripts\/move)\.cjs( |$)/.test(text)) for (let i = text.indexOf(" "); i > 0; i = text.indexOf(" ", i + 1)) { // a path can hold spaces
-    const program = text.slice(0, i), rest = text.slice(i + 1), known = ["node", process.execPath].includes(program), sure = known || isFile(program);
-    if (!known && !(path.isAbsolute(program) && path.basename(program) === "node")) continue;
+    const program = text.slice(0, i), rest = text.slice(i + 1), known = ["node", process.execPath].includes(program);
+    if (!known && !(path.isAbsolute(program) && program.endsWith("/node"))) continue; // the disk is asked only for a word that can be a Node: a prompt in the line has thousands
+    const sure = known || isFile(program);
     const [, file = "", arg = ""] = rest.match(/^(.*?\/sync\.cjs)(?: (.*))?$/) || [], [, script = "", folder] = rest.match(/^(.*?\/scripts\/move\.cjs) (.*?)( --(swap|done|child)| --to [\w.+-]+)?$/) || [];
     if (same(file, path.join(hub, "sync.cjs"))) return /^--(answered|busy|feedback|once|update-|wait)/.test(arg) ? "" : sure && { "": "sync", "--start": "start", "--stop": "stop" }[arg] || "sync?";
     if (path.isAbsolute(script) && !same(folder, hub)) return path.isAbsolute(folder) && isFolder(folder) ? "" : "move?";

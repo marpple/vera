@@ -219,8 +219,10 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       ...[" 2", "-2"].flatMap(x => [[`${node} ${w.hub}${x}/sync.cjs`, ""], [`${node} ${move} ${w.hub}${x} --swap`, ""]]),
       // it cannot be told
       [`${node} ${sync} --other`, "sync?"], [`/gone/node ${sync}`, "sync?"], [`${node} ${move} ${w.hub} --other`, "move?"], [`node ${move} night`, "move?"], [`${node} ${w.at("other/scripts/move.cjs")} ${w.hub}`, "move?"]];
-    const r = await w.node(["-e", `const { whose } = require(${JSON.stringify(w.copy(OLD) + "/scripts/hubcopy.cjs")}); console.log(JSON.stringify(JSON.parse(process.argv[1]).map(text => whose(text, process.argv[2]))))`, JSON.stringify(rows.map(([text]) => text)), w.hub]);
-    assert.deepEqual(JSON.parse(r.out || "[]").map((kind, k) => [rows[k][0], kind]), rows, r.err);
+    const long = `/usr/local/bin/claude ${"read this ".repeat(5000)}${sync}`; // the prompt of an agent session
+    const r = await w.node(["-e", `const fs = require("fs"), stat = fs.statSync; let asked = 0; fs.statSync = (...a) => { asked++; return stat(...a); }; const { whose } = require(${JSON.stringify(w.copy(OLD) + "/scripts/hubcopy.cjs")}); console.log(JSON.stringify([JSON.parse(process.argv[1]).map(text => whose(text, process.argv[2])), asked]))`, JSON.stringify([...rows.map(([text]) => text), long]), w.hub]);
+    const [kinds, asked] = JSON.parse(r.out || "[[]]");
+    assert.deepEqual(kinds.slice(0, -1).map((kind, k) => [rows[k][0], kind]), rows, r.err), assert.equal(kinds.at(-1), ""), assert.ok(asked <= 2 * rows.length, `the disk is asked ${asked} times`);
   });
 
   test("a process is ended only when it is a sync of this hub that began after the swap did, or works on the swap itself", async t => {
@@ -231,12 +233,19 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       const r = await w.takes();
       assert.equal(r.word, "back", r.out), assert.doesNotMatch(r.out, /cannot be told/), assert.deepEqual(others.filter(p => !w.alive(p)), [], "another program, and another hub");
     }
-    // Its Node is no longer there: nobody can tell, so it is left alone, and named.
-    w.put(sync, "setInterval(() => {}, 1000);"), fs.mkdirSync(path.dirname(gone)), fs.symlinkSync(process.execPath, gone);
-    const { pid } = spawn(gone, [sync], { stdio: "ignore" });
-    await until("it to run", () => w.ps().some(l => l.includes(gone))), fs.rmSync(gone), w.cut({ since: 1 });
-    const r = await w.move();
-    assert.ok(w.alive(pid) && r.word === "back" && new RegExp(`cannot be told.* ${pid}\\b`).test(r.out), r.out), process.kill(pid, "SIGKILL");
+    // Its Node is no longer there: nobody can tell, so it is left alone, and named, however long the reason is. One that ended meanwhile is not named: here --stop ends it, by sync.pid.
+    fs.mkdirSync(path.dirname(gone));
+    const named = [];
+    for (const own of [false, true]) {
+      w.put(sync, "setInterval(() => {}, 1000);"), fs.symlinkSync(process.execPath, gone);
+      const { pid } = spawn(gone, [sync], { stdio: "ignore" });
+      await until("it to run", () => w.ps().some(l => l.includes(gone))), fs.rmSync(gone), w.cut({ since: 1, why: own ? "a reason" : "a long reason ".repeat(50) });
+      if (own) w.put(path.join(w.hub, "sync.pid"), String(pid));
+      const r = await w.move();
+      assert.equal(r.word, "back", r.out), named.push({ own, lives: w.alive(pid), named: new RegExp(`cannot be told.* ${pid}\\b`).test(r.out) });
+      if (!own) process.kill(pid, "SIGKILL");
+    }
+    assert.deepEqual(named, [{ own: false, lives: true, named: true }, { own: true, lives: false, named: false }]);
     // A call that began after the record was written got the pid of the one that wrote it.
     const SLEEPS = w.at("sleeps"), later = w.with({ ROLE: "call", AT: "orca orchestration run-current --json", HOW: "sleep", SLEEPS });
     await until("it to sleep", () => fs.existsSync(SLEEPS)), w.cut({ pid: Number(w.ps().find(l => l.trimEnd().endsWith(`move.cjs ${w.hub}`)).trim().split(" ")[0]) });
@@ -244,6 +253,15 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     const now = Number(read(sync, "../sync.pid"));
     w.put(w.at("mood"), "deaf"), w.cut({ pid: now, since: Date.now() + 2000 });
     assert.equal((await w.with({ VERA_STOP_MS: "300", VERA_GONE_MS: "1" })).word, "back"), assert.ok(w.alive(now) && Number(read(sync, "../sync.pid")) === now, "one that ran before the swap");
+  });
+
+  test("what the process of the swap cannot tell is said by the call that waits for it", async t => {
+    const w = await world(t, root), gone = w.at("gone/node"), G = JSON.stringify(gone);
+    fs.mkdirSync(path.dirname(gone)); // the new sync leaves a process whose Node is gone, and ends
+    w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) { if (process.env.LEFT) { setInterval(() => {}, 1000); return; } fs.symlinkSync(process.execPath, ${G}); require("child_process").spawn(${G}, [__filename], { detached: true, stdio: "ignore", env: { ...process.env, LEFT: "1" } }); setTimeout(() => { fs.rmSync(${G}); process.exit(1); }, 500); return; }\n$&`));
+    assert.equal((await w.move()).word, "read");
+    const r = await w.move("--swap"), pid = Number(w.ps().find(l => l.includes(gone))?.trim().split(" ")[0]);
+    assert.ok(pid && r.word === "back" && new RegExp(`^It cannot be told.* ${pid}\\b`, "m").test(r.out), r.out);
   });
 
   for (const [what, wrong, HOW] of [["does not end at SIGTERM", HANGS, "after"], ["never takes sync.pid", NAMELESS, "during"]]) test(`a swap that is killed while it starts a sync that ${what} leaves nothing of it`, async t => {
