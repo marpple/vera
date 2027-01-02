@@ -60,7 +60,7 @@ async function lab(t, { args, turn }, root, env = {}, how = "") {
     fs.mkdirSync(bin, { recursive: true });
     fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\necho "$@" >> "${dir}/asked"\n[ -e "${dir}/none" ] && exit 2\nrm "${dir}/first" 2> /dev/null && exit 2\ncase "$*" in *args=*) [ -e "${dir}/between" ] && touch "${dir}/now" && sleep 2;; esac\n/bin/ps "$@" | sed "/^ *$(cat "${dir}/other" 2> /dev/null || echo none) /s/ 20[0-9][0-9]/ 1999/"\necho "$@" >> "${dir}/answered"\n`, { mode: 0o755 });
     const plain = how === "bare" || how === "between", one = plain || how === "direct", late = how === "first" || how === "late";
-    if (how === "launcher" || how === "direct") launcher(bin, dir);
+    if (how === "launcher" || how === "direct") launcher(bin, how === "direct" && dir); // one writes the exit code: the outer shell, or the launcher where there is none
     else if (late && !line || how === "none" || how === "between") fs.writeFileSync(file(late ? "first" : how), "");
     fs.writeFileSync(file("line"), line || `node ${args(t, root, dir, all).map(a => `"${a}"`).join(" ")}${one ? "" : ` > "${dir}/said" 2>&1`}${turn ? `; touch "${dir}/ran"` : ""}\n`);
     const began = Date.now(), p = spawn(...(plain ? ["/bin/sh", ["-c", '"$0" -e "$1" "$2"; :', process.execPath, ONE, dir]] : [process.execPath, ["-e", one && !line ? ONE : SESSION, dir]]), { detached: true, stdio: "ignore", env: { ...all, PATH: [bin, all.PATH].join(path.delimiter) } });
@@ -202,7 +202,7 @@ for (const { name, root } of copies("start-page")) test(`${name}: the server of 
   await page.p.tick();
   assert.deepEqual([h.live().port, page.takes()], [port, true], "the second session lives");
   await second.kill();
-  await h.ends();
+  await h.ends(), await until("the server to take its files away", () => !fs.existsSync(owner)); // the page is told first
   await page.p.tick();
   assert.deepEqual([h.live().ended, steps(), h.saved(), fs.existsSync(owner), page.takes()], ["lost", "open", [], false, false]);
   assert.match(page.line(), /^The session of the hub that opened this page has ended.* takes them again\.$/);
