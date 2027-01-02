@@ -59,9 +59,9 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW], nig
     fs.writeFileSync(path.join(skill(v), "templates/added.js"), v);
   }
   for (const f of ["known_marketplaces.json", "installed_plugins.json"]) put(at("home/plugins", f), "{}");
-  // From the call that `taken` counts on, run-current names another Run, and the hub folder is kept as it was at the first of these calls.
+  // Its ps lists the processes of this test alone, so that a fault in the script ends no other one of this computer. From the call that `taken` counts on, run-current names another Run, and the hub folder is kept as it was at the first of these calls.
   put(at("steps.cjs"), STEPS), put(path.join(bin, "orca"), `#!/bin/sh\necho "$*" >> "${calls}"\nif [ "$2" = run-current ] && [ -f "${bin}/taken" ] && [ "$(grep -c run-current "${calls}")" -ge "$(cat "${bin}/taken")" ]; then\n[ -d "${at("then")}" ] || cp -R "${hub}" "${at("then")}"\necho '{"result":{"runId":"run_2"}}'; exit 0\nfi\n[ "$2" = run-use ] && echo '{"result":{"runId":"'"$4"'"}}' > "${bin}/run-current.json"\n[ -f "${bin}/$2.json" ] && cat "${bin}/$2.json" || echo '{}'\n`, 0o755);
-  put(path.join(bin, "run-current.json"), '{"result":{"runId":"run_1"}}'), put(path.join(repo, "a"), "");
+  put(path.join(bin, "ps"), `#!/bin/sh\n[ "$1" = -A ] || exec /bin/ps "$@"\n/bin/ps "$@" | grep -aF -- "${top}"\n`, 0o755), put(path.join(bin, "run-current.json"), '{"result":{"runId":"run_1"}}'), put(path.join(repo, "a"), "");
   const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: at("user"), CLAUDE_CONFIG_DIR: at("home"), VERA_SKILLS_DIR: at("copies"), VERA_CACHE_DIR: at("cache"), VERA_TEST_PID: String(process.pid), VERA_UPDATE_CHECK: "0", VERA_TALK: "0",
     VERA_CYCLE_MS: "50", VERA_LOST_MS: "1e12", VERA_MOVE_MS: "15000", ORCA_TERMINAL_HANDLE: "term_1" };
   const node = (args, more = {}) => new Promise(done => execFile(process.execPath, args, { cwd: repo, env: { ...env, ...(Object.keys(more).length && { NODE_OPTIONS: `--require=${at("steps.cjs")}` }), ...more }, encoding: "utf8" },
@@ -227,17 +227,17 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
 
   test("a process is ended only when it is a sync of this hub that began after the swap did, or works on the swap itself", async t => {
     const w = await world(t, root, { old: true }), sync = path.join(w.hub, "sync.cjs"), gone = w.at("gone/node"), still = ["-e", "setInterval(() => {}, 1000)"];
-    const others = [["/usr/bin/tail", "-f", sync], [process.execPath, ...still, sync], [process.execPath, ...still, `${w.hub}-2/sync.cjs`], [process.execPath, ...still, `${w.copy(OLD)}/scripts/move.cjs`, `${w.hub} 2`]].map(([cmd, ...args]) => spawn(cmd, args, { stdio: "ignore" }).pid);
+    const others = [["/usr/bin/tail", "-f", sync], [process.execPath, ...still, sync], [process.execPath, ...still, `${w.hub}-2/sync.cjs`], [process.execPath, ...still, `${w.copy(OLD)}/scripts/move.cjs`, `${w.hub} 2`]].map(([cmd, ...args]) => spawn(cmd, args, { stdio: "ignore" }).pid), listed = (await w.sh("ps -A -ww -o pid=,command=")).out.split("\n");
+    assert.ok(listed.length >= others.length && listed.every(l => l.includes(w.at())), "no process but those of this test can be reached, whatever a fault loosens");
     for (const pid of others) {
       w.cut({ pid, since: 1 });
       const r = await w.takes();
       assert.equal(r.word, "back", r.out), assert.doesNotMatch(r.out, /cannot be told/), assert.deepEqual(others.filter(p => !w.alive(p)), [], "another program, and another hub");
     }
     // Its Node is no longer there: nobody can tell, so it is left alone, and named, however long the reason is. One that ended meanwhile is not named: here --stop ends it, by sync.pid.
-    fs.mkdirSync(path.dirname(gone));
     const named = [];
     for (const own of [false, true]) {
-      w.put(sync, "setInterval(() => {}, 1000);"), fs.symlinkSync(process.execPath, gone);
+      w.put(sync, "setInterval(() => {}, 1000);"), fs.mkdirSync(path.dirname(gone), { recursive: true }), fs.symlinkSync(process.execPath, gone);
       const { pid } = spawn(gone, [sync], { stdio: "ignore" });
       await until("it to run", () => w.ps().some(l => l.includes(gone))), fs.rmSync(gone), w.cut({ since: 1, why: own ? "a reason" : "a long reason ".repeat(50) });
       if (own) w.put(path.join(w.hub, "sync.pid"), String(pid));
