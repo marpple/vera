@@ -10,20 +10,20 @@ For a hub whose `state.js` has a `skill`: it runs from a copy of this skill of i
 
 ## What you do next
 
-Go by the first word it prints. Where the last line begins with `then:`, that is your next command.
+Go by the first word it prints. Where a line says to read a `SKILL.md` again, do that before anything else, whatever the first word is: one text holds at a time, and the newer one needs the newer scripts. Where the last line begins with `then:`, that is your next command.
 
 | It prints | You |
 |---|---|
 | `read:` | Read the `SKILL.md` it names whole. After `changed:` stand the files that differ: read those you work by now. You still run the older version, so start nothing and write nothing for the hub until the next command is done |
 | `left:` | The swap is done: this skill's folder is the new one, and its text holds. Do the bullets it names, and then the last line |
 | `done:` | Note both versions in `log` with your next edit of `state.js`, tell the developer in one sentence, and go on |
-| `later:` | What it names comes first. When the developer wants the update, do that and run the same line again, at your next event at the latest. After a compaction, leave the update. The older text holds: read it when you hold only the newer one |
-| `back:` | It failed, and the hub runs the older version as before. Read that `SKILL.md` again. When the developer wants the update, run the first line once more, and otherwise leave it |
-| `no sync:` | It failed, the files of the older version are back, and no sync runs: the dashboard stands still and nothing wakes you. Tell the developer so in one sentence. Read that `SKILL.md` again, go on with your work, and run the last line at each event until its first word is another one |
+| `later:` | What it names comes first. When the developer wants the update, do that and run the same line again, at your next event at the latest. After a compaction, leave the update |
+| `back:` | It failed, and the hub runs the older version as before. When the developer wants the update, run the first line once more, and otherwise leave it |
+| `no sync:` | It failed, the files of the older version are back, and no sync runs: the dashboard stands still and nothing wakes you. Tell the developer so in one sentence, go on with your work, and run the last line at each event until its first word is another one |
 | `install:` | The client does not hold that version yet. Do steps 2 and 3 of [update.md](update.md), "An update asked for on the dashboard", without the part on `skill`, and then run the last command it names |
 | `tab:` | This hub needs a new session for that version, which the developer said yes to: do [update.md](update.md), "An update asked for on the dashboard", from its step 1 |
 | `none:` | Nothing to do. Go on |
-| `wait:` | Run the line it gives |
+| `wait:` | Run the line it gives, and do nothing else for the hub before |
 | `stop:` | You do not hold the Run. Only when the developer's last message asks you to resume this hub here, run the two lines it gives. Otherwise, and above all when another session took this hub over from you, run neither, do nothing to this hub, and read the part of [handover.md](handover.md) it names |
 
 ## What you leave alone
@@ -31,4 +31,4 @@ Go by the first word it prints. Where the last line begins with `then:`, that is
 - **The page answer.** The new sync closes it. Give it no `--update-installed` and no `--answered`.
 - **Open pages.** The dashboard and the walkthrough pages load themselves, and while one holds words the developer did not send it offers that to them. Reload none.
 - **A process that a line names as one it cannot tell.** Tell the developer its number, and end none yourself.
-- **`move.json`** in the hub folder, and the old copy, which stays until the hub is closed.
+- **`move.json` and `move.read`** in the hub folder, and the old copy, which stays until the hub is closed.

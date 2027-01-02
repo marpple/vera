@@ -115,7 +115,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.equal(first.word, "read", first.out + first.err);
     assert.ok(first.out.includes(`${w.copy(NEW)}/SKILL.md`) && first.out.endsWith(`then: node ${w.copy(OLD)}/scripts/move.cjs ${w.hub} --swap`), first.out);
     assert.match(first.out, /^changed: references\/worker-spec\.md, scripts\/allow\.cjs, templates\/added\.js, templates\/dashboard\.html, templates\/sync\.cjs, templates\/walkcheck\.cjs$/m);
-    assert.ok(w.record() && w.syncs().join() === old.join(), "the old sync runs while the hub reads"), assert.deepEqual(w.rest(), before, "nothing but the record is written before the swap");
+    assert.ok(w.record() && w.syncs().join() === old.join(), "the old sync runs while the hub reads"), assert.deepEqual({ ...w.rest(), "move.read": "" }, { ...before, "move.read": "" }, "nothing but the record and the mark is written before the swap");
     const { from, to, step, run, term } = w.record();
     assert.deepEqual({ from, to, step, run, term }, { from: w.copy(OLD), to: w.copy(NEW), step: "read", run: "run_1", term: "term_1" });
     const swap = await w.move("--swap");
@@ -128,7 +128,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.ok(early.word === "left" && /^- Protocol/m.test(early.out) && !/^- Allow list/m.test(early.out), `the protocol is looked at, not taken on trust: ${early.out}`);
     w.write(NEW, { protocolFrom: (await w.run(NEW, "protocolhash.cjs")).out });
     const done = await w.run(NEW, "move.cjs", w.hub, "--done");
-    assert.match(done.out, new RegExp(`^done: this hub runs Vera( Canary)? ${NEW.replaceAll(".", "\\.")} now`), done.out + done.err), assert.equal(w.record(), null);
+    assert.match(done.out, new RegExp(`^done: this hub runs Vera( Canary)? ${NEW.replaceAll(".", "\\.")} now`), done.out + done.err), assert.deepEqual([w.record(), maybe(path.join(w.hub, "move.read"))], [null, ""]);
     assert.equal((await w.run(NEW, "move.cjs", w.hub, "--to", NEW)).word, "none", "a second press finds nothing to do");
     assert.match((await w.run(NEW, "statecheck.cjs", w.hub)).out, /^ok/m);
     assert.ok(fs.existsSync(w.copy(OLD)), "the old copy stays until the close");
@@ -143,7 +143,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   });
 
   // Killed before every step that changes something, or asleep there until another call took the work over: in the first call, in the process of the swap, in the call that waits for it, and in one that takes a cut-off swap back.
-  for (const [HOW, where, call, ROLE, least, all] of [["kill", "in the first call", "", "call", 4, "left"], ["kill", "in the middle of the swap", "--swap", "swap", 10, "back,left"], ["sleep", "in the middle of the swap", "--swap", "swap", 10, "back,left"], ["kill", "in the call that waits for the swap", "--swap", "call", 4, "left"], ["kill", "while it is taken back", "cut", "call", 10, "back"], ["sleep", "while it is taken back", "cut", "call", 10, "back"]]) test(`${HOW === "kill" ? "killed" : "asleep"} at any step ${where}, the next one finishes the change-over or takes it back`, async t => {
+  for (const [HOW, where, call, ROLE, least, all] of [["kill", "in the first call", "", "call", 4, "left"], ["kill", "in the middle of the swap", "--swap", "swap", 10, "back,left"], ["sleep", "in the middle of the swap", "--swap", "swap", 10, "back,left"], ["kill", "in the call that waits for the swap", "--swap", "call", 4, "left"], ["kill", "while it is taken back", "cut", "call", 10, "back,left"], ["sleep", "while it is taken back", "cut", "call", 10, "back,left"]]) test(`${HOW === "kill" ? "killed" : "asleep"} at any step ${where}, the next one finishes the change-over or takes it back`, async t => {
     const w = await world(t, root), ends = new Set(), bad = [], SLEEPS = w.at("sleeps"), go = async more => {
       if (call) await w.move();
       if (call === "cut") await w.with({ ROLE: "swap", AT: "node sync.cjs --start" }, "--swap"); // the files are new, and no sync runs
@@ -187,7 +187,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.equal((await w.move()).word, "read"), w.put(w.at("mood"), "silent");
     for (const n of [1, 2]) {
       const r = await swap();
-      assert.match(r.out, /^no sync: .*wrote no live\.js/, `${n}: ${r.out}${r.err}`), assert.ok(r.out.includes(`node ${w.copy(OLD)}/scripts/move.cjs ${w.hub}`), r.out);
+      assert.match(r.out, /^no sync: .*wrote no live\.js/, `${n}: ${r.out}${r.err}`), assert.equal(r.out.includes(`${w.copy(OLD)}/SKILL.md whole again`), n === 1, r.out), assert.ok(r.out.includes(`node ${w.copy(OLD)}/scripts/move.cjs ${w.hub}`), r.out);
       assert.deepEqual(w.rest(), before, "byte for byte"), assert.equal(w.record().failed, 1, "one failure, however often it tries");
       const trim = await w.run(OLD, "trimlog.cjs", w.hub);
       assert.ok(trim.code === 0 && /was cut off/.test(trim.out), "the hub works on, and is told: " + trim.out);
@@ -290,7 +290,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     await until("the first to sleep", () => fs.existsSync(SLEEPS)), w.cut();
     const second = w.with({ VERA_MOVE_MS: "60000" }); // it looks for two seconds whether its sync stays
     await until("the sync that the second starts", () => w.syncs().some(pid => pid !== old[0]) && w.live().syncVersion === OLD), fs.rmSync(SLEEPS);
-    for (const r of [await first, await second]) assert.match(r.out, /^(back: |wait: .*Run this again: node )/, r.err);
+    for (const r of [await first, await second]) assert.match(r.out, /^(back: |wait: .*do nothing for this hub .*Run this again: node )/, r.err);
     assert.match((await second).out, /its sync runs again/), await w.fits(OLD, "both"), assert.deepEqual([w.record().step, w.record().failed], ["failed", 1]);
   });
 
@@ -404,6 +404,18 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       if (how === "says so") x.edit(file, s => s.replace(/^const FROM = ".*";/m, `const FROM = "${NEW}";`)); else fs.rmSync(file);
       assert.equal((await x.move("--to", NEW)).word, "tab", how), assert.deepEqual(x.held(), before);
     }
+  });
+
+  test("a hub that read the newer text and stays on its version is told once to read its own again, and the hook names the same", async t => {
+    const w = await world(t, root), own = w.copy(OLD), again = r => r.out.split("\n").filter(l => l === `Read ${own}/SKILL.md whole again before anything else: it holds, and the newer text does not.`).length, away = path.join(w.skill(NEW), "../../.orphaned_at"), cwd = w.at("ws/app/main"), from = v => w.edit(path.join(w.skill(NEW), "scripts/move.cjs"), s => s.replace(/^const FROM = ".*";/m, `const FROM = "${v}";`)), answer = () => w.put(...w.answer(1, "merge", "N1")), shut = mode => fs.chmodSync(w.hub, mode);
+    const hook = () => spawnSync(process.execPath, [path.join(w.skill(NEW), "scripts/compacted.cjs")], { cwd, env: { PATH: "/usr/bin:/bin", HOME: w.at("user"), VERA_SKILLS_DIR: w.at("copies") }, input: JSON.stringify({ cwd, source: "compact" }), encoding: "utf8" }).stdout, cut = async () => { await w.with({ ROLE: "call", AT: "node owncopy.cjs hub" }), assert.equal(w.record().step, "copy"), answer(); };
+    for (const [word, prepare, ...args] of [["later", answer, "--swap"], ["later", answer], ["later", cut], ["install", () => {}, "--to", "0.1.9"], ["none", () => fs.writeFileSync(away, "1")], ["tab", () => from("9.9.9"), "--to", NEW], ["", () => shut(0o555)]]) {
+      await w.begin(), assert.equal((await w.move()).word, "read"), await prepare();
+      const r = await w.move(...args);
+      shut(0o755), assert.deepEqual([r.word.replace(/^Read .*/s, ""), again(r), word ? again(await w.move(...args)) : 0], [word, 1, 0], `once: ${args}: ${r.out}${r.err}`), fs.rmSync(away, { force: true }), from("0.0.0"), await until("the hook to name this folder and no other", () => hook().includes(`${own} is this skill's folder`) && !hook().includes(w.copy(NEW)));
+    }
+    await w.begin(), answer(), assert.deepEqual([(await w.move()).word, again(await w.move())], ["later", 0], "not before it read anything"), await w.begin(), await w.move(), assert.equal((await w.move("--swap")).word, "left"), shut(0o555);
+    assert.deepEqual(await w.run(NEW, "move.cjs", w.hub, "--done").finally(() => shut(0o755)).then(r => [r.code, r.out]), [1, ""], "once the newer text holds, nothing sends the hub back");
   });
 
   test("a cut-off change-over is named by the hook and by each script, and a hub without a copy has none of it", async t => {

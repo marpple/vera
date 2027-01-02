@@ -42,6 +42,9 @@ if (!dir || dir.startsWith("-") || !["", "--to", "--swap", "--done", "--child"].
 const hub = path.resolve(dir), RECORD = path.join(hub, "move.json"), SYNC = path.join(hub, "sync.cjs"), MS = Number(process.env.VERA_MOVE_MS) || 60000, GONE_MS = Number(process.env.VERA_GONE_MS) || MS + 300000;
 const doubt = new Set(), unsure = () => { const all = [...doubt].filter(id => Number.isInteger(id) && alive(id)); return all.length ? [`It cannot be told whose these processes are, so they were left alone: ${all.join(", ")}. Tell the developer so in one sentence.`] : []; };
 const say = (first, ...more) => { console.log([first, ...unsure(), ...more].join("\n")); process.exit(0); }, sleep = ms => new Promise(r => setTimeout(r, ms));
+// A hub that read the newer text and stays on its version reads its own again first, or it would do steps that the older scripts do not know. move.read names the folder of that text, from `read:` on until it was said: no field of the record, or a call that slept could write an old record over a newer one.
+const READ = path.join(hub, "move.read"), older = () => { try { return fs.readFileSync(READ, "utf8") === SKILL ? [`Read ${path.join(SKILL, "SKILL.md")} whole again before anything else: it holds, and the newer text does not.`] : []; } catch { return []; } };
+const stay = (first, ...more) => { const again = older(); if (again.length) process.on("exit", () => fs.rmSync(READ, { force: true })); say(first, ...again, ...more); };
 const put = (file, text) => rename(writeTemp(file, text, []), file);
 const node = (...a) => { const r = spawnSync(process.execPath, a, { encoding: "utf8", cwd: process.cwd() }); return { ok: r.status === 0, out: String(r.stdout).trim(), err: String(r.stderr).trim() }; };
 const line = (folder, ...more) => lineOf(folder, "move.cjs", hub, ...more);
@@ -174,14 +177,14 @@ function rest(r) {
   if (hash.ok && hash.out !== state().protocolFrom || turn.ok && !rules.includes(turn.out) || fs.existsSync(path.join(hub, "protocol.new.md"))) left.push("- Protocol, for each live worker.");
   if (!r.told && (!isCopy(r.from) || changed(r.from, SKILL).some(f => /^scripts\/(allow|mcpservers|hubcopy|turnline)\.cjs$/.test(f)))) left.push("- Allow list, for each live worker, and \"What High allows\" before it.");
   if (left.length) say(`left: this hub runs from ${SKILL} now, which is this skill's folder. Do these bullets of "Resume" in its SKILL.md, and then the last line:`, ...left, `then: ${line(SKILL, "--done")}`);
-  fs.rmSync(RECORD, { force: true });
+  for (const f of [READ, RECORD]) fs.rmSync(f, { force: true });
   say(`done: this hub runs Vera ${OWN} now, from ${SKILL}. Say in one sentence to the developer that Vera ${OWN} runs and that everything goes on. Ask nothing.`);
 }
 async function main() {
   guard(hub);
   const S = state(), copy = inForce(hub).copy;
   // A new session is opened at the developer's word alone: a compaction leaves the hub on its version.
-  const tab = why => say(TO ? `tab: ${why}. Move this hub to a new session, as references/update.md says.` : `none: ${why}. It stays on ${OWN} until the developer asks for the update.`);
+  const tab = why => stay(TO ? `tab: ${why}. Move this hub to a new session, as references/update.md says.` : `none: ${why}. It stays on ${OWN} until the developer asks for the update.`);
   if (S.closed) say("none: this hub is closed.");
   if (!copy) tab("this hub has no copy of its own");
   const mine = held(), UNKNOWN = `later: Orca does not say who holds the Run. Until it does, do nothing to this hub, and then run: ${line(SKILL)}`;
@@ -191,7 +194,7 @@ async function main() {
     const child = spawn(process.execPath, [__filename, hub, "--child"], { detached: true, stdio: "ignore" });
     r = keep(r, "swap", { pid: child.pid }), child.unref();
   }
-  const began = Date.now(), WAIT = `wait: the swap is still under way. Run this again: ${line(SKILL)}`, open = () => ["swap", "swapped", "stuck"].includes(r.step);
+  const began = Date.now(), WAIT = `wait: the swap is still under way, and which text holds is not decided: do nothing for this hub until the first word is another one. Run this again: ${line(SKILL)}`, open = () => ["swap", "swapped", "stuck"].includes(r.step);
   if (open()) {
     while (open() && alive(r.pid) && Date.now() - r.at < GONE_MS) { if (Date.now() - began > 110000) say(WAIT); await sleep(50); r = record(); }
     if (open() && !(r.said && r.at >= began)) { // its process is gone, or slept
@@ -200,7 +203,7 @@ async function main() {
     }
     if (/^swap/.test(r.step)) { const now = held(); say(now ? WAIT : now === false ? STOP() : UNKNOWN); } // another call goes on with it
     for (const id of Array.isArray(r.doubt) ? r.doubt : []) doubt.add(id); // the process of the swap could not say it
-    if (r.said) say(String(r.said).replace(/\s+/g, " ").slice(0, 600), r.step === "off" ? `Nothing was changed: this skill's folder is ${SKILL}, and its text holds.` : `Read ${path.join(SKILL, "SKILL.md")} whole again: it holds, and the newer text does not.`,
+    if (r.said) stay(String(r.said).replace(/\s+/g, " ").slice(0, 600), ...(r.step === "off" ? [`Nothing was changed: this skill's folder is ${SKILL}.`] : []),
       ...(r.step === "stuck" ? [`At your next event run this, it tries once more: ${line(SKILL)}`] : []));
   }
   if (r.step === "rest" && isCopy(String(r.to))) {
@@ -210,18 +213,18 @@ async function main() {
   }
   if (["copy", "read", "rest"].includes(r.step)) r = keep(r, "off"); // it starts again
   const to = newest(), v = to && version(to);
-  if (TO && newer(parse(TO), parse(OWN)) && (!v || newer(parse(TO), parse(v)))) say(`install: the client holds no ${TO} yet. Run ${commands()}, as references/update.md says, and then this again: ${line(SKILL, "--to", TO)}`);
-  if (!v || !newer(parse(v), parse(OWN))) say(`none: this hub runs ${OWN}, and the client holds nothing newer.`);
+  if (TO && newer(parse(TO), parse(OWN)) && (!v || newer(parse(TO), parse(v)))) stay(`install: the client holds no ${TO} yet. Run ${commands()}, as references/update.md says, and then this again: ${line(SKILL, "--to", TO)}`);
+  if (!v || !newer(parse(v), parse(OWN))) stay(`none: this hub runs ${OWN}, and the client holds nothing newer.`);
   let from; try { from = require(path.join(to, "scripts/move.cjs")).FROM; } catch { /* a version without this script */ }
   if (!parse(from) || newer(parse(from), parse(OWN))) tab(`a hub of ${OWN} cannot change over to ${v} in its session`);
   const failed = nameOf(String(r.to)).replace(/-.*/, "") === v && r.failed || 0;
   if (failed > 1) tab(`the change-over to ${v} failed twice`);
   const all = busy();
-  if (all.length) say(`later: ${all.join("; ")}.`);
+  if (all.length) stay(`later: ${all.join("; ")}.`);
   r = keep({ from: SKILL, run: S.runId, term: process.env.ORCA_TERMINAL_HANDLE, failed }, "copy");
   const [, word, folder] = node(path.join(to, "scripts/owncopy.cjs"), to).out.match(/^(\w+): (.*)/) || [];
   if (word !== "copy") { fs.rmSync(RECORD, { force: true }); tab(`no copy of ${v} could be made (${folder})`); }
-  keep(r, "read", { to: folder });
+  keep(r, "read", { to: folder }), fs.writeFileSync(READ, SKILL);
   say(`read: ${path.join(folder, "SKILL.md")} whole. Until the swap is done this skill's folder stays ${SKILL}.`, `changed: ${changed(SKILL, folder).join(", ") || "only the version"}`, `then: ${line(SKILL, "--swap")}`);
 }
-(does === "--child" ? swap() : main()).catch(e => { console.error(`move.cjs: ${e.message}`); process.exitCode = 1; });
+(does === "--child" ? swap() : main()).catch(e => { console.error(`move.cjs: ${e.message}`); for (const l of older()) console.log(l); process.exitCode = 1; });
