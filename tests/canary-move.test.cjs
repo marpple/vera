@@ -37,7 +37,8 @@ if (script === "move.cjs") {
   }; }
 }`;
 
-const SILENT = '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => { fs.unlinkSync(PID); process.exit(0); }); return; }', HANGS = '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => {}); return; }', NAMELESS = "{ setInterval(() => {}, 1000); return; }";
+const SILENT = '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => { fs.unlinkSync(PID); process.exit(0); }); return; }', HANGS = '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => {}); return; }', NAMELESS = "{ setInterval(() => {}, 1000); return; }",
+  ENDS = "{ const real = fs.renameSync; fs.renameSync = (a, b) => { real(a, b); if (/live\\.js$/.test(b)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200), process.exit(1); }; }"; // right after it wrote live.js, and not by a clock that a busy computer stretches
 // A session that had the hub and lost it takes it back from nobody: that stands before the line that would.
 const LOST = /If another session took this hub over from you, run nothing of this and leave this hub alone[^`]*Only when the developer's last message asks you to resume this hub here, (first )?run `orca orchestration run-use/;
 const fnv = text => { let h = 0x811c9dc5; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193); return (h >>> 0).toString(16).padStart(8, "0"); };
@@ -171,13 +172,13 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.deepEqual(bad, []), assert.equal([...ends].sort().join(), all);
   });
 
-  for (const [what, wrong] of Object.entries({ "does not start": "process.exit(1);", "writes no live.js": SILENT, "writes nothing and does not end at SIGTERM": HANGS, "never takes sync.pid": NAMELESS, "ends at once": "setTimeout(() => process.exit(1), 300);" }))
+  for (const [what, wrong] of Object.entries({ "does not start": "process.exit(1);", "writes no live.js": SILENT, "writes nothing and does not end at SIGTERM": HANGS, "never takes sync.pid": NAMELESS, "ends at once": ENDS }))
     test(`a new sync that ${what} leaves the old templates and the old sync, and after two failures the hub moves to a new tab`, async t => {
       const w = await world(t, root, { soon: what.startsWith("writes") }), before = w.held();
       w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) ${wrong}\n$&`));
       for (const n of [1, 2]) {
         assert.equal((await w.move()).word, "read");
-        const r = await w.with({ VERA_STOP_MS: "1000" }, "--swap");
+        const r = await w.with({ VERA_STOP_MS: "1000", ...(what === "ends at once" && { VERA_MOVE_MS: "60000" }) }, "--swap");
         assert.match(r.out, new RegExp(`^back: .*${NEW}.*`), r.out + r.err), assert.ok(r.out.includes(`${w.copy(OLD)}/SKILL.md`), "its text is read again");
         assert.deepEqual(w.rest(), before, "byte for byte"), assert.equal(w.record().failed, n), await w.fits(OLD, what); // its one sync is the old one: nothing of the new one is left
       }
