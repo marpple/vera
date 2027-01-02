@@ -87,9 +87,9 @@ index 7570f60..d649806 100644
    // A hyphen or a slash cuts only with a space on both sides: "Vera-canary" and "auth/login" are names of their own.
    const CUT = /^(?:\s*[·:|–—]\s*|\s+[-\/]\s+)(?=\S)/;
 @@ -2622,8 +2665,39 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
-   // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a bar or a story must not answer it.
+   // A to-do that takes the place of the card and the list gets no press for a moment: one meant for a tab or a story must not answer it.
    if (todoN && readIdle) readGuard = Date.now() + READ_GUARD_MS;
-   readIdle = !todoN && !over; readShown = readIdle && !!readLists(RD);
+   readIdle = !todoN && !over;
 +  // What a folded section says beside its stub, which names it: the few values that tell whether it must be opened, and under them a sentence. What waits for the developer stands first and is
 +  // red, so that no fold hides it: how many to-dos they have not answered and which, and how many of the hub's own decisions they have not said they saw (seenFoot).
 +  const FD = T.folds, tight = chosen("view") === "s", most = tight ? 8 : 12; // at a glance the line may stand in the narrower column

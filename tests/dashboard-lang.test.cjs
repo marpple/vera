@@ -1210,15 +1210,4 @@ for (const [channel, folder] of [["Stable", "skills"], ["Canary", "canary/skills
     assert.ok(p.app.innerHTML.includes("News."), "drawn at once");
     assert.strictEqual(p.sel.toString(), "night hours");
   });
-
-  test(`${channel}: the lists and titles that show in turn stand still while text is selected`, async () => {
-    const p = await open(), panel = on => ({ dataset: { list: on ? "a" : "b" }, classList: { contains: () => on } }), ps = [panel(true), panel(false)], title = { matches: () => false }, at = () => p.run("[boardAt, readPeek]").join();
-    p.app.querySelector = q => q === ".rn-w" ? { querySelectorAll: () => ps, parentNode: { matches: () => false } } : q === ".nw-p" ? title : null;
-    p.run("readShown = true"); const before = at();
-    const turn = p.every.find(x => x.ms === 6000).fn;
-    p.select("night hours"); turn();
-    assert.strictEqual(at(), before, "what holds the selection stays");
-    p.sel.removeAllRanges(); turn();
-    assert.strictEqual(at(), "b,1", "without one the next ones come");
-  });
 }
