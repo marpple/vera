@@ -8,6 +8,8 @@
 //   Exit 0: "places: <free> of <workerCap> free; taken by <ids or nobody>; next: <ids or none>". The count and the items that
 //   come next are `capacity` of this skill's templates/sync.cjs, the one the sync wakes the hub by; a closed hub has none free.
 //   After the items that come next it says "; machine: ..." when the machine leaves fewer places free than workerCap does (below).
+//   It says "; ceiling: <n>, above the workerCap of <m>: ..." when no place is left, an item comes next, and the machine, which set
+//   workerCap, has room for more now. The hub writes that number; a number the developer named never gets this.
 //   Then it says "; plan: ..." when the plan needs a look (references/staging.md, "Stage review"): more
 //   PR items are planned through this hub than its planLimit, a move to another stage is half done, a STAGE-REVIEW decision
 //   marks a review (it then says whether the record that mark names is not written yet, waits for the developer, or is
@@ -20,7 +22,7 @@
 //     for the last place. An `ok:` says how long it holds; the item's own `ok:` never holds it, and a second run renews it.
 //   - a worker the sync found in the Run that state.js does not name (`discovered` in live.js, when the sync wrote that file in
 //     the last 5 minutes): it takes a place, and its item is `held:`, since the item has started.
-// Both hold to what the machine carries at that moment (ceiling.cjs), since workerCap is worked out once, at the start: the free
+// Both hold to what the machine carries at that moment (ceiling.cjs), since workerCap never goes down by itself: the free
 // places are the fewer of the two, and never none while no worker of the hub is at work or about to start. Every place taken
 // counts, so a start under way, whose memory no reading shows yet, takes its share. The machine decides nothing when:
 //   - state.js does not say `workerCapBy: "machine"`: the developer named the number, or the hub is from before that field.
@@ -98,14 +100,24 @@ function read() {
   const own = seen.at && !seen.workersStale ? [...new Set(atWork)].filter(k => listed[k] && listed[k].at).length : null;
   return { state, lanes, items, rows, live, seen, own, found, oks, now, free, next, cap: Number(state.workerCap) || 0, archive: plan.archive(hub) };
 }
+// What the machine carries now, read once for each reading of state.js.
+const carried = r => r.carried = r.carried || ceiling(hub, 0, r.own);
 // The places left for `id`, or for any item: the free ones, less the `ok:` lines of other items, and no more than the machine
 // carries beside the workers at work or about to start (`machine` says so when that is fewer). It is read only where that can matter.
 const room = (r, id) => {
   const others = r.oks.filter(([k]) => k !== id), left = r.free - others.length, busy = r.cap - left;
   if (left <= 0 || r.state.workerCapBy !== "machine" || r.own === null) return { others, left, machine: "" };
-  const { carries, why } = r.carried = r.carried || ceiling(hub, 0, r.own);
+  const { carries, why } = carried(r);
   if (carries - busy >= left) return { others, left, machine: "" };
   return { others, left: carries - busy, machine: `it carries ${carries} worker${carries === 1 ? "" : "s"} for this hub now, and ${busy || "none"} ${busy > 1 ? "are" : "is"} at work or about to start: ${why}` };
+};
+// The ceiling the machine set rises when no place is left and the machine carries one more than is at work or about to start. It
+// never goes down: what the machine does not carry is held above. A memory that could not be read is no room.
+const higher = r => {
+  const { others, left } = room(r), given = r.oks.map(([k]) => k);
+  if (left > 0 || r.state.closed === true || r.state.workerCapBy !== "machine" || r.own === null || r.next.every(i => given.includes(i.id))) return "";
+  const { ceiling: n, line } = carried(r);
+  return !/memory could not be read/.test(line) && n > r.cap - r.free + others.length ? `; ceiling: ${n}, above the workerCap of ${r.cap}: the machine has room for more (references/splitting.md, "What the machine carries now")` : "";
 };
 const full = (r, id) => {
   const { others, left, machine } = room(r, id);
@@ -151,7 +163,7 @@ if (pos.length === 1) {
   try { same = new Date(fs.statSync(path.join(hub, "state.js")).mtimeMs).toISOString() === R.seen.stateAt; } catch {}
   const ended = same ? [...new Set(active)].filter(k => sent[k] && sent[k].last && sent[k].last.type === "worker_done") : [];
   const { left, machine } = room(R);
-  say(0, "places", [`${Math.max(left, 0)} of ${R.cap} free; taken by ${taken.join(", ") || "nobody"}; next: ${R.next.map(i => i.id).join(", ") || "none"}` + (machine && `; machine: ${machine}`) + owed(R) +
+  say(0, "places", [`${Math.max(left, 0)} of ${R.cap} free; taken by ${taken.join(", ") || "nobody"}; next: ${R.next.map(i => i.id).join(", ") || "none"}` + (machine && `; machine: ${machine}`) + higher(R) + owed(R) +
     ended.map(k => `; ${k} sent worker_done and state.js still counts its worker: write its end into state.js, then count again`).join("")]);
 }
 const one = r => { const found = r.items.filter(i => String(i.id) === id); if (found.length !== 1) cannot(`state.js holds ${found.length} items with the id ${id}, not one`); return found[0]; };

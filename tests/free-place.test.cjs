@@ -97,7 +97,7 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
     assert.match(fs.readFileSync(path.join(__dirname, "..", folder, "scripts", "startcheck.cjs"), "utf8"), /const HOLD_MS = Number\(process\.env\.STARTCHECK_HOLD_MS\) \|\| 60000,/);
   });
 
-  // #721: workerCap is worked out once, and startcheck.cjs holds what the machine does not carry later on (tests/startcheck.test.cjs). It
+  // #721: workerCap never goes down by itself, and startcheck.cjs holds what the machine does not carry later on (tests/startcheck.test.cjs). It
   // knows a number the developer named by workerCapBy alone, so each place that writes the one names the other.
   test(`${channel}: who set the ceiling stands beside it, and a start the machine holds is looked at again without a message`, () => {
     const text = read("references/splitting.md"), now = text.slice(text.indexOf("\n- **What the machine carries now.**"), text.indexOf("\n## Writing the plan"));
@@ -111,6 +111,23 @@ for (const [channel, folder] of [["Stable", "skills/hub"], ["Canary", "canary/sk
       "set `lookAgain` 30 minutes ahead, unless an earlier one stands", "With no worker of yours at work, one may always start"]) assert.ok(now.includes(words), words);
     assert.ok(text.indexOf("\n- **What the machine carries now.**") > text.indexOf("\n- **Holding back under the ceiling.**"));
     assert.match(read("scripts/startcheck.cjs"), /splitting\.md, "What the machine carries now"/, "the line of the script leads here");
+  });
+
+  test(`${channel}: a ceiling the machine set goes up by the line of the count alone, and a number taken back is the machine's again`, () => {
+    const text = read("references/splitting.md"), now = text.slice(text.indexOf("\n- **What the machine carries now.**"), text.indexOf("\n## Writing the plan"));
+    const up = now.split("\n").find(l => l.startsWith("  - A `ceiling:` part")) || "";
+    for (const words of ["names a number above `workerCap`", "When one of `next:` waits for nothing but a place", "write that number as `workerCap`, keep `workerCapBy: \"machine\"`, log it, and start", "never goes down"]) assert.ok(up.includes(words), words);
+    assert.doesNotMatch(text, /The ceiling is worked out once/);
+    assert.match(read("scripts/startcheck.cjs"), /; ceiling: \$\{/, "the part the text names is the one the script prints");
+    const back = line("references/splitting.md", "  - When the developer takes their number back");
+    for (const words of ["\"decide it yourself\"", "\"as many as the computer carries\"", "write `workerCapBy: \"machine\"`", "the number `ceiling.cjs` prints without `--named`", "the number of workers at work when that is higher", "nobody is stopped for it",
+      "The S line of `spec.md` then says, in their words, that the number was taken back"]) assert.ok(back.includes(words), words);
+  });
+
+  test(`${channel}: a new stage goes by who set the closed stage's number, and names one that nothing shows the origin of`, () => {
+    const takes = line("references/staging.md", "   - That `workerCap` is not a setting to ask about"), lost = line("references/staging.md", "   - **A number nobody can place.**");
+    assert.match(takes, /only when the developer named it: `workerCapBy` is `"developer"`, or it is absent \(an older version\) and an S line of that stage's `spec\.md` or the answer to its plan \(`plan`\) gives the number\./);
+    for (const words of ["Without `workerCapBy`, an S line or such an answer", "one sentence of the plan message", "the number", "naming it again brings it back", "Ask nothing", "With `\"machine\"` say nothing"]) assert.ok(lost.includes(words), words);
   });
 
   test(`${channel}: an item starts once, and a free place is no reason to make work or pass over a rule`, () => {
