@@ -308,10 +308,11 @@ test("AGENTS.md says once when the full check runs, and no other guide says some
     "the fix is reviewed before its push", "the full check and CI both run again", "in the pull request's body under `## Verification`", "a review stands only for the lines it read", "run that file alone and report both results", "goes before the worker protocol of a hub", "`--now` starts at once", "Runs that come later wait for it too; those already waiting do not",
     "a test fails before its code is written", "a review reads every line", "CI runs the whole suite before a merge", "`test` and `sandbox` stay required",
   ]) assert.ok(section.includes(says), `AGENTS.md, "The full check runs once", does not say: ${says}`);
-  const sends = execFileSync("git", ["ls-files", "*.md"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean).flatMap((rel) => read(rel).split("\n").filter((line) => /\br[ua]n `?node tools\/test-changed\.cjs/i.test(line)).map((line) => [rel, line]));
-  for (const [rel, line] of sends) {
-    assert.match(line, /\bbeside CI\b/, `${rel} sends a reader to the full check at another time than beside CI: ${line.slice(0, 200)}`);
-    assert.doesNotMatch(line, /before (you|the|a|every|each) push/, `${rel} still asks for the full check before the push: ${line.slice(0, 200)}`);
-  }
+  const lines = execFileSync("git", ["ls-files", "*.md"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean).flatMap((rel) => read(rel).split("\n").map((line) => [rel, line]));
+  // What a hub of any user reads has an order of its own: skills/hub/, and under canary/ and tools/ its copies.
+  for (const [rel, line] of lines.filter(([rel, line]) => !/^(skills\/hub|canary|tools)\//.test(rel) && /full check|test-changed\.cjs/i.test(line)))
+    assert.doesNotMatch(line, /before (you|the|a|every|each) push/i, `${rel} still asks for the full check before the push: ${line.slice(0, 200)}`);
+  const sends = lines.filter(([, line]) => /\br[ua]n `?node tools\/test-changed\.cjs/i.test(line));
+  for (const [rel, line] of sends) assert.match(line, /\bbeside CI\b/, `${rel} sends a reader to the full check at another time than beside CI: ${line.slice(0, 200)}`);
   for (const [rel, says = "The full check runs once"] of [["CONTRIBUTING.md"], ["tests/AGENTS.md"], ["docs/maintaining-channels.md"], ["docs/maintaining-channels.md", "A test that failed for load alone, in a file the change does not touch, and passes alone does not stop the merge"], [".github/PULL_REQUEST_TEMPLATE.md", "failed for load alone in a file this pull request does not touch"]]) assert.ok(read(rel).includes(says), `${rel} does not say: ${says}`);
 });
