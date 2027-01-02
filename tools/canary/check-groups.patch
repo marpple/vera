@@ -47,7 +47,7 @@ index fb62ddc..a29e4b8 100644
     a. When the checks your change concerns pass, commit locally, start the full check on that commit (rule 5, ONCE), and do NOT push yet. Write `<hub>/walkthroughs/<item-id>-w<n>.js` (n = 1, then +1 each round) in the shape of "Walkthrough template" at the end of this protocol, every part of it filled as its comments say. Run `node <hub>/walkcheck.cjs <that file> <your worktree's absolute path> origin/<base>` and fix every line it prints until it prints `ok`. A line starting `note:` under `ok` names sentences to write again as it says: do so, and run it again. A line starting `cannot check:` is about the command, not the file: run `git fetch origin`, check the path and base, and run it again. The hub writes `review` and adds to `qa`: whenever you write a walkthrough file again, load it first and keep both as they are. While the full check runs, walkcheck can name an untracked file that the check made: leave that file, ask all the same, and run walkcheck again once the check has ended.
     b. `orca orchestration ask --question "<item-id>: ready for review: <path>. Head <sha>."`, and wait for the reply (rule 8). An independent reviewer reads your commits and the walkthrough; once the review and the full check have passed, the hub walks <the developer> through it (at medium and high the hub approves it itself: rule 13). The walkthrough file is outside your worktree; if writing it needs a permission prompt, send `--phase approval` (rule 7) first.
 diff --git a/skills/hub/scripts/checkturn.cjs b/skills/hub/scripts/checkturn.cjs
-index 9b8343d..9431c8e 100644
+index 2a9d93d..654be55 100644
 --- a/skills/hub/scripts/checkturn.cjs
 +++ b/skills/hub/scripts/checkturn.cjs
 @@ -2,10 +2,12 @@
@@ -74,7 +74,7 @@ index 9b8343d..9431c8e 100644
  // and the times and nothing of the command. While it waits (`at` null) it names this process, afterwards the shell.
  // No list is changed: the next one is linked under the next number, which one process alone can do, so there is no lock to break.
  const fs = require("node:fs");
-@@ -77,6 +80,7 @@ const OWNER_GONE = "ended: the session that started this is gone"; // what a wai
+@@ -78,6 +81,7 @@ const OWNER_GONE = "ended: the session that started this is gone"; // what a wai
  // End of the owner.
  
  const PLACES = Math.max(1, Math.floor(Number(process.env.VERA_CHECK_PLACES)) || 1), LONGEST = (Number(process.env.VERA_CHECK_TURN_MINUTES) > 0 ? Number(process.env.VERA_CHECK_TURN_MINUTES) : 30) * 60000;
@@ -82,7 +82,7 @@ index 9b8343d..9431c8e 100644
  const xdg = process.env.XDG_CACHE_HOME, dir = path.join(process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg
    : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
    : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache")), "vera-check-turns");
-@@ -84,16 +88,16 @@ const file = n => path.join(dir, `turns.${n}.json`), number = f => +(f.match(/^t
+@@ -85,16 +89,16 @@ const file = n => path.join(dir, `turns.${n}.json`), number = f => +(f.match(/^t
  const say = text => process.stderr.write(`turn: ${text}\n`), LOOK = Number(process.env.VERA_CHECK_TURN_LOOK_MS) || 2000;
  const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
  
@@ -102,7 +102,7 @@ index 9b8343d..9431c8e 100644
  }
  const lives = pid => { try { return process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
  // An entry counts while its owner lives: the process that began when the entry says (another program that got its id did not), or,
-@@ -134,12 +138,42 @@ function endLine(shell) {
+@@ -135,12 +139,42 @@ function endLine(shell) {
    }
  }
  
@@ -146,12 +146,18 @@ index 9b8343d..9431c8e 100644
    // A place this shell still holds is of a line it ran before: a shell that runs many lines waits for none of its own.
    const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === shell.pid && e.born === (shell.born || "");
    for (let told; ;) {
-@@ -151,8 +185,10 @@ function main() {
+@@ -151,9 +185,15 @@ function main() {
+       return endLine(owner.line);
      }
      // Told only now: until then a launcher of node, which ends with this script, can have stood for the shell, and a place in its name would be free before the check began.
-     if (owner.line && owner.line !== shell.pid) shell = { pid: owner.line, ...(seen([owner.line]) || new Map()).get(owner.line) };
+-    if (owner.line && owner.line !== shell.pid) shell = { pid: owner.line, ...(seen([owner.line]) || new Map()).get(owner.line) };
 -    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : [...l.filter(e => !earlier(e)), me])), k = list.findIndex(mine), [head] = list;
 -    if (k < PLACES) {
++    if (owner.line && owner.line !== shell.pid) {
++      shell = { pid: owner.line, ...(seen([owner.line]) || new Map()).get(owner.line) }, me.by = shell.above || 0;
++      // The session with it: the entry goes to those of its own check that stand before it, or stays where it is, and the next group finds it.
++      change(l => { const i = l.findIndex(mine); return i < 0 ? l : [...join(l.slice(0, i), me), ...l.slice(i + 1)]; });
++    }
 +    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : join(l.filter(e => !earlier(e)), me))), k = list.findIndex(mine);
 +    const own = setOf(list[k]), before = list.slice(0, k), sets = new Set(before.map(setOf).filter(s => s !== own)).size, beside = before.filter(e => setOf(e) === own).length;
 +    const head = before.find(e => setOf(e) !== own) || list[0];
@@ -159,7 +165,7 @@ index 9b8343d..9431c8e 100644
        change(l => l.map(e => (mine(e) ? { ...me, pid: shell.pid, born: shell.born || "", group: shell.group === shell.pid, at: new Date().toISOString() } : e)));
        return say(told ? `taken after ${Math.round(waited / 1000)} s` : "taken at once");
      }
-@@ -160,7 +196,7 @@ function main() {
+@@ -161,7 +201,7 @@ function main() {
        change(l => l.filter(e => !mine(e)));
        return say(`waited ${LONGEST / 60000} min, the longest (VERA_CHECK_TURN_MINUTES); the check runs without a turn`);
      }

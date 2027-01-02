@@ -3,7 +3,7 @@
 // own, which stands for the session and is ended by SIGKILL: the shells live on, and the wait has to end. Beside it the same wait runs for an owner that lives.
 // `ps` is a script first on PATH that logs each call and can say what the real one does not. What a wait says and its exit code go to files, which outlive the owner.
 require("./git-env.cjs");
-const test = require("node:test");
+const test = require("node:test"), { describe } = test;
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process"), { createHash } = require("node:crypto");
@@ -68,7 +68,7 @@ async function lab(t, { args, turn }, root, env = {}, how = "") {
     const looks = f => read(f).split("\n").filter(l => l.includes("stat=")).length, s = { said: () => read("said"), over: () => read("code").trim() || (plain && ENDED.test(read("said")) ? "-" : ""), above: () => [read("above"), String(p.pid)], ran: () => fs.existsSync(file("ran")), asked: () => looks("asked"), answered: () => looks("answered"), other: () => fs.writeFileSync(file("other"), String(p.pid)),
       kill: async () => { if (plain) assert.equal(endOwn([{ pid: Number(read("session")), at: Date.now(), words: dir }]).length, 1); else p.kill("SIGKILL"); await until("the session to exit", () => p.signalCode || p.exitCode !== null); },
       ended: async () => { await until("the wait to end", s.over, 60000).catch(e => assert.fail(`${e.message}; it said "${s.said()}"`)); return { code: Number(s.over()), took: Date.now() - began }; } };
-    // Until it knows its session: on a busy computer ps may give it no answer within its 20 seconds, and it asks again after a minute. A wait that never asks goes on below, where it has to end.
+    // Until it knows its session: on a busy computer ps may give it no answer within its 20 seconds, and it asks again after 5, 15 and 30 seconds and then once a minute. A wait that never asks goes on below, where it has to end.
     await until("it to know its session", () => (how === "none" || how === "late" ? s.asked() : how === "between" ? fs.existsSync(file("now")) : s.answered()) || s.over(), how === "none" || how === "late" ? 10000 : 120000).catch(() => {});
     s.missed = s.asked() - 1;
     return s;
@@ -79,6 +79,9 @@ async function lab(t, { args, turn }, root, env = {}, how = "") {
   return { wait, turns, free: () => fs.writeFileSync(at("free"), "") };
 }
 
+// Each of these has a folder, a `ps`, a cache and sessions of its own and changes nothing of this process, so up to four run at the same time: most of their time is waiting. What
+// stands below the group replaces the clock, the PATH or the files of this process, and runs alone.
+describe("with a session of its own", { concurrency: Math.min(4, os.availableParallelism()) }, () => {
 for (const [what, wait] of Object.entries(WAITS)) for (const { name, root } of wait.of) {
   test(`${name}: ${what} ends once its session was killed while the shell lives, and goes on for one that lives`, { timeout: 360000 }, async t => {
     const h = await lab(t, wait, root), mine = await h.wait("mine"), other = await h.wait("other");
@@ -224,6 +227,7 @@ for (const [what, ps, told, given] of [
   let out = ""; kid.stdout.on("data", d => out += d), await new Promise(done => kid.on("close", done));
   assert.deepEqual([JSON.parse(out).pid, JSON.parse(out).asked > 0 || JSON.parse(out).asked], [told ? kid.pid : undefined, what.startsWith("what stands") ? null : true]);
 });
+}); // with a session of its own
 
 test("a wait that knows no session asks for it after 5, 15 and 30 seconds, and then once a minute", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "waits-end-")), was = process.env.PATH, { findOwner, ownerGone } = require(script("", "owner.cjs")), at = [];

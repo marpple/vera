@@ -53,6 +53,7 @@
 // So long it waits for a session that lives. It ends once the one that ran --start last is gone for longer than it may (owner.cjs): start-page.owner names it, and a session that goes on with the start becomes it by --start.
 //   started: pid <n>[, <address>], running: ..., stopped: ..., not ended: ..., none: ..., answered: <id>      exit 0
 //   problem: <what>        one line for each thing that does not fit start-page.json, or that --answered does not know: exit 1. Nothing was started or listed
+//   not ended: pid <n> is another program ...   it was given the words of the server and lives on: exit 1
 //   usage: ...             exit 2
 //   cannot serve: <why>    no server can run here, or ended: <what>, none runs any more for --follow: exit 3, and the hub asks in the terminal
 //   ended: the session ... --follow alone, once the session that started it is gone (owner.cjs): exit 4, and nobody reads it
@@ -185,15 +186,36 @@ const answerTo = asked => [".json", ".done.json"].flatMap(end => saved(end).map(
 
 const named = () => { try { return Number(fs.readFileSync(PID, "utf8").match(/^\d{1,10}$/)) || 0; } catch { return 0; } };
 const alive = pid => { try { return pid > 0 && process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
-// Whether the process start-page.pid names is the server of this folder, as sync.cjs tells it: by its command, since after a restart the id can belong to another program.
-// The command ends with the whole path of the folder, so that the server of one with a longer name is not this one. null: ps did not say. Such a process is never ended; when
-// it is the server after all, --start finds that by its token, and after --stop it ends by itself, since start-page.pid does not name it any more.
-function own(pid) {
-  if (!alive(pid)) return false;
-  // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8, and macOS reaches one folder by its name in NFC or in NFD.
+// What ps shows of a process: "" for one that is gone, null when it gives no answer. ps escapes the bytes of a path outside ASCII unless its locale is UTF-8, and macOS reaches one
+// folder by its name in NFC or in NFD.
+function psOf(pid, field = "command=") {
+  if (!alive(pid)) return "";
   const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
-  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env, stdio: ["ignore", "pipe", "ignore"] }).trim().normalize("NFC").endsWith(`startserve.cjs ${hub} --serve`.normalize("NFC")); }
-  catch { return null; }
+  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", field], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env, stdio: ["ignore", "pipe", "ignore"] }).trim().normalize("NFC") || null; }
+  catch { return alive(pid) ? null : ""; }
+}
+const WORDS_OF = `/startserve.cjs ${hub} --serve`.normalize("NFC");
+// Whether the process start-page.pid names is the server of this folder: by its command, since after a restart the id can belong to another program. All of it has to be the
+// Node program, the script by its whole path, which may be that of another copy of the skill, and this folder: an editor or a tail can be given the same last words. null: that
+// cannot be told. Such a process is never ended; when it is the server after all, --start finds that by its token, and after --stop it ends by itself, since start-page.pid does
+// not name it any more.
+function own(pid) {
+  const cmd = psOf(pid), head = cmd?.endsWith(WORDS_OF) ? cmd.slice(0, -WORDS_OF.length) : "", here = ` ${__dirname}`.normalize("NFC");
+  if (!head) return cmd === null ? null : false;
+  const at = head.endsWith(here) ? head.length - here.length : head.lastIndexOf(" /");
+  return at > 0 && isNode(pid, head.slice(0, at));
+}
+// As sync.cjs tells it, which has to be able to stand alone: tests/canary-start-page.test.cjs compares the two.
+function isNode(pid, program) {
+  if (program === process.execPath.normalize("NFC") || /^(\/\S*\/)?node$/.test(program)) return true;
+  if (!/^\/.*\/node$/.test(program)) return false;
+  // The folder of a Node can hold a space, as fnm's does, and so can "/usr/bin/tail -f /x/node". On macOS ps names the program alone as well, also when an update removed it: then
+  // the rest are its arguments. On Linux it is a short name without a folder, for a Node the one that its main thread has: node in Node 22, MainThread and then
+  // node-MainThread since. One that is like them can be a later Node's.
+  const name = psOf(pid, "comm=");
+  if (name === program) return true;
+  const another = name !== null && (name.includes("/") ? program.startsWith(name + " ") : !/node|mainthread/i.test(name));
+  return another ? false : fs.existsSync(program) || null;
 }
 
 const keep = said => put(LIVE, `window.START_PAGE = ${JSON.stringify(said)};\n`);
@@ -323,7 +345,9 @@ async function start() {
 async function stop() {
   const pid = named(), mine = own(pid);
   if (!mine) {
+    const like = mine === false && (psOf(pid) || "").endsWith(WORDS_OF);
     for (const file of [PID, OWNER]) fs.rmSync(file, { force: true });
+    if (like) return say(`not ended: pid ${pid} is another program, whose command only ends with the words of the server. No server of this folder runs`, 1);
     return say(mine === null ? `not ended: ps does not tell whose pid ${pid} is. The server of this folder ends by itself at its next look, within ${CYCLE / 1000} seconds` : "none: no server of this folder runs");
   }
   process.kill(pid, "SIGTERM");

@@ -48,7 +48,8 @@ function processes(which, time) {
 // Whether the process right above is a launcher of node (Volta), which starts the real one as its child and ends with it. What it runs tells: it is named node, and its command
 // ends with the script and the words of this one. What stands above it does not, since zsh replaces itself by the last command of a line. ps writes other letters in signs of its
 // own, the same for both. null, a doubt: the words come after a flag, so that it may be a program that was given them, or ps does not give this command up to its last letters,
-// and so may have cut or changed the other one too, or gives only the name of that one, in brackets.
+// and so may have cut or changed the other one too, or gives only the name of that one, in brackets. Nor do these letters tell it where the last word ends with a space, a slash,
+// a backslash or a letter outside ASCII, though ps may have given both whole: such a wait below a node that is no launcher knows no session, and its longest time holds.
 function launches(above) {
   if (!NODE.test(above.comm)) return false;
   const lines = askPs(["-ww", "-o", "pid=,args=", "-p", `${process.pid},${above.pid}`]), of = pid => (lines.map(l => l.match(/^\s*(\d+) (.*)$/)).find(m => m && Number(m[1]) === pid) || [])[2] || "";
@@ -184,7 +185,11 @@ function main() {
       return endLine(owner.line);
     }
     // Told only now: until then a launcher of node, which ends with this script, can have stood for the shell, and a place in its name would be free before the check began.
-    if (owner.line && owner.line !== shell.pid) shell = { pid: owner.line, ...(seen([owner.line]) || new Map()).get(owner.line) };
+    if (owner.line && owner.line !== shell.pid) {
+      shell = { pid: owner.line, ...(seen([owner.line]) || new Map()).get(owner.line) }, me.by = shell.above || 0;
+      // The session with it: the entry goes to those of its own check that stand before it, or stays where it is, and the next group finds it.
+      change(l => { const i = l.findIndex(mine); return i < 0 ? l : [...join(l.slice(0, i), me), ...l.slice(i + 1)]; });
+    }
     const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : join(l.filter(e => !earlier(e)), me))), k = list.findIndex(mine);
     const own = setOf(list[k]), before = list.slice(0, k), sets = new Set(before.map(setOf).filter(s => s !== own)).size, beside = before.filter(e => setOf(e) === own).length;
     const head = before.find(e => setOf(e) !== own) || list[0];
