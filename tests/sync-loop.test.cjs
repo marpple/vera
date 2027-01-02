@@ -13,6 +13,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { sleep, until, atEnd, fakeGh } = require("./helpers.cjs");
+const { endOwn, held } = require("./own.cjs");
 
 const SYNC = path.join(__dirname, "..", "skills", "hub", "templates", "sync.cjs");
 const STATE = closed => `window.HUB_STATE = { v: 2, runtime: "claude-app", lanes: []${closed ? ", closed: true" : ""} };\n`;
@@ -327,7 +328,7 @@ test("POST /focus shows a live worker's worktree in Orca, and nothing a request 
 test("--start leaves the loop running after the command and its process group are gone, and logs to sync.log", { timeout: 120000 }, async t => {
   const h = hub(t);
   const env = { ...process.env, VERA_CYCLE_MS: "100", VERA_TRANSCRIPTS: path.join(h.dir, "transcripts") };
-  const command = spawn("sh", ["-c", `"${process.execPath}" "${path.join(h.dir, "sync.cjs")}" --start; sleep 60`], { env, detached: true });
+  const command = spawn("sh", ["-c", `"${process.execPath}" "${path.join(h.dir, "sync.cjs")}" --start; sleep 60`], { env, detached: true }), own = held(command);
   h.kids.push(command);
   let out = "";
   command.stdout.on("data", d => { out += d; });
@@ -337,7 +338,7 @@ test("--start leaves the loop running after the command and its process group ar
     assert.strictEqual(out, `started sync (pid ${pid})\n`, "--start returns only once sync.pid names the loop");
     const group = p => execFileSync("ps", ["-p", String(p), "-o", "pgid="], { encoding: "utf8" }).trim();
     assert.strictEqual(group(pid), String(pid), "the loop leads a process group of its own");
-    process.kill(-command.pid, "SIGKILL"); // what Codex does to a command that ended
+    endOwn([own]); // what Codex does to a command that ended
     fs.rmSync(path.join(h.dir, "live.js"), { force: true });
     await until("a cycle after the command was gone", () => fs.existsSync(path.join(h.dir, "live.js")));
     assert.strictEqual(h.pid(), pid);

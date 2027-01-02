@@ -13,6 +13,7 @@ const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { copies, stableHas, whileExperiment } = require("./channel.cjs");
 const { until, atEnd, sleep } = require("./helpers.cjs");
+const { endOwn, held } = require("./own.cjs");
 
 const ROOT = path.join(__dirname, ".."), FEATURE = "check-turns";
 const text = (root, file) => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8");
@@ -28,14 +29,14 @@ function lab(t, root, env = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-turns-"))), log = path.join(dir, "log"), lines = [];
   const script = path.join(ROOT, root, "skills/hub/scripts/checkturn.cjs"), places = path.join(dir, "cache", "vera-check-turns");
   atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true }));
-  atEnd(t, () => { for (const p of lines) try { process.kill(-p.pid, "SIGKILL"); } catch {} });
+  atEnd(t, () => { endOwn(lines); });
   const line = (what, o = {}) => {
     fs.mkdirSync(path.join(dir, o.cwd || "a"), { recursive: true });
     const p = spawn("/bin/sh", ["-c", `${o.turn || `node "${script}"`}${joined(root) || "; "}${what}`], { cwd: path.join(dir, o.cwd || "a"), detached: true,
       env: { ...process.env, VERA_CACHE_DIR: path.join(dir, "cache"), VERA_CHECK_TURN_MINUTES: "1", LOG: log, ...env, ...o.env }, stdio: [o.input ? "pipe" : "ignore", "pipe", "pipe"] });
     const out = [], err = [];
     if (o.input) p.stdin.end(o.input);
-    p.stdout.on("data", d => out.push(d)), p.stderr.on("data", d => err.push(d)), lines.push(p);
+    p.stdout.on("data", d => out.push(d)), p.stderr.on("data", d => err.push(d)), lines.push(p.group = held(p));
     p.err = () => Buffer.concat(err).toString();
     p.done = new Promise(r => p.on("close", (code, signal) => r({ code, signal, out: Buffer.concat(out), err: p.err() })));
     return p;
@@ -48,7 +49,7 @@ function lab(t, root, env = {}) {
   const holds = (p, n = 1) => until(`${n} place(s) taken`, () => !p.err().includes("without") && turns().filter(e => e.at).length === n && turns());
   // Until `taken` hold a place and `waiting` wait, and each that holds one has begun its check.
   const stand = (taken, waiting) => until(`${taken} at their checks and ${waiting} waiting`, () => turns().length === taken + waiting && turns().filter(e => e.at).length === taken && read().length === taken);
-  return { dir, line, turns, put, read, holds, stand, open: (...names) => names.forEach(n => fs.writeFileSync(`${log}.${n}`, "")), end: p => { try { process.kill(-p.pid, "SIGKILL"); } catch {} }, waits: n => until(`${n} waiting`, () => turns().filter(e => !e.at).length === n && turns()) };
+  return { dir, script, line, turns, put, read, holds, stand, open: (...names) => names.forEach(n => fs.writeFileSync(`${log}.${n}`, "")), end: p => endOwn([p.group]), waits: n => until(`${n} waiting`, () => turns().filter(e => !e.at).length === n && turns()) };
 }
 
 for (const { name, root } of copies(FEATURE)) {
@@ -96,7 +97,7 @@ for (const { name, root } of copies(FEATURE)) {
   test(`${name}: a shell killed while its check still runs keeps the place until its process group is gone`, async t => {
     const { line, read, holds, waits, end } = lab(t, root), a = line('sleep 60 >/dev/null 2>&1 & echo up >> "$LOG"; wait');
     await holds(a), await until("the check runs", () => read().length);
-    process.kill(a.pid, "SIGKILL");
+    a.kill("SIGKILL");
     assert.equal((await a.done).signal, "SIGKILL");
     const b = line(check("b"));
     await waits(1), await sleep(900);
@@ -107,10 +108,10 @@ for (const { name, root } of copies(FEATURE)) {
   });
 
   for (const signal of ["SIGTERM", "SIGHUP", "SIGKILL"]) test(`${name}: a script ended by ${signal} while it waits lets its check run and holds up nobody`, async t => {
-    const { line, read, holds, waits, end } = lab(t, root), a = line("sleep 60");
+    const { script, line, read, holds, waits, end } = lab(t, root), a = line("sleep 60");
     await holds(a);
     const b = line(`${check("b", 60)}`), [, waiting] = await waits(1);
-    process.kill(waiting.pid, signal);
+    endOwn([{ pid: waiting.pid, at: Date.parse(waiting.since), words: script }], signal);
     await until("b's check runs without a turn", () => read().includes("begin b"));
     const c = line(check("c"));
     await waits(1), end(a);

@@ -11,6 +11,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { execFileSync, spawn } = require("node:child_process");
 const { until, atEnd, shownNow } = require("./helpers.cjs");
+const { endOwn } = require("./own.cjs");
 
 const COPIES = { Stable: "skills/hub/templates/sync.cjs", Canary: "canary/skills/hub/templates/sync.cjs" };
 const GONE_S = 60, SILENT_S = 240, LIMITS = { VERA_LOST_MS: GONE_S * 1000, VERA_SILENT_MS: SILENT_S * 1000 };
@@ -26,10 +27,11 @@ async function hub(t, file, { env = { ...LIMITS, ...NO_NAP }, state = {}, first 
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-lost-")));
   const dir = path.join(top, "hub"), bin = path.join(top, "bin"), repo = path.join(top, "repo"), at = name => path.join(bin, name);
   for (const d of [dir, bin, repo]) fs.mkdirSync(d);
+  fs.symlinkSync("/bin/sleep", at("sleep")); // so that its command names this folder
   const put = (to, text, mode = 0o644) => { fs.writeFileSync(to + ".tmp", text, { mode }); fs.renameSync(to + ".tmp", to); };
   const runs = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const pids = () => { try { return fs.readFileSync(at("hung"), "utf8").split(/\s+/).filter(Boolean).map(Number); } catch { return []; } };
-  const script = (name, last) => put(at(name), `#!/bin/sh\nf="${bin}/${name === "orca" ? "$2" : name}"\nif [ -f "$f.hang" ]; then trap '' TERM; sleep 300 & echo "$$ $!" >> "${at("hung")}"; wait; fi\n${last}\n`, 0o755);
+  const script = (name, last) => put(at(name), `#!/bin/sh\nf="${bin}/${name === "orca" ? "$2" : name}"\nif [ -f "$f.hang" ]; then trap '' TERM; "${bin}/sleep" 300 & echo "$$ $!" >> "${at("hung")}"; wait; fi\n${last}\n`, 0o755);
   script("orca", `if [ -f "$f.slow" ]; then rm "$f.slow"; touch "$f.asked"; sleep 1; fi\nif [ -s "$f.refused" ]; then cat "$f.refused"; exit 1; fi\n[ -s "$f.json" ] || { echo "error: runtime_unavailable" >&2; exit 1; }\nexec cat "$f.json"`);
   for (const name of ["claude", "gh", "osascript"]) script(name, "echo '{}'");
   put(at("machine.cjs"), `const fs = require("fs"), now = Date.now, exists = fs.existsSync, read = name => { try { return fs.readFileSync(${JSON.stringify(bin + path.sep)} + name, "utf8"); } catch { return ""; } };
@@ -57,11 +59,10 @@ fs.existsSync = file => { if (String(file).endsWith("state.js") && read("throws"
   const all = { ...process.env, PATH: [bin, "/usr/bin", "/bin"].join(path.delimiter), NODE_OPTIONS: `--require ${at("machine.cjs")}`, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0", VERA_TRANSCRIPTS: top, VERA_CACHE_DIR: path.join(top, "cache"), ...env };
   const cli = (...args) => execFileSync(process.execPath, [path.join(dir, "sync.cjs"), ...args], { encoding: "utf8", env: all });
   const live = () => { const ctx = { window: {} }; try { vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); } catch {} return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE || {})); };
-  const started = [], h = { dir, orca, write, cli, live, runs, put, at, env: all, pid: 0 };
-  h.start = () => { const said = cli("--start"); h.pid = Number(fs.readFileSync(path.join(dir, "sync.pid"), "utf8")); started.push(h.pid); return said; };
+  const started = [], h = { started, dir, orca, write, cli, live, runs, put, at, env: all, pid: 0 };
+  h.start = () => { const said = cli("--start"); h.pid = Number(fs.readFileSync(path.join(dir, "sync.pid"), "utf8")); started.push({ pid: h.pid, at: Date.now(), words: dir }); return said; };
   atEnd(t, async () => {
-    for (const pid of [...started, ...pids()]) try { process.kill(pid, "SIGKILL"); } catch {}
-    await until("all of it to exit before cleanup", () => ![...started, ...pids()].some(runs));
+    await until("all of it to exit before cleanup", () => !endOwn([...started, ...pids().map(pid => ({ pid, at: Date.now(), words: bin }))]).length);
     fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   h.on = () => assert.ok(runs(h.pid), "the loop ended: " + JSON.stringify(live().ended));
@@ -237,7 +238,7 @@ both("on the Claude app a live --wait or a written state.js is the sign of the h
 
 // A hung child takes no SIGTERM, and has a child of its own. What ends the loop in each case, and whether an orca hangs beside the talk.
 const ENDS = {
-  "--stop": [true, h => h.cli("--stop")], SIGKILL: [true, h => process.kill(h.pid, "SIGKILL")], "a hub that is gone": [false, async h => { await h.says({}); h.put(h.at("ahead"), String(GONE_S + 20)); }],
+  "--stop": [true, h => h.cli("--stop")], SIGKILL: [true, h => endOwn(h.started)], "a hub that is gone": [false, async h => { await h.says({}); h.put(h.at("ahead"), String(GONE_S + 20)); }],
   "its folder removed": [false, h => fs.renameSync(h.dir, h.dir + "-removed")]
 };
 for (const [end, [orcaToo, how]] of Object.entries(ENDS)) both(`a child that hangs is gone once the loop ended, by ${end}`, async (t, file) => {

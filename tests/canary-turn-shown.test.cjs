@@ -13,6 +13,7 @@ const vm = require("node:vm");
 const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const { copies, stableHas } = require("./channel.cjs");
 const { until, atEnd } = require("./helpers.cjs");
+const { endOwn, held } = require("./own.cjs");
 const { draw, DASHBOARD } = require("./page.cjs");
 
 const ROOT = path.join(__dirname, ".."), FEATURE = "check-turns";
@@ -112,11 +113,11 @@ for (const { name, root } of copies(FEATURE)) {
 
   test(`${name}: a place whose shell is gone counts while a process of its group is left`, async t => {
     const { cycle, entry } = lab(t, root), since = min(4), shell = spawn("/bin/sh", ["-c", "sleep 60 & echo up"], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
-    atEnd(t, () => { try { process.kill(-shell.pid, "SIGKILL"); } catch {} });
+    const group = held(shell); atEnd(t, () => { endOwn([group]); });
     await new Promise(r => shell.on("exit", r));
     const holds = entry("elsewhere", min(9), { pid: shell.pid, born: "Thu Dec 31 10:00:00 2026", group: true, at: min(9) });
     assert.deepEqual(cycle([holds, entry("w/n1", since)]).turns, { N1: { since, ahead: 1 } });
-    process.kill(-shell.pid, "SIGKILL");
+    endOwn([group]);
     await until("the group is gone", () => { try { process.kill(-shell.pid, 0); } catch { return true; } });
     assert.equal(cycle([holds, entry("w/n1", since)]).turns, undefined);
   });
@@ -150,15 +151,15 @@ for (const { name, root } of copies(FEATURE)) {
 
   test(`${name}: the sync reads what the script itself writes: a check that waits, and then has its turn`, async t => {
     const { at, env, live } = lab(t, root), script = path.join(ROOT, root, "skills/hub/scripts/checkturn.cjs"), lines = [];
-    atEnd(t, () => { for (const p of lines) try { process.kill(-p.pid, "SIGKILL"); } catch {} });
-    const line = folder => { const p = spawn("/bin/sh", ["-c", `node "${script}"; sleep 60`], { cwd: at(folder), detached: true, env, stdio: ["ignore", "ignore", "pipe"] }); p.said = ""; p.stderr.on("data", d => { p.said += d; }); lines.push(p); return p; };
+    atEnd(t, () => { endOwn(lines); });
+    const line = folder => { const p = spawn("/bin/sh", ["-c", `node "${script}"; sleep 60`], { cwd: at(folder), detached: true, env, stdio: ["ignore", "ignore", "pipe"] }); p.said = ""; p.stderr.on("data", d => { p.said += d; }); lines.push(held(p)); return p; };
     const first = line("elsewhere");
     await until("the first has its turn", () => first.said.includes("taken"));
     const second = line("w/n1/src");
     await until("the second waits", () => second.said.includes("waiting"));
     const { turns = {} } = live();
     assert.deepEqual([Object.keys(turns), turns.N1?.ahead, Math.abs(Date.now() - Date.parse(turns.N1?.since)) < 60000], [["N1"], 1, true]);
-    process.kill(-first.pid, "SIGKILL");
+    endOwn(lines.slice(0, 1));
     await until("the second has its turn", () => second.said.includes("taken"));
     assert.equal(live().turns, undefined);
   });

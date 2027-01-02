@@ -12,6 +12,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 const { sleep, until, atEnd, wholeFetch, shownNow, unchannel, asPreview } = require("./helpers.cjs");
+const { endOwn, held } = require("./own.cjs");
 
 const ROOT = path.join(__dirname, ".."), CANARY = path.join(ROOT, "canary/skills/hub"), STABLE = path.join(ROOT, "skills/hub");
 const read = (hub, ...p) => fs.readFileSync(path.join(hub, ...p), "utf8");
@@ -32,10 +33,9 @@ async function hub(t, s) {
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0" };
   const kid = spawn(process.execPath, [path.join(dir, "sync.cjs")], { env, stdio: "ignore", detached: true });
   // The sync leads a process group: an `orca` or a `gh` it started outlives it, and would still write its line into the folder (#969).
-  const left = signal => { try { return process.kill(-kid.pid, signal); } catch (e) { return e.code !== "ESRCH"; } };
+  const group = held(kid);
   atEnd(t, async () => {
-    left("SIGKILL");
-    await until("the sync and the tools it started to exit before cleanup", () => !left(0));
+    await until("the sync and the tools it started to exit before cleanup", () => !endOwn([group]).length);
     fs.rmSync(top, { recursive: true, force: true });
   });
   const live = () => { try { const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(dir, "live.js"), "utf8"), ctx); return JSON.parse(JSON.stringify(ctx.window.HUB_LIVE)); } catch { return null; } };

@@ -10,10 +10,12 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { until, atEnd } = require("./helpers.cjs");
+const { endOwn } = require("./own.cjs");
 
 const LIFE = path.join(__dirname, "longest-life.cjs"), HOUR = 3600000, AGO = HOUR / 3, WAITS = "setTimeout(() => {}, 300000)", LOOP = "#!/bin/sh\nn=0; while [ $((n += 1)) -lt 3000 ]; do sleep 0.1; done\n";
 // One that was ended and that its parent has not yet asked for (Z) still has its id.
 const lives = pid => /^[^Z\s]/.test(spawnSync("/bin/ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" }).stdout);
+const shown = pid => spawnSync("/bin/ps", ["-p", String(pid), "-ww", "-o", "command="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C.UTF-8" } }).stdout.trim();
 const gone = () => spawnSync(process.execPath, ["-e", ""]).pid; // the id of a process that ended
 
 // An app that names no folder, and what was opened in it: what the file says, as a shell in a terminal.
@@ -64,19 +66,21 @@ function lab(t) {
     atEnd(t, () => kid.kill("SIGKILL"));
     return { kid, ended, says: () => until("the run to say what it has", () => fs.existsSync(said) && fs.readFileSync(said, "utf8")) };
   };
-  const ends = pid => atEnd(t, () => { try { if (lives(pid)) process.kill(pid, "SIGKILL"); } catch (e) { if (e.code !== "ESRCH") throw e; } }); // it can end between the two
+  const own = new Map(), end = pid => endOwn([own.get(pid)]), ends = (pid, words) => { own.set(pid, { pid, at: Date.now(), words }); atEnd(t, () => { end(pid); }); assert.ok(words && shown(pid).includes(words), "what is started is noted with a word of its command"); };
   // A run that holds a sync, and the same ended by SIGKILL with all it started but that sync.
-  const held = async way => { const r = run(way), has = JSON.parse(await r.says()); ends(has.pid); return { ...r, ...has }; };
+  const held = async way => { const r = run(way), has = JSON.parse(await r.says()); ends(has.pid, path.basename(has.folder)); return { ...r, ...has }; };
   const killed = async way => { const r = await held(way); r.kid.kill("SIGKILL"), await r.ended; assert.ok(lives(r.pid) && fs.existsSync(r.folder), "the sync and the folder outlive the run"); return r; };
   // A folder as a run leaves it, and a process that waits with no parent of this test, as what a dead run left has none. Its input never ends, so a node gets a longest life.
   const folder = (pid, began) => { const dir = path.join(runs, `${pid}-${began.toString(36)}`); fs.mkdirSync(path.join(dir, "in"), { recursive: true }); return dir; };
-  const start = (cwd, ...command) => { const pid = Number(execFileSync("/bin/sh", ["-c", '[ -p "$0" ] || mkfifo "$0"; "$@" <>"$0" >/dev/null 2>&1 & echo $!', path.join(top, "input"), ...command], { cwd, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--require ${JSON.stringify(LIFE)}` } })); ends(pid); return pid; };
+  const start = (cwd, ...command) => { const pid = Number(execFileSync("/bin/sh", ["-c", '[ -p "$0" ] || mkfifo "$0"; "$@" <>"$0" >/dev/null 2>&1 & echo $!', path.join(top, "input"), ...command], { cwd, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--require ${JSON.stringify(LIFE)}` } })); while (/mkfifo|exec -a/.test(shown(pid))) /* still the shell that starts it */; ends(pid, command.at(-1)); return pid; };
+  // A process that ps shows as `/usr/bin/env node <script>` for as long as it runs, in place of the moment before env has become node (#1050): a shell under that name, which runs the file `node` of its folder.
+  const asEnv = (words, as = "/usr/bin/env") => { const cwd = path.join(top, "env"); fs.mkdirSync(cwd, { recursive: true }), fs.writeFileSync(path.join(cwd, words[0]), LOOP); const pid = start(cwd, "/bin/bash", "-c", 'exec -a "$0" /bin/bash "$@"', as, ...words); assert.equal(shown(pid), [as, ...words].join(" ")); return pid; };
   const orphan = (cwd, ...args) => start(cwd, process.execPath, path.join(top, "repo/wait.cjs"), ...args); // by itself a script of the checkout
-  const inApp = async (cwd, ...args) => { const file = path.join(top, `app-${n++}`); fs.writeFileSync(file, JSON.stringify({ cwd, args: ["-e", WAITS, ...args] })), start(top, process.execPath, path.join(top, "repo/app.cjs"), file); const pid = Number(await until("the app to open it", () => fs.existsSync(file + ".kid") && fs.readFileSync(file + ".kid", "utf8"))); ends(pid); return pid; };
+  const inApp = async (cwd, ...args) => { const file = path.join(top, `app-${n++}`); fs.writeFileSync(file, JSON.stringify({ cwd, args: ["-e", WAITS, ...args] })), start(top, process.execPath, path.join(top, "repo/app.cjs"), file); const pid = Number(await until("the app to open it", () => fs.existsSync(file + ".kid") && fs.readFileSync(file + ".kid", "utf8"))); ends(pid, args.at(-1) || WAITS); return pid; };
   // A ps, or an lsof, that writes down each call, answers the list of all with what `list` says, where it is given, and does `all` at each.
   const tool = (name, all, list) => { const bin = path.join(top, "bin"), log = path.join(top, "log"); fs.mkdirSync(bin, { recursive: true }), fs.writeFileSync(log, ""); fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$*" >> "${log}"\n${list ? `[ "$1" = -p ] || { echo '${list}'; exit 0; }\n` : ""}${all || ""}\nexec ${name === "ps" ? "/bin/ps" : "/usr/sbin/lsof"} "$@"\n`, { mode: 0o755 }); return { env: { PATH: `${bin}:${process.env.PATH}` }, calls: of => fs.readFileSync(log, "utf8").split("\n").filter(call => call.startsWith(of)) }; };
   const { takeBack } = require(path.join(tests, "run-folder.cjs"));
-  return { takeBack, top, temp, runs, run, held, killed, folder, start, orphan, inApp, tool, left: () => fs.readdirSync(temp) };
+  return { asEnv, end, takeBack, top, temp, runs, run, held, killed, folder, start, orphan, inApp, tool, left: () => fs.readdirSync(temp) };
 }
 
 for (const [way, what] of [["loop", "a sync.cjs"], ["--start", "a sync.cjs of --start"]]) test(`${what} that outlived its killed test is gone after the next run started, and so is the folder`, async t => {
@@ -123,6 +127,17 @@ test("of a dead run a script of its folder ends, and one of this checkout that n
   assert.deepEqual([fs.existsSync(dead), fs.existsSync(again)], [false, false], "the second by the start of the process that has its id now");
 });
 
+test("a script of a dead run's folder ends also while ps still shows the env that starts it, and none that env starts from elsewhere or by another name", t => {
+  const l = lab(t), put = (dir, text, name = "pn") => { fs.writeFileSync(path.join(dir, name), text); return path.join(dir, name); }, by = name => `#!/usr/bin/env ${name}\n`, old = Date.now() - AGO, id = gone();
+  const dead = l.folder(id, old), pid = l.asEnv(["node", put(dead, by("node")), "x"]);
+  const stay = { "a script of another folder": dir => l.asEnv(["node", put(l.top, by("node")), dir]), "a script of the checkout that names it": dir => l.asEnv(["node", path.join(l.top, "repo/wait.cjs"), dir]), "another program than the script names": dir => l.asEnv(["perl", put(dir, by("node"))]),
+    "a script that names no env": dir => l.asEnv(["node", put(dir, "#!node\n")]), "an option before the script": dir => l.asEnv(["node", "--no-warnings", put(dir, by("node"))]), "another env": dir => l.asEnv(["node", put(dir, by("node"))], "/opt/bin/env") };
+  const all = Object.entries(stay).map(([what, start], k) => { const dir = l.folder(id, old - 1 - k); return { what, dir, pid: start(dir) }; });
+  l.takeBack(l.runs, Date.now(), 0);
+  assert.deepEqual([lives(pid), fs.existsSync(dead)], [false, false]);
+  assert.deepEqual(all.filter(({ dir, pid }) => !lives(pid) || !fs.existsSync(dir)).map(({ what }) => what), [], "these were ended, or lost their folder");
+});
+
 test("what cannot be told to be of a dead run stays, and the folder it works in or names with it", async t => {
   const l = lab(t), { takeBack } = l, id = gone(), old = Date.now() - AGO, kid = (...args) => { const k = spawn(process.execPath, ["-e", WAITS, ...args], { stdio: "ignore" }); atEnd(t, () => k.kill("SIGKILL")); return k.pid; };
   const named = dir => l.orphan(l.top, dir), node = (...args) => dir => l.start(dir, process.execPath, ...args), put = (dir, text) => { fs.writeFileSync(dir + "/run", text, { mode: 0o755 }); return dir + "/run"; }, other = path.join(fs.realpathSync(l.top), "sync.cjs");
@@ -144,7 +159,7 @@ test("what cannot be told to be of a dead run stays, and the folder it works in 
     const dir = l.folder(id, old - 99), pid = named(dir);
     takeBack(l.runs, Date.now(), boot);
     assert.deepEqual([lives(pid), fs.existsSync(dir)], [true, true], what);
-    process.kill(pid, "SIGKILL");
+    l.end(pid);
   }
 });
 

@@ -4,7 +4,7 @@
 require("./git-env.cjs");
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), vm = require("node:vm"), { spawn, execFileSync } = require("node:child_process");
-const { draw, cssRules, DASHBOARD, ASKS } = require("./page.cjs"), { until, atEnd } = require("./helpers.cjs"), { copies } = require("./channel.cjs"), { question, text, strip, stages, rooms, hub: folder, open } = require("./start.cjs");
+const { draw, cssRules, DASHBOARD, ASKS } = require("./page.cjs"), { until, atEnd } = require("./helpers.cjs"), { endOwn } = require("./own.cjs"), { copies } = require("./channel.cjs"), { question, text, strip, stages, rooms, hub: folder, open } = require("./start.cjs");
 
 const ROOT = path.join(__dirname, ".."), HOME = "dashboard.html", START = "start-page.html", CLOSE = "closing.html";
 const REPORT = JSON.stringify({ feature: "F", lead: "L", span: { began: "", merged: null }, ...Object.fromEntries(["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k, []])) });
@@ -63,7 +63,7 @@ for (const { name, root } of copies("start-page")) for (const [lang, S] of Objec
     const h = folder(t, root, { lang, questions: [question("built", "made"), question("days", "rest")] }); let at = await open(h);
     await at.press(1, "pick", 0); await at.press(0, "all"); await at.press(0, "end"); await at.press(0, "send");
     const gave = at.now(), pid = Number(fs.readFileSync(h.at("start-page.pid"), "utf8")); assert.ok(gave[0].startsWith("This built") && gave[1].startsWith("That days"));
-    process.kill(pid, "SIGKILL"); await until("the server to be gone", () => { try { return !process.kill(pid, 0); } catch { return true; } });
+    endOwn([{ pid, at: Date.now(), words: h.at() }]); await until("the server to be gone", () => { try { return !process.kill(pid, 0); } catch { return true; } });
     const of = { state: { lang, autonomy: "low", decisions: [PLAN] }, live: { pages: { start: true, dashboard: true } } }, shows = (page, why, says = S.yes) => { assert.deepEqual([page.now().slice(0, 2), page.takes()], [gave, false], why); assert.match(text(page.p.html().split('class="what" role="status">')[1]), says, why); assert.ok(stages(page.tabs.innerHTML)[1][0], why); };
     at.p.run("{ const was = Date.now; Date.now = () => was() + 180000; }"); at.p.set(of); await at.p.tick(); shows(at, "its server ended without a word, and another session built the hub");
     put(h, "state.js", HOME); shows(await open(h, { of }), "built again");
