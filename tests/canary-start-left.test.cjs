@@ -6,7 +6,7 @@ require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), { spawnSync } = require("node:child_process");
-const os = require("node:os"), { atEnd, until, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = require("./channel.cjs"), { FACTS, level, question, form, text, hub, open } = require("./start.cjs");
+const os = require("node:os"), { atEnd, until, wholeFetch } = require("./helpers.cjs"), { copies, stableHas } = require("./channel.cjs"), { FACTS, level, question, form, text, tree, hub, open } = require("./start.cjs");
 
 const NAME = "start-page", ROOT = path.join(__dirname, ".."), SPEC = "# Night mode\n\n- S3: Korean in the chat.\n", read = (root, file) => fs.readFileSync(path.join(ROOT, root, "skills/hub", file), "utf8");
 const option = (name, does) => ({ name, text: `Sets off ${name}.`, does }), OPTIONS = { en: [option("File it as an issue", "work"), option("Fix it right away", "work"), option("Do not do it", "none"), option("Decide later", "later")], ko: [option("이슈로 등록", "work"), option("바로 고치기", "work"), option("하지 않음", "none"), option("나중에 정함", "later")] };
@@ -270,15 +270,20 @@ for (const { name, root } of copies(NAME)) {
     const at = await open(h), li = at.li(at.n ? at.n(id) : h.data().questions.findIndex(x => x.id === id) + 1); assert.ok(li.includes(`<a href="${one.url}">`), "opened again"); assert.ok(!text(li).includes(SAYS.en.after) && !li.includes('data-do="redo"'));
   });
 
-  it("a page that is open shows each link once the issue is filed, without being loaded again, while its server runs, once it ended and after an answer in the chat, and draws nothing where nothing changed", async t => {
+  it("a page that is open shows each link once the issue is filed, without being loaded again, while its server runs, once it ended and after an answer in the chat, keeps its place and what was typed, and draws nothing where nothing changed", async t => {
     for (const how of ["runs", "ended", "chat"]) {
       const h = filing(t, root, [0, 1, 0, { pick: 0, issue: "https://x.test/old" }]); h.asks(3); const at = await h.page(), ids = h.left().map(e => e.id), n = ids.map(at.n), shown = () => n.map(i => at.li(i).match(/<p class="filed">[^<]*<a href="(.*?)">/)?.[1]);
       assert.equal(h.live().links, undefined, "no link is written while the page takes answers");
       if (how === "chat") { h.run("startsteps.cjs", "--chat"); h.note([...h.questions().filter(x => !ids.includes(x.id)).map(x => ({ id: x.id, ask: "?", answer: x.options?.[0].name || "Start", ...(x.id === "level" ? { value: "low" } : x.id === "worker-agent" ? { value: "claude" } : x.id === "worker-count" ? { value: "auto" } : x.id === "defaults" ? { shown: [{ name: "a", text: "b" }] } : {}) }))]); } else { await finish(at, h); h.run("startsteps.cjs", "--take"); }
-      if (how === "ended") h.run("startserve.cjs", "--stop"); await at.p.tick(); at.p.run("var drawn = 0; { const draw = PAGE.draw; PAGE.draw = () => { drawn++; return draw(); }; }");
+      if (how === "ended") h.run("startserve.cjs", "--stop"); await at.p.tick();
+      // Once the hub runs they type into the open work plan, under what was handed over.
+      if (how !== "runs") { at.p.set({ state: { autonomy: "low", decisions: [{ id: "PLAN", status: "open", text: "Start?", options: ["Go", "Change"], recommend: "Go", items: ["N1"] }] }, live: {} }); await at.p.tick(); }
+      const app = tree(at, 0), field = how === "runs" ? app.querySelectorAll(".sec").at(-1) : app.querySelector("[data-plan]"), top = () => field.getBoundingClientRect().top; at.p.ctx.scrollY = top() - 200; at.p.ctx.document.activeElement = field; field.value = "Half a sent"; if (how !== "runs") for (const l of at.p.listeners.filter(l => l.type === "input")) l.fn({ target: field });
+      at.p.run("var drawn = 0; { const draw = PAGE.draw; PAGE.draw = () => { drawn++; return draw(); }; }");
       const written = async () => { for (const _ of [1, 2]) { const last = h.live().at; if (how === "runs") await until("the server to write again", () => h.live().at > last); } }, still = async what => { const was = at.p.run("drawn"); await written(); await at.p.tick(); await at.p.tick(); assert.equal(at.p.run("drawn"), was, `${how}: ${what}`); };
-      await still("before"); assert.deepEqual(shown(), [undefined, undefined, undefined]); const before = h.live(); h.file(); const [one, two] = h.gh().issues.map(i => i.url); assert.ok(one && two, how);
-      await written(); await at.p.tick(); assert.deepEqual([shown(), at.p.run("drawn")], [[one, undefined, two], 1], `${how}: both at once, and what asks for no issue has none`); await still("after");
+      await still("before"); assert.deepEqual(shown(), [undefined, undefined, undefined]); const before = h.live(), stood = at.p.ctx.scrollY; h.file(); const [one, two] = h.gh().issues.map(i => i.url); assert.ok(one && two, how);
+      await written(); await at.p.tick(); assert.deepEqual([shown(), at.p.run("drawn")], [[one, undefined, two], 1], `${how}: both at once, and what asks for no issue has none`);
+      assert.deepEqual([app.contains(field), field.value, top(), app.all.indexOf(field) * 20 - 200 > stood], [true, "Half a sent", 200, true], `${how}: the field is the one they type in, with its words, and stands where it stood in the window, though the page over it got longer`); await still("after");
       const { at: _, links, ...now } = h.live(), { at: __, links: ___, ...was } = before; assert.deepEqual(now, was, "nothing else of start-page.js is other than it was");
     }
   });
