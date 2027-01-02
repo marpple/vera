@@ -62,7 +62,7 @@ function keep(r, step, more) {
 }
 // Whether this terminal holds the hub's Run: null when Orca does not say.
 function held() {
-  const r = spawnSync("orca", ["orchestration", "run-current", "--json"], { encoding: "utf8", timeout: 15000 });
+  const r = spawnSync("orca", ["orchestration", "run-current", "--json"], { encoding: "utf8", timeout: 15000, killSignal: "SIGKILL" });
   try { return JSON.parse(r.stdout).result.runId === state().runId; } catch { return null; }
 }
 const STOP = () => `stop: this terminal does not hold the Run of ${hub}, so nothing more was written. If another session took this hub over from you, run nothing of this and leave this hub alone: references/handover.md, "One hub session at a time", and for a session that Orca opened again "A new terminal". Only when the developer's last message asks you to resume this hub here, run \`${runUse(hub) || "orca orchestration run-use --id <runId>"}\` and then \`${line(SKILL)}\`.`;
@@ -91,7 +91,7 @@ const mine = () => { const r = record(); return r.step === "swap" && r.pid === p
 // What is left of a swap, as ps shows it at that moment: the process `pid` that worked on it, which began before it wrote the record (`at`), a command that it
 // started after that, and each sync of this hub that began after `since`. whose() tells what a process is, and what it cannot tell is only named (`doubt`).
 function remains({ pid, at, since }) {
-  const env = { ...process.env, TZ: "UTC", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" }, out = spawnSync("ps", ["-A", "-ww", "-o", "pid=,lstart=,command="], { encoding: "utf8", timeout: 5000, maxBuffer: 1 << 26, env }).stdout;
+  const env = { ...process.env, TZ: "UTC", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" }, out = spawnSync("ps", ["-A", "-ww", "-o", "pid=,lstart=,command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", maxBuffer: 1 << 26, env }).stdout;
   return [...String(out).matchAll(/^ *(\d+) +(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.*?) *$/gm)].map(([, id, born, text]) => ({ id: Number(id), born: Date.parse(`${born} UTC`), kind: whose(text, hub) })).filter(({ id, born, kind }) => {
     const after = born > since - 1000, later = after || born > at - 1000, worked = id === pid && id !== process.pid; // ps knows whole seconds
     const left = { sync: after, start: later, stop: later, move: worked && born < at + 1000, "sync?": later, "move?": worked }[kind];

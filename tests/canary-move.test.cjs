@@ -28,7 +28,7 @@ if (script === "move.cjs") {
   const step = label => {
     n++; if (LABELS) log([role, n, label].join(" ") + "\\n"); if (WHEN === label && fs.existsSync(DROP)) rename(DROP, TO);
     if (hit || role !== ROLE || label !== AT && n !== Number(AT)) return;
-    hit = true; if (HOW === "kill") end(); if (HOW === "sleep") { if (role === "swap") process.kill(process.ppid, "SIGKILL"); fs.writeFileSync(SLEEPS, ""); while (fs.existsSync(SLEEPS)) wait(50); } return HOW;
+    hit = true; if (HOW === "kill") end(); if (HOW === "sleep") { if (role === "swap") process.kill(process.ppid, "SIGKILL"); fs.writeFileSync(SLEEPS, ""); for (let k = 0; fs.existsSync(SLEEPS); wait(50)) if (k++ > 6000) process.exit(1); } return HOW;
   };
   for (const name of ["renameSync", "rmSync"]) { const real = fs[name]; fs[name] = (...a) => { step(name + " " + path.basename(a[name === "renameSync" ? 1 : 0])); return real(...a); }; }
   for (const name of ["spawn", "spawnSync"]) { const real = cp[name]; cp[name] = (cmd, args, ...o) => {
@@ -37,8 +37,10 @@ if (script === "move.cjs") {
   }; }
 }`;
 
-const SILENT = '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => { fs.unlinkSync(PID); process.exit(0); }); return; }', HANGS = '{ fs.writeFileSync(PID, String(process.pid)); setInterval(() => {}, 1000); process.on("SIGTERM", () => {}); return; }', NAMELESS = "{ setInterval(() => {}, 1000); return; }",
-  ENDS = "{ const real = fs.renameSync; fs.renameSync = (a, b) => { real(a, b); if (/live\\.js$/.test(b)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200), process.exit(1); }; }"; // right after it wrote live.js, and not by a clock that a busy computer stretches
+// What stays ends by itself after five minutes, also when the test was killed.
+const STAYS = "setTimeout(() => process.exit(0), 300000)";
+const SILENT = `{ fs.writeFileSync(PID, String(process.pid)); ${STAYS}; process.on("SIGTERM", () => { fs.unlinkSync(PID); process.exit(0); }); return; }`, HANGS = `{ fs.writeFileSync(PID, String(process.pid)); ${STAYS}; process.on("SIGTERM", () => {}); return; }`, NAMELESS = `{ ${STAYS}; return; }`,
+  ENDS = "{ const real = fs.renameSync; fs.renameSync = (a, b) => { real(a, b); if (/live\\.js$/.test(b)) { const at = Date.now(); while (Date.now() - at < 200); process.exit(1); } }; }"; // right after it wrote live.js, and not by a clock that a busy computer stretches
 // A session that had the hub and lost it takes it back from nobody: that stands before the line that would.
 const LOST = /If another session took this hub over from you, run nothing of this and leave this hub alone[^`]*Only when the developer's last message asks you to resume this hub here, (first )?run `orca orchestration run-use/;
 const fnv = text => { let h = 0x811c9dc5; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193); return (h >>> 0).toString(16).padStart(8, "0"); };
@@ -55,7 +57,7 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW], nig
     edit(path.join(skill(v), "templates/sync.cjs"), s => s.replace(/^const OWN_VERSION = ".*";$/m, `const OWN_VERSION = "${v}";`));
     if (v === OLD && soon) edit(path.join(skill(v), "scripts/move.cjs"), s => s.replace("by = from + MS", `by = from + (v === "${NEW}" ? 1500 : MS)`)); // gives up on a new sync soon, and on the old one as late as ever
     if (v === OLD && old) edit(path.join(skill(v), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `const mood = () => { try { return fs.readFileSync(${JSON.stringify(at("mood"))}, "utf8"); } catch { return ""; } };\nif (require.main === module && !process.argv[2] && mood() === "silent") ${SILENT}\n$&`)
-      .replace("const stop = () => {", '$& if (/^dea/.test(mood())) return;').replace("const cycleOnce = async () => {", '$& if (mood() === "dead") await new Promise(() => setInterval(() => {}, 1000));'));
+      .replace("const stop = () => {", '$& if (/^dea/.test(mood())) return;').replace("const cycleOnce = async () => {", `$& if (mood() === "dead") await new Promise(() => ${STAYS});`));
     if (v === OLD || !differ) continue;
     edit(path.join(skill(v), "references/worker-spec.md"), s => s.replace(/^## protocol\.md.*$/m, `$&\n\nA new rule of ${v}.`)), edit(path.join(skill(v), "templates/dashboard.html"), s => s.replace("<script>", `<script>\n// ${v}`));
     for (const f of ["scripts/allow.cjs", "templates/walkcheck.cjs"]) fs.appendFileSync(path.join(skill(v), f), `\n// ${v}\n`);
@@ -219,7 +221,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     for (const name of ["night 2", "night-2"]) w.put(path.join(w.hub, "..", name, "sync.cjs"), "");
     const rows = [[`${node} ${sync}`, "sync"], [`node ${sync} --start`, "start"], [`${spaced} ${sync}`, "sync"], [`${spaced} ${sync} --stop`, "stop"], [`${node} ${move} ${w.hub}`, "move"], [`${spaced} ${move} ${w.hub} --child`, "move"], [`node ${move} ${w.hub} --to ${NEW}`, "move"],
       // another program, another hub, and a command that does nothing to the sync
-      [`/usr/bin/tail -f ${sync}`, ""], [`vim ${sync}`, ""], [`claude Look at ${sync}`, ""], [`${node} /x/editor.js ${sync}`, ""], [`${node} -e 1 ${sync}`, ""], [`/usr/bin/tail -f ${move} ${w.hub}`, ""], [`${node} ${sync} --wait --now`, ""],
+      [`/usr/bin/tail -n 9 ${sync}`, ""], [`vim ${sync}`, ""], [`claude Look at ${sync}`, ""], [`${node} /x/editor.js ${sync}`, ""], [`${node} -e 1 ${sync}`, ""], [`/usr/bin/tail -n 9 ${move} ${w.hub}`, ""], [`${node} ${sync} --wait --now`, ""],
       ...[" 2", "-2"].flatMap(x => [[`${node} ${w.hub}${x}/sync.cjs`, ""], [`${node} ${move} ${w.hub}${x} --swap`, ""]]),
       // it cannot be told
       [`${node} ${sync} --other`, "sync?"], [`/gone/node ${sync}`, "sync?"], [`${node} ${move} ${w.hub} --other`, "move?"], [`node ${move} night`, "move?"], [`${node} ${w.at("other/scripts/move.cjs")} ${w.hub}`, "move?"]];
@@ -230,7 +232,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   });
 
   test("a process is ended only when it is a sync of this hub that began after the swap did, or works on the swap itself", async t => {
-    const w = await world(t, root, { old: true }), sync = path.join(w.hub, "sync.cjs"), gone = w.at("gone/node"), still = ["-e", "setInterval(() => {}, 1000)"];
+    const w = await world(t, root, { old: true }), sync = path.join(w.hub, "sync.cjs"), gone = w.at("gone/node"), still = ["-e", STAYS];
     const others = [["/usr/bin/tail", "-f", sync], [process.execPath, ...still, sync], [process.execPath, ...still, `${w.hub}-2/sync.cjs`], [process.execPath, ...still, `${w.copy(OLD)}/scripts/move.cjs`, `${w.hub} 2`]].map(([cmd, ...args]) => spawn(cmd, args, { stdio: "ignore" }).pid), listed = (await w.sh("ps -A -ww -o pid=,command=")).out.split("\n");
     assert.ok(listed.length >= others.length && listed.every(l => l.includes(w.at())), "no process but those of this test can be reached, whatever a fault loosens");
     for (const pid of others) {
@@ -241,7 +243,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     // Its Node is no longer there: nobody can tell, so it is left alone, and named, however long the reason is. One that ended meanwhile is not named: here --stop ends it, by sync.pid.
     const named = [];
     for (const own of [false, true]) {
-      w.put(sync, "setInterval(() => {}, 1000);"), fs.mkdirSync(path.dirname(gone), { recursive: true }), fs.symlinkSync(process.execPath, gone);
+      w.put(sync, STAYS), fs.mkdirSync(path.dirname(gone), { recursive: true }), fs.symlinkSync(process.execPath, gone);
       const kid = spawn(gone, [sync], { stdio: "ignore" }), { pid } = kid;
       await until("it to run", () => w.ps().some(l => l.includes(gone))), fs.rmSync(gone), w.cut({ since: 1, why: own ? "a reason" : "a long reason ".repeat(50) });
       if (own) w.put(path.join(w.hub, "sync.pid"), String(pid));
@@ -262,7 +264,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   test("what the process of the swap cannot tell is said by the call that waits for it", async t => {
     const w = await world(t, root), gone = w.at("gone/node"), G = JSON.stringify(gone);
     fs.mkdirSync(path.dirname(gone)); // the new sync leaves a process whose Node is gone, and ends
-    w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) { if (process.env.LEFT) { setInterval(() => {}, 1000); return; } fs.symlinkSync(process.execPath, ${G}); require("child_process").spawn(${G}, [__filename], { detached: true, stdio: "ignore", env: { ...process.env, LEFT: "1" } }); setTimeout(() => { fs.rmSync(${G}); process.exit(1); }, 500); return; }\n$&`));
+    w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) { if (process.env.LEFT) { ${STAYS}; return; } fs.symlinkSync(process.execPath, ${G}); require("child_process").spawn(${G}, [__filename], { detached: true, stdio: "ignore", env: { ...process.env, LEFT: "1" } }); setTimeout(() => { fs.rmSync(${G}); process.exit(1); }, 500); return; }\n$&`));
     assert.equal((await w.move()).word, "read");
     const r = await w.move("--swap"), pid = Number(w.ps().find(l => l.includes(gone))?.trim().split(" ")[0]);
     assert.ok(pid && r.word === "back" && new RegExp(`^It cannot be told.* ${pid}\\b`, "m").test(r.out), r.out);
@@ -270,7 +272,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
 
   for (const [what, wrong, HOW, night, long = 0] of [["does not end at SIGTERM", HANGS, "after"], ["never takes sync.pid", NAMELESS, "during"], ["never takes sync.pid, in a folder whose name holds a letter outside ASCII,", NAMELESS, "during", "noche-ñ"], ["never takes sync.pid, beside more command lines than a pipe holds by default,", NAMELESS, "during", "night", 5]]) test(`a swap that is killed while it starts a sync that ${what} leaves nothing of it`, async t => {
     const w = await world(t, root, { night });
-    for (let k = 0; k < long; k++) spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", w.at("x".repeat(300000))], { stdio: "ignore" });
+    for (let k = 0; k < long; k++) spawn(process.execPath, ["-e", STAYS, w.at("x".repeat(300000))], { stdio: "ignore" });
     w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) ${wrong}\n$&`));
     assert.equal((await w.move()).word, "read"), await w.with({ ROLE: "swap", AT: "node sync.cjs --start", HOW }, "--swap"), await until("the new sync to start", () => w.syncs().length);
     const r = await w.move();
