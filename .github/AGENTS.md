@@ -37,7 +37,7 @@ How the repo itself is run on GitHub: the forms an issue starts from, the pull r
 
 ### Testing Requirements
 
-`tests/repo-setup.test.cjs` reads these files, and `tests/sandboxcheck.test.cjs` runs `scripts/sandboxcheck.cjs`: run these two while you build, and run `node tools/test-changed.cjs` from the repo root before you push.
+`tests/repo-setup.test.cjs` reads these files, and `tests/sandboxcheck.test.cjs` runs `scripts/sandboxcheck.cjs`: run these two while you build, and run `node tools/test-changed.cjs` from the repo root once, beside CI (`AGENTS.md`, "The full check runs once").
 
 ## Dependencies
 
