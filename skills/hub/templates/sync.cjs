@@ -2988,12 +2988,12 @@ function psOf(pid, field = "command=") {
   catch { return alive(pid) ? null : ""; }
 }
 // Whether a process works in this hub's folder, as lsof tells it: not in one that is gone. null when it does not tell, or not by the plain path: it escapes
-// some names with a backslash, and adds in brackets why it could not look at a folder.
+// some names with a backslash or a ^, and adds in brackets why it could not look at a folder.
 function worksHere(pid) {
   try {
     const [, folder] = execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: utf8() }).match(/^n(\/.*)$/m);
     const [its, own] = [folder, HUB].map(dir => fs.statSync(dir, { throwIfNoEntry: false }));
-    if (!its) return /\\| \((?!deleted\)$)[^()]*\)$/.test(folder) ? null : false;
+    if (!its) return /[\\^]| \((?!deleted\)$).*\)$/.test(folder) ? null : false;
     return its.dev === own.dev && its.ino === own.ino;
   } catch { return null; }
 }

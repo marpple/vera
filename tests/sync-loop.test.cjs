@@ -590,8 +590,8 @@ for (const channel of [".", "canary"]) {
   test(channel + ": a relative sync.cjs is left alone when lsof does not tell its folder, and a ps that cuts a line at a width is asked for the whole one", { timeout: 120000 }, async t => {
     const h = setup(t), k = await standIn(h);
     h.names(k);
-    // The last two are paths that lsof did not give plain: it escapes some names, and adds why it could not look at a folder.
-    for (const body of ["exit 1", "exec sleep 600", "printf '%s\\n' 'n/x/a\\\\b'", "echo 'n/x/hub (stat: Permission denied)'"]) {
+    // The last four are paths that lsof did not give plain: it escapes some names, and adds why it could not look at a folder.
+    for (const body of ["exit 1", "exec sleep 600", "printf '%s\\n' 'n/x/a\\\\b'", "echo 'n/x/a^Ab'", "echo 'n/x/hub (stat: Permission denied)'", "echo 'n/x/hub (nas:/export (1))'"]) {
       const { code, said } = h.run(["--stop"], h.tool("lsof", body));
       assert.deepStrictEqual([code, await lives(k), h.pid()], [1, true, k.pid], said);
       assert.match(said, new RegExp("^not stopped: .*\\bpid " + k.pid + "\\b.*left alone"));
