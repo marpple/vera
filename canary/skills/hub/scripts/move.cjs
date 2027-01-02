@@ -15,7 +15,7 @@
 // left of it (end): a process that only slept would go on beside the call.
 // By itself a hub changes over once in 12 hours: moved.json keeps the last one that was done, { version, at, self: when it last went by itself }. A press leaves `self` as it was: it starts no 12 hours and ends none.
 // `asked` in the record is the version the developer said yes to. main writes it before it answers, so that each later call goes on for them without --to, also where nothing
-// began yet: such a record has no step. It goes with the end of the change-over, `back:`, `tab:`, --drop and a closed hub.
+// began yet: such a record has no step. It goes with the end of the change-over, `back:`, `tab:` and --drop, and a closed hub drops it at its next call.
 // The record is move.json in the hub folder: { from, to: the two copies, step, run, term, at, asked, part: of the text, failed, why, said, pid: who works on the swap,
 // since: when it first started a sync, doubt: the processes that it could not tell }. Its steps:
 //   copy      the new copy is made                                    cut off: it starts again
@@ -241,7 +241,7 @@ async function main() {
     }
     if (/^swap/.test(r.step)) { const now = held(); say(now ? WAIT : now === false ? STOP() : UNKNOWN); } // another call goes on with it
     for (const id of Array.isArray(r.doubt) ? r.doubt : []) doubt.add(id); // the process of the swap could not say it
-    if (r.said) stay(String(r.said).replace(/\s+/g, " ").slice(0, 600), ...(r.step === "off" ? [`Nothing was changed: this skill's folder is ${SKILL}.`, ...wanted(r.asked)] : []),
+    if (r.said && !(does === "--drop" && r.step === "off")) stay(String(r.said).replace(/\s+/g, " ").slice(0, 600), ...(r.step === "off" ? [`Nothing was changed: this skill's folder is ${SKILL}.`, ...wanted(r.asked)] : []),
       ...(r.step === "stuck" ? [`At your next event run this, it tries once more: ${line(SKILL)}`] : []));
   }
   if (r.step === "rest" && isCopy(String(r.to))) {

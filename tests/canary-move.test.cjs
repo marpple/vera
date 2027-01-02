@@ -572,6 +572,25 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.equal(x.record().asked, undefined), assert.match((await x.move()).out, /^none: .* failed\./, "a failure answers it too");
   });
 
+  test("a yes that is taken back ends the press on the page with it, also beside a swap that waits", async t => {
+    const w = await world(t, root), SLEEPS = w.at("sleeps"), press = w.answer(1, "update", NEW), listed = async () => JSON.parse((await w.sync("--feedback")).out).map(a => a.id), text = read(w.copy(OLD), "references/change-over.md");
+    // The lines of the reference themselves, as a hub runs them.
+    const says = text.match(/^- \*\*The developer takes the yes back.*$/m)[0], lines = [...says.matchAll(/`(node [^`]+)`/g)].map(m => m[1].replace("<this skill's folder>", w.copy(OLD)).replace("<id>", ID + 1).replaceAll("<hub>", w.hub));
+    await cutAt(w, "read"), w.put(...press), assert.deepEqual(await listed(), [ID + 1]);
+    for (const l of lines) await w.sh(l);
+    assert.deepEqual([await listed(), w.record().asked, (await w.move()).word], [[], undefined, "none"], "neither the page nor the next call goes for it");
+    assert.match(text.match(/^- \*\*The page answer\.\*\*.*$/m)[0], /taken back|takes the yes back/, "the one exception to leaving it alone");
+    // The call of the swap is gone, its process waits for an answer that came, and the developer takes the yes back meanwhile.
+    await cutAt(w, "read");
+    for (let k = 2; k < 9 && !(await w.move("--read", String(k))).out.endsWith("--swap"); k++);
+    w.with({ ROLE: "swap", AT: "node sync.cjs --busy", HOW: "sleep", SLEEPS }, "--swap"), await until("it to sleep", () => fs.existsSync(SLEEPS));
+    const asks = () => w.calls().split("run-current").length, n = asks(), dropped = w.move("--drop");
+    await until("it to wait for the swap", () => asks() > n);
+    w.put(...w.answer(2, "merge", "N1")), fs.rmSync(SLEEPS);
+    const r = await dropped;
+    assert.deepEqual([r.word, w.record().step, w.record().asked], ["none", "off", undefined], r.out), assert.ok(r.out.includes(`Read ${w.copy(OLD)}/SKILL.md whole again`), r.out);
+  });
+
   test("once another session holds the Run, nothing more is written", async t => {
     const w = await world(t, root);
     for (let k = 1, last = ""; last !== "left"; k++) {

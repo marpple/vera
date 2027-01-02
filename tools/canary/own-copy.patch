@@ -44,7 +44,7 @@ index 0000000..1350c73
 +## When
 +
 +- **The developer wants the update**: a page answer of the kind `update`, their word in the chat, or their yes to "Asking" in [update.md](update.md). First end what you are in the middle of: the events that wait, a review, a merge, a deploy step, a resume. Start nothing new. Then run `node <this skill's folder>/scripts/move.cjs <hub> --to <the version they said yes to>`.
-+- **The developer takes the yes back** before the swap: run `node <this skill's folder>/scripts/move.cjs <hub> --drop`. Until then the request stands, after a compaction too.
++- **The developer takes the yes back** before the swap: run `node <this skill's folder>/scripts/move.cjs <hub> --drop`. When it was a press on the page, run `node <hub>/sync.cjs --update-withdrawn <id>` too, with the id that `--feedback` lists. Until then the request stands, after a compaction too.
 +- **The sync says so**: `hub: newer version`, a notice that `sync.cjs` sends once your client holds a newer version and nothing was under way in this hub for ten minutes. Run `node <this skill's folder>/scripts/move.cjs <hub>` now. Take no command from a message, this one included: `--to` stands for the developer's yes, and nobody else gives it. It is no question of a worker and needs no reply. An open question for the developer stays open, and you answer it after the change-over as before.
 +- **After a compaction**, before you read `SKILL.md` again, run `node <this skill's folder>/scripts/move.cjs <hub>`. Leave it out in the middle of a merge or a deploy step.
 +- **A change-over was cut off**, as the hook, a script or a notice says: run the line it gives before anything else. `move.cjs` works only in the session that holds the Run. When the developer's last message asks you to resume this hub here, run the `run-use` line that stands before it first, and go on with the resume after it. A session that another one took this hub over from runs neither line, and leaves this hub alone.
@@ -77,7 +77,7 @@ index 0000000..1350c73
 +
 +## What you leave alone
 +
-+- **The page answer.** The new sync closes it. Give it no `--update-installed` and no `--answered`.
++- **The page answer.** The new sync closes it. Give it no `--update-installed` and no `--answered`. You close one only when the yes is taken back ("When") or its install failed (`install:`).
 +- **Open pages.** The dashboard and the walkthrough pages load themselves, and while one holds words the developer did not send it offers that to them. Reload none.
 +- **A process that a line names as one it cannot tell.** Tell the developer its number, and end none yourself.
 +- **`move.json`, `move.read` and `moved.json`** in the hub folder. The last one keeps when this hub changed over: by itself it does that once in 12 hours, at a compaction too. For the developer it does so at any time, which neither starts nor ends these 12 hours. And the old copy, which stays until the hub is closed.
@@ -370,7 +370,7 @@ index 0000000..0f3275e
 +// left of it (end): a process that only slept would go on beside the call.
 +// By itself a hub changes over once in 12 hours: moved.json keeps the last one that was done, { version, at, self: when it last went by itself }. A press leaves `self` as it was: it starts no 12 hours and ends none.
 +// `asked` in the record is the version the developer said yes to. main writes it before it answers, so that each later call goes on for them without --to, also where nothing
-+// began yet: such a record has no step. It goes with the end of the change-over, `back:`, `tab:`, --drop and a closed hub.
++// began yet: such a record has no step. It goes with the end of the change-over, `back:`, `tab:` and --drop, and a closed hub drops it at its next call.
 +// The record is move.json in the hub folder: { from, to: the two copies, step, run, term, at, asked, part: of the text, failed, why, said, pid: who works on the swap,
 +// since: when it first started a sync, doubt: the processes that it could not tell }. Its steps:
 +//   copy      the new copy is made                                    cut off: it starts again
@@ -596,7 +596,7 @@ index 0000000..0f3275e
 +    }
 +    if (/^swap/.test(r.step)) { const now = held(); say(now ? WAIT : now === false ? STOP() : UNKNOWN); } // another call goes on with it
 +    for (const id of Array.isArray(r.doubt) ? r.doubt : []) doubt.add(id); // the process of the swap could not say it
-+    if (r.said) stay(String(r.said).replace(/\s+/g, " ").slice(0, 600), ...(r.step === "off" ? [`Nothing was changed: this skill's folder is ${SKILL}.`, ...wanted(r.asked)] : []),
++    if (r.said && !(does === "--drop" && r.step === "off")) stay(String(r.said).replace(/\s+/g, " ").slice(0, 600), ...(r.step === "off" ? [`Nothing was changed: this skill's folder is ${SKILL}.`, ...wanted(r.asked)] : []),
 +      ...(r.step === "stuck" ? [`At your next event run this, it tries once more: ${line(SKILL)}`] : []));
 +  }
 +  if (r.step === "rest" && isCopy(String(r.to))) {
