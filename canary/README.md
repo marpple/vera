@@ -50,6 +50,8 @@ Once the marketplace change lands, refresh your existing mco marketplace and ins
 | Claude Code | `claude plugin marketplace update mco` | `claude plugin install vera-canary@mco` | `/vera-canary:hub` |
 | Codex | `codex plugin marketplace upgrade mco` | `codex plugin add vera-canary@mco` | `$vera-canary:hub` |
 
+In Codex, trust Vera Canary's hook when a new session asks, after the install and after each update: until you do, a hub may go on without its rules after a compaction, the ones on your approvals included ([Install](../README.md#install) says what the hook does).
+
 Look for VERA CANARY above the dashboard and walkthrough. Ask a question at low or medium and follow the answer back to the cited line. While the sync runs, the dashboard's to-dos carry their answers as options: choose one and press **Send**. That press is your answer to the hub, a merge approval included, so the hub does not ask again in the chat. A decision about an irreversible data change, spending money, or secrets and permission scopes is still answered in the chat. When a newer preview is out, the button of the dashboard's display settings carries a mark: press it, then **Update now** in its panel, and the hub finishes the step it is on, updates, and goes on in a new session. `VERA_UPDATE_CHECK=0` turns that lookup off, as it does the one at a hub's start.
 
 Canary keeps its hubs in `_hub-canary` and registers them in `vera-canary-hubs`. Finish or stop those runs with Canary before uninstalling it. Do not move a run between channels. Uninstall with `claude plugin uninstall vera-canary@mco` or `codex plugin remove vera-canary@mco`; keep the mco marketplace and stable plugin. Restart the session.

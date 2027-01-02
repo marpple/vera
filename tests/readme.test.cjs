@@ -268,7 +268,7 @@ test("README says what a hub run costs in sessions and names no price", () => {
     ["one hub per stage", /one hub per stage/],
     ["one worker session per PR", /[Oo]ne worker session per PR/],
     ["one reviewer per review round", /[Oo]ne reviewer per review round/],
-    ["the re-read after every compaction", /reads its instructions again after every compaction/],
+    ["the re-read after every compaction", /has to read its instructions again after every compaction/],
     ["that the command is for the plugin install", /installed as a Claude Code plugin/],
     ["what the command shows", /`claude plugin details vera@mco` shows the size of the skill's own instructions/],
     ["where a session's size and tokens show", /`claude plugin details vera@mco`[^.]*\n?[^.]*`\/context`/],

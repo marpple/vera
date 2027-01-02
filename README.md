@@ -29,7 +29,7 @@ A hub run is counted in sessions, each with a context of its own:
 - One worker session per PR, in its own worktree, and a new one for a PR whose worker had to be replaced.
 - One reviewer per review round of each PR, by default a subagent of the hub with a fresh context. Every PR has at least one round, and a fix, a change you ask for, or a rebase with conflicts after a review starts another.
 
-The hub reads its instructions again after every compaction, so a long run pays for that read more than once. When Vera is installed as a Claude Code plugin, `claude plugin details vera@mco` shows the size of the skill's own instructions in its `on-invoke` column, and `/context` in a session shows how many tokens its context holds.
+The hub has to read its instructions again after every compaction, so a long run pays for that read more than once. When Vera is installed as a Claude Code plugin, `claude plugin details vera@mco` shows the size of the skill's own instructions in its `on-invoke` column, and `/context` in a session shows how many tokens its context holds.
 
 For one small PR all of it is overhead, which is why the hub offers to do that work in your session instead ([When a hub is worth it](#when-a-hub-is-worth-it)).
 
@@ -94,7 +94,7 @@ codex plugin add vera@mco
 codex features enable default_mode_request_user_input
 ```
 
-The last line lets the hub ask its questions one at a time in a prompt where you pick the answer, as in Claude Code. Codex calls that feature under development and says so when a session starts; without it the hub asks in the chat. In your next Codex session, trust Vera's hook when Codex asks to review hooks (or run `/hooks`): the hook reminds a hub of its steps after a compaction. Codex asks again after each update of Vera.
+The last line lets the hub ask its questions one at a time in a prompt where you pick the answer, as in Claude Code. Codex calls that feature under development and says so when a session starts; without it the hub asks in the chat. In your next Codex session, trust Vera's hook when Codex asks to review hooks (or run `/hooks`). The hook is a small script that tells a hub to read its rules again after a compaction, which is when Codex shortens a long conversation. Without your trust it does not run, and a hub may go on without its rules after a compaction, the ones on your approvals included, and nothing tells you. Codex asks again after each update of Vera.
 
 **Other agents**, with the `skills` CLI:
 
@@ -232,7 +232,7 @@ One dashboard, at 40% of its steps, from top to bottom at the same narrow width:
 
 When something new lands on that to-do list, such as a walkthrough to approve, a merge to approve, a decision, or a worker's permission prompt, the hub's message about it starts with a line such as "Waiting for you: N1 walkthrough approval". Orca shows a notification when the hub's turn ends, with the start of that message as its text, and a click on it opens Orca. The hub shows no notification of its own, so each one comes from the app the hub runs in.
 
-The plugin also runs a hook after every compaction, in Claude Code and in Codex: it reminds the hub of the steps it takes after a compaction, which include trimming its log. The hook itself changes no file, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
+The plugin also runs a hook after every compaction, in Claude Code and in Codex: it reminds the hub of the steps it takes after a compaction, which include trimming its log. In Codex it runs only once you have trusted it ([Install](#install)). The hook itself changes no file, and in a session whose folder has no open hub it prints nothing. To find the hub, each open hub's sync adds its folder to `vera-hubs` in the repo's git folder, a list that is never committed.
 
 In a hub at High and its workers, a second hook refuses a shell command that Claude Code cannot check and would ask about, and tells the agent how to write it again, so the run does not wait for you there. For the hub's own session it does so only when you started it in `bypassPermissions` mode, and for a worker in every mode but auto and plan. It never approves a command, and what your own rules ask about still asks.
 
@@ -385,6 +385,8 @@ Codex has no auto-update: run these after each release, once in each `CODEX_HOME
 codex plugin marketplace upgrade mco
 codex plugin add vera@mco
 ```
+
+After an update, Codex asks you to trust Vera's hook again. Until you do, a hub may go on without its rules after a compaction, the ones on your approvals included.
 
 npx skills:
 

@@ -11,7 +11,7 @@ The skills the Vera plugin ships. Each folder with a `SKILL.md` is one skill; th
 
 | File | Description |
 |------|-------------|
-| `hub/SKILL.md` | What the hub agent follows: the five rules for every PR, the runtime, autonomy levels, the hub folder, finding or resuming a hub, and the loop. The hub reads it whole at the start and after every compaction, so the steps a new hub follows (the loop reads step 6 of them again for each worker it starts) and the allow list are references |
+| `hub/SKILL.md` | What the hub agent follows: the five rules for every PR, the runtime, autonomy levels, the hub folder, finding or resuming a hub, and the loop. The hub has to read it whole at the start and after every compaction, so the steps a new hub follows (the loop reads step 6 of them again for each worker it starts) and the allow list are references |
 | `hub/agents/openai.yaml` | How Codex shows the skill, and the policy that keeps it direct-invocation only |
 | `hub/VERSION` | The skill's own version, equal to `version` in `.claude-plugin/plugin.json`; a release changes both. `latest.cjs` reads it, because an install made with `npx skills` holds only this folder |
 
