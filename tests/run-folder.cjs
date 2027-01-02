@@ -64,15 +64,16 @@ function around({ folder, began }, { all, cwds }, own, boot) {
   const near = by => [...all].filter(([pid, p]) => pid !== process.pid && (by.test(p.command) || by.test(cwds.get(pid) || ""))).map(([pid]) => pid);
   // Whether the tests can have left it, by the first word after its program, which has to be a script: with the node of this run one of the
   // folder, or one of this checkout when a later word names the folder; with another program one of the folder whose first line names just
-  // that program. Anything else, an option or code in that place above all, is left alone: a command does not tell what its words mean.
-  const ours = ({ command }, cwd) => {
+  // that program, which ps may still show behind the env that is about to become it (#1050). Anything else, an option or code in that place above all, is left alone: a command does not tell what its words mean.
+  const ours = ({ command: shown }, cwd) => {
     try {
-      const node = command.startsWith(`${process.execPath} `), program = node ? process.execPath : command.split(" ", 1)[0];
+      const [env, command] = shown.startsWith("/usr/bin/env ") ? [true, shown.slice(13)] : [false, shown];
+      const node = !env && command.startsWith(`${process.execPath} `), program = node ? process.execPath : command.split(" ", 1)[0];
       const [, word, rest] = /^ ([^\s-]\S*)(.*)$/.exec(command.slice(program.length)), script = fs.realpathSync.native(path.resolve(path.isAbsolute(word) ? "/" : cwd, word));
       const within = dir => script.startsWith(fs.realpathSync.native(dir) + path.sep);
       if (node) return within(folder) || (within(path.join(__dirname, "..")) && exact.test(rest));
       const [, by, name] = /^#!\s*(\S+)[^\S\n]*(\S*)/.exec(within(folder) && fs.statSync(script).isFile() ? fs.readFileSync(script, "utf8") : "");
-      return program === (by === "/usr/bin/env" ? name : by);
+      return by === "/usr/bin/env" ? Boolean(name) && program === name : !env && program === by;
     } catch { return false; } // no such word, or no such file any more: a path with a space is cut at it
   };
   const sure = new Set(near(exact)), left = pid => began >= boot && all.get(pid).began <= began + LONGEST && ours(all.get(pid), cwds.get(pid));
