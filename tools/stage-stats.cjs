@@ -55,6 +55,7 @@ const VERDICTS = ["keep", "move", "insert"];
 //   planned         those, and the items of the own lanes with the status "todo";
 //   merged          the planned ones with the status "merged", and an archived id with no stub, since archive.cjs
 //                   moves only merged items.
+// An item with pr: false, a job without a pull request, is in none of them, whatever its lane and its status.
 function tally(state, archive) {
   const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   const list = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
@@ -64,14 +65,14 @@ function tally(state, archive) {
   const place = new Map();
   for (const lane of [...lanes.filter(own), ...lanes.filter((l) => !own(l))]) for (const item of list(lane.items)) {
     if (typeof item.id !== "string" && typeof item.id !== "number") continue;
-    if (!place.has(String(item.id))) place.set(String(item.id), { own: own(lane), status: item.status });
+    if (!place.has(String(item.id))) place.set(String(item.id), { own: own(lane), status: item.status, job: item.pr === false });
   }
   const worked = new Set([...list(S.workers), ...list(A.workers)].map((w) => String(w.item)));
   const passed = new Set();
-  for (const [id, at] of place) if (at.own ? at.status !== "todo" : worked.has(id)) passed.add(id);
-  for (const id of Object.keys(isObj(A.items) ? A.items : {})) if (!place.has(id) || place.get(id).own) passed.add(id);
+  for (const [id, at] of place) if (!at.job && (at.own ? at.status !== "todo" : worked.has(id))) passed.add(id);
+  for (const id of Object.keys(isObj(A.items) ? A.items : {})) if (!place.has(id) || place.get(id).own && !place.get(id).job) passed.add(id);
   const planned = new Set(passed);
-  for (const [id, at] of place) if (at.own) planned.add(id);
+  for (const [id, at] of place) if (at.own && !at.job) planned.add(id);
   const merged = [...planned].filter((id) => !place.has(id) || place.get(id).status === "merged");
   return { planned: [...planned], passed: [...passed], merged };
 }

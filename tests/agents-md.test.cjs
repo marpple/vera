@@ -100,6 +100,9 @@ test("a directory guide names every file in its folder, and only files that exis
     ...fs.readdirSync(path.join(root, "skills", "statusline"), { recursive: true, withFileTypes: true })
       .filter(entry => entry.isFile()).map(entry => path.relative(path.join(root, "skills"), path.join(entry.parentPath, entry.name)))].sort();
   assert.deepStrictEqual(listed(skills).sort(), expected, "skills/AGENTS.md lists every file of each skill");
+
+  const scripts = path.join(hub, "scripts"), [, row = ""] = skills.match(/^\| `statefile\.cjs` \| Required by (.*?), never run/m) || [];
+  assert.deepStrictEqual([...row.matchAll(/`([^`]+)`/g)].map((m) => m[1]).sort(), fs.readdirSync(scripts).filter((n) => fs.readFileSync(path.join(scripts, n), "utf8").includes('require("./statefile.cjs")')).sort(), "the row of statefile.cjs names every script that requires it");
 });
 
 test("no guide is shipped inside the hub skill", () => {

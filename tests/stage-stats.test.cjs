@@ -70,6 +70,11 @@ test("passed through, planned and merged follow the stage review's definitions, 
   assert.deepStrictEqual(tally(undefined, undefined), { planned: [], passed: [], merged: [] });
 });
 
+test("a job without a pull request is in no count, in any lane, before and after archive.js holds its fields", () => {
+  const job = { pr: false }, state = { lanes: [lane("Base", true, ["N1", "merged", { pr: 11 }], ["N2", "active"], ["R1", "merged", job], ["R2", "todo", job], ["R3", "active", job]), lane("Other", false, ["R4", "merged", job])], workers: [{ item: "R1" }, { item: "R4" }] };
+  for (const archive of [null, { items: { N1: {}, R1: {}, R4: {} } }]) assert.deepStrictEqual(tally(state, archive), { planned: ["N1", "N2"], passed: ["N1", "N2"], merged: ["N1"] });
+});
+
 test("one line for each hub folder, with the limit, the level and whether it is closed, then the summary", (t) => {
   const dir = temp(t, "lines");
   hub(dir, "notify", { lanes: LANES, workers: WORKERS, autonomy: "high" }, ARCHIVE);

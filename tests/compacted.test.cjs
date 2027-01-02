@@ -110,10 +110,11 @@ async function feed(script, cwd, parts, open, env = process.env) {
   if (!open) child.stdin.end();
   return ended;
 }
+const slow = []; // of each channel: the two wait at the same time
 for (const [channel, prefix, list] of [["Stable", "", "vera-hubs"], ["Canary", "canary", "vera-canary-hubs"]]) {
   const script = path.join(ROOT, prefix, "skills", "hub", "scripts", "compacted.cjs");
   const setup = () => { const r = repo(), h = hub(r); fs.writeFileSync(path.join(r, ".git", list), h + "\n"); return [r, h]; };
-  const names = (res, said, h) => assert.ok(res.status === 0 && res.out.includes(`${said}, and this folder has an open hub: ${h}\n`), `the hub is not named: ${JSON.stringify(res)}`);
+  const names = (res, said, h) => assert.ok(res.status === 0 && res.out.includes(`${said}, and this folder has an open hub: ${h}\n`), `${channel}: the hub is not named: ${JSON.stringify(res)}`);
 
   test(`${channel}: input that comes late, or in two parts, is read whole, after a compaction and after a session was opened again`, async () => {
     const [r, h] = setup(), sub = path.join(r, "한글");
@@ -140,7 +141,7 @@ for (const [channel, prefix, list] of [["Stable", "", "vera-hubs"], ["Canary", "
   });
 
   // A busy computer (#1079): `git` is a stand-in, first in PATH. feed kills a script that is still there near the end of hooks.json's time.
-  test(`${channel}: a git that answers after six seconds still gives the reminder, and with one that never answers the script ends by itself, prints nothing and leaves no process`, async () => {
+  slow.push(async () => {
     const [r, h] = setup(), pid = path.join(r, "pid"), real = path.join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "git");
     const [late, never] = await Promise.all([`sleep 6; exec "${real}" "$@"`, `echo $$ > "${pid}"; exec sleep 300`].map(lines => {
       const bin = tmp("compacted-bin-");
@@ -148,8 +149,8 @@ for (const [channel, prefix, list] of [["Stable", "", "vera-hubs"], ["Canary", "
       return feed(script, os.tmpdir(), [JSON.stringify({ cwd: r, source: "compact" })], false, { ...process.env, PATH: bin + path.delimiter + process.env.PATH });
     }));
     names(late, "a compaction just ran", h);
-    assert.deepStrictEqual([never.out, never.status], ["", 0]);
-    assert.doesNotMatch(spawnSync("ps", ["-o", "command=", "-p", fs.readFileSync(pid, "utf8").trim()], { encoding: "utf8" }).stdout, /sleep 300/);
+    assert.deepStrictEqual([never.out, never.status], ["", 0], channel);
+    assert.doesNotMatch(spawnSync("ps", ["-o", "command=", "-p", fs.readFileSync(pid, "utf8").trim()], { encoding: "utf8" }).stdout, /sleep 300/, channel);
   });
 
   test(`${channel}: what the script waits for, taken together, ends at least 5 s before the time hooks.json gives it`, () => {
@@ -157,6 +158,7 @@ for (const [channel, prefix, list] of [["Stable", "", "vera-hubs"], ["Canary", "
     for (const { matcher, hooks: [{ timeout }] } of hooks) assert.ok(input + git + 5000 <= timeout * 1000, `${matcher}: ${input} + ${git} ms of ${timeout} s`);
   });
 }
+test("in both channels a git that answers after six seconds still gives the reminder, and with one that never answers the script ends by itself, prints nothing and leaves no process", () => Promise.all(slow.map(run => run())));
 
 test("a closed hub, or a hub of another folder, is left alone and nothing is printed", () => {
   const r = repo(), worker = tmp("compacted-worker-");
