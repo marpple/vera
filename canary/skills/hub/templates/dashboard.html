@@ -2566,8 +2566,8 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
     ...waiting.map(([id, w]) => ({ id, terminal: w.terminal, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
-    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ key: `need:${n.text}`, kind: T.kNeed, text: esc(n.text), how: esc(n.how || (canAnswer && !appOnly(n) ? T.needDone : T.needHow)), act: appOnly(n) ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true,
-      ...(appOnly(n) && { how: T.appHow, opts: APP_SESSION.test(String(S.hubSession || "")) ? `<a class="opt" href="claude://code/continue?session=${S.hubSession}">${T.appOpen}</a>` : "" }) })),
+    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ key: `need:${n.text}`, kind: T.kNeed, text: esc(n.text), how: esc(n.how || (appOnly(n) ? T.appHow : canAnswer ? T.needDone : T.needHow)), act: appOnly(n) ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true,
+      ...(appOnly(n) && { opts: APP_SESSION.test(String(S.hubSession || "")) ? `<a class="opt" href="claude://code/continue?session=${S.hubSession}">${T.appOpen}</a>` : "" }) })),
     ...openDecisions.map(d => ({ key: `decision:${decRef(d)}`, id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
@@ -2898,6 +2898,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   const warns = [stateBroken && !gone && !S.closed && { id: "FILE", tone: "bad", kind: T.warn.state, text: T.warn.broken, how: T.warn.brokenHow },
     stale && { id: "SYNC", tone: "bad", kind: T.warn.sync, ...(ended ? { text: `${ended[0]} · ${ago(L.ended.at)}`, how: ended[1] + (stillOpen.length ? T.warn.open(stillOpen.map(jump).join(", ")) : "") }
       : { text: gone ? T.warn.gone : T.warn.stopped(ago(L.at)), how: gone ? T.warn.goneHow : T.warn.stoppedHow }) }].filter(Boolean);
+  if ((stalled || prompted) && ask && !todo.length && canAnswer) todo.push({ kind: T.kNeed, text: esc(ask), how: "" }); // answer-here: it has no answer of its own, and its words say what to do
   if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
   const endBy = (kind, takes) => !stale && list(L?.answers).some(a => a && a.kind === kind) ? "sent" : stale || !answerAt() || !takes ? "chat" : "page", [endHead, endHow] = hand ? T.close.hand[hand] : [T.close.next];
   if (waitsEnd || hand) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: endHead, text: hand ? endHead : T.close.text(endN), opts: L?.pages?.closing === false ? "" : `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: fell ? `${esc(S.closing.why)} ${T.close.word[endBy("handover", L?.failed)]}` : endHow || T.close.how[endBy("close", L?.asked)] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none

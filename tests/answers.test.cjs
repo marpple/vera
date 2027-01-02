@@ -1331,7 +1331,7 @@ test("the dashboard has the answer controls in both locales", () => {
   assert.match(read("references", "claude-app.md"), /^\| Exit 0 with `Walkthrough feedback: run sync\.cjs --feedback` or `Page answers: run sync\.cjs --feedback` \| Run it, handle what it lists [^\n]*then start the wait again\. \|$/m);
   // The step that asks for the merge says to note it, since a click counts as the answer to that message.
   assert.match(read("references", "merging.md"), /In the `state\.js` edit that goes with this message, set the item's `mergeAsked` to its `head`, and `ext` to what the merge sets off/);
-  assert.match(walk, /it never depends on your notes\. An item with a `hold` has no button, and neither has one whose PR GitHub reports as closed, conflicting, or failing\. A click counts when `mergeAsked` is the `head` it names/);
+  assert.match(walk, /it never depends on your notes\. An item with a `hold`(?: has no button, and neither has|, and) one whose PR GitHub reports as closed, conflicting, or failing(?:\.|, has no button that approves\.) A click counts when `mergeAsked` is the `head` it names/);
   const round = read("templates", "walkthrough.html");
   for (const k of [' merge:"', ' late:"', ' held:"', ' moved:"', 'confirmMerge:"', 'mergeSent:"']) assert.strictEqual(round.split(k).length - 1, 2, `${k} in ko and en`);
   assert.match(round, /\["very-low","low","medium"\]\.includes\(inbox\.level\)/);

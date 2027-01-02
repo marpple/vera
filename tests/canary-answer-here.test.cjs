@@ -90,10 +90,13 @@ each("a question that changed before Send is refused, and the page says why", as
   }
 });
 
-each("an answer whose step changed after it was saved is told to the hub as stale", async (t, T, root, lang) => {
+each("an answer whose step or hold changed after it was saved is told to the hub as stale", async (t, T, root, lang) => {
   const h = await hub(t, root, lang, { decisions: [step("data")] }), a = await h.page({ calm: true });
   a.press("K1", 0); a.send("K1"); await a.sent(); h.write({ decisions: [step("secrets")] });
   assert.deepEqual(h.feedback().map(x => [x.ref, x.step, x.stale]), [["K1", "data", "the step the decision asks for changed"]]);
+  const g = await hub(t, root, lang, { lanes: lanes({ ...MERGE, ...held }) }), b = await g.page({ calm: true });
+  b.press("<b>N2</b>", 0); b.send("<b>N2</b>"); await b.sent(); g.write({ lanes: lanes({ ...MERGE, hold: "Wait until Monday." }) });
+  assert.deepEqual(g.feedback().map(x => [x.kind, x.hold, x.stale]), [["hold", held.hold, "the words of the hold changed"]]);
 });
 
 each("two tabs, a double press and a held Enter give one answer", async (t, T, root, lang) => {
@@ -123,6 +126,8 @@ each("what only the developer can do is answered as done, but for what the Claud
   assert.deepEqual(h.saved().map(x => [x.kind, x.ref]).sort(), [["need", "Log in to the console."], ["need", "Type the key into the terminal."]]);
   const app = { runtime: "claude-app", hubSession: "local_ab-1", needs: [{ text: "Reply anything.", chat: true }] }, row = (await open(path.join(root, "skills/hub/templates/dashboard.html"), lang, app)).row("Reply anything");
   assert.ok(row.includes(T.app) && row.includes('href="claude://code/continue?session=local_ab-1"') && !row.includes("data-ans="), row);
+  const move = { ...app, needs: [{ ...app.needs[0], how: "Write <move the hub> there." }] }, said = (await open(path.join(root, "skills/hub/templates/dashboard.html"), lang, move)).row("Reply anything");
+  assert.ok(said.includes("Write &lt;move the hub&gt; there.") && !said.includes(T.app) && said.includes('href="claude://code/continue?session=local_ab-1"'), said);
   const g = await hub(t, root, lang, app), { port, token } = { ...(await g.page()).p.run("L.walk") };
   const reply = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", headers: { origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ token, kind: "need", ref: "Reply anything." }) });
   assert.deepEqual([reply.status, g.saved()], [409, []], "the sync takes no Done for it either");
@@ -160,6 +165,8 @@ each("no kind of to-do sends the developer to the chat while the page can send, 
     if (kind.includes(",")) assert.ok(!/data-opt="1"/.test(row) && row.includes(T.stop[prs.N1 ? 1 : 0]), `${kind}: no button approves`);
     assert.match((await open(file, lang, state, { ...live, walk: null, answers: null })).rows()[0].replace("Tell the hub", "hub chat"), T.chat, `${kind}, without a sync that takes answers`);
   }
+  const asks = async live => (await open(file, lang, { ask: "Look at N3." }, { hubSession: { state: "waiting", cause: "prompt", since: Date.now() }, ...live })).row("Look at N3.");
+  assert.deepEqual([await asks({}), await asks({ walk: null, answers: null })].map(x => [!!x, /<div class="how">[^<]/.test(x)]), [[true, false], [true, true]], "what the hub asks for without a row of its own");
 });
 
 each("a to-do whose approval is stopped takes a note, and the sync saves it as one", async (t, T, root, lang) => {
@@ -174,6 +181,8 @@ for (const { name, root } of copies("answer-here")) test(`${name}: the instructi
   assert.match(walk, /\| `hold` \| [^\n]*remove the item's `hold`[^\n]*approves nothing/);
   assert.match(walk, /\*\*Done on a `needs` row\.\*\* Check that it is so[^\n]*never the approval of a step/);
   assert.match(doc("references/merging.md"), /a button and Send on its ticket/);
+  assert.match(walk, /An item with a `hold`, and one whose PR GitHub reports as closed, conflicting, or failing, has no button that approves\./);
+  assert.match(doc("references/code-review.md"), /the row has no button and says that it comes once you have written what it needs; an answer in the chat counts as before\./);
   for (const text of [walk, skill, doc("references/dashboard.md"), doc("references/merging.md")]) assert.doesNotMatch(text, /Kept for the chat|no button then|with `chat`, the chat alone|shown without buttons|only the chat lifts one/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vera-here-")); atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ ...STATE, decisions: [step("data"), step(true, { id: "K2" }), step("money", { id: "K3", options: ["Buy it"] })] })};\n`);
