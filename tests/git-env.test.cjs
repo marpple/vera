@@ -116,7 +116,8 @@ const SPAWN = { spawn: 'spawnSync("git", ["apply", "-"], { input: "x" });', plai
   full: `try { execSync("git apply - & until ls $IDS | grep -q .; do sleep 0.05; done; yes", { maxBuffer: 99 }); } catch {}`,
   silent: 'process.env.PATH = process.env.BIN + "/no-ps:" + process.env.PATH; spawnSync("sh", ["-c", "git apply -; true"]);' };
 // Whole files: a call in a hook, where node drops a test that is registered, and one where the process is ending already.
-const FILES = { longer: 'test("calls git", () => { for (const more of [["--longer"], []]) try { spawnSync("git", ["apply", "-", ...more]); } catch {} });',
+const FILES = { pattern: 'test("calls git", () => { try { spawnSync("git", ["apply", "-"]); } catch {} });', // node skips the registered test
+  longer: 'test("calls git", () => { for (const more of [["--longer"], []]) try { spawnSync("git", ["apply", "-", ...more]); } catch {} });',
   after: 'test("calls git", (t) => { t.after(() => { try { spawnSync("git", ["apply", "-"]); } catch {} }); });',
   each: 'require("node:test").beforeEach(() => { spawnSync("git", ["apply", "-"]); }); test("calls git", () => {});',
   ending: 'process.on("exit", () => { try { spawnSync("git", ["apply", "-"]); } catch {} }); test("calls git", () => {});' };
@@ -139,7 +140,7 @@ test("a synchronous call that does not end is killed with what it left, and fail
     fs.mkdirSync(ids);
     fs.writeFileSync(file, LOAD + '\nconst { spawn, spawnSync, execFileSync, execSync } = require("node:child_process"), assert = require("node:assert"), test = require("node:test");\nprocess.env.PATH = process.env.BIN + ":" + process.env.PATH;\n' + (FILES[name] || 'test("calls git", () => { ' + call + " });") + "\n");
     fs.writeFileSync(`${ids}.away.cjs`, 'const kid = require("node:child_process").spawn("sleep", ["31"], { detached: true, stdio: "ignore" }); kid.unref(); require("node:fs").writeFileSync(process.env.IDS + ".away", String(kid.pid));');
-    const kid = spawn(process.execPath, name === "alone" ? ["-e", "require('child_process').spawn(process.execPath, ['--test', process.argv[1]], { stdio: 'inherit' }).unref()", file] : [file], { detached: true, env: { ...env, IDS: ids, BIN: bin, VERA_TEST_CALL_MS: { own: "60000", others: "3000" }[name] || "900" } }), group = noted[noted.push(held(kid)) - 1];
+    const kid = spawn(process.execPath, name === "alone" ? ["-e", "require('child_process').spawn(process.execPath, ['--test', process.argv[1]], { stdio: 'inherit' }).unref()", file] : name === "pattern" ? ["--test-name-pattern", "calls git", file] : [file], { detached: true, env: { ...env, IDS: ids, BIN: bin, VERA_TEST_CALL_MS: { own: "60000", others: "3000" }[name] || "900" } }), group = noted[noted.push(held(kid)) - 1];
     let said = "";
     for (const from of [kid.stdout, kid.stderr]) from.on("data", (d) => { said += d; });
     const late = setTimeout(() => endOwn([group]), 15000), code = await new Promise((done) => kid.on("close", (c, signal) => done(c ?? signal)));
@@ -147,7 +148,7 @@ test("a synchronous call that does not end is killed with what it left, and fail
     const gits = fs.readdirSync(ids).map(Number), rest = name === "others" ? ["before", "during", "away"].map((when) => read(`${ids}.${when}`)) : name === "silent" ? gits : [];
     noted.push(...rest.map((pid) => ({ pid, at: Date.now(), words: "sleep 3" })));
     assert.strictEqual(code, ["full", "alone"].includes(name) ? 0 : 1, `${name}: the file did not end as it should: ${code} ${said}`);
-    if (name !== "full") assert.match(name === "ending" ? "a call that did not end " + said : said.split("failing tests:")[1] || "", /a call that did not end[^]*did not end within (0\.9|3) s and was killed: .*git\W+apply\W+-/, `${name}: the list of failures does not name it: ${said}`);
+    if (name !== "full") assert.match(["ending", "pattern"].includes(name) ? "a call that did not end " + said : said.split("failing tests:")[1] || "", /a call that did not end[^]*did not end within (0\.9|3) s and was killed: .*git\W+apply\W+-/, `${name}: the list of failures does not name it: ${said}`);
     assert.deepStrictEqual(rest.map(lives), rest.map(() => true), `${name}: it ended what is not of the call`);
     if (name === "longer") assert.strictEqual(said.split("failing tests:")[1].split("✖ a call that did not end").length - 1, 2, "the list does not name both commands");
     if (name === "each") assert.match(said, /✖ calls git/, "the test of the hook is shown as passed");
