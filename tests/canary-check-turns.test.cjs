@@ -76,7 +76,7 @@ for (const { name, root } of copies(FEATURE)) {
     await waits(1);
     const c = line(check("c"), { cwd: "c" }), list = await waits(2);
     assert.deepEqual(list.map(e => [e.cwd, typeof e.pid, typeof e.since, Boolean(e.at)]), [["a", true], ["b", false], ["c", false]].map(([f, at]) => [path.join(dir, f), "number", "string", at]));
-    assert.deepEqual([...new Set(list.flatMap(Object.keys))].sort(), ["at", "born", "cwd", "group", "pid", "since"]);
+    assert.deepEqual([...new Set(list.flatMap(Object.keys))].sort(), ["at", "born", "by", "cwd", "group", "pid", "since"]);
     await until("c says that it waits behind a", () => c.err().includes(`in ${dir}/a since`));
     open("a");
     const last = await c.done;
@@ -170,8 +170,8 @@ for (const { name, root } of copies(FEATURE)) {
     const r = await line(check("a", 0), { turn: `node "${path.join(ROOT, root, "skills/hub/scripts/checkturn.cjs")}" touch "${mark}" -e 'require("fs").writeFileSync("${mark}", "")' --run "touch ${mark}"`, input: `touch ${mark}\n` }).done;
     assert.deepEqual([r.err, read(), fs.existsSync(mark)], ["turn: taken at once\n", ["begin a", "end a"], false]);
     const source = text(root, "scripts/checkturn.cjs");
-    assert.deepEqual(source.match(/\b(exec\w*|spawn\w*|fork|eval|Function)\(|process\.(argv|stdin)/g), ["execFileSync("], "it reads neither, and starts one program");
-    assert.match(source, /execFileSync\("ps", \[/);
+    assert.deepEqual(source.replace(/(\/m|\bre)\.exec\(/g, "").match(/\b(exec\w*|spawn\w*|fork|eval|Function)\(|process\.(argv|stdin)/g), ["execFileSync(", "execFileSync("], "it reads neither, and starts two programs");
+    assert.deepEqual(source.match(/execFileSync\([^,]+,/g), ['execFileSync("ps",', 'execFileSync("vm_stat",'], "each by its name");
   });
 
   test(`${name}: nobody waits longer than the bound, and no place is held longer`, async t => {
@@ -181,7 +181,7 @@ for (const { name, root } of copies(FEATURE)) {
     const { line, read, holds, turns, put, end } = lab(t, root), a = line("sleep 60"), old = new Date(Date.now() - 120000).toISOString();
     const [held] = await holds(a);
     put([{ ...held, at: new Date(Date.now() + 60000).toISOString() }]);
-    const b = await line(check("b", 0), { env: { VERA_CHECK_TURN_MINUTES: "0.02" } }).done;
+    const b = await line(check("b", 0), { cwd: "b", env: { VERA_CHECK_TURN_MINUTES: "0.02" } }).done;
     assert.match(b.err, /^(turn: waiting .*\n)?turn: waited 0\.02 min, the longest \(VERA_CHECK_TURN_MINUTES\); the check runs without a turn\n$/);
     assert.deepEqual([read(), a.exitCode, turns().length], [["begin b", "end b"], null, 1], "b ran beside a, and left the list");
     put([{ ...held, at: old }]);

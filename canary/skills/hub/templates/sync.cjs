@@ -643,7 +643,9 @@ async function turnsOf(S, discovered) {
     // As `alive` there: its process, or of a place what is left of its group, and neither for longer than the bound.
     const counts = e => Date.now() - Date.parse(e.at || e.since) < TURN_MAX_MS && (born.get(e.pid) ? !e.born || born.get(e.pid) === e.born : Boolean(e.at && e.group && alive(-e.pid)));
     const line = ahead.filter(counts), turns = {};
-    for (const [e, item] of waits) if (line.indexOf(e) > 0 && !turns[item]) turns[item] = { since: e.since, ahead: line.indexOf(e) }; // with none before it, its turn comes now
+    // An item with a check at work waits for nothing: what waits there is another group of that check, or the reviewer's. The groups of one check count as one.
+    const busy = new Set(line.filter(e => e.at).map(itemOf)), before = e => new Set(line.slice(0, line.indexOf(e)).map(b => `${b.cwd}\n${b.by || ""}\n${b.set || b.since}`)).size;
+    for (const [e, item] of waits) if (line.indexOf(e) > 0 && !busy.has(item) && !turns[item]) turns[item] = { since: e.since, ahead: before(e) }; // with none before it, its turn comes now
     return Object.keys(turns).length ? { turns } : {};
   } catch { return {}; }
 }

@@ -1,4 +1,4 @@
 {
   "version": "0.1.22",
-  "features": ["view-settings", "fold-sections", "closing-page", "check-turns", "item-servers", "take-handover", "settings-update", "start-page", "update-first", "walk-pages", "check-once", "flow-map", "own-copy", "check-reach", "base-check"]
+  "features": ["view-settings", "fold-sections", "closing-page", "check-turns", "item-servers", "take-handover", "settings-update", "start-page", "update-first", "walk-pages", "check-once", "flow-map", "own-copy", "check-reach", "base-check", "check-groups"]
 }
