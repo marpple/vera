@@ -391,6 +391,7 @@ const L10N = {
     noWalk: id => `walkthroughs/${id}.js를 읽지 못했습니다. 파일이 있는지, 문법 오류가 없는지 확인하세요.`,
     broken: "데이터 파일을 읽지 못했습니다(문법 오류). 마지막으로 읽은 내용을 보여 줍니다.",
     hubClosed: "이 허브는 닫혔습니다. 화면은 더 이상 갱신되지 않으며, 아래는 마지막으로 읽은 값입니다.",
+    newerPage: "이 페이지의 새 버전이 있습니다. 새 화면을 열면 아직 보내지 않은 글은 사라집니다.", loadNew: "새 화면 열기",
     passed: "통과",
     fixing: "수정 중",
     waiting: "대기",
@@ -583,6 +584,7 @@ const L10N = {
     noWalk: id => `Could not read walkthroughs/${id}.js. Check that the file exists and has no syntax error.`,
     broken: "Could not read the data file (syntax error). Showing the last good read.",
     hubClosed: "This hub is closed. The page no longer updates, and what it shows is from the last reading.",
+    newerPage: "A newer version of this page is ready. Loading it drops the words you have not sent.", loadNew: "Load the new page",
     passed: "Passed",
     fixing: "Fixing",
     waiting: "Waiting",
@@ -719,6 +721,17 @@ const arr = x => Array.isArray(x) ? x : [];
 const cutPath = h => h.replace(/(?<!&lt;)\/+(?=[^\/])/g, "$&<wbr>").replace(/-{1,3}(?!-)(?:&\w+;|[^\s<&-])?/g, '<span class="hy">$&</span>'), unbroken = s => cutPath(esc(s)), wraps = h => h.replace(/(<[^>]*>)|[^\s<>]*\/[^\s<>]+/g, (run, tag) => tag || cutPath(run));
 const hold = h => h.replace(/(<[^>]*>)|[)\]}’”%][\uAC00-\uD7A3]/g, (run, tag) => tag || `<span class="hy">${run}</span>`);
 const id = new URLSearchParams(location.search).get("w") || "";
+// The page of a hub with a copy of its own loads the one of the version the hub runs by itself, as the dashboard does: once until this tab is right again, and never while a form
+// is open or holds words that were not sent. Then, and until state.js and the sync name one version (`ended`), the bar offers it. OWN_PAGE: the script this tab runs, as sync.cjs names the one in the folder (walkHash).
+const OWN_PAGE = (() => { try { const text = document.currentScript.textContent; let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return text ? (h >>> 0).toString(16).padStart(8, "0") : ""; } catch { return ""; } })();
+let outdated = false;
+// How far down the reader of the page before this one was: the new page opens there, once.
+let readTo = (() => { try { return Number(sessionStorage.getItem("vera-walk")); } catch { return 0; } })();
+function loadNew() {
+  try { if (!outdated) return sessionStorage.removeItem("vera-walk"); if (sending || composer?.open || kept.size || sessionStorage.getItem("vera-walk")) return; sessionStorage.setItem("vera-walk", String(scrollY)); } catch { return; }
+  location.reload();
+}
+function readOn() { if (readTo) scrollTo({ top: readTo, behavior: "instant" }); readTo = 0; }
 let D = null, S = null, DIFF = null, broken = false, hubGone = false, lastKey = "", raw = null, A = null, EARLIER = null; // EARLIER: `review` of the round before this page's
 
 // archive.js (scripts/archive.cjs) holds the fields a merged item's stub in state.js no longer carries: the page reads the
@@ -1413,8 +1426,8 @@ function updateDock() {
   const between = !!i && i.walkthrough === id && i.walkApproved === id && ["walk","active","review","pr"].includes(i.status) && onBase(i) && inbox.level !== "high" && !inbox.ready;
   const last = arr(D.qa).filter(q => q.feedbackId).at(-1);
   const open = !!dock.querySelector(".mail")?.open; // the list of what waits stays open when the bar is drawn again
-  const says = late ? t.late : merging ? t.mergeSent : stop ? stop : i && i.hold ? t.held + i.hold : inbox.approved ? t.approved : between ? t.between : canMerge && i.walkApproved && i.walkApproved !== id ? t.mergeChanged : "";
-  const buttons = (enabled ? btn("ask")+btn("change") : "")+(inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "");
+  const says = late ? t.late : merging ? t.mergeSent : stop ? stop : i && i.hold ? t.held + i.hold : inbox.approved ? t.approved : between ? t.between : canMerge && i.walkApproved && i.walkApproved !== id ? t.mergeChanged : outdated ? T.newerPage : "";
+  const buttons = (outdated ? '<button data-load title="'+T.newerPage+'">'+T.loadNew+'</button>' : "")+(enabled ? btn("ask")+btn("change") : "")+(inbox.ready ? btn("proceed") : "")+(canMerge && !merging && !stop ? btn("merge") : "");
   dock.hidden = !(buttons || says || inbox.mail.length || last); // a bar with nothing to press and nothing to say is not drawn: the count of the reading alone is no reason for it
   canApprove = /data-review="(?:proceed|merge)"/.test(buttons);
   if (could !== canApprove && document.getElementById("pgLast")) document.getElementById("pgLast").textContent = T.pgLast(canApprove);
@@ -1666,6 +1679,7 @@ function clicked(e) {
   if (D && e.target.closest?.('a[href^="#"]')?.getAttribute("href") === location.hash) return navigateToStep(true); // the same link again: the address does not change
   const b = e.target.closest?.("button"); if (!b || !D) return;
   const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} };
+  if (d.load != null) return location.reload();
   if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole, near: true }); // a button of the bar names no place
   if (d.to) return turn(d.to);
   if (d.go) return go(Number(d.go));
@@ -1717,6 +1731,11 @@ async function tick() {
   S = withArchive(raw, A);
   const live = ID_RE.test(id) ? await load("live.js", "HUB_LIVE") : null;
   if (live) prs = live.prs || {}; // one that cannot be read now keeps the last answer, or the line under the title would change back for a moment
+  const was = outdated, page = OWN_PAGE && /^[0-9a-f]{8}$/.test(live?.walkHash) ? live.walkHash : OWN_PAGE, shown = document.querySelector?.("#vc a span")?.textContent.match(/[\d.]+$/)?.[0];
+  const ended = !!live?.syncVersion && live.syncVersion === String(S?.skill || "").match(/(\d+\.\d+\.\d+)(-[^\/\\]*)?[\/\\]hub[\/\\]?$/)?.[1]; // a change-over has ended or was taken back
+  if (live) outdated = !!S?.skill && (page !== OWN_PAGE || !!shown && !!live.syncVersion && shown !== live.syncVersion);
+  if (ended) loadNew();
+  if (was !== outdated) lastDock = ""; // the bar is drawn again
   const key = JSON.stringify([D, EARLIER, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, me()?.branch, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new
   if (dock && ID_RE.test(id)) {
     // The sync of a Claude app hub takes a request from its own address alone, so this page opened as a file sends none (as asFile on the dashboard).
@@ -1727,7 +1746,7 @@ async function tick() {
     if (drawn !== lastDock) { lastDock = drawn; answers = next; updateDock(); }
     await refreshMail();
   }
-  if (navigate && D) { lastKey = key; navigateToStep(); }
+  if (navigate && D) { lastKey = key; navigateToStep(); readOn(); }
   else if (key !== lastKey) { lastKey = key; render(); }
 }
 window.addEventListener("hashchange", () => { navigateToStep(true); });

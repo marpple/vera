@@ -41,6 +41,7 @@ ALSO.push("start-page.html", "start-page.json", "start-page.js", "start-page.pid
 const WORK = /\.(patch|bundle)$/i;
 // A name as a file system that ignores case and Unicode form holds it.
 const key = name => name.normalize("NFC").toLowerCase();
+ALSO.push("move.json", "move.read"); // move.cjs: a change-over to a newer version
 const KEPT = new Set([...RECORD, ...ALSO].map(key));
 
 if (require.main !== module) { module.exports = { RECORD, ALSO }; return; }

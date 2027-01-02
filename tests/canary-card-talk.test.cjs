@@ -23,6 +23,13 @@ behaviour("card-talk", "live.js offers a talk only where one can be held: Claude
   }
 });
 
+behaviour("own-copy", "a talk on the page is in live.js from its question until its answer, so that a change-over waits for it", async (t, { hub }) => {
+  const h = await hub(t, { env: { VERA_CYCLE_MS: "4000" } }), seen = []; // at once, not at the next cycle
+  h.mode("slow");
+  await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" }, { onLine: (line, req) => { seen.push(h.live().talking); req.destroy(); } });
+  assert.equal(seen[0], 1), await until("the talk to be over", () => h.live().talking === undefined);
+});
+
 behaviour("card-talk", "a question starts a read-only Claude Code of its own, outside the repository, and its answer comes as it is written", async (t, { hub }) => {
   const h = await hub(t);
   fs.mkdirSync(path.join(h.dir, "decisions"));

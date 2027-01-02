@@ -83,6 +83,7 @@
                                 After its line it asks GitHub once for the hub's repo, as the sync will, and prints
                                 `warn: gh account:` when the account in use cannot see it
    node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
+   node <hub>/sync.cjs --busy    what a change-over to another version waits for (scripts/move.cjs), a line each; nothing at a quiet moment
    node <hub>/sync.cjs --update-installed <id>  keep the update open until the receiving hub confirms takeover; the mark holds
                                 ORCA_TERMINAL_HANDLE, and --answered refuses the terminal that recorded it, unless --receiving
                                 says that the invocation started this session there after the install
@@ -687,6 +688,20 @@ function owedReview(S) {
   for (const w of rows(S.workers)) if (itemsOf(S).some(i => String(i.id) === String(w.item))) ids.add(String(w.item)); // a parked item that had a worker passed through too
   return mark || Number.isInteger(S.planLimit) && ids.size > S.planLimit && own.some(i => i.status === "todo") ? ids.size + (mark ? " marked " + (mark.cut || "") : "") : "";
 }
+// What holds a change-over to another version back (scripts/move.cjs asks with --busy), in words for the hub: nothing at a quiet moment. It marks no answer as
+// read, and leaves the hub's own turn to who asks: hubSession says it. An open question of the developer holds nothing back.
+function underWay(S, inbox, talking) {
+  const open = rows(S.decisions).filter(d => d.status === "open"), theirs = i => ["walk", "ready"].includes(i.status) || asked(i), asked = i => open.some(d => arr(d.items).map(String).includes(String(i.id)));
+  const merges = i => i.status === "ready" && !i.hold && (i.mergeApproved && i.mergeApproved === i.reviewedDiff || S.autonomy === "high" && i.base === (S.baseBranch || "main") && !asked(i));
+  const mail = inbox && pending(S, inbox, null, null, new Set(), {}).count;
+  return [...itemsOf(S).flatMap(i => [i.status === "review" && `${i.id} is in review`, merges(i) && `${i.id} is being merged`, i.askId && !theirs(i) && `${i.id} waits for your answer`]),
+    !inbox ? "the inbox of the Run cannot be read" : mail > 0 && `${mail} worker message${mail > 1 ? "s" : ""} after lastMsgId`,
+    ...unhandled(S).map(a => a.installedAt ? "a move to a new session is under way" : a.kind !== "update" && `an answer on the page (${a.kind} ${oneLine(a.ref, 80)})`), outstanding().length > 0 && "a request on a walkthrough page",
+    Date.parse(String((S.lookAgain || {}).at).replace(" ", "T")) <= Date.now() && "lookAgain is due", talking && "a talk on the page is being answered", S.closing && "the close is under way"].filter(Boolean);
+}
+// A change-over that was cut off (move.json): the hub goes on with it at once when it is awake, and is woken for it else.
+const OVER = { ko: "새 버전으로 바꾸는 일이 끝나지 않았습니다", en: "The change to the newer version is not finished" };
+const cutOver = S => { try { const { step, at } = JSON.parse(fs.readFileSync(path.join(HUB, "move.json"), "utf8")); return S.skill && ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? at : NaN; } catch { return NaN; } };
 const ROOM = { // 이 after a digit or letter that is read with a final consonant, else 가
   ko: (n, ids) => `동시 작업에 여유가 ${n}자리 있고 ${ids}${/[013678lmnr]$/i.test(ids) ? "이" : "가"} 기다립니다`,
   en: (n, ids) => `There is room for ${n} more worker${n > 1 ? "s" : ""}, and ${ids} wait${ids.includes(",") ? "" : "s"}`
@@ -716,6 +731,7 @@ function undone(S, hub, found) {
   } catch {} // one that cannot be read, now or ever, must not hide what is listed already
   const look = S.lookAgain || {}; // at: a local time, as updatedAt is written
   if (/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(look.at)) add(LOOK + look.at, Date.parse(look.at.replace(" ", "T")), "lookAgain in state.js", oneLine(look.why, 200) || "lookAgain", 0);
+  add("over " + cutOver(S), cutOver(S), "the change-over of this hub to a newer version, which was cut off (run scripts/move.cjs <hub> of this skill's folder before anything else),", OVER[S.lang] || OVER.ko);
   const owed = owedReview(S);
   if (owed !== (wakes.review ? wakes.review.of : "")) keep("review", owed ? { of: owed, at: Date.now() } : undefined);
   if (owed) add(REVIEW + wakes.review.at, wakes.review.at, 'a stage review that is owed (do it as references/staging.md, "Stage review", says, from what the plan: part of scripts/startcheck.cjs names)', OWED[S.lang] || OWED.ko, FREE_MS);
@@ -2589,6 +2605,7 @@ function talkRequest(req, res) {
         out({ t: "done", stopped: true, kept: true, brief: talkBrief(t) }); res.end();
       } };
       talkBusy.set(ref, waits);
+      if (lastLive) writeLive(lastLive); // a change-over that looks now waits for this answer
       res.on("close", () => { if (talkBusy.get(ref) === waits) waits.kill(); });
       talkGate(t.snap).then(release => {
         if (waits.left) return release();
@@ -2746,25 +2763,26 @@ const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch
 // text of dashboard.html's first script, as the page works it out of the script it runs. A tab that reads another value than its own runs
 // an older script, which may not read what this sync writes, and asks for a reload. Line ends as a browser reads them.
 const fnv = text => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, "0"); };
-let pageRead = ["", ""]; // the file as it was hashed last (its time and size), and the hash
-function pageHash() {
+// walkthrough.html has its own (walkHash): the page of a hub that changed over to another version loads the new one by itself.
+const pageRead = {}; // of each page the file as it was hashed last (its time and size), and the hash
+function pageHash(name) {
   try {
-    const file = path.join(HUB, "dashboard.html"), st = fs.statSync(file), as = `${st.mtimeMs} ${st.size}`;
-    if (pageRead[0] !== as) { const m = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n")); pageRead = [as, m ? fnv(m[1]) : ""]; }
-    return pageRead[1];
+    const file = path.join(HUB, name), st = fs.statSync(file), as = `${st.mtimeMs} ${st.size}`;
+    if (pageRead[name]?.[0] !== as) { const m = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n")); pageRead[name] = [as, m ? fnv(m[1]) : ""]; }
+    return pageRead[name][1];
   } catch { return ""; } // no page in the folder, or one being copied: the next cycle reads it
 }
 function writeLive(live) {
   if (STARTED) live.startedAt = STARTED;
   if (myPort && readingOn()) live.reading = true; // the page may ask for something to read
+  if (talkBusy.size) live.talking = talkBusy.size; else delete live.talking; // how many talks are being answered
   if (myPort && talkHere) live.talk = true; else delete live.talk; // a decision's ticket may open a talk
   if (myPort && talkHere && TALK_WEB) live.talkWeb = true; else delete live.talkWeb; // and a new talk may look things up on the web
   if (myPort && talkHere && talkFromNow) live.talkFrom = talkFromNow; else delete live.talkFrom; // and which of them go on from another's
   const has = name => fs.existsSync(path.join(HUB, name));
   live.pages = { start: has("start-page.html"), dashboard: has("dashboard.html"), ...(lastS?.closing && { closing: has("closing.html") }) }; // where the tabs of the three stages lead: `closing` only beside the field it is read with
   live.syncVersion = OWN_VERSION;
-  const page = pageHash();
-  if (page) live.pageHash = page; else delete live.pageHash;
+  for (const [key, name] of [["pageHash", "dashboard.html"], ["walkHash", "walkthrough.html"]]) { const page = pageHash(name); if (page) live[key] = page; else delete live[key]; }
   if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
@@ -3089,6 +3107,12 @@ if (require.main !== module) {
   updateResult(process.argv[2].slice("--update-".length), process.argv[3]);
 } else if (process.argv.includes("--answered")) {
   markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
+} else if (process.argv.includes("--busy")) {
+  (async () => {
+    const S = readState(), inbox = S.runId ? await run("orca", ["orchestration", "inbox", "--terminal", `run:${S.runId}`, "--limit", String(INBOX_LIMIT), "--json", "--full"]).catch(() => null) : null;
+    let talking = 0; try { talking = Number(/"talking": ?(\d+)/.exec(fs.readFileSync(LIVE, "utf8"))[1]); } catch {}
+    for (const why of underWay(S, inbox, talking)) console.log(why);
+  })().then(() => process.exit(0), e => { console.error(oneLine(e.message, 200)); process.exit(1); });
 } else if (process.argv.includes("--feedback")) {
   try { noteFall(readState()); } catch {}
   feedback(process.argv.includes("--follow"));
