@@ -13,7 +13,7 @@ const { execFile, execFileSync, spawn, spawnSync } = require("node:child_process
 const { copies } = require("./channel.cjs");
 const { until, atEnd } = require("./helpers.cjs");
 const { endOwn } = require("./own.cjs");
-const { draw } = require("./page.cjs");
+const { draw, cssRules } = require("./page.cjs");
 
 const FEATURE = "own-copy", ROOT = path.join(__dirname, ".."), OLD = "0.1.0", NEW = "0.1.1", ID = "00000000-0000-4000-a000-00000000000";
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8"), maybe = file => fs.existsSync(file) ? read(file) : "";
@@ -429,7 +429,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       const before = w.notices().length;
       if (!/session is gone|another terminal|turn runs|at a prompt|limit|on an error/.test(why)) w.session();
       await looked(w, 12), await new Promise(r => setTimeout(r, 4 * QUIET)), assert.equal(w.notices().length, before, why);
-      await w.sync("--stop"), fs.rmSync(inbox, { force: true }), fs.rmSync(answer[0], { force: true }), fs.rmSync(path.join(w.skill(NEW), "../../.orphaned_at"), { force: true }), fs.rmSync(path.join(w.hub, "wakes.json"), { force: true }), state(), w.session();
+      await w.sync("--stop"), fs.rmSync(inbox, { force: true }), fs.rmSync(answer[0], { force: true }), fs.rmSync(path.join(w.skill(NEW), "../../.orphaned_at"), { force: true }), state(), w.session({ mainAgent: { stateStartedAt: Date.now() } }); // a later turn that ended well, and the sync still knows of the one before
       await w.sync("--start"), await until(`the notice without "${why}"`, () => w.notices().length > before);
     }
   });
@@ -460,6 +460,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     fs.writeFileSync(away, "1"), w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", "if (require.main === module && !process.argv[2]) process.exit(1);\n$&")), w.session();
     await until("the notice", () => w.notices().length);
     assert.equal((await w.sh(lineOf(w.notices()[0]))).word, "read"), assert.equal((await w.move("--swap")).word, "back");
+    await w.sync("--stop"), w.edit(path.join(w.hub, "wakes.json"), s => JSON.stringify({ ...JSON.parse(s), newer: { ...JSON.parse(s).newer, count: 0, at: 0 } })), await w.sync("--start"); // so that no pause after the first notice holds the next one back
     const n = w.notices().length;
     await until("the page to offer it", () => w.live().update?.version === NEW), assert.equal(w.live().update.waits, undefined), await looked(w, 20), assert.equal(w.notices().length, n, "the press remains");
     const plain = await w.move(), kept = w.record();
@@ -544,6 +545,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       const { out } = await w.move(...args), [, parts, file] = out.match(/^wait: Orca does not say who holds the Run\. In Codex first do (".*") of (\S+\/codex\.md)/) || [];
       assert.ok(file && parts.split(" and ").every(p => read(file).includes(`\n## ${JSON.parse(p)}\n`)), out), assert.ok(out.endsWith([`scripts/move.cjs ${w.hub}`, ...args].join(" ")), out);
     }
+    for (const when of read(own, "references/change-over.md").match(/## When\n\n([\s\S]*?)\n\n/)[1].split("\n")) assert.ok(when.includes("run `node <this skill's folder>/scripts/move.cjs <hub>") || when.includes("Run `node <this skill's folder>/scripts/move.cjs <hub>"), `the command stands here, since a message gives none: ${when}`);
     for (const [word, ...says] of [["wait", /"Orca does not answer this session, /, /"The change to the newer version takes longer /], ["stop"]]) for (const say of [/tell the developer/i, ...says]) assert.match(read(own, "references/change-over.md").match(new RegExp(`^\\| \`${word}:\` .*$`, "m"))[0], say, `${word}: nothing stands still in silence`);
     w.put(orca, says), assert.equal(again(await w.move("--swap")), 1);
     // A call that slept right after it said so takes only its own mark away, not the one of a later read.
@@ -634,6 +636,10 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       assert.equal(/class="up-b/.test(html), says.length > 0, "a mark only with something to read");
     }
     assert.match(await shows("en", { changed }), /class="up-b asked done"/), assert.doesNotMatch(await shows("en", { changed }), /<li/, "no steps of an update that is over");
+    const rules = [...read(page).matchAll(/<style>([\s\S]*?)<\/style>/g)].flatMap(m => cssRules(m[1])), weight = r => r.selector.match(/[.:]/g).length; // classes alone: none of these names an id
+    assert.ok(rules.some(r => !r.at.length && r.selector === ".up-b.asked.done i::before" && /content: "✓"/.test(r.body)), "its mark is not the one of a request that waits");
+    const shown = rules.filter(r => /\.up-steps$/.test(r.selector) && /display:/.test(r.body)), none = rules.find(r => !r.at.length && /\.up-steps:empty$/.test(r.selector) && /display: none/.test(r.body));
+    assert.ok(none && shown.length > 1), assert.deepEqual(shown.filter(r => weight(r) >= weight(none)).map(r => [...r.at, r.selector]), [], "the empty list takes no room, in a narrow window too");
   });
 
   test("an open walkthrough page does the same, and keeps the words of a form", async () => {
