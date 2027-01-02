@@ -106,3 +106,14 @@ test("a program whose group got its id after a test noted that lives on, and a g
   assert.deepEqual(endOwn([group]), [group]);
   await until("the group to be gone", () => !endOwn([group]).length);
 });
+
+test("where ps hangs, or says nothing, no signal is sent and the test hears of it", async t => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "no-ps-")), { PATH } = process.env, mine = await program(t, "mine"), note = { pid: mine.pid, at: Date.now(), words: "mine" };
+  atEnd(t, () => { process.env.PATH = PATH; fs.rmSync(bin, { recursive: true, force: true }); });
+  process.env.PATH = `${bin}:${PATH}`;
+  for (const [says, error] of [["exit 0", /ps named no process/], ["exit 1", /Command failed/], ["exec /bin/sleep 50", /ETIMEDOUT/]]) {
+    fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\n${says}\n`, { mode: 0o755 });
+    assert.throws(() => endOwn([note]), error, says);
+  }
+  assert.ok(await mine.answers());
+});
