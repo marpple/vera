@@ -12,7 +12,7 @@
 // One rule holds at every line of it: whoever stops a sync starts one before it leaves, whatever it finds meanwhile (`owed`), and every process that a swap
 // starts is known from the record, also when the swap is killed at the next moment (`pid`, `since`). So a call that takes a swap over first ends what is
 // left of it (end): a process that only slept would go on beside the call.
-// By itself a hub changes over once in 12 hours: moved.json keeps the last one that was done, { version, at, asked: true for one at a press, which does not count }.
+// By itself a hub changes over once in 12 hours: moved.json keeps the last one that was done, { version, at, self: when it last went by itself }. A press leaves `self` as it was: it starts no 12 hours and ends none.
 // The record is move.json in the hub folder: { from, to: the two copies, step, run, term, at, asked, part: of the text, failed, why, said, pid: who works on the swap,
 // since: when it first started a sync, doubt: the processes that it could not tell }. Its steps:
 //   copy      the new copy is made                                    cut off: it starts again
@@ -88,7 +88,7 @@ function ahead(r) {
   if (!v || !newer(parse(v), parse(OWN))) return {};
   let from; try { from = require(path.join(to, "scripts/move.cjs")).FROM; } catch { /* a version without this script */ }
   const can = !!parse(from) && !newer(parse(from), parse(OWN)), failed = nameOf(String(r.to)).replace(/-.*/, "") === v && r.failed || 0, last = json(MOVED);
-  return { to, v, can, failed, after: !can || failed ? undefined : last.asked ? 0 : (Number(last.at) || 0) + ONCE_MS };
+  return { to, v, can, failed, after: !can || failed ? undefined : (Number(last.self) || 0) + ONCE_MS };
 }
 const sums = folder => json(path.join(folder, "..", "origin.json")).files || {};
 const changed = (from, to) => { const a = sums(from), b = sums(to); return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(f => a[f] !== b[f] && !f.endsWith("/") && f !== "VERSION").sort(); };
@@ -206,7 +206,7 @@ function rest(r) {
   if (hash.ok && hash.out !== state().protocolFrom || turn.ok && !rules.includes(turn.out) || fs.existsSync(path.join(hub, "protocol.new.md"))) left.push("- Protocol, for each live worker.");
   if (!r.told && (!isCopy(r.from) || changed(r.from, SKILL).some(f => /^scripts\/(allow|mcpservers|hubcopy|turnline)\.cjs$/.test(f)))) left.push("- Allow list, for each live worker, and \"What High allows\" before it.");
   if (left.length) say(`left: this hub runs from ${SKILL} now, which is this skill's folder. Do these bullets of "Resume" in its SKILL.md, and then the last line:`, ...left, `then: ${line(SKILL, "--done")}`);
-  put(MOVED, JSON.stringify({ version: OWN, at: Date.now(), asked: r.asked })), drop(marks()), fs.rmSync(RECORD, { force: true });
+  put(MOVED, JSON.stringify({ version: OWN, at: Date.now(), self: r.asked ? json(MOVED).self : Date.now() })), drop(marks()), fs.rmSync(RECORD, { force: true });
   say(`done: this hub runs Vera ${OWN} now, from ${SKILL}. Say in one sentence to the developer that Vera ${OWN} runs and that everything goes on. Ask nothing.`);
 }
 async function main() {
@@ -250,6 +250,7 @@ async function main() {
   if (!v) stay(`none: this hub runs ${OWN}, and the client holds nothing newer.`);
   if (!can) tab(`a hub of ${OWN} cannot change over to ${v} in its session`);
   if (failed > 1) tab(`the change-over to ${v} failed twice`);
+  if (!TO && failed) stay(`none: the change-over to ${v} failed. This hub goes there only when the developer asks for it.`);
   if (!TO && Date.now() < after) stay(`none: this hub changed over by itself less than 12 hours ago. It goes to ${v} later, or when the developer asks for it.`);
   const all = busy();
   if (all.length) stay(`later: ${all.join("; ")}.`);

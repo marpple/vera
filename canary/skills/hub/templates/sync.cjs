@@ -727,7 +727,7 @@ function askClient(S) {
 function proposeNewer(S) {
   const now = Date.now(), { inbox, at, all } = heardAt, was = wakes.newer;
   let free = false;
-  try { free = !!S.skill && all && at === stateAt() && !moved && !toWake.length && hubSession?.state === "waiting" && !hubSession.cause && !underWay(S, inbox, talkBusy.size).length; } catch {} // an answer that cannot be read
+  try { free = !!S.skill && all && at === stateAt() && !moved && !toWake.length && hubSession?.state === "waiting" && !hubSession.cause && Date.parse(hubSession.since) !== wakes.failed && !underWay(S, inbox, talkBusy.size).length; } catch {} // an answer that cannot be read
   calm = free ? calm || now : 0;
   if (!free || now - Math.max(calm, Date.parse(hubSession.since) || 0, awake) < QUIET_MS || !was || was.of !== atClient.version || !(now >= atClient.after) || was.count > PAUSES.length || was.count && now - was.at < PAUSES[was.count - 1]) return;
   keep("newer", { ...was, count: was.count + 1, at: now }); // before it goes out: one that fails is not sent again at once

@@ -173,7 +173,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   });
 
   // Killed before every step that changes something, or asleep there until another call took the work over: in the first call, in the process of the swap, in the call that waits for it, and in one that takes a cut-off swap back.
-  for (const [HOW, where, call, ROLE, least, all] of [["kill", "in the first call", "", "call", 4, "left"], ["kill", "in the middle of the swap", "--swap", "swap", 10, "back,left"], ["sleep", "in the middle of the swap", "--swap", "swap", 10, "back,left"], ["kill", "in the call that waits for the swap", "--swap", "call", 4, "left"], ["kill", "while it is taken back", "cut", "call", 10, "back,left"], ["sleep", "while it is taken back", "cut", "call", 10, "back,left"]]) test(`${HOW === "kill" ? "killed" : "asleep"} at any step ${where}, the next one finishes the change-over or takes it back`, async t => {
+  for (const [HOW, where, call, ROLE, least, all] of [["kill", "in the first call", "", "call", 4, "left"], ["kill", "in the middle of the swap", "--swap", "swap", 10, "back,left"], ["sleep", "in the middle of the swap", "--swap", "swap", 10, "back,left"], ["kill", "in the call that waits for the swap", "--swap", "call", 4, "left"], ["kill", "while it is taken back", "cut", "call", 10, "back"], ["sleep", "while it is taken back", "cut", "call", 10, "back"]]) test(`${HOW === "kill" ? "killed" : "asleep"} at any step ${where}, the next one finishes the change-over or takes it back`, async t => {
     const w = await world(t, root), ends = new Set(), bad = [], SLEEPS = w.at("sleeps"), go = async more => {
       if (call) await w.move();
       if (call === "cut") await w.with({ ROLE: "swap", AT: "node sync.cjs --start" }, "--swap"); // the files are new, and no sync runs
@@ -191,6 +191,8 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       let r = await (HOW === "sleep" ? w.takes() : w.run(w.named(), "move.cjs", w.hub)); // what the hub runs next, in the folder that state.js names
       fs.rmSync(SLEEPS, { force: true }), await ran, await until("the process that slept to end", () => !w.alive(pid));
       if (r.word === "read") await w.fits(OLD, label), r = await w.move("--swap");
+      // Taken back and written down, but not said: the next call says so, and that the old text is to be read again. Only the developer's yes goes there once more.
+      if (w.record()?.step === "failed" && r.word === "none") assert.ok(r.out.includes(" failed.") && r.out.includes(`Read ${w.copy(OLD)}/SKILL.md whole again`), r.out), r.word = "back";
       assert.ok(["left", "back"].includes(r.word), r.out + r.err), ends.add(r.word);
       await w.fits(r.word === "left" ? NEW : OLD, r.word);
       assert.deepEqual(Object.keys(w.held()).filter(f => f.endsWith(".tmp")), [], "half a file stays");
@@ -203,7 +205,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       const w = await world(t, root, { soon: what.startsWith("writes") }), before = w.held();
       w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) ${wrong}\n$&`));
       for (const n of [1, 2]) {
-        assert.equal((await w.move()).word, "read");
+        assert.equal((await w.move("--to", NEW)).word, "read");
         const r = await w.with({ VERA_STOP_MS: "1000", ...(what === "ends at once" && { VERA_MOVE_MS: "60000" }) }, "--swap");
         assert.match(r.out, new RegExp(`^back: .*${NEW}.*`), r.out + r.err), assert.ok(r.out.includes(`${w.copy(OLD)}/SKILL.md`), "its text is read again");
         assert.deepEqual(w.rest(), before, "byte for byte"), assert.equal(w.record().failed, n), await w.fits(OLD, what); // its one sync is the old one: nothing of the new one is left
@@ -228,7 +230,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   });
 
   test("an old sync that does not end before the swap is left alone, and nothing is swapped", async t => {
-    const w = await world(t, root, { old: true }), before = w.held(), [pid] = w.syncs(), swap = async () => { assert.equal((await w.move()).word, "read"); return w.with({ VERA_MOVE_MS: "1500", VERA_STOP_MS: "300" }, "--swap"); };
+    const w = await world(t, root, { old: true }), before = w.held(), [pid] = w.syncs(), swap = async () => { assert.equal((await w.move("--to", NEW)).word, "read"); return w.with({ VERA_MOVE_MS: "1500", VERA_STOP_MS: "300" }, "--swap"); };
     w.put(w.at("mood"), "deaf");
     const works = await swap();
     assert.match(works.out, /^back: .*the old sync did not end/, works.out + works.err), assert.deepEqual([w.syncs(), w.rest()], [[pid], before], "it works on");
@@ -419,13 +421,13 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   test("with any one sign that the hub is not quiet no notice goes out, and with it gone one does", async t => {
     const w = await world(t, root, { state: asks, env: { VERA_QUIET_MS: QUIET } }), inbox = w.at("bin/inbox.json"), mail = [{ id: "msg_1", type: "ask", subject: "N1: which?", body: "b", sequence: 7, created_at: new Date().toISOString(), from_handle: "term_9", payload: "{}" }], state = more => w.write(OLD, { protocolFrom: w.hash, ...more });
     const answer = w.answer(1, "decision", "Q1", { option: "a" }), limit = { state: "done", mainAgent: { stateStartedAt: Date.now(), outcome: "failure", failure: { error: "rate_limit", message: "You've hit your limit · resets 3am (Asia/Seoul)" } } };
-    const SIGNS = { "its turn runs": () => w.session(RUNS), "it stands at a prompt": () => w.session({ state: "waiting", agentWait: { source: "permission", since: 1000 } }), "a usage limit ended its turn": () => w.session(limit), "its session is gone": () => w.session(null),
+    const SIGNS = { "its turn runs": () => w.session(RUNS), "it stands at a prompt": () => w.session({ state: "waiting", agentWait: { source: "permission", since: 1000 } }), "a usage limit ended its turn": () => w.session(limit), "its last turn ended on an error": () => w.session({ mainAgent: { stateStartedAt: Date.now(), outcome: "failure", failure: { error: "server_error", message: "API Error: 500" } } }), "its session is gone": () => w.session(null),
       "its session is in another terminal than the Run names": () => w.session({ address: "term_7" }), "a review": () => state(item({ status: "review" })), "a merge": () => state(item({ status: "ready", mergeApproved: "d", reviewedDiff: "d" })), "a question of a worker": () => state(item({ status: "active", askId: "msg_2" })), "a message": () => w.put(inbox, JSON.stringify({ result: { messages: mail } })),
       "an answer on the page": () => w.put(...answer), "a lookAgain that is due": () => state({ lookAgain: { at: "2027-01-01 10:00", why: "CI" } }), "nothing newer": () => fs.writeFileSync(path.join(w.skill(NEW), "../../.orphaned_at"), "1") };
     for (const [why, sign] of Object.entries(SIGNS)) {
       await w.sync("--stop"), sign(), await w.begin(), sign(), await looked(w, 1);
       const before = w.notices().length;
-      if (!/session is gone|another terminal|turn runs|at a prompt|limit/.test(why)) w.session();
+      if (!/session is gone|another terminal|turn runs|at a prompt|limit|on an error/.test(why)) w.session();
       await looked(w, 12), await new Promise(r => setTimeout(r, 4 * QUIET)), assert.equal(w.notices().length, before, why);
       await w.sync("--stop"), fs.rmSync(inbox, { force: true }), fs.rmSync(answer[0], { force: true }), fs.rmSync(path.join(w.skill(NEW), "../../.orphaned_at"), { force: true }), fs.rmSync(path.join(w.hub, "wakes.json"), { force: true }), state(), w.session();
       await w.sync("--start"), await until(`the notice without "${why}"`, () => w.notices().length > before);
@@ -433,11 +435,11 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   });
 
   test("a notice that nobody handles comes back with a growing pause, five times at most, and one that was put off at the next quiet moment", async t => {
-    const w = await world(t, root, { env: { VERA_QUIET_MS: "100" } }), at = [];
+    const w = await world(t, root, { env: { VERA_QUIET_MS: "100" } }), at = []; // when each notice went out, as the sync wrote it down: this process may see it late
     w.session();
-    for (let k = 0; k < 5; k++) await until(`notice ${k + 1}`, () => w.notices().length > k), at.push(Date.now());
-    const gaps = at.slice(1).map((ms, k) => ms - at[k]);
-    assert.ok(gaps.every((ms, k) => ms >= [100, 300, 1200, 3600][k] - 60), gaps.join()), await new Promise(r => setTimeout(r, 5000)), assert.equal(w.notices().length, 5, "and no more");
+    await until("five notices", () => { try { const { count, at: ms } = JSON.parse(read(w.hub, "wakes.json")).newer; at[count] = ms; } catch { /* not there yet, or half written */ } return at[5] && w.notices().length >= 5; });
+    assert.ok(at[3] && at[4]), [100, 300, 1200, 3600].forEach((ms, k) => assert.ok(!at[k + 1] || !at[k + 2] || at[k + 2] - at[k + 1] >= ms, `pause ${k + 1}: ${at[k + 2] - at[k + 1]}`));
+    await new Promise(r => setTimeout(r, 5000)), assert.equal(w.notices().length, 5, "and no more");
     await w.sync("--stop"), await w.sync("--start"), await looked(w, 12), assert.equal(w.notices().length, 5, "nor from a sync that starts again");
     for (const [n, [file, text]] of Object.entries([w.answer(1, "decision", "Q1", { option: "a" }), w.answer(2, "merge", "N1", { head: "abc", pr: 4, round: "N1-w1", option: "ok" }), [w.at("bin/inbox.json"), JSON.stringify({ result: { messages: [{ id: "msg_1", type: "worker_done", subject: "N1: done", body: "b", sequence: 7, created_at: new Date().toISOString(), from_handle: "term_9", payload: "{}" }] } })]])) {
       await w.begin(), w.write(OLD, { protocolFrom: w.hash, ...asks, ...item({ status: "ready", head: "abc", pr: 4, reviewedDiff: "d", walkApproved: "N1-w1", walkthrough: "N1-w1" }) });
@@ -460,6 +462,8 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.equal((await w.sh(lineOf(w.notices()[0]))).word, "read"), assert.equal((await w.move("--swap")).word, "back");
     const n = w.notices().length;
     await until("the page to offer it", () => w.live().update?.version === NEW), assert.equal(w.live().update.waits, undefined), await looked(w, 20), assert.equal(w.notices().length, n, "the press remains");
+    const plain = await w.move(), kept = w.record();
+    assert.match(plain.out, new RegExp(`^none: .*${NEW} failed`), "a compaction does not go there either"), assert.ok(kept.failed === 1 && kept.to === w.copy(NEW), "and it is still known");
     await w.with({ ROLE: "call", AT: "node owncopy.cjs hub" }, "--to", NEW), assert.deepEqual([w.record().step, JSON.parse((await w.move("--held")).out).after], ["copy", undefined], "nor while a press is at work on it");
     assert.equal((await w.move("--to", NEW)).word, "read");
     fs.rmSync(away), await until("the notice of a newer one", () => w.notices().length > n), assert.ok(w.notices().at(-1).includes("0.1.2"));
@@ -469,24 +473,24 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   });
 
   test("one change-over by itself in 12 hours, at a compaction too, a press at any time, and the page says what happened", async t => {
-    const w = await world(t, root, { differ: false, versions: [NEW, "0.1.2", "0.1.3"], env: { VERA_QUIET_MS: QUIET, VERA_ONCE_MS: "1e9" } }), away = v => path.join(w.skill(v), "../../.orphaned_at"), call = (v, ...args) => w.run(v, "move.cjs", w.hub, ...args);
+    const w = await world(t, root, { differ: false, versions: [NEW, "0.1.2", "0.1.3", "0.1.4"], env: { VERA_QUIET_MS: QUIET, VERA_ONCE_MS: "1e9" } }), away = v => path.join(w.skill(v), "../../.orphaned_at"), call = (v, ...args) => w.run(v, "move.cjs", w.hub, ...args);
     const goes = async (v, ...args) => { let r = await call(v, ...args); for (let k = 2; k < 9 && r.word === "read"; k++) r = await call(v, ...r.out.split("\n").at(-1).split(" ").slice(4)); return r.word; };
-    for (const v of ["0.1.2", "0.1.3"]) fs.writeFileSync(away(v), "1");
-    w.session(), await until("the notice", () => w.notices().length), assert.equal(w.live().update, undefined, "no button while the hub goes by itself");
-    assert.equal(await goes(OLD), "done"), await until("the page to say so", () => w.live().changed?.version === NEW), assert.equal(w.live().trust, undefined, "not in Claude Code"), assert.ok(require(path.join(w.copy(NEW), "scripts/prune.cjs")).ALSO.includes("moved.json"), "a close keeps it");
-    const n = w.notices().length;
-    fs.rmSync(away("0.1.2")), await looked(w, 20), assert.equal(w.notices().length, n, "within 12 hours");
-    assert.match((await call(NEW)).out, /^none: .*12 hours/, "a compaction too"), assert.equal(await goes(NEW, "--to", "0.1.2"), "done", "a press is not held");
-    fs.rmSync(away("0.1.3")), await until("the notice after a press, which does not count", () => w.notices().length > n), assert.ok(w.notices().at(-1).includes("0.1.3"));
+    for (const v of ["0.1.2", "0.1.3", "0.1.4"]) fs.writeFileSync(away(v), "1");
+    assert.equal(await goes(OLD, "--to", NEW), "done"), fs.rmSync(away("0.1.2"));
+    w.session(), await until("the notice right after a press, which starts no 12 hours", () => w.notices().length), assert.ok(w.notices()[0].includes("0.1.2")), assert.equal(w.live().update, undefined, "no button while the hub goes by itself");
+    assert.equal(await goes(NEW), "done"), await until("the page to say so", () => w.live().changed?.version === "0.1.2"), assert.equal(w.live().trust, undefined, "not in Claude Code"), assert.ok(require(path.join(w.copy(NEW), "scripts/prune.cjs")).ALSO.includes("moved.json"), "a close keeps it");
+    const n = w.notices().length, held = async (v, why) => { await looked(w, 20), assert.equal(w.notices().length, n, `within 12 hours${why}`), assert.match((await call(v)).out, /^none: .*12 hours/, `a compaction too${why}`); };
+    fs.rmSync(away("0.1.3")), await held("0.1.2", ""), assert.equal(await goes("0.1.2", "--to", "0.1.3"), "done", "a press is not held");
+    fs.rmSync(away("0.1.4")), await held("0.1.3", ", which a press does not end");
     // A day without a quiet moment: the button, and a press that the sync takes although GitHub named no version.
     w.session(RUNS), w.edit(path.join(w.hub, "wakes.json"), s => JSON.stringify({ ...JSON.parse(s), newer: { ...JSON.parse(s).newer, seen: 1 } }));
     const sync = (...args) => w.node([path.join(w.hub, "sync.cjs"), ...args], { VERA_ONCE_MS: "5000" });
-    await sync("--stop"), await sync("--start"), await until("the button", () => w.live().update?.waits === true), assert.equal(w.live().update.version, "0.1.3");
-    const { port, token } = w.live().walk, press = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", body: JSON.stringify({ token, kind: "update", ref: "0.1.3" }) });
-    assert.equal(press.status, 201), assert.equal((await call("0.1.2", "--to", "0.1.3")).word, "read"), await until("the word on the last one to end after a day", () => !w.live().changed);
+    await sync("--stop"), await sync("--start"), await until("the button", () => w.live().update?.waits === true), assert.equal(w.live().update.version, "0.1.4");
+    const { port, token } = w.live().walk, press = await fetch(`http://127.0.0.1:${port}/answer`, { method: "POST", body: JSON.stringify({ token, kind: "update", ref: "0.1.4" }) });
+    assert.equal(press.status, 201), assert.equal((await call("0.1.3", "--to", "0.1.4")).word, "read"), await until("the word on the last one to end after a day", () => !w.live().changed);
     // A hub in Codex is told of the question there, by where its copy came from.
-    const from = path.join(w.copy("0.1.2"), "../origin.json");
-    fs.chmodSync(from, 0o644), w.edit(from, s => s.replace('"client":"claude"', '"client":"codex"')), await sync("--stop"), await sync("--start"), await until("the word on Codex", () => w.live().trust === "0.1.3");
+    const from = path.join(w.copy("0.1.3"), "../origin.json");
+    fs.chmodSync(from, 0o644), w.edit(from, s => s.replace('"client":"claude"', '"client":"codex"')), await sync("--stop"), await sync("--start"), await until("the word on Codex", () => w.live().trust === "0.1.4");
   });
 
   test("once another session holds the Run, nothing more is written", async t => {

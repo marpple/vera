@@ -52,7 +52,7 @@ On a no, or when the commands fail (relay what they printed), go on, and record 
 
 A hub that runs for days hears of no release at its start. So the sync asks the repository once an hour, and the dashboard marks the button of its display settings for a newer version, with one button in the panel behind it. The click reaches you as an answer of the kind `update` ([walkthrough.md](walkthrough.md), "Answers from the pages"), whose `ref` is that version. It is the developer's yes to the question of "Asking", and their request to move this hub to a new session: ask neither again. When they ask for the update in the chat of a running hub, do the same.
 
-**When `state.js` has a `skill`**, do [change-over.md](change-over.md) and nothing of this part but what it names: the hub goes on in this session, and no new one is opened.
+**When `state.js` has a `skill`**, do [change-over.md](change-over.md) and nothing of this part but what it names: the hub goes on in this session, and no new one is opened. Its page marks a newer version only where the hub does not go there by itself ("What the page says" there).
 
 An update can take this skill's folder away while you still run from it: Codex removes the old copy at once. So read this part to its end before step 1, and do the steps in order. What needs the folder comes before the commands, and nothing after them does.
 
