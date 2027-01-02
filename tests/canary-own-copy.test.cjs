@@ -460,6 +460,14 @@ for (const { name, root } of copies(FEATURE)) {
     await l.start(NEW), assert.deepEqual(l.there(), [NEW]);
   });
 
+  test(`${name}: a close says so when its copy is gone and no client holds the skill any more`, async t => {
+    const l = lab(t, root), hub = l.hub("one", OLD);
+    await l.start(), await l.node([path.join(l.copy(OLD), "scripts/owncopy.cjs"), "--named", hub]);
+    fs.rmSync(path.join(l.cache, OLD), { recursive: true });
+    const { out, code } = await l.close(hub);
+    assert.deepEqual([out.split("\n"), code], [[`gone: ${l.copy(OLD)}`, "folder: none, no client holds this skill any more"], 0]);
+  });
+
   test(`${name}: an open hub in a workspace of Orca or of the Claude app holds its copy without a mark, and a hub that is closed or names no copy gets none`, async t => {
     const l = lab(t, root), at = l.at("ws/b"), named = hub => l.node([path.join(l.skill(NEW), "scripts/owncopy.cjs"), "--named", hub]);
     fs.mkdirSync(at), l.install(NEW);
