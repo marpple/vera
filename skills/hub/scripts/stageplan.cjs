@@ -9,6 +9,8 @@
 //                          state.js or archive.js (a parked item, one that waits for its next worker); and each id of `started`
 //                          that is an item: a start state.js does not hold yet.
 //                          planned: those, and the items in todo of the lanes with countsAsPr.
+//                          An item with `pr: false` is a job without a pull request (splitting.md) and in neither, wherever it stands.
+//   job(item)              true for such an item. A parked item has a number or none, and is none.
 //   records(S, A)          the CUT-<k> decisions of both files, oldest first. state.js wins for an id both hold.
 //   limit(S, A, hub)       { limit, from, problems }. `limit` is the number of PRs that may pass through this hub, or null for
 //                          a hub that started before this rule: no planLimit, and no CUT-<k> in either file. It starts at 15
@@ -73,19 +75,21 @@ function archive(hub) {
   } catch {}
   return {};
 }
+const job = item => item.pr === false;
 const archived = A => Object.keys(isObj(A.items) ? A.items : {});
 
 function counts(S, A = {}, started = []) {
-  const all = new Set(), own = new Set(), passed = new Set(), planned = new Set();
+  const all = new Set(), own = new Set(), passed = new Set(), planned = new Set(), jobs = new Set();
   for (const lane of objs(S.lanes)) for (const item of objs(lane.items)) {
     const id = String(item.id);
+    if (job(item)) { jobs.add(id); continue; }
     all.add(id);
     if (!lane.countsAsPr) continue;
     own.add(id);
     planned.add(id);
     if (item.status !== "todo") passed.add(id);
   }
-  for (const id of archived(A)) if (own.has(id) || !all.has(id)) passed.add(id);
+  for (const id of archived(A)) if (own.has(id) || !all.has(id) && !jobs.has(id)) passed.add(id);
   for (const id of [...objs(S.workers), ...objs(A.workers)].map(w => String(w.item)).concat(ids(started))) if (all.has(id)) passed.add(id);
   for (const id of passed) planned.add(id);
   return { passed, planned };
@@ -263,4 +267,4 @@ function destination(hub, to) {
 }
 const holds = (row, id) => row.cells.some((c, k) => k !== row.num && k !== row.col && word(id).test(c));
 
-module.exports = { LIMIT, RAISE, archive, counts, records, limit, moves, leaving, review, destination, holds, project, whole, sheet, order, carried, saysDropped, cells, word };
+module.exports = { LIMIT, RAISE, archive, job, counts, records, limit, moves, leaving, review, destination, holds, project, whole, sheet, order, carried, saysDropped, cells, word };

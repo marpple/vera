@@ -1443,8 +1443,13 @@ const changedAfter = i => i.walkApproved && i.walkthrough && i.walkthrough !== i
 const asked = i => { const a = L && L.walkAsked && Object.hasOwn(L.walkAsked, i.id) && L.walkAsked[i.id]; return !!a && i.status === "walk" && typeof a.round === "string" && a.round === i.walkthrough && !hubLed(i); };
 // The developer's words of a hold, and how to lift it. A blocked item stays "Blocked": how to unblock it is still theirs to say.
 const held = (i, say = T.heldHow) => say(esc(String(i.hold).trim().replace(/[.。]+$/, "")));
+// An item with `pr: false` is a job without a pull request: it counts as none, has no checkpoints, and is finished where a pull request is merged.
+L10N.ko.finished = "끝남"; L10N.en.finished = "Finished";
+const isJob = i => i.pr === false, mergedOf = of => of.filter(i => i.status === "merged").length;
+// How far a lane is: its pull requests alone, or its jobs where it holds nothing else.
+const laneDone = l => { const prs = l.items.filter(i => !isJob(i)), of = prs.length ? prs : l.items; return `${prs.length ? T.progMerged(mergedOf(of), of.length) : `${T.finished} ${mergedOf(of)}/${of.length}`}<span class="load" aria-hidden="true">${of.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span>`; };
 // [what the state is called, its tone, its key in T.badge]
-const statusOf = i => i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch", "hold"] : hubLed(i) ? [T.hubGoes, "clay", "hub"] : asked(i) ? [T.walkAsked, "bad", "sent"] : waitsApproval(i) ? [T.waitsMerge, "bad", "merge"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad", "reread"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad", "rereview"]
+const statusOf = i => isJob(i) && i.status === "merged" ? [T.finished, ST.merged, "finished"] : i.hold && !["merged", "blocked"].includes(i.status) ? [T.onHold, "watch", "hold"] : hubLed(i) ? [T.hubGoes, "clay", "hub"] : asked(i) ? [T.walkAsked, "bad", "sent"] : waitsApproval(i) ? [T.waitsMerge, "bad", "merge"] : i.walkPending && i.status !== "walk" ? [T.needWalk, "bad", "reread"] : i.reviewPending && i.status !== "review" ? [T.needReview, "bad", "rereview"]
   : ST[i.status] ? [T.st[i.status], ST[i.status], i.status] : [T.st.todo, ST.todo, "todo"];
 // What a to-do leads to, for its stub: its refs, or its links when it names none (a walkthrough to-do holds only its page there).
 L10N.ko.ansNo = { walk: "아직 승인 안 함", merge: "아직 병합 안 함", need: "지금은 못 함" }; L10N.en.ansNo = { walk: "Do not approve yet", merge: "Do not merge yet", need: "Cannot do it now" };
@@ -1501,7 +1506,7 @@ function stIcon(key, label = "", still = false) {
 // Which sign a word of the page stands for: a card's badge, a worker's activity, a to-do's kind.
 const ST_OF = { badge: { todo: "todo", hold: "hold", active: "run", hub: "hub", review: "review", pr: "ci", walk: "approve", sent: "sent", merge: "merge", reread: "reread", rereview: "again", input: "input", ready: "ready", merged: "merged", blocked: "blocked" },
   activity: { check: "late", unknown: "lost", idle: "idle", wait: "wait" }, stage: { todo: "todo", active: "run", review: "review", walk: "approve", pr: "ci", ready: "ready", merged: "merged", blocked: "blocked" } };
-const stKey = label => { for (const [k, v] of Object.entries(T.badge)) if (v === label) return ST_OF.badge[k]; for (const [k, v] of Object.entries(T.activity)) if (v === label) return ST_OF.activity[k]; return label === T.st.blocked ? "blocked" : label === T.onHold ? "hold" : ""; };
+const stKey = label => { for (const [k, v] of Object.entries(T.badge)) if (v === label) return ST_OF.badge[k]; for (const [k, v] of Object.entries(T.activity)) if (v === label) return ST_OF.activity[k]; return label === T.st.blocked ? "blocked" : label === T.onHold ? "hold" : label === T.finished ? "ready" : ""; };
 const kindKey = kind => kind === T.kWait ? "input" : kind === WAIT[T.lang].permission ? "permit" : kind === T.kNeed ? "mine" : kind === T.kDec ? "decide" : kind === T.kWalk ? "approve" : kind === T.walkAsked ? "sent" : kind === T.kMerge ? "merge" : kind === T.kBlocked ? "blocked" : kind === T.hubCard.check || kind === T.warn.sync ? "lost" : kind === T.warn.state ? "fail" : "";
 // A to-do's kind on its stub: the sign, or what the kind is where it is no plain word (a button that opens a terminal).
 const kindIcon = kind => kindKey(kind) ? stIcon(kindKey(kind), kind) : kind;
@@ -2122,8 +2127,9 @@ function render(quiet) {
   const ended = !S.closed && L && L.ended && T.warn.ended[L.ended.why === "gone" ? "gone" : "silent"];
   const stale = gone || !!ended || !S.closed && !liveMissing && syncM !== null && syncM >= SYNC_STALE_MIN;
   const own = S.lanes.filter(l => l.countsAsPr);
-  const prs = own.flatMap(l => l.items);
+  const ours = own.flatMap(l => l.items), prs = ours.filter(i => !isJob(i));
   const merged = prs.filter(i => i.status === "merged").length, allMerged = merged === prs.length && prs.length;
+  const allDone = ours.length > 0 && ours.every(i => i.status === "merged"); // an open job keeps the hub at work, a parked one does not
   const reviewing = prs.filter(i => i.status === "review").length;
   const approvals = prs.filter(yours);
   const walks = prs.filter(i => i.status === "walk" && !hubLed(i));
@@ -2412,7 +2418,7 @@ function render(quiet) {
   const bandOf = i => {
     const atPrompt = i.status !== "merged" && waiting.some(([id]) => id === String(i.id));
     if (!S.closed && !atPrompt && (i.status === "active" || (i.status === "todo" && NEW[i.id])) && !i.hold && !i.walkPending && !i.reviewPending && paceOf(String(i.id)) !== "run") return ["wait", activityLabel(String(i.id))];
-    return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]]];
+    return atPrompt ? ["you", T.badge.input] : i.status === "todo" && NEW[i.id] && !i.hold ? ["work", T.badge.active] : [kindOf(i, ACT.has(i)), T.badge[statusOf(i)[2]] || T.finished];
   };
   // A single text stands for a list of one, as in `after`. Any other value draws nothing: an error here would take every card off the page.
   const risksOf = i => [].concat(i.risk).filter(r => r && typeof r === "string");
@@ -2425,7 +2431,7 @@ function render(quiet) {
     const [kind, label] = bandOf(i), done = i.status === "merged", on = done ? 8 : Math.min(Math.max(Number(i.phases) || 0, 0), 8), said = wordsOf(i.id), after = afterOf(i), pills = done ? "" : pillsOf(i), atWork = ["todo", "active"].includes(i.status);
     const says = done ? "" : i.hold && !rowSays.has(i) ? holdOf(i) : said && atWork ? `<b>▸</b> ${esc(said)}` : atWork && stopOf(W[i.id], i.id) || esc(i.ext || sofar(i)) || (after ? T.afterLine(after) : "");
     const name = `<b>${esc(i.id)}</b><span>${esc(i.title)}</span>`;
-    return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
+    return `<div class="sr k-${kind}"><span class="sr-i" title="${esc(label)}">${stKey(label) ? stIcon(stKey(label), label) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>`}</span>${okId(i.id) ? `<a class="sr-t" href="#i-${i.id}">${name}</a>` : `<span class="sr-t">${name}</span>`}<span class="sr-r" aria-hidden="true">${Array.from({ length: isJob(i) ? 0 : 8 }, (_, k) => `<i${k < on ? ' class="on"' : ""}></i>`).join("")}</span>${i.pr ? `<span class="sr-p">${prLink(i)}</span>` : ""}${says || pills ? `<div class="sr-l"><span>${says}</span>${pills ? `<span class="pills">${pills}</span>` : ""}</div>` : ""}</div>`;
   };
   FLOW = S.lanes.filter(l => l.items.length);
   const sumBtn = (key, on, text) => `<button type="button" ${key} aria-pressed="${!!on}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${text}</button>`;
@@ -2439,7 +2445,7 @@ function render(quiet) {
     const rail = Array.from({ length: 8 }, (_, k) => `<i class="${[done || k < i.phases ? "on" : "", done && k === 7 ? "fin" : k === at ? pace : ""].filter(Boolean).join(" ")}">${done && k === 7 ? check : ""}<span>${T.phases[k]}</span></i>`).join("");
     const session = (body, name) => opens(i.id, agentOf(String(i.id)).sw, "sess", body, name) || body;
     const foot = `${after ? `<div>${T.afterLine(after)}</div>` : ""}${i.status === "merged" && i.pr ? `<div>${T.mergedVia(prLink(i), i.mergeSha ? ` · <span class="mono">${esc(String(i.mergeSha).slice(0, 7))}</span>` : "")}</div>` : ""}${i.hold && i.status !== "merged" && !rowSays.has(i) ? `<div>${holdOf(i)}</div>` : ""}${i.ext ? `<div>${esc(i.ext)}</div>` : ""}`;
-    return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div><div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
+    return `<div class="node k-${kind}"${okId(i.id) ? ` id="i-${i.id}"` : ""}>${badge(kind, label)}<div class="hd"><span class="id">${session(`<b>${esc(i.id)}</b>`, esc(i.id))}</span>${links ? `<div class="links">${links}</div>` : ""}</div><div class="bd"><div class="t">${session(esc(i.title), esc(i.title))}</div>${isJob(i) ? "" : `<div class="rail" aria-hidden="true" style="--at: ${at}">${rail}</div>`}${changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : ""}${sofar(i) ? `<div class="sofar">${esc(sofar(i))}</div>` : ""}${pills ? `<div class="pills">${pills}</div>` : ""}${i.status === "merged" ? "" : nowLine(W[i.id], NEW[i.id] && i.status === "todo" ? { ...i, status: "active" } : i)}</div>${foot ? `<div class="foot">${foot}</div>` : ""}</div>`;
   };
   // One row per PR, one column per checkpoint: eight columns, whatever the number of PRs.
   const cellOf = (i, k) => {
@@ -2452,7 +2458,7 @@ function render(quiet) {
     const box = `<span role="img" aria-label="${T.marks[mark]}" class="box ${["on", "now", "", "late"][mark]}">${k < done && !late ? check : ""}</span>`;
     return `<td>${href ? `<a href="${href}" target="_blank" rel="noopener" title="${name}: ${k === PR ? T.openPr : T.walkLink}">${box}</a>` : box}</td>`;
   };
-  const rows = own.flatMap(l => l.items.map(i => `<tr><th scope="row" title="${esc(l.name)} · ${esc(i.title)}"><b class="pid">${jump(i.id)}</b></th>${T.phases.map((_, k) => cellOf(i, k)).join("")}</tr>`)).join("");
+  const rows = own.flatMap(l => l.items.filter(i => !isJob(i)).map(i => `<tr><th scope="row" title="${esc(l.name)} · ${esc(i.title)}"><b class="pid">${jump(i.id)}</b></th>${T.phases.map((_, k) => cellOf(i, k)).join("")}</tr>`)).join("");
   // Where every PR is: a station for each stage on one track. One the developer must act on is red, and each id jumps to its card.
   const stageOf = i => i.status === "todo" && NEW[i.id] ? "active" : STAGES.includes(i.status) ? i.status : "todo"; // a discovered worker has reached the implementation stage
   const chip = i => { const to = jump(i.id); return to.startsWith("<a ") ? `<a class="chip"${to.slice(2)}` : `<span class="chip">${to}</span>`; };
@@ -2513,7 +2519,7 @@ function render(quiet) {
   const small = [lagging && !counts && HK.waits(...waits), woken && HK.woke(woken, ago(wakes.at))].filter(Boolean).map(x => `<div class="hb-woke">${x}</div>`).join("");
   const [hubState, hubSay] = HS ? [limited ? HK.limit : HK.state[prompted ? "you" : late && woken ? "woken" : HS.state], limitSay || (prompted ? HK.prompt[asksFor] : hubSaid)] : [ask ? HK.state.you : HK.last(wroteM === null ? esc(S.updatedAt) : ago(L.stateAt)), lagging ? HK.waits(...waits) + HK.oldest(ago(H.oldestAt)) : ""];
   // Every PR is merged and the hub closes itself, which a closed session cuts off: the card says so while that session is there. The Claude app's is never read (HS).
-  const closing = allMerged && !S.closed && !openDecisions.length && !stale && (HS ? HS.cause !== "gone" : S.runtime === "claude-app") ? `<div class="hb-say whole">${HK.closing}</div>` : "";
+  const closing = allDone && !S.closed && !openDecisions.length && !stale && (HS ? HS.cause !== "gone" : S.runtime === "claude-app") ? `<div class="hb-say whole">${HK.closing}</div>` : "";
   const used = atSlots.length, slots = Number(S.workerCap) > 0 ? Number(S.workerCap) : 0;
   const mark = (n, k) => { // n places around the HUB from the top on, the first k filled. The HUB sends a wave (wv), and each worker answers it (ans)
     const r = n <= 4 ? 4.2 : n <= 6 ? 3.6 : 3, arms = draw => Array.from({ length: n }, (_, j) => `<g transform="rotate(${+(j * 360 / n).toFixed(2)} 30 30)" style="--j: ${j}">${draw(j < k)}</g>`).join("");
@@ -2549,7 +2555,7 @@ function render(quiet) {
   const boxes = `<span class="load" aria-hidden="true">${'<i class="on"></i>'.repeat(Math.min(used, slots))}${"<i></i>".repeat(Math.max(slots - used, 0))}</span>`;
   const hubStub = `<b>HUB</b>${mark(slots || used || 1, Math.min(used, slots || used))}${slots ? `<span class="hb-slots"><span class="n"><b>${used}</b>/${slots}</span>${boxes}<small>${HK.slots}</small></span>` : ""}`;
   const hubCard = S.closed || !L || !Object.hasOwn(L, "hubSession") ? "" : `<div class="tk hb s-${HS ? HS.state : "none"}" role="group" aria-label="HUB">${hubOpens ? `<button type="button" class="tk-stub opens" data-hub title="${HK.tip}" aria-label="${T.sessionOf("HUB")}">${hubStub}</button>` : `<div class="tk-stub">${hubStub}</div>`}<div class="tk-body"><div class="hb-text"><div class="hb-state">${HS ? stIcon(prompted ? "input" : { working: "hub", waiting: "wait", late: "late", stalled: "lost" }[HS.state]) : ""}${hubState}</div>${closing}${hubSay && `<div class="hb-say${limitSay || !HS ? " whole" : ""}">${hubSay}</div>`}${HS ? small : ""}</div>${hubFor && `<span class="hb-time">${hubFor}</span>`}</div>`
-    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span class="heard">${HK.load(used, slots)}</span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}<span class="said">${esc(just[2])}</span></dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<div><span class="ids"><b>${esc(id)}</b></span><small>${esc(items[id] && items[id].title || "")}</small></div>`).join("") : `<span class="free">${HK.none}</span>`}</dd></div>${ahead}</dl></div></div>`;
+    + `<div class="tk-foot"><div class="foot-h"><span>${HK.foot}</span>${slots ? `<span class="heard">${HK.load(used, slots)}</span>` : ""}</div><dl class="plan">${just ? `<div class="past"><dt>${HK.just}</dt><dd>${just[1] && `<time>${esc(just[1])}</time>`}<span class="said">${esc(just[2])}</span></dd></div>` : ""}<div class="cur"><dt>${HK.now}</dt><dd>${used ? atSlots.map(id => `<div><span class="ids"><b>${esc(id)}</b></span><small>${esc(items[id] && items[id].title || (agentOf(id).sw || {}).state || "")}</small></div>`).join("") : `<span class="free">${HK.none}</span>`}</dd></div>${ahead}</dl></div></div>`;
   // The signal says that readings arrive by moving with each one, not by a word: "just now" was all the word could ever say.
   // The time beside it is the hub's own, which is the one that grows old.
   const on = !S.closed && !liveMissing && !stale, word = S.closed ? T.syncDone : stale && syncM !== null ? T.syncLost(syncM) : liveMissing ? T.syncOff : "";
@@ -2597,7 +2603,7 @@ function render(quiet) {
   // The mascot on the stub: what the hub does, from its own session where the sync follows it (live.js hubSession), else from the workers. It is drawn at its
   // first place with the one act that says so, which is all a reader who asked for less motion sees; botShow gives it its life. A closed run's stands still.
   const botHub = !stale && !liveMissing && L && L.hubSession ? L.hubSession.state : "";
-  const botIs = S.closed || allMerged ? "done" : stale || liveMissing ? "sleep" : botHub === "stalled" ? "stalled" : botHub === "late" ? "late" : todoN ? "ask" : botHub === "working" || !botHub && Object.values(W).some(isWorking) ? "working" : "waiting";
+  const botIs = S.closed || allDone ? "done" : stale || liveMissing ? "sleep" : botHub === "stalled" ? "stalled" : botHub === "late" ? "late" : todoN ? "ask" : botHub === "working" || !botHub && Object.values(W).some(isWorking) ? "working" : "waiting";
   const botAct = BOT_ACTS[botIs][0][0], bot = `<div class="bot b-${botIs} a-${botAct}${botMark(botIs, botAct)}${S.closed ? " still" : ""}" role="img" aria-label="${T.bot[botIs]}" title="${T.bot[botIs]}"><b class="bg"><b class="bb"><b class="ba"></b><b class="be"></b><b class="bm"></b></b><b class="bl"></b><b class="bl"></b></b><b class="bi"></b><b class="bx"></b></div>`;
   BOT.n = [reached, merged]; // what botShow compares with the redraw before
   const sinceFig = bot + (ran ? `<span class="since">${T.elapsedL} <b></b></span>` : "");
@@ -2605,8 +2611,8 @@ function render(quiet) {
   // The header's last line without a to-do: the item in progress, the first in the lanes' order, and the one that starts next. Next: a waiting item that is not on hold and
   // whose items before it (`after`, and the one before it in its lane) are all past waiting, as is an id state.js does not hold. A run that is closed or all merged has none.
   // At its end, occupied slots against the limit, one mark each.
-  const hnAt = prs.filter(i => i.status !== "blocked" && !i.hold && !["todo", "merged"].includes(stageOf(i))), hnIdle = new Set(prs.filter(i => i.status !== "blocked" && stageOf(i) === "todo").map(i => String(i.id)));
-  const hnQueue = own.flatMap(l => l.items.map((i, k) => ({ i, before: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].map(String) }))).filter(q => hnIdle.has(String(q.i.id)) && !q.i.hold);
+  const hnAt = prs.filter(i => i.status !== "blocked" && !i.hold && !["todo", "merged"].includes(stageOf(i))), hnIdle = new Set(ours.filter(i => i.status !== "blocked" && stageOf(i) === "todo").map(i => String(i.id)));
+  const hnQueue = own.flatMap(l => l.items.map((i, k) => ({ i, before: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].map(String) }))).filter(q => hnIdle.has(String(q.i.id)) && !q.i.hold && !isJob(q.i));
   const hnNext = hnQueue.find(q => !q.before.some(id => hnIdle.has(id))), hnWhy = hnNext && (String(hnNext.i.ext || "").trim() || (b => b ? T.hnAfter(b) : "")(hnNext.before.filter(id => hnAt.some(i => String(i.id) === id)).pop()));
   const hnUsed = atSlots.length, hnCap = Number(S.workerCap) > 0 ? Math.floor(Number(S.workerCap)) : 0;
   const hnow = S.closed || allMerged || !(hnAt.length || hnNext) ? "" : `<div class="hnow"><i class="dot${hnAt.some(i => stageOf(i) !== "active" || paceOf(String(i.id)) === "run") ? "" : " rest"}" aria-hidden="true"></i>`
@@ -2630,7 +2636,7 @@ function render(quiet) {
     ? `${checking && grp(T.watchDecH, other.length, checking)}${grp(T.hubDecH, hubDec.length, fold("dec-hub", hubLis, " decs"))}${mine.length ? grp(T.yourDecH(esc(S.owner)), mine.length, fold("dec", mine.map(decLi), " decs")) : ""}`
     : rest.length ? checking + (mine.length ? fold("dec", mine.map(decLi), " decs") : "") : `<ul class="items"><li>${T.decidedNone}</li></ul>`;
   // The empty ticket says that the hub works on only where the page knows it: the sync runs, no reading of the hub says it is late or waits for a usage limit, no worker message lies unhandled past HUB_LAG_MIN, and an item is under way.
-  const over = !!(allMerged || S.closed), RD = READ[S.lang] || READ.ko, hubBehind = ["late", "stalled"].includes(L?.hubSession?.state) || L?.hubSession?.cause === "limit";
+  const over = !!(allDone || S.closed), RD = READ[S.lang] || READ.ko, hubBehind = ["late", "stalled"].includes(L?.hubSession?.state) || L?.hubSession?.cause === "limit";
   const under = S.lanes.flatMap(l => l.items).filter(i => !i.hold && (i.status === "todo" ? onIt(String(i.id)) : !["merged", "blocked"].includes(i.status))); // one a worker is on counts as started
   const runs = !over && !stale && !liveMissing && !hubBehind && !lagging && under.length > 0;
   // The card of an empty ticket says it of the developer's to-dos, and under a dashed line holds a list for each kind of item there is: those under way (each with
@@ -2655,7 +2661,7 @@ function render(quiet) {
       ["under", runs ? RD.under : RD.begun, under, i => T.stage[stageOf(i)], i => esc(runs ? standsAt(i) : i.title)],
       ["next", RD.next, [...waits.filter(q => q.by === undefined), ...waits.filter(q => q.by !== undefined)], q => q.by === undefined ? T.stage.todo : esc(RD.after(q.by)), q => text(q.i)],
       ["held", RD.held, all.filter(i => i.hold && !["merged", "blocked"].includes(i.status)), () => T.badge.hold, i => typeof i.hold === "string" && i.hold.trim() ? esc(i.hold) : text(i)],
-      ["merged", RD.merged, all.filter(i => i.status === "merged"), i => prLink(i) || T.stage.merged, text],
+      ["merged", RD.merged, all.filter(i => i.status === "merged" && !isJob(i)), i => prLink(i) || T.stage.merged, text],
     ].filter(l => l[2].length && (!over || l[0] === "merged"));
     const at = lists.some(l => l[0] === boardAt) ? boardAt : lists[0]?.[0];
     const panel = ([key, head, of, mark, say]) => `<div class="rn-p${key === at ? " on" : ""}" data-list="${key}"><div class="rn-fh"><span>${head}</span><span>${of.length}</span></div><ul class="rn-n">${of.slice(0, 3).map(x => `<li><b>${jump((x.i || x).id)}</b><em>${mark(x)}</em><span>${say(x)}</span></li>`).join("")}${
@@ -2680,7 +2686,7 @@ ${sec("status", T.statusH, `${know.length || hubLine ? `<div class="tk sum"><div
 ${track}`)}
 ${hubCard || listed.length ? sec("agents", T.rosterH, hubCard + workers(hubCard && ` tree s-${HS ? HS.state : "none"}`), "agents") : ""}
 ${sec("flow", T.flowH, `${FLOW.length ? sumBtn('class="sm-b sm-all" data-sum-all', FLOW.every(l => SUM[l.name]), T.sumAll) : ""}${S.flowSummary ? `<div class="lane-h">${steps.length > 1 ? steps.map((x, k) => `<span>${k ? "<i>→</i>" : ""}${esc(x)}</span>`).join(" ") : esc(S.flowSummary)}</div>` : ""}
-  ${FLOW.map((l, at) => `<div class="lane${SUM[l.name] ? " sm" : ""}"><div class="lane-t"><b>${esc(l.name)}</b><span>${T.progMerged(l.items.filter(i => i.status === "merged").length, l.items.length)}<span class="load" aria-hidden="true">${l.items.map(i => `<i${i.status === "merged" ? ' class="on"' : ""}></i>`).join("")}</span></span>${sumBtn(`class="sm-b" data-sum="${at}"`, SUM[l.name], T.sumOne)}</div>${SUM[l.name] ? `<div class="rows">${l.items.map(brief).join("")}</div>` : `<div class="flow">${l.items.map(node).join("")}</div>`}</div>`).join("")}`)}
+  ${FLOW.map((l, at) => `<div class="lane${SUM[l.name] ? " sm" : ""}"><div class="lane-t"><b>${esc(l.name)}</b><span>${laneDone(l)}</span>${sumBtn(`class="sm-b" data-sum="${at}"`, SUM[l.name], T.sumOne)}</div>${SUM[l.name] ? `<div class="rows">${l.items.map(brief).join("")}</div>` : `<div class="flow">${l.items.map(node).join("")}</div>`}</div>`).join("")}`)}
 ${sec("check", T.checkH, `<div class="tablewrap"><table>
     <thead><tr><th>${T.thPr}</th>${T.phases.map(n => `<th scope="col"><span class="ph">${n}</span></th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody>

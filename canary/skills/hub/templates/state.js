@@ -82,6 +82,8 @@ window.HUB_STATE = {
       //         | merged | blocked (something stops the work)
       // phases: checkpoints reached, 0-8 (red, green, verified, reviewed, walkthrough approved, pr-open, ci-green, merged)
       // done: what this PR does so far, one sentence (from the worker's SUMMARY line; at the merge, what the PR delivered).
+      // pr: false: a job without a pull request (references/splitting.md, "Writing the plan into state.js"). It counts as none. An example:
+      //   { id: "R1", title: "Read the whole feature against the spec", status: "todo", phases: 0, pr: false, after: ["N4"], ext: "Starts once N4 is merged" }
       // pr, prUrl (https only, rendered as a link), risk (a list of short words, also for one), mergeSha (on a merged card): rendered. base: not shown; an item on baseBranch waits for merge approval. ext: one short sentence on why the item is where it is.
       // after: ids of items in other lanes that must finish first (rendered as links to their cards).
       // waiting: set while the item's worker waits on the hub or the developer ("Decision: <short question>");

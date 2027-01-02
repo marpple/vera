@@ -276,7 +276,7 @@ function movedOut(dir, S, G, A, ids, moved, gone) {
     else if (ids.has(id)) no("it is still in state.js: --moved names an item that left it");
     else if (!cut) no(`no answered CUT-<k> decision with the verdict move or insert names it in moved: write the record first ${READ}`);
     else if (isObj(old) && old.status !== "todo") no(`it was ${show(old.status)} in state.good.js: an item that has started does not move, so put it back`);
-    else if (rows.some(w => String(w.item) === id) || (isObj(old) && (filled(old.branch) || filled(old.pr)))) no("it has a worker row, a branch or a PR: an item that has started does not move, so put it back");
+    else if (rows.some(w => String(w.item) === id) || (isObj(old) && (filled(old.branch) || old.pr))) no("it has a worker row, a branch or a PR: an item that has started does not move, so put it back");
     else if (!plan.whole(cut.to)) no(`${cut.id} names no stage in to`);
     else {
       const there = plan.destination(dir, cut.to);

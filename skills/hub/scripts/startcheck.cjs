@@ -116,12 +116,12 @@ const full = (r, id) => {
   return `no place under the ceiling is free (workerCap ${r.cap}): ${k} holds the last one by its ok of ${secs(r.now - at)} s ago, which stands for ${secs(at + HOLD_MS - r.now)} s more. ${id} starts when a worker ends or that ok runs out`;
 };
 // The plan's limit (references/staging.md, "Stage review"). An item a record moves to another stage never starts here. Any other
-// start takes one PR more through the hub, unless the item is counted already: the starts under way count as well.
+// start takes one PR more through the hub, unless the item is counted already or is a job without one: the starts under way count as well.
 const READ = 'references/staging.md, "Stage review"';
 const leaves = (r, id) => { const c = plan.leaving(r.state, r.archive).get(id); return c ? `${id} is leaving for ${plan.whole(c.to) ? `stage ${c.to}` : "another stage"} (${c.id}): ${READ}` : ""; };
 const over = (r, id) => {
   const { limit } = plan.limit(r.state, r.archive, hub);
-  if (limit === null) return "";
+  if (limit === null || r.items.some(i => String(i.id) === id && plan.job(i))) return "";
   const { passed } = plan.counts(r.state, r.archive, [...Object.keys(r.found), ...r.oks.map(([k]) => k).filter(k => k !== id)]);
   return passed.has(id) || passed.size < limit ? "" : `${id} would be PR ${passed.size + 1} through this hub, over its limit of ${limit}: ${READ}`;
 };
