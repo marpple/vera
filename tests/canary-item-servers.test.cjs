@@ -189,7 +189,7 @@ for (const { name, root } of copies(FEATURE)) {
 
 test("Stable names no list of servers and ships no script for one, until the feature is promoted", () => {
   const all = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? all(path.join(dir, e.name)) : [path.join(dir, e.name)]);
-  const naming = root => { const hub = path.join(ROOT, root, "skills/hub"); return all(hub).filter(f => path.basename(f) !== "move.cjs" && /--servers|mcpservers|McpServers|McpjsonServers|workerServers/.test(fs.readFileSync(f, "utf8"))).map(f => path.relative(hub, f)).sort(); }; // move.cjs names the script alone, as one after whose change an allow list is written again
+  const naming = root => { const hub = path.join(ROOT, root, "skills/hub"); return all(hub).filter(f => /--servers|mcpservers|McpServers|McpjsonServers|workerServers/.test(fs.readFileSync(f, "utf8").replace("|mcpservers|", "|"))).map(f => path.relative(hub, f)).sort(); }; // that one name is move.cjs's, in the list of scripts after whose change an allow list is written again
   const files = ["references/allow-list.md", "references/start.md", "scripts/allow.cjs", "scripts/mcpservers.cjs"];
   assert.deepEqual(naming("canary/"), files);
   assert.deepEqual(naming(""), stableHas(FEATURE) ? files : []);

@@ -27,7 +27,7 @@ if (script === "move.cjs") {
   const step = label => {
     n++; if (LABELS) log([role, n, label].join(" ") + "\\n"); if (WHEN === label && fs.existsSync(DROP)) rename(DROP, TO);
     if (hit || role !== ROLE || label !== AT && n !== Number(AT)) return;
-    hit = true; if (HOW === "kill") end(); if (HOW === "sleep") { if (role === "swap") process.kill(process.ppid, "SIGKILL"); fs.writeFileSync(SLEEPS, ""); for (let k = 0; fs.existsSync(SLEEPS); wait(50)) if (k++ > 6000) process.exit(1); } return HOW;
+    hit = true; if (HOW === "kill") end(); if (HOW === "sleep") { if (role === "swap") process.kill(process.ppid, "SIGKILL"); fs.writeFileSync(SLEEPS, ""); for (const from = Date.now(); fs.existsSync(SLEEPS); wait(50)) if (Date.now() - from > 300000) process.exit(1); } return HOW;
   };
   for (const name of ["renameSync", "rmSync"]) { const real = fs[name]; fs[name] = (...a) => { step(name + " " + path.basename(a[name === "renameSync" ? 1 : 0])); return real(...a); }; }
   for (const name of ["spawn", "spawnSync"]) { const real = cp[name]; cp[name] = (cmd, args, ...o) => {
@@ -56,7 +56,7 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW], nig
     edit(path.join(skill(v), "templates/sync.cjs"), s => s.replace(/^const OWN_VERSION = ".*";$/m, `const OWN_VERSION = "${v}";`));
     if (v === OLD && soon) edit(path.join(skill(v), "scripts/move.cjs"), s => s.replace("by = from + MS", `by = from + (v === "${NEW}" ? 1500 : MS)`)); // gives up on a new sync soon, and on the old one as late as ever
     if (v === OLD && old) edit(path.join(skill(v), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `const mood = () => { try { return fs.readFileSync(${JSON.stringify(at("mood"))}, "utf8"); } catch { return ""; } };\nif (require.main === module && !process.argv[2] && mood() === "silent") ${SILENT}\n$&`)
-      .replace("const stop = () => {", '$& if (/^dea/.test(mood())) return;').replace("const cycleOnce = async () => {", `$& if (mood() === "dead") await new Promise(() => ${STAYS});`));
+      .replace("const stop = () => {", `$& if (/^dea/.test(mood())) { ${STAYS}; return; }`).replace("const cycleOnce = async () => {", `$& if (mood() === "dead") await new Promise(() => ${STAYS});`));
     if (v === OLD || !differ) continue;
     edit(path.join(skill(v), "references/worker-spec.md"), s => s.replace(/^## protocol\.md.*$/m, `$&\n\nA new rule of ${v}.`)), edit(path.join(skill(v), "templates/dashboard.html"), s => s.replace("<script>", `<script>\n// ${v}`));
     for (const f of ["scripts/allow.cjs", "templates/walkcheck.cjs"]) fs.appendFileSync(path.join(skill(v), f), `\n// ${v}\n`);
@@ -232,7 +232,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
 
   test("a process is ended only when it is a sync of this hub that began after the swap did, or works on the swap itself", async t => {
     const w = await world(t, root, { old: true }), sync = path.join(w.hub, "sync.cjs"), gone = w.at("gone/node"), still = ["-e", STAYS];
-    const others = [["/usr/bin/tail", "-f", sync], [process.execPath, ...still, sync], [process.execPath, ...still, `${w.hub}-2/sync.cjs`], [process.execPath, ...still, `${w.copy(OLD)}/scripts/move.cjs`, `${w.hub} 2`]].map(([cmd, ...args]) => spawn(cmd, args, { stdio: "ignore" }).pid), listed = (await w.sh("ps -A -ww -o pid=,command=")).out.split("\n");
+    const others = [["/usr/bin/perl", "-e", "sleep 300", sync], [process.execPath, ...still, sync], [process.execPath, ...still, `${w.hub}-2/sync.cjs`], [process.execPath, ...still, `${w.copy(OLD)}/scripts/move.cjs`, `${w.hub} 2`]].map(([cmd, ...args]) => spawn(cmd, args, { stdio: "ignore" }).pid), listed = (await w.sh("ps -A -ww -o pid=,command=")).out.split("\n");
     assert.ok(listed.length >= others.length && listed.every(l => l.includes(w.at())), "no process but those of this test can be reached, whatever a fault loosens");
     for (const pid of others) {
       w.cut({ pid, since: 1 });
