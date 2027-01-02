@@ -44,7 +44,7 @@ const fnv = text => { let h = 0x811c9dc5; for (const c of text) h = Math.imul(h 
 
 // A computer whose client holds both versions, and a hub that runs from its copy of OLD with its sync. `differ`: the newer one has another protocol, page, template and allow.cjs.
 // `night`: the hub folder. `old`: what the file "mood" says is how the sync of OLD then is: "silent" starts and writes nothing, "deaf" does not end, "dead" neither ends nor writes.
-async function world(t, root, { differ = true, state = {}, versions = [NEW], night = "night", old = false } = {}) {
+async function world(t, root, { differ = true, state = {}, versions = [NEW], night = "night", old = false, soon = false } = {}) {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vera-move-"))), at = (...p) => path.join(top, ...p), plugin = root ? "vera-canary" : "vera";
   const hub = at("user/orca/workspaces/app", root ? "_hub-canary" : "_hub", night), bin = at("bin"), calls = at("calls"), repo = at("ws/app/main");
   const put = (file, text, mode) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }); }, edit = (file, fn) => fs.writeFileSync(file, fn(read(file)));
@@ -52,6 +52,7 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW], nig
   for (const v of [OLD, ...versions]) {
     fs.cpSync(path.join(ROOT, root, "skills/hub"), skill(v), { recursive: true }), put(path.join(skill(v), "../../.claude-plugin/plugin.json"), "{}"), fs.writeFileSync(path.join(skill(v), "VERSION"), `${v}\n`);
     edit(path.join(skill(v), "templates/sync.cjs"), s => s.replace(/^const OWN_VERSION = ".*";$/m, `const OWN_VERSION = "${v}";`));
+    if (v === OLD && soon) edit(path.join(skill(v), "scripts/move.cjs"), s => s.replace("by = from + MS", `by = from + (v === "${NEW}" ? 1500 : MS)`)); // gives up on a new sync soon, and on the old one as late as ever
     if (v === OLD && old) edit(path.join(skill(v), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `const mood = () => { try { return fs.readFileSync(${JSON.stringify(at("mood"))}, "utf8"); } catch { return ""; } };\nif (require.main === module && !process.argv[2] && mood() === "silent") ${SILENT}\n$&`)
       .replace("const stop = () => {", '$& if (/^dea/.test(mood())) return;').replace("const cycleOnce = async () => {", '$& if (mood() === "dead") await new Promise(() => setInterval(() => {}, 1000));'));
     if (v === OLD || !differ) continue;
@@ -172,11 +173,11 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
 
   for (const [what, wrong] of Object.entries({ "does not start": "process.exit(1);", "writes no live.js": SILENT, "writes nothing and does not end at SIGTERM": HANGS, "never takes sync.pid": NAMELESS, "ends at once": "setTimeout(() => process.exit(1), 300);" }))
     test(`a new sync that ${what} leaves the old templates and the old sync, and after two failures the hub moves to a new tab`, async t => {
-      const w = await world(t, root), before = w.held();
+      const w = await world(t, root, { soon: what.startsWith("writes") }), before = w.held();
       w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) ${wrong}\n$&`));
       for (const n of [1, 2]) {
         assert.equal((await w.move()).word, "read");
-        const r = await w.with({ VERA_MOVE_MS: what.startsWith("writes") ? "6000" : "15000", VERA_STOP_MS: "1000" }, "--swap");
+        const r = await w.with({ VERA_STOP_MS: "1000" }, "--swap");
         assert.match(r.out, new RegExp(`^back: .*${NEW}.*`), r.out + r.err), assert.ok(r.out.includes(`${w.copy(OLD)}/SKILL.md`), "its text is read again");
         assert.deepEqual(w.rest(), before, "byte for byte"), assert.equal(w.record().failed, n), await w.fits(OLD, what); // its one sync is the old one: nothing of the new one is left
       }
@@ -425,7 +426,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       const { out } = await w.move(...args), [, parts, file] = out.match(/^wait: Orca does not say who holds the Run\. In Codex first do (".*") of (\S+\/codex\.md)/) || [];
       assert.ok(file && parts.split(" and ").every(p => read(file).includes(`\n## ${JSON.parse(p)}\n`)), out), assert.ok(out.endsWith([`scripts/move.cjs ${w.hub}`, ...args].join(" ")), out);
     }
-    for (const word of ["wait", "stop"]) assert.match(read(own, "references/change-over.md").match(new RegExp(`^\\| \`${word}:\` .*$`, "m"))[0], /tell the developer/i, `${word}: nothing stands still in silence`);
+    for (const [word, ...says] of [["wait", /"Orca does not answer this session, /, /"The change to the newer version takes longer /], ["stop"]]) for (const say of [/tell the developer/i, ...says]) assert.match(read(own, "references/change-over.md").match(new RegExp(`^\\| \`${word}:\` .*$`, "m"))[0], say, `${word}: nothing stands still in silence`);
     w.put(orca, says), assert.equal(again(await w.move("--swap")), 1);
     // A call that slept right after it said so takes only its own mark away, not the one of a later read.
     const review = on => w.write(OLD, { protocolFrom: w.hash, ...(on && { lanes: [{ name: "L", countsAsPr: true, items: [{ id: "N1", title: "T", base: "main", status: "review" }] }] }) });
