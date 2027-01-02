@@ -438,17 +438,23 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
 
   test("an open dashboard loads the page of the new version by itself, and only offers it while it holds words or a choice that were not sent", async () => {
     const page = `${root}skills/hub/templates/dashboard.html`, asks = { lang: "en", skill: "/copies/0.1.1/hub", decisions: [{ id: "Q1", status: "open", text: "Which?", options: ["a", "b"] }] };
-    const opened = async (state, prepare, live = { pageHash: "00000000", syncVersion: NEW }) => {
-      const p = await draw(page, { state, live: { syncVersion: OLD }, panel: true }), loads = [], kept = {};
+    const opened = async (state, prepare, live = { pageHash: "00000000", syncVersion: NEW }, kept = {}) => {
+      const p = await draw(page, { state, live: { syncVersion: OLD }, panel: true }), loads = [];
       p.ctx.sessionStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }, p.ctx.location.reload = () => loads.push(1);
       if (prepare) p.run(prepare);
       p.set({ live }), await p.tick(), await p.tick(), p.settings.press("open", p.listeners.filter(l => l.type === "click").map(l => l.fn));
-      return [loads.length, /data-up="reload"/.test(p.settings.notice()), p.settings.notice(), p.run("T.upSteps[2]")];
+      return [loads.length, /data-up="reload"/.test(p.settings.notice()), p.settings.notice(), p.run("T.upSteps[2]"), kept];
     };
     assert.deepEqual((await opened(asks)).slice(0, 2), [1, true], "once, not at each reading");
     for (const begun of ['DRAFT["decision:Q1"] = "not yet"', 'OLD["decision:Q1"] = "kept words"', 'PICK["decision:Q1"] = { k: 0, of: "{}" }', 'qaOf("Q1").busy = true', 'document.querySelectorAll = q => /textarea/.test(q) ? [{ value: "a question" }] : []']) assert.deepEqual((await opened(asks, begun)).slice(0, 2), [0, true], begun);
     assert.equal((await opened({ ...asks, skill: undefined }))[0], 0, "a hub without a copy: as before");
     assert.equal((await opened(asks, "", { syncVersion: OLD }))[0], 0, "the page is the one of the folder");
+    // A release can leave the script of the page as it was: without the load, the notice asks for one and hides the next update. Each version loads once, also where the tab loaded that script before.
+    const mark = 'document.querySelector = q => q === "#vc a span" ? { textContent: "PREVIEW 0.1.0" } : null', same = { pageHash: fnv(read(page).match(/<script>([\s\S]*?)<\/script>/)[1]), syncVersion: NEW };
+    assert.deepEqual((await opened(asks, mark, same)).slice(0, 2), [1, true], "the same script in a newer version");
+    assert.deepEqual((await opened(asks, mark + '; DRAFT["decision:Q1"] = "not yet"', same)).slice(0, 2), [0, true]), assert.deepEqual((await opened(asks, mark, { ...same, syncVersion: OLD })).slice(0, 2), [0, false]);
+    const before = JSON.parse(JSON.stringify((await opened(asks, mark, { pageHash: "00000000", syncVersion: OLD }))[4]).replace("00000000", same.pageHash));
+    assert.equal((await opened(asks, mark, same, before))[0], 1, "a tab that loaded that script for the version before");
     const offer = { syncVersion: OLD, update: { version: "99.0.0" } }, moves = { syncVersion: OLD, update: { version: "99.0.0", installedAt: Date.now() } };
     for (const [lang, here, tab] of [["en", "Change over", "New session"], ["ko", "전환", "새 세션"]]) {
       assert.equal((await opened({ ...asks, lang }, "", offer))[3], tab, "what the page holds of its words is as it was");
@@ -465,7 +471,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     const round = { item: "N1", round: 1, head: "abc1234", title: "Adds one", owner: "D", worker: "W", base: "main", branch: "b", kind: "behaviour", purpose: { why: "W.", after: "A.", spec: [], notHere: [] }, files: [], review: [], qa: [] };
     const opened = async (prepare = "", { skill = "/copies/0.1.1/hub", lang = "en", live = { walkHash: "00000000" }, kept = {} } = {}) => {
       const box = () => ({ innerHTML: "", hidden: false, offsetHeight: 60, dataset: {}, style: {}, contains: () => false, querySelector: () => null, querySelectorAll: () => [] }), parts = { reviewDock: box(), composer: { ...box(), open: false } }, loads = [];
-      const p = await draw(`${root}skills/hub/templates/walkthrough.html`, { search: "?w=N1-w1", parts, early: () => `document.currentScript = { textContent: "this page" }; const tab = ${JSON.stringify(kept)}, went = []; sessionStorage = { getItem: k => tab[k] ?? null, setItem: (k, v) => { tab[k] = v; } }; scrollY = 700; scrollTo = o => went.push(o.top);`, more: { "walkthroughs/N1-w1.js": ["HUB_WALK", round] },
+      const p = await draw(`${root}skills/hub/templates/walkthrough.html`, { search: "?w=N1-w1", parts, early: () => `document.currentScript = { textContent: "this page" }; const tab = ${JSON.stringify(kept)}, went = []; sessionStorage = { getItem: k => tab[k] ?? null, setItem: (k, v) => { tab[k] = v; } }; scrollY = 700; scrollTo = o => went.push(o.top); document.querySelector = q => q === "#vc a span" ? { textContent: "PREVIEW 0.1.0" } : null;`, more: { "walkthroughs/N1-w1.js": ["HUB_WALK", round] },
         state: { lang, skill, lanes: [{ name: "L", countsAsPr: true, items: [{ id: "N1", title: "T", status: "walk", head: "abc1234", walkthrough: "N1-w1", reviewedDiff: "aa", branch: "b", base: "main" }] }] }, fetch: () => ({ ok: true, status: 200, json: async () => ({ mail: [], ready: true, canOpen: true, level: "low" }) }) });
       p.ctx.location.reload = () => loads.push(1);
       if (prepare) p.run(prepare);
@@ -480,7 +486,9 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     // The reader stays where they read: what the old page kept for the new one is used once.
     const same = { walkHash: fnv("this page") }, tab = (await opened("", { live: same, kept: { ...(await opened())[4], "vera-walk": (await opened())[4]["vera-walk"].replace("00000000", same.walkHash) } }));
     assert.deepEqual(tab[5], [700], "at its place again"), assert.deepEqual((await opened("", { live: same, kept: { ...tab[4] } }))[5], [], "and not at each load");
-    for (const [why, o] of [["a hub without a copy: as before", { skill: null }], ["the page is the one of the folder", { live: { walkHash: fnv("this page") } }], ["a sync that says nothing of it", { live: {} }]]) assert.deepEqual((await opened("", o)).slice(0, 2), [0, false], why);
+    const newer = { live: { ...same, syncVersion: NEW }, kept: { ...tab[4] } };
+    assert.deepEqual((await opened("", newer)).slice(0, 2), [1, true], "the same script in a newer version"), assert.deepEqual((await opened("sending = true", newer)).slice(0, 2), [0, true]);
+    for (const [why, o] of [["a hub without a copy: as before", { skill: null }], ["nor for a newer version", { skill: null, live: { ...same, syncVersion: NEW } }], ["the sync of this version", { live: { ...same, syncVersion: OLD } }], ["the page is the one of the folder", { live: { walkHash: fnv("this page") } }], ["a sync that says nothing of it", { live: {} }]]) assert.deepEqual((await opened("", o)).slice(0, 2), [0, false], why);
   });
 });
 

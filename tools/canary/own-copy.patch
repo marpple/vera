@@ -864,7 +864,7 @@ index 0000000..1d1b1c7
 +  load(path.basename(copy), "checkturn.cjs").turn();
 +} catch (e) { process.stderr.write(`turn: ${String(e.message).replace(/\s*\n\s*/g, " ")}; the check runs without a turn\n`); }
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 516ab64..498ab69 100644
+index 516ab64..edb5d77 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -1252,2 +1252,3 @@ const L10N = {
@@ -875,15 +875,16 @@ index 516ab64..498ab69 100644
      upAskedNote: "The hub finishes the step it is on first, then installs and opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
 +    upHere: [["Request", "Install", "Change over"], "The hub finishes the step it is on, then changes to the new version in its own session and goes on. The workers keep running.", "The hub finishes the step it is on first, then changes to the new version in its own session."],
      startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
-@@ -2997,3 +2999,20 @@ const UP_SAY = UP && UP.after && document.createElement ? document.createElement
+@@ -2997,3 +2999,21 @@ const UP_SAY = UP && UP.after && document.createElement ? document.createElement
  if (UP_SAY && UP_SAY.setAttribute) { UP_SAY.setAttribute("role", "status"); UP_SAY.className = "up-sr"; UP.after(UP_SAY); }
-+// The page of a hub with a copy of its own loads the new one by itself after a change-over (references/change-over.md): once for each, and never while it holds what
++// The page of a hub with a copy of its own loads the new one by itself after a change-over (references/change-over.md): once for each version, also where this script stayed the same, and never while it holds what
 +// its developer began and did not send. Then, and where the browser keeps nothing for a tab, it offers the reload.
 +const begun = () => !!sending || upBusy || [...Object.values(DRAFT), ...Object.values(OLD)].some(x => String(x || "").trim()) || Object.keys(PICK).length > 0 || Object.values(QA).some(t => t.busy)
 +  || [...document.querySelectorAll("textarea, input[data-reason]")].some(e => String(e.value || "").trim());
 +function loadNew() {
 +  if (begun()) return;
-+  try { if (sessionStorage.getItem("vera-page") === L.pageHash) return; sessionStorage.setItem("vera-page", L.pageHash); } catch { return; }
++  const now = `${L.pageHash} ${L.syncVersion}`;
++  try { if (sessionStorage.getItem("vera-page") === now) return; sessionStorage.setItem("vera-page", now); } catch { return; }
 +  location.reload();
 +}
 +// The words of the notice: such a hub changes over in its session, and only a move to a new one that this tab saw is told as a move.
@@ -896,9 +897,9 @@ index 516ab64..498ab69 100644
  function drawUpdate() {
 +  const T = upWords();
    if (!UP || !T) return;
-@@ -3042,2 +3061,3 @@ function drawUpdate() {
+@@ -3042,2 +3062,3 @@ function drawUpdate() {
    const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
-+  if (S && S.skill && kind === "reload" && stale) loadNew();
++  if (S && S.skill && kind === "reload" && known) loadNew();
    // The mark's look says who has to act: nobody (asked), the developer when they like (the offer, a reload), the developer now (warn, fail).
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
 index 93c90cc..909b326 100644
@@ -1001,7 +1002,7 @@ index cef262b..b632d5d 100644
 +  })().then(() => process.exit(0), e => { console.error(oneLine(e.message, 200)); process.exit(1); });
  } else if (process.argv.includes("--feedback")) {
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index a31d40f..d0d76a3 100644
+index a31d40f..b7f1949 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -323,2 +323,3 @@ const L10N = {
@@ -1014,19 +1015,19 @@ index a31d40f..d0d76a3 100644
      passed: "Passed",
 @@ -648,2 +650,16 @@ const hold = h => h.replace(/(<[^>]*>)|[)\]}’”%][\uAC00-\uD7A3]/g, (run, tag
  const id = new URLSearchParams(location.search).get("w") || "";
-+// When a hub with a copy of its own changed over to another version, this page loads the new one by itself, as the dashboard does: once for each, and never while a
++// When a hub with a copy of its own changed over to another version, this page loads the new one by itself, as the dashboard does: once for each version, and never while a
 +// form is open or holds words that were not sent. Then the bar offers it. OWN_PAGE: the script this tab runs, as sync.cjs names the one in the folder (walkHash).
 +const OWN_PAGE = (() => { try { const text = document.currentScript.textContent; let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return text ? (h >>> 0).toString(16).padStart(8, "0") : ""; } catch { return ""; } })();
 +let outdated = false;
-+function loadNew(hash) {
++function loadNew(hash, version) {
 +  if (sending || composer?.open || kept.size) return;
-+  try { if (loaded()[0] === hash) return; sessionStorage.setItem("vera-walk", JSON.stringify([hash, scrollY])); } catch { return; }
++  try { const [had, , of] = loaded(); if (had === hash && of === version) return; sessionStorage.setItem("vera-walk", JSON.stringify([hash, scrollY, version])); } catch { return; }
 +  location.reload();
 +}
 +// The version this tab loaded last, and how far down its reader was: the new page opens there, once.
 +const loaded = () => JSON.parse(sessionStorage.getItem("vera-walk") || "[]");
 +function readOn() {
-+  try { const [hash, top] = loaded(); if (hash !== OWN_PAGE || !top) return; sessionStorage.setItem("vera-walk", JSON.stringify([hash])); scrollTo({ top, behavior: "instant" }); } catch { /* it opens as any page does */ }
++  try { const [hash, top, version] = loaded(); if (hash !== OWN_PAGE || !top) return; sessionStorage.setItem("vera-walk", JSON.stringify([hash, 0, version])); scrollTo({ top, behavior: "instant" }); } catch { /* it opens as any page does */ }
 +}
  let D = null, S = null, DIFF = null, broken = false, hubGone = false, lastKey = "", raw = null, A = null, EARLIER = null; // EARLIER: `review` of the round before this page's
 @@ -1236,4 +1252,4 @@ function updateDock() {
@@ -1040,14 +1041,15 @@ index a31d40f..d0d76a3 100644
    const d = b.dataset, focus = q => app.querySelector(q)?.focus({ preventScroll: true }), keep = () => { try { localStorage.setItem(READ_KEY, JSON.stringify([...READ])); } catch {} };
 +  if (d.load != null) return location.reload();
    if (d.review) return act(b, d.review, d.t ? JSON.parse(d.t) : { label: id + " · " + T.whole, near: true }); // a button of the bar names no place
-@@ -1521,2 +1538,6 @@ async function tick() {
+@@ -1521,2 +1538,7 @@ async function tick() {
    if (live) prs = live.prs || {}; // one that cannot be read now keeps the last answer, or the line under the title would change back for a moment
 +  const was = outdated, page = S?.skill && OWN_PAGE && /^[0-9a-f]{8}$/.test(live?.walkHash) ? live.walkHash : OWN_PAGE;
-+  if (live) outdated = page !== OWN_PAGE;
-+  if (live && outdated) loadNew(page);
++  const shown = S?.skill && document.querySelector?.("#vc a span")?.textContent.match(/[\d.]+$/)?.[0], sync = String(live?.syncVersion || "");
++  if (live) outdated = page !== OWN_PAGE || !!shown && sync.localeCompare(shown, undefined, { numeric: true }) > 0;
++  if (live && outdated) loadNew(page, sync);
 +  if (was !== outdated) lastDock = ""; // the bar is drawn again
    const key = JSON.stringify([D, EARLIER, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, me()?.branch, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new
-@@ -1531,3 +1552,3 @@ async function tick() {
+@@ -1531,3 +1553,3 @@ async function tick() {
    }
 -  if (navigate && D) { lastKey = key; navigateToStep(); }
 +  if (navigate && D) { lastKey = key; navigateToStep(); readOn(); }

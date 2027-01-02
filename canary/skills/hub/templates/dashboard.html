@@ -3534,13 +3534,14 @@ const UP_LINE = /^[\/$](?:[A-Za-z0-9_-]{1,40}:)?hub [A-Za-z0-9][A-Za-z0-9._-]{0,
 // What a reader who does not see the mark hears when its state changes: one line, which stays here when the panel takes the notice in, since nothing in a shut panel is heard.
 const UP_SAY = UP && UP.after && document.createElement ? document.createElement("span") : null;
 if (UP_SAY && UP_SAY.setAttribute) { UP_SAY.setAttribute("role", "status"); UP_SAY.className = "up-sr"; UP.after(UP_SAY); }
-// The page of a hub with a copy of its own loads the new one by itself after a change-over (references/change-over.md): once for each, and never while it holds what
+// The page of a hub with a copy of its own loads the new one by itself after a change-over (references/change-over.md): once for each version, also where this script stayed the same, and never while it holds what
 // its developer began and did not send. Then, and where the browser keeps nothing for a tab, it offers the reload.
 const begun = () => !!sending || upBusy || [...Object.values(DRAFT), ...Object.values(OLD)].some(x => String(x || "").trim()) || Object.keys(PICK).length > 0 || Object.values(QA).some(t => t.busy)
   || [...document.querySelectorAll("textarea, input[data-reason]")].some(e => String(e.value || "").trim());
 function loadNew() {
   if (begun()) return;
-  try { if (sessionStorage.getItem("vera-page") === L.pageHash) return; sessionStorage.setItem("vera-page", L.pageHash); } catch { return; }
+  const now = `${L.pageHash} ${L.syncVersion}`;
+  try { if (sessionStorage.getItem("vera-page") === now) return; sessionStorage.setItem("vera-page", now); } catch { return; }
   location.reload();
 }
 // The words of the notice: such a hub changes over in its session, and only a move to a new one that this tab saw is told as a move.
@@ -3595,7 +3596,7 @@ function drawUpdate() {
   // (sync.cjs --update-launch-failed). wait: on the Claude app the move waits for the developer's word in the chat.
   const app = S && S.runtime === "claude-app", lostAt = installed && up.taken !== true ? upTime(up.launchFailedAt) : 0;
   const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
-  if (S && S.skill && kind === "reload" && stale) loadNew();
+  if (S && S.skill && kind === "reload" && known) loadNew();
   // The mark's look says who has to act: nobody (asked), the developer when they like (the offer, a reload), the developer now (warn, fail).
   const [look, word, head, body, at] = {
     "": ["", T.upNew, T.upHead(v), T.upBody, ["todo", "todo", "todo"]],
