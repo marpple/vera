@@ -223,7 +223,7 @@ test("--list prints at once while a turn is held, and --now runs at once and is 
   const now = c.start(c.two, "now", { args: ["--now"] });
   await Promise.race([now.code, now.waits()]);
   assert.deepStrictEqual(c.log(), ["a began", "now began"], now.text);
-  const b = c.start(c.one, "b");
+  const b = c.start(c.other, "b");
   await b.waits();
   c.go("a");
   await until("b to wait for the run that went at once", () => b.text.includes(`in ${c.two} since`));

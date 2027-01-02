@@ -2,15 +2,18 @@
 "use strict";
 // Lets the full checks of workers and reviewers take turns on one machine. An agent runs one line of two parts,
 //   node "<this skill's folder>/scripts/checkturn.cjs"; <the full check>
-// and the check is its own command: this script takes no command, reads no argument and no input, and starts nothing but `ps`.
+// and the check is its own command: this script takes no command, reads no argument and no input, and starts nothing but `ps` and `vm_stat`.
 // It waits until one of the places is free (one, or VERA_CHECK_PLACES), takes it for the shell that runs the line, and ends. The place is
 // free once that shell is gone and, where the shell leads a process group as an agent's tool starts it, no process of the group is left:
 // a check that ended, was killed or was cut off gives its place back with no step of its own. First come, first served.
+// Lines that one session starts in one worktree within a minute of the first are the groups of one full check (protocol rule 5, GROUPS) and share its place:
+// up to three of them run at once, fewer on a machine with few cores, and a second or third only while the memory has room for it.
 // Nobody waits and no place is held longer than VERA_CHECK_TURN_MINUTES (30): after that a check runs without a turn, so a shell that
 // lives on after its check, or a process a check left behind, holds up nobody for good. Whatever fails, the script says so and exits 0.
 // What it says goes to stderr: `turn: waiting ...` once for each check it waits behind, then `turn: taken ...`.
 // The places are the user's, for every hub, repository and channel: <the user's cache folder>/vera-check-turns/turns.<n>.json, of which
-// the newest holds the list in order, the first entries the places: [{ pid, born, group, cwd, since, at }]. An entry holds the folder
+// the newest holds the list in order, the first entries the places: [{ pid, born, group, cwd, by, since, set, at }]. `by` is the process above the
+// line's shell, which is the session that started it, and `set` the start of the first line it shares a place with. An entry holds the folder
 // and the times and nothing of the command. While it waits (`at` null) it names this process, afterwards the shell.
 // No list is changed: the next one is linked under the next number, which one process alone can do, so there is no lock to break.
 const fs = require("node:fs");
@@ -24,22 +27,23 @@ const { execFileSync } = require("node:child_process");
 const LINE = /^[\p{L}\p{M}\p{N}_ .\/@+=,%-]+$/u.test(__filename) ? `node "${__filename}"` : "";
 
 const PLACES = Math.max(1, Math.floor(Number(process.env.VERA_CHECK_PLACES)) || 1), LONGEST = (Number(process.env.VERA_CHECK_TURN_MINUTES) > 0 ? Number(process.env.VERA_CHECK_TURN_MINUTES) : 30) * 60000;
+const TOGETHER = 60000, ATONCE = Math.min(3, Math.max(1, Math.floor(os.cpus().length / 2)));
 const xdg = process.env.XDG_CACHE_HOME, dir = path.join(process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg
   : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
   : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache")), "vera-check-turns");
 const file = n => path.join(dir, `turns.${n}.json`), number = f => +(f.match(/^turns\.(\d+)\.json$/) || [])[1] || 0;
 const say = text => process.stderr.write(`turn: ${text}\n`);
 
-// The processes of these ids as ps knows them: when each began and its group, in the same words whatever the reader's locale and time
+// The processes of these ids as ps knows them: when each began, its group and the process above it, in the same words whatever the reader's locale and time
 // zone. null where ps does not run, and from then on once it gave no answer in five seconds: a ps that hangs holds no check up.
 let noPs = false;
 function seen(pids) {
   let rows = "";
   if (noPs || !pids.length) return noPs ? null : new Map();
   try {
-    rows = execFileSync("ps", ["-o", "pid=,pgid=,lstart=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
+    rows = execFileSync("ps", ["-o", "pid=,ppid=,pgid=,lstart=,comm=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
   } catch (e) { if (e.status !== 1) return (noPs = true, null); rows = String(e.stdout); }
-  return new Map(rows.split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/)).filter(Boolean).map(m => [+m[1], { group: +m[2], born: m[3] }]));
+  return new Map(rows.split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.*)$/)).filter(Boolean).map(m => [+m[1], { above: +m[2], group: +m[3], born: m[4], name: path.basename(m[5]) }]));
 }
 const lives = pid => { try { return process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
 // An entry counts while its owner lives: the process that began when the entry says (another program that got its id did not), or,
@@ -68,23 +72,62 @@ function change(fn) {
   }
 }
 
+// The shell of the line. Where `node` is a launcher that starts the real one (Volta), the process above this script is that launcher, which ends with it: a place
+// in its name would be free again before the check began. So a `node` right under a shell is passed over.
+const SHELL = /^-?(?:sh|bash|zsh|dash|ash|ksh|mksh|csh|tcsh|fish|nu|pwsh)$/;
+function shellOf(ps) {
+  const p = ps.get(process.ppid), above = p && p.name === "node" && p.above > 1 && (seen([p.above]) || new Map()).get(p.above);
+  return above && SHELL.test(above.name) ? { pid: p.above, ...above } : { pid: process.ppid, ...p };
+}
+// The lines that share a place: one worktree, one session, and the start of the first of them. An entry of an older script names no session and is its own.
+// What a line that was cut off left behind is joined by nobody, nor is another group beside it: the check that runs again waits until it is gone.
+const setOf = e => `${e.cwd}\n${e.by || ""}\n${e.set || e.since}`;
+function join(list, me) {
+  delete me.set; // from an attempt that another process was quicker than
+  const first = me.by > 1 && list.find(e => e.cwd === me.cwd && e.by === me.by && Math.abs(Date.parse(me.since) - Date.parse(e.set || e.since)) < TOGETHER);
+  const set = first ? list.filter(e => setOf(e) === setOf(first)) : [];
+  if (!set.length || !set.every(e => lives(e.pid))) return [...list, me];
+  me.set = first.set || first.since;
+  const last = list.indexOf(set.at(-1));
+  return [...list.slice(0, last + 1), me, ...list.slice(last + 1)];
+}
+// The memory a program can still get, in GB, or null, as ceiling.cjs reads it: a hub's own copy loads this file and no other beside it, so the lines stand here too.
+const GB = 2 ** 30, WORKER = 1, KEEP = 3;
+function available() {
+  try {
+    if (process.platform === "linux") return Number(/^MemAvailable:\s+(\d+) kB$/m.exec(fs.readFileSync("/proc/meminfo", "utf8"))[1]) * 1024 / GB;
+    if (process.platform !== "darwin") return null;
+    const out = execFileSync("vm_stat", { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+    const n = re => Number(re.exec(out)[1]);
+    return (n(/^Pages free:\s+(\d+)\.$/m) + n(/^File-backed pages:\s+(\d+)\.$/m) + n(/^Pages purgeable:\s+(\d+)\.$/m)) * n(/page size of (\d+) bytes/) / GB;
+  } catch { return null; } // the command failed, or a line is not there
+}
+// Whether the next group may run beside `n` others of its check: the memory holds a worker's share for each, with what stays for the hub and the developer.
+function room(n) {
+  if (n === 0 || n >= ATONCE) return n === 0;
+  const free = available();
+  return free === null || free >= KEEP + n * WORKER;
+}
+
 function main() {
   fs.mkdirSync(dir, { recursive: true });
-  const began = Date.now(), since = new Date(began).toISOString(), ps = seen([process.pid, process.ppid]) || new Map(), shell = ps.get(process.ppid) || {};
-  const me = { pid: process.pid, born: (ps.get(process.pid) || {}).born || "", group: false, cwd: process.cwd(), since, at: null };
+  const began = Date.now(), since = new Date(began).toISOString(), ps = seen([process.pid, process.ppid]) || new Map(), shell = shellOf(ps);
+  const me = { pid: process.pid, born: (ps.get(process.pid) || {}).born || "", group: false, cwd: process.cwd(), by: shell.above || 0, since, at: null };
   // A place this shell still holds is of a line it ran before: a shell that runs many lines waits for none of its own.
-  const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === process.ppid && e.born === (shell.born || "");
+  const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === shell.pid && e.born === (shell.born || "");
   for (let told; ;) {
-    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : [...l.filter(e => !earlier(e)), me])), k = list.findIndex(mine), [head] = list;
-    if (k < PLACES) {
-      change(l => l.map(e => (mine(e) ? { ...me, pid: process.ppid, born: shell.born || "", group: shell.group === process.ppid, at: new Date().toISOString() } : e)));
+    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : join(l.filter(e => !earlier(e)), me))), k = list.findIndex(mine);
+    const own = setOf(list[k]), before = list.slice(0, k), sets = new Set(before.map(setOf).filter(s => s !== own)).size, beside = before.filter(e => setOf(e) === own).length;
+    const head = before.find(e => setOf(e) !== own) || list[0];
+    if (sets < PLACES && room(beside)) {
+      change(l => l.map(e => (mine(e) ? { ...me, pid: shell.pid, born: shell.born || "", group: shell.group === shell.pid, at: new Date().toISOString() } : e)));
       return say(told ? `taken after ${Math.round(waited / 1000)} s` : "taken at once");
     }
     if (waited >= LONGEST) {
       change(l => l.filter(e => !mine(e)));
       return say(`waited ${LONGEST / 60000} min, the longest (VERA_CHECK_TURN_MINUTES); the check runs without a turn`);
     }
-    if (told !== head.cwd + head.since) say(`waiting for the full check in ${head.cwd} since ${head.at || head.since}, ${k - PLACES} before this one`);
+    if (told !== head.cwd + head.since) say(sets < PLACES ? `waiting for a group of the same full check: ${beside} beside this one are as many as this machine carries` : `waiting for the full check in ${head.cwd} since ${head.at || head.since}, ${sets - PLACES} before this one`);
     told = head.cwd + head.since;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
   }

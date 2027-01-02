@@ -50,6 +50,7 @@ Walk the user's flow end to end (data → logic → API → screen → operation
 - An item with two unmerged dependencies waits.
 - Two items that change the same file (a schema file, a shared transaction, a generated client, a route table) do not run at the same time unless one stacks on the other. Append-only registries (an error-code list, an index export) are fine in parallel; the second PR rebases.
 - Among items that can start, start first the one that most other items wait for, then the riskiest (it needs the most review), then the smallest.
+- **How long their checks take.** The full checks of this machine take turns, and each `verified` says how long one took. Between two items that nothing above tells apart, start first the one whose full check is shorter, as the checks of its kind were before in this hub, so that its result does not wait behind a long one.
 
 ## How many workers at once
 
