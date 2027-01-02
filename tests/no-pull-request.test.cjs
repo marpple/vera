@@ -234,4 +234,37 @@ for (const [channel, root] of [["Stable", ""], ["Canary", "canary/"]]) {
       assert.deepEqual(alone.map(html => says[0].test(html)), [false, true], "a hub that holds jobs alone, which has no figures");
     }
   });
+
+  const CLOSES = { en: ["Every PR is merged, and the hub is closing. Keep its session open until its final report.", "Every job is finished, and the hub is closing. Keep its session open until its final report."], ko: ["PR이 모두 병합되어 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요.", "작업이 모두 끝나 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요."] };
+  const closing = html => (html.match(/<div class="hb-say whole">([^<]*)/) || ["", ""])[1];
+  test(`${channel}: a hub that had no pull request says at its close that its jobs are finished, and one that had some that they are merged`, async () => {
+    for (const lang of ["en", "ko"]) {
+      const S = plan([lane("Checks", [job("merged")])]); S.lanes[0].items[14].status = "merged";
+      assert.equal(closing(await page(lang, [], [], { lanes: S.lanes })), CLOSES[lang][0]);
+      assert.equal(closing(await page(lang, [], [], { lanes: [S.lanes[1]] })), CLOSES[lang][1]);
+    }
+  });
+
+  test(`${channel}: the page says that the hub closes when the sync says so: a worker at work on an item of another lane holds both`, async t => {
+    const { closes } = sync(t);
+    for (const lang of ["en", "ko"]) for (const [what, workers, want] of [["at work", [row("X1")], false], ["cleaned up", [row("X1", "done")], true], ["a row left of a merged item", [row("T1")], true], ["nobody", [], true]]) {
+      const S = plan([lane("Another owner", [item("X1", "active")], false)], workers, { lang }); S.lanes[0].items[14].status = "merged";
+      const html = await page(lang, [], workers, { lanes: S.lanes });
+      assert.deepEqual([closes(S), !!closing(html), /class="bot b-done/.test(html)], [want, want, want], `${lang}: ${what}`);
+    }
+  });
+
+  test(`${channel}: the card of no to-do calls a job at work by the word of its own card, and a pull request by its stage`, async () => {
+    for (const [lang, works, stage] of [["en", "Working", "Implementation"], ["ko", "작업중", "구현 단계"]]) {
+      const html = await page(lang, [lane("Checks", [job("active"), item("N1", "active")])], [row("J1"), row("N1")]), list = html.match(/data-list="under">[\s\S]*?<\/ul>/)[0];
+      assert.deepEqual([...list.matchAll(/<li><b>([\s\S]*?)<\/b><em>(.*?)<\/em>/g)].map(m => [words(m[1]), m[2]]), [["J1", works], ["N1", stage]]);
+    }
+  });
+
+  if (root) test(`${channel}: the line over the diagram names no id that only a job names, and no item as waiting for itself`, async () => {
+    const N1 = more => item("N1", "todo", more), bad = async (...lanes) => words(((await page("en", lanes, [])).match(/<span class="fm-bad">.*?<\/span>/) || [""])[0]);
+    assert.equal(await bad(lane("Checks", [job("todo", { after: ["X9"] }), N1()])), "", "X9 is named by the job alone");
+    assert.equal(await bad(lane("Checks", [job("todo", { after: ["N1"] }), N1()])), "", "the job and N1 wait for each other");
+    assert.match(await bad(lane("Checks", [job("todo", { after: ["X9"] }), N1({ after: ["X8", "N1"] })])), /\(N1 → X8\).*\(N1 ↔ N1\)/, "what N1 itself names is still said");
+  });
 }

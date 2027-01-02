@@ -169,6 +169,41 @@ each("no kind of to-do sends the developer to the chat while the page can send, 
   assert.deepEqual([await asks({}), await asks({ walk: null, answers: null })].map(x => [!!x, /<div class="how">[^<]/.test(x)]), [[true, false], [true, true]], "what the hub asks for without a row of its own");
 });
 
+each("an item whose id is a number leaves the page drawn, with its ticket and the others", async (t, T, root, lang) => {
+  const file = path.join(root, "skills/hub/templates/dashboard.html"), at = (...items) => open(file, lang, { autonomy: "low", lanes: lanes(...items) }, { walkReady: ["N1"], prs: { 7: { pr: 7, merge: "DIRTY" } } });
+  const held7 = await at(WALK, { ...MERGE, id: 7, ...held }), stop7 = await at(WALK, { ...MERGE, id: 7 });
+  assert.deepEqual([held7, stop7].map(a => [a.rows().length, /<form class="say"/.test(a.row("<b>N1</b>"))]), [[2, true], [2, true]]);
+  assert.ok(held7.row("<b>7</b>").includes(T.lifts)); assert.ok(stop7.row("<b>7</b>").includes(T.stop[0]));
+  // An id that reads otherwise each time is the one way left for a ticket to have no item.
+  held7.p.run('{ let n = 0; S.lanes[0].items[1].id = { toString: () => "x" + n++ }; render(); }');
+  assert.deepEqual([held7.rows().length, /<form class="say"/.test(held7.row("<b>N1</b>"))], [1, true], "no ticket without its item");
+});
+
+each("a merge that GitHub stops asks for words only where it has a field for them", async (t, T, root, lang) => {
+  const file = path.join(root, "skills/hub/templates/dashboard.html"), write = lang === "ko" ? "아래에 적어 주세요" : "Write below";
+  for (const [pr, says] of [[{ merge: "DIRTY" }, T.stop[0]], [{ state: "CLOSED" }, T.stop[1]]]) for (const head of ["abc1234", undefined]) {
+    const row = (await open(file, lang, { lanes: lanes({ ...MERGE, head }) }, { prs: { N2: { pr: 7, ...pr } } })).rows()[0];
+    assert.deepEqual([row.includes(says), row.includes(write), /<form class="say"/.test(row)], [true, !!head, !!head], row);
+  }
+});
+
+each("words typed on a ticket are shown while its item is on hold, are not sent with the lift, and are in the field again after it", async (t, T, root, lang) => {
+  const file = path.join(root, "skills/hub/templates/dashboard.html"), [kept, apart] = lang === "ko" ? ["여기에 적었지만 허브에 전달되지 않은 내용입니다.", "여기에 적었지만 보낸 답에는 들어가지 않은 내용입니다."] : ["You wrote this here, but it did not reach the hub.", "You wrote this here, but it is not in the answer that was sent."];
+  for (const [key, it, live] of [["walk:N1", WALK, { walkReady: ["N1"] }], ["merge:N2", MERGE, {}]]) {
+    const at = `<b>${it.id}</b>`, a = await open(file, lang, { lanes: lanes(it) }, live, { fetch: () => ({ ok: true, status: 201, json: async () => ({}) }) }), box = () => (a.row(at).match(/<div class="kept"><small>([^<]*)<\/small><div class="kept-t"[^>]*>([^<]*)/) || []).slice(1);
+    a.p.run(`{ const x = ACTS.find(a => a.key === "${key}"); DRAFT["${key}"] = "Is it <safe>?"; WROTE["${key}"] = JSON.stringify(x.extra); render(); }`);
+    assert.match(a.row(at), /<textarea[^>]*>Is it &lt;safe&gt;\?<\/textarea>/);
+    a.p.set({ state: { lang, lanes: lanes({ ...it, ...held }) } }); await a.p.tick();
+    assert.deepEqual([box(), /<textarea[^>]*><\/textarea>/.test(a.row(at))], [[kept, "Is it &lt;safe&gt;?"], true], key);
+    a.press(at, 0); a.send(at); await a.p.settle();
+    assert.deepEqual(a.posts().map(x => [x.body.kind, x.body.ref, x.body.text || ""]), [["hold", it.id, ""]]);
+    a.p.run("sending = null; render();"); // the answer has landed
+    assert.match(a.row(at), /<div class="sent"/); assert.deepEqual(box(), [apart, "Is it &lt;safe&gt;?"], `${key}, once the lift was sent`);
+    a.p.run('for (const k in SENT) delete SENT[k];'); a.p.set({ state: { lang, lanes: lanes(it) } }); await a.p.tick();
+    assert.match(a.row(at), /<textarea[^>]*>Is it &lt;safe&gt;\?<\/textarea>/, `${key}, once it is lifted`); assert.deepEqual(box(), []);
+  }
+});
+
 each("a to-do whose approval is stopped takes a note, and the sync saves it as one", async (t, T, root, lang) => {
   const h = await hub(t, root, lang, { lanes: lanes({ ...WALK, pr: 8 }) }), a = await h.page({ calm: true }, { prs: { N1: { pr: 8, state: "CLOSED" } } });
   a.send("<b>N1</b>", "Is it reviewed?"); await a.sent();

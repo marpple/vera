@@ -88,7 +88,7 @@ const VARIANTS = {
   full: { states: [SAMPLE], live: LIVE },
   closed: { states: [{ ...SAMPLE, closed: true, decisions: [] }], live: LIVE },
   calm: { states: [{ ...SAMPLE, ask: "", needs: [], decisions: [], lanes: [{ name: "b", countsAsPr: true, items: [item("C1", "todo")] }] }], live: { at: ago(0.2) } },
-  allMerged: { states: [{ ...SAMPLE, ask: "", needs: [], decisions: [], lanes: [{ name: "b", countsAsPr: true, items: [item("M1", "merged", { pr: 1 })] }] }], live: undefined },
+  allMerged: { states: [{ ...SAMPLE, ask: "", needs: [], decisions: [], workers: SAMPLE.workers.map(w => w.tone === "active" ? { ...w, tone: "support" } : w), lanes: [{ name: "b", countsAsPr: true, items: [item("M1", "merged", { pr: 1 })] }] }], live: undefined },
   broken: { states: [SAMPLE, null], live: { ...LIVE, at: ago(1) } }
 };
 const renderVariant = (html, v, lang) => render(html, { ...v, states: v.states.map(s => s && withLang(s, lang)) });

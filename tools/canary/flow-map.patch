@@ -228,13 +228,13 @@ index 50810e3c..0b645fc2 100644
 -  // All that a drawing shows. The signal's beat is none of it: it moves anew where it stands.
 -  const shows = html.replaceAll("radar beat", "radar ") + levelHtml() + JSON.stringify([L && L.talk, L && L.talkWeb, answerAt()]), news = steadyHtml(shows) !== steadyHtml(drawn);
 +  // What the diagram shows of an item that is a pull request, in the sign, the colour and the words of its card. on: somebody works on it now, or it waits for the developer: its stub is filled then, and its sign stands still, since each one that moves costs the page its share at rest.
-+  // A job (isJob) has no card there. What waits for an open one says so in words, and stands after the pull requests that the job waits for.
++  // A job (isJob) has no card there. What waits for an open one says so in words, and stands after the pull requests of the plan that the job waits for.
 +  const leadsOf = new Map(FLOW.flatMap(l => l.items.map((i, k) => [String(i.id), [...new Set([...(k ? [l.items[k - 1].id] : []), ...list(i.after)].map(String))]]))), openJob = id => !!items[id] && isJob(items[id]) && items[id].status !== "merged";
 +  const through = (id, seen = []) => !items[id] || !isJob(items[id]) ? [id] : !openJob(id) || seen.includes(id) ? [] : (leadsOf.get(id) || []).flatMap(x => through(x, [...seen, id]));
 +  const planned = withMap(html, FLOW.flatMap((l, lane) => l.items.map((i, k) => {
 +    if (isJob(i)) return null;
 +    const id = String(i.id), [kind, label] = bandOf(i), done = i.status === "merged", runs = !done && paceOf(id) === "run", now = !["todo", "merged"].includes(stageOf(i)) || i.status === "blocked" || kind === "you" || (!done && runs), work = !S.closed && !i.hold && (runs || i.status === "review"), key = stKey(label);
-+    return { id, lane, own: !!l.countsAsPr, prev: k && !isJob(l.items[k - 1]) ? String(l.items[k - 1].id) : "", after: [...new Set([...(k && isJob(l.items[k - 1]) ? [String(l.items[k - 1].id)] : []), ...list(i.after).map(String)].flatMap(id => through(id)))], jobs: done || now ? [] : leadsOf.get(id).filter(openJob), title: String(i.title || i.id), short: String(i.short || "").trim(), phases: Number(i.phases) || 0, pr: Number(i.pr) || 0, hold: !!i.hold, at: done ? "done" : now ? "now" : "next", kind, label,
++    return { id, lane, own: !!l.countsAsPr, prev: k && !isJob(l.items[k - 1]) ? String(l.items[k - 1].id) : "", after: [...new Set([...(k && isJob(l.items[k - 1]) ? [String(l.items[k - 1].id)] : []), ...list(i.after).map(String)].flatMap(x => through(x).filter(y => y === x || items[y] && y !== id)))], jobs: done || now ? [] : leadsOf.get(id).filter(openJob), title: String(i.title || i.id), short: String(i.short || "").trim(), phases: Number(i.phases) || 0, pr: Number(i.pr) || 0, hold: !!i.hold, at: done ? "done" : now ? "now" : "next", kind, label,
 +      step: runs && kind === "work" && !i.hold && T.fm.steps[i.phases || 0] || "", on: work || kind === "you", sign: key ? stIcon(key, "", true) : `<svg aria-hidden="true" viewBox="0 0 24 24">${KIND[kind]}</svg>` };
 +  }).filter(Boolean)));
 +  // All that a drawing shows. The signal's beat is none of it: it moves anew where it stands. Of the diagram it is the plan, and not the form it has in the room there is.
@@ -249,7 +249,7 @@ index 50810e3c..0b645fc2 100644
 @@ -2691,2 +2905,3 @@ ${sec("log", T.logH, S.log.length ? fold("log", S.log.map(logLi)) : `<ul class="
    moved(was);
 +  mapMoved(stood);
-   if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
+   if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot) || had.dataset.board && app.querySelector('button[data-board][aria-pressed="true"]'), caret); // a tab of the card of no to-do goes with its list
 @@ -2709,2 +2924,3 @@ function spotOf(e) {
    if (e.dataset.drop) return JSON.stringify(["drop", e.dataset.drop]); // also once the reason over it is gone
 +  if (e.matches(".fm-i")) return JSON.stringify(["map", e.dataset.k]);

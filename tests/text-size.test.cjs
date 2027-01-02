@@ -195,12 +195,18 @@ for (const { name, root } of copies("closing-page")) for (const [file, least] of
   });
 }
 
+// Measured in Chrome at the usual text size in every view and both languages. Above 22em, where this number applies, the bar is 249px high at most, on the English closing page at 360px in "Large", after a failed send while the hub's session is closed, and 245px on the start page. Up to 22em it is higher, and the page keeps 60vh free (the next test).
+for (const { name, root } of copies("closing-page")) test(`${name}, pages/ticket.css: the end of the page keeps free what the bar at the foot takes with its longest message`, () => {
+  const start = read(`${root}skills/hub/pages/start-page.html`).match(/<style id="start-page">([\s\S]*?)<\/style>/)[1], room = [read(`${root}skills/hub/pages/ticket.css`), start].flatMap(cssRules).filter(r => r.selector.includes(".dock p[role]:not([hidden])")).map(r => Number((r.body.match(/--foot: ([\d.]+)rem/) || [0, NaN])[1]) * 16).filter(Number.isFinite);
+  assert.ok(room.length && room.every(px => px >= 249), `${room}px`);
+});
+
 for (const { name, root } of copies("closing-page")) test(`${name}, pages/ticket.css: where a line holds some twenty letters no button is wider than the page, the bar at the foot leaves part of the window, and the window over the page scrolls as one`, () => {
   const few = cssRules(read(`${root}skills/hub/pages/ticket.css`)).filter(r => r.at.join() === "@media (max-width: 22em)"), says = (selector, text) => assert.ok(few.some(r => r.selector === selector && r.body.includes(text)), `${selector} { ${text} }`);
   says(".rec-b.rec-b", "flex: 0 1 auto; white-space: normal;"); says(".dock.dock", "max-height: 60vh; overflow-y: auto;"); says("html:has(.dock)", "--foot: 60vh !important;");
   says("#end#end", "overflow-y: auto;"); says("#end#end > div", "flex: none;"); says("#end#end section", "overflow: visible;"); says("#end#end .pair", "position: sticky; bottom: 0;");
-  // With a line of what went wrong the foot of the start page, which names what has to be decided one by one, is higher than that of the close.
-  const start = sheets(read(`${root}skills/hub/pages/start-page.html`)).filter(r => r.at.join() === "@media (max-width: 37.5em)" && /--foot/.test(r.body)).map(r => [r.selector, r.body]); assert.deepEqual(start, [["html:root:root:has(.dock)", "--foot: 11.875rem;"], ["html:root:root:root:has(.dock p[role]:not([hidden]))", "--foot: 14rem;"]]);
+  // The foot of the start page names what has to be decided one by one, so it is higher than that of the close. With a line of what went wrong the sheet's own number holds both.
+  const start = sheets(read(`${root}skills/hub/pages/start-page.html`)).filter(r => r.at.join() === "@media (max-width: 37.5em)" && /--foot/.test(r.body)).map(r => [r.selector, r.body]); assert.deepEqual(start, [["html:root:root:has(.dock)", "--foot: 11.875rem;"]]);
   assert.deepEqual(cssRules(read(`${root}skills/hub/pages/ticket.css`)).filter(r => r.at.join() === "@media (max-width: 57.5em)").map(r => [r.selector, r.body]), [["html:root:has(.dock)", "--foot: 7.75rem;"]], "up to 920px the foot has a second line");
 });
 
