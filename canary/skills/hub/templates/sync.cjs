@@ -86,6 +86,10 @@
                                 After its line it asks GitHub once for the hub's repo, as the sync will, and prints
                                 `warn: gh account:` when the account in use cannot see it
    node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
+   A hub with a copy of its own changes over to a newer version that its client holds, in its own session, when the loop says so at a quiet moment (proposeNewer): one message to
+   its Run, `hub: newer version`, with the line of scripts/move.cjs, which decides. live.js then has update only where a press is needed: the client does not hold the version, it
+   failed, or a day passed without a quiet moment (waits: true). changed: { version, at } for a day after a change-over. trust: the version, while Codex can ask about the hooks after it.
+   VERA_QUIET_MS stands for the ten minutes of quiet, VERA_ONCE_MS for the 12 hours between two change-overs, for the tests and a trial.
    node <hub>/sync.cjs --busy    what a change-over to another version waits for (scripts/move.cjs), a line each; nothing at a quiet moment
    node <hub>/sync.cjs --update-installed <id>  keep the update open until the receiving hub confirms takeover; the mark holds
                                 ORCA_TERMINAL_HANDLE, and --answered refuses the terminal that recorded it, unless --receiving
@@ -135,7 +139,7 @@ const PHASE_NUM = { red: 1, green: 2, verified: 3, "pr-open": 6, "ci-green": 7 }
 const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escalation"]);
 // The notices that wake the hub for the developer's click or decision, and its own reviewer's, are questions too, since Orca
 // wakes no one for a status. A worker may use the same words, so all three count: subject, body, and a sender that is no worker.
-const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done|overdue)$/, OWN_BODY = /, not a worker( question\.|:) /;
+const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done|overdue|newer version)$/, OWN_BODY = /, not a worker( question\.|:) /;
 
 const oneLine = (s, n) => String(s ?? "").split("\n")[0].replace(/\s+/g, " ").trim().slice(0, n);
 const flat = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -704,6 +708,41 @@ function underWay(S, inbox, talking) {
     ...unhandled(S).map(a => a.installedAt ? "a move to a new session is under way" : a.kind !== "update" && `an answer on the page (${a.kind} ${oneLine(a.ref, 80)})`), outstanding().length > 0 && "a request on a walkthrough page",
     Date.parse(String((S.lookAgain || {}).at).replace(" ", "T")) <= Date.now() && "lookAgain is due", talking && "a talk on the page is being answered", S.closing && "the close is under way"].filter(Boolean);
 }
+// A change-over that the hub makes by itself. atClient: what scripts/move.cjs of its copy says of the version its client holds (--held: { codex, version, after: from when on the hub may go there by
+// itself, line }), asked every ten minutes. wakes.newer: { seen: since when a newer one is held, of: which, count, at: of the notices for it }.
+// Ten minutes of quiet: longer than the developer needs to read what the hub said and to answer, and than the sync waits before it names what the hub left undone (3 and 10 minutes), which so comes first.
+const QUIET_MS = Number(process.env.VERA_QUIET_MS) || 10 * 60000, ONCE_MS = Number(process.env.VERA_ONCE_MS) || 12 * 3600000, PAUSES = [1, 3, 12, 36].map(n => n * QUIET_MS); // after each notice; the fifth is the last
+let atClient = {}, askedAt = 0, calm = 0, heardAt = {}; // calm: since when it is quiet, as the passes saw it. heardAt: what the pass read: { inbox, at: the time of its state.js, all: Orca answered }
+function askClient(S) {
+  if (!S.skill || S.closed || S.runtime === "claude-app" || askedAt && Date.now() - askedAt < QUIET_MS) return;
+  askedAt = Date.now();
+  const folder = copyOf(S.skill);
+  if (!folder) return void (atClient = {});
+  execFile(process.execPath, [path.join(folder, "scripts", "move.cjs"), HUB, "--held"], { timeout: 15000, killSignal: "SIGKILL" }, (e, out) => {
+    try { atClient = JSON.parse(out); } catch { return; } // the next look
+    const was = wakes.newer, of = atClient.version;
+    if (!of) keep("newer"); else if (!was || was.of !== of) keep("newer", { seen: was ? was.seen : Date.now(), of, count: 0, at: 0 });
+  });
+}
+function proposeNewer(S) {
+  const now = Date.now(), { inbox, at, all } = heardAt, was = wakes.newer;
+  let free = false;
+  try { free = !!S.skill && all && at === stateAt() && !moved && !toWake.length && hubSession?.state === "waiting" && !hubSession.cause && Date.parse(hubSession.since) !== wakes.failed && !underWay(S, inbox, talkBusy.size).length; } catch {} // an answer that cannot be read
+  calm = free ? calm || now : 0;
+  if (!free || now - Math.max(calm, Date.parse(hubSession.since) || 0, awake) < QUIET_MS || !was || was.of !== atClient.version || !(now >= atClient.after) || was.count > PAUSES.length || was.count && now - was.at < PAUSES[was.count - 1]) return;
+  keep("newer", { ...was, count: was.count + 1, at: now }); // before it goes out: one that fails is not sent again at once
+  execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: newer version", "--body",
+    `Your client holds Vera ${atClient.version}, and nothing is under way in this hub. Change over to it now, in this session: run \`${atClient.line}\` and do what references/change-over.md says for the first word it prints. Ask the developer nothing.${runsFrom(S)} This is a local notice from sync.cjs, not a worker question. No reply needed.`],
+    { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, e => e && console.error(new Date().toISOString(), "hub: newer version: the hub could not be told:", oneLine(e.message, 120)));
+}
+// What the page offers: a version that the client holds only where the hub does not go there by itself, had no moment for it in a day, or was asked to.
+function offered() {
+  const { version: v, after } = atClient, newerThan = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+  if (!v || latest && newerThan(latest, v)) return latest ? { version: latest } : null;
+  if (after === undefined || answerMail().some(a => a.kind === "update" && a.ref === v)) return { version: v };
+  return wakes.newer && Date.now() - wakes.newer.seen > 2 * ONCE_MS ? { version: v, waits: true } : null;
+}
+function changedTo() { try { const { version, at } = JSON.parse(fs.readFileSync(path.join(HUB, "moved.json"), "utf8")); return version === OWN_VERSION && Date.now() - at < 2 * ONCE_MS ? { version, at } : null; } catch { return null; } }
 // A change-over that was cut off (move.json): the hub goes on with it at once when it is awake, and is woken for it else.
 const OVER = { ko: "새 버전으로 바꾸는 일이 끝나지 않았습니다", en: "The change to the newer version is not finished" };
 const cutOver = S => { try { const { step, at } = JSON.parse(fs.readFileSync(path.join(HUB, "move.json"), "utf8")); return S.skill && ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? at : NaN; } catch { return NaN; } };
@@ -905,14 +944,19 @@ const MOVE_SAY = {
 };
 // Where a hub with a copy of its own runs from (references/own-copy.md), said in each notice that wakes it: after a compaction a hub in Codex may have no other
 // reminder. state.js lies where workers write, so only a folder among the copies is named, once its files are those its origin.json says (hubcopy.cjs).
-function runsFrom({ skill }) {
-  if (!skill) return "";
+function copyOf(skill) {
   try {
     const place = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), "vera-canary@mco".split("@")[0]), name = path.basename(path.dirname(skill)), at = path.join(place, name, "hub");
     const { files } = JSON.parse(fs.readFileSync(path.join(at, "..", "origin.json"), "utf8")), inside = fs.readdirSync(at, { recursive: true, withFileTypes: true }), sum = f => crypto.createHash("sha256").update(fs.readFileSync(path.join(at, f))).digest("hex");
     if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && fs.realpathSync(path.dirname(path.dirname(skill))) === fs.realpathSync(place) && fs.realpathSync(skill) === path.join(fs.realpathSync(place), name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
-      return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
+      return at;
   } catch { /* it is gone, or a file of it */ }
+  return "";
+}
+function runsFrom({ skill }) {
+  if (!skill) return "";
+  const at = copyOf(skill);
+  if (at) return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
   return " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
 }
 let toWake = [], nudging = false, renewed = 0, moved = false; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one; the hub is in another terminal than the Run names (hubState)
@@ -2063,7 +2107,7 @@ function answerRequest(req, res) {
       } else if (b.kind === "update") {
         // Only the version this sync read from the repository itself: the page names it, and never a command to run.
         if (open.some(a => a.installedAt)) return end(409, { why: "gone" });
-        if (b.ref !== latest) return end(409, { why: "gone" });
+        if (![latest, atClient.version].filter(Boolean).includes(b.ref)) return end(409, { why: "gone" });
         a.from = OWN_VERSION;
         a.how = UPDATE_HOW;
       } else if (b.kind === "walk") {
@@ -2855,7 +2899,7 @@ function writeLive(live) {
   live.pages = { start: has("start-page.html"), dashboard: has("dashboard.html"), ...(lastS?.closing && { closing: has("closing.html") }) }; // where the tabs of the three stages lead: `closing` only beside the field it is read with
   live.syncVersion = OWN_VERSION;
   for (const [key, name] of [["pageHash", "dashboard.html"], ["walkHash", "walkthrough.html"]]) { const page = pageHash(name); if (page) live[key] = page; else delete live[key]; }
-  if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
+  for (const [key, is] of Object.entries({ update: offered(), changed: changedTo(), trust: atClient.codex && (atClient.version || changedTo()?.version) })) if (is) live[key] = is; else delete live[key]; // lastLive is written again after an answer
   if (myPort) {
     live.walk = { port: Number(myPort), token: TOKEN };
     try { const s = readState(); noteFall(s); if (fellOver(s)) live.failed = failureOf(s).id; else delete live.failed; } catch { if (lastLive?.failed) live.failed = lastLive.failed; } // which failed hand-over the closing page may send a word on
@@ -3032,6 +3076,7 @@ async function syncOnce(withGh) {
   const workers = await syncWorkers(S, ps, discovered, errors);
   await workerPrompts(S, workers, ps, workerList, inbox, discovered);
   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
+  heardAt = { inbox, at: readAt, all: !!ps && !!runShow };
   prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
   const focus = myPort ? { focus: { port: Number(myPort), token: TOKEN } } : {}; // once the page server listens (loop mode)
   if (ps && runShow && hubHandle) holds(ps, hubHandle); // before undone(), which tells the outgoing session of a move from the receiving one
@@ -3382,12 +3427,12 @@ if (require.main !== module) {
       if (!closedFor) watchAgain();
       // An open page of the Claude app hears of the close only from this server, and a hidden one asks it once a minute.
       if (!serving || S.runtime !== "claude-app" || ++closedFor > CLOSED_CYCLES) stop();
-    } else if (S) { register(S); wakeOverdue(S); tellDeveloper(S); }
+    } else if (S) { register(S); wakeOverdue(S); proposeNewer(S); tellDeveloper(S); }
     // A page learns only from a pass after the first where to send. And what changed meanwhile is not in this S: atRest would take an answer to a new to-do for one that nobody waits for.
     resting = !!S && serving && marks() === marked && atRest(S, prev);
     if (S && !serving) { serving = true; serve(); } // once state.js reads: the pages on the Claude app, "Open session" on Orca
     if (serving) wakeHub(); // again for each click whose notice failed
-    if (S) lookForUpdate();
+    if (S) lookForUpdate(), askClient(S);
     return S;
   };
   // One cycle at a time: the next starts CYCLE_MS after this one started, or right away when it ran longer.

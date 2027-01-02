@@ -1346,6 +1346,9 @@ const L10N = {
     upNew: "업데이트", upAsked: "업데이트 요청됨", upHead: v => `${v} 버전이 나왔습니다`, upBody: "허브가 진행 중인 단계를 마친 뒤 업데이트하고, 새 세션에서 이어 갑니다. 작업자는 그대로 실행됩니다.", upGo: "지금 업데이트",
     upAskedNote: "허브가 진행 중인 단계를 먼저 마친 뒤 설치하고 새 세션을 엽니다.", upChat: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요.", upGone: "보내지 못했습니다. 동기화가 최신 버전을 다시 확인하고 있습니다. 잠시 후 다시 눌러 주세요.",
     upHere: [["요청", "설치", "전환"], "허브가 진행 중인 단계를 마친 뒤 이 세션에서 새 버전으로 바꾸고 하던 일을 이어 갑니다. 작업자는 그대로 실행됩니다.", "허브가 진행 중인 단계를 먼저 마친 뒤 이 세션에서 새 버전으로 바꿉니다."], // a hub with a copy of its own
+    upWaits: [v => `${v} 버전이 준비되었습니다`, "새 버전은 이미 이 컴퓨터에 있습니다. 허브는 진행 중인 일이 없을 때 스스로 새 버전으로 바꾸는데, 하루 동안 그럴 틈이 없었습니다. 버튼을 누르면 진행 중인 단계를 마치는 대로 바꿉니다. 작업자는 그대로 실행됩니다."],
+    upChanged: "업데이트됨", upChangedHead: v => `이 허브는 이제 ${v} 버전으로 실행됩니다`, upChangedNote: "허브가 이 세션에서 새 버전으로 바꾸었고, 하던 일은 그대로 이어집니다.",
+    upTrust: "Codex 확인", upTrustHead: "Codex가 훅을 실행해도 되는지 물을 수 있습니다", upTrustNote: "Vera가 새 버전이 되면 Codex는 Vera의 훅을 실행해도 되는지 묻습니다. 훅은 허브에 규칙을 다시 알려 주는 작은 스크립트입니다. 질문이 나오면 “Trust all”을 한 번 눌러 주세요. 그전까지 새로 여는 Codex 세션은 모두 그 질문에서 멈춥니다.",
     startedL: "시작", elapsedL: "경과", levelL: "자율", branchL: "기준 브랜치", levelName: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
     ansSent: (a, t) => `허브에 보냄: ${a}${t ? ` · ${t}` : ""}`, ansWait: "허브가 이 답을 처리하고 있습니다. 바꾸려면 허브 대화에서 말합니다.", ansSaved: (a, t) => `저장함: ${a}${t ? ` · ${t}` : ""}`, ansLate: "저장했지만 허브에 아직 알리지 못했습니다. 자동으로 다시 시도합니다. 기다리지 않으려면 허브 대화에 말해 주세요.", ansFail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", ansGone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", ansQuestions: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.", ansApproved: "이 회차는 이미 승인했습니다. 허브가 처리하고 있습니다.", unit: n => `${n}번째 변경`,
     needHow: "끝나면 허브 대화에 알려 줍니다.", recommend: " · 허브 권장", recTag: "허브 권장", decHow: "허브 대화에서 답합니다.", decChat: "이 결정에는 버튼이 없습니다. 허브 대화에서 답해 주세요.", decWaits: ids => ` 이 답을 기다리는 작업: ${ids}`,
@@ -1444,6 +1447,9 @@ const L10N = {
     upNew: "Update", upAsked: "Update requested", upHead: v => `Version ${v} is out`, upBody: "The hub finishes the step it is on, updates, and goes on in a new session. The workers keep running.", upGo: "Update now",
     upAskedNote: "The hub finishes the step it is on first, then installs and opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
     upHere: [["Request", "Install", "Change over"], "The hub finishes the step it is on, then changes to the new version in its own session and goes on. The workers keep running.", "The hub finishes the step it is on first, then changes to the new version in its own session."],
+    upWaits: [v => `Version ${v} is ready`, "It is on this computer already. The hub changes to it by itself when no work is under way, and for a day it had no chance to. Press the button, and it changes as soon as the step it is on is finished. The workers keep running."],
+    upChanged: "Updated", upChangedHead: v => `This hub now runs version ${v}`, upChangedNote: "It changed to the newer version in its own session, and its work goes on.",
+    upTrust: "Codex may ask", upTrustHead: "Codex may ask whether hooks may run", upTrustNote: "After each new version of Vera, Codex asks whether Vera’s hooks may run: small scripts that remind the hub of its rules. When it asks, press “Trust all” once. Until then each new Codex session waits at that question.",
     startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
     ansSent: (a, t) => `Sent to the hub: ${a}${t ? ` · ${t}` : ""}`, ansWait: "The hub is handling this answer. To change it, say so in the hub chat.", ansSaved: (a, t) => `Saved: ${a}${t ? ` · ${t}` : ""}`, ansLate: "Saved, but the hub could not be told yet. It is sent again automatically. To go on now, say so in the hub chat.", ansFail: "Could not send it. Answer in the hub chat.", ansGone: "This to-do just changed or was already handled. Check what the page shows now.", ansQuestions: "A question you sent from the walkthrough is still open. Approve after the hub answers it.", ansApproved: "This round was approved already. The hub is handling it.", unit: n => `Change ${n}`,
     needHow: "Tell the hub when it is done.", recommend: " · hub suggests", recTag: "hub suggests", decHow: "Answer in the hub chat.", decChat: "This one has no button. Answer it in the hub chat.", decWaits: ids => ` Waiting on this: ${ids}`,
@@ -3562,11 +3568,16 @@ function loadNew(behind) {
   location.reload();
 }
 const runs = () => String(S && S.skill || "").match(/(\d+\.\d+\.\d+)(-[^\/\\]*)?[\/\\]hub[\/\\]?$/)?.[1];
+// What the notice says where it offers nothing: for a day that the hub changed over, and what Codex asks after a release.
+const upSays = () => !L || L.update || !S || !S.skill ? null : [["changed", L.changed && L.changed.version], ["trust", L.trust]].find(([, v]) => upVersion(v)) || null;
 // The words of the notice: such a hub changes over in its session, and only a move to a new one that this tab saw is told as a move.
 const upWords = () => {
   if (!T || !S || !S.skill || upMove || upEnd || upDone || L && L.update && L.update.installedAt) return T;
   const t = { ...T };
   [t.upSteps, t.upBody, t.upAskedNote] = T.upHere;
+  if (L && L.update && L.update.waits) [t.upHead, t.upBody] = T.upWaits;
+  if (upSays()) t.upSteps = [];
+  if (L && L.trust) for (const k of ["upBody", "upChangedNote"]) t[k] += " " + T.upTrustNote;
   return t;
 };
 function drawUpdate() {
@@ -3595,7 +3606,7 @@ function drawUpdate() {
   const hasCopy = !!S && !!S.skill, ended = hasCopy && !!sync && sync === runs();
   const moved = pageVersion ? !!sync && (hasCopy ? sync !== pageVersion : newer(sync, pageVersion)) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
   // After a move the sync of the older copy may still run: it names this page's own version, which is no update to offer.
-  const named = installed || !pageVersion || newer(told, pageVersion) ? told : "";
+  const says = upSays(), named = says ? says[1] : installed || !pageVersion || newer(told, pageVersion) ? told : "";
   if (installed) upSeen = { v: told, at: now };
   else if (reload) upSeen = { v: upDone && !pageVersion ? upDone.v : sync, at: now, ...(moved ? {} : { stale: true }) };
   else if (upEnd) upSeen = { v: upEnd.v, at: now };
@@ -3614,7 +3625,7 @@ function drawUpdate() {
   // session than the one that installed holds the hub. lost: the hub recorded that the session it launched ended
   // (sync.cjs --update-launch-failed). wait: on the Claude app the move waits for the developer's word in the chat.
   const app = S && S.runtime === "claude-app", lostAt = installed && up.taken !== true ? upTime(up.launchFailedAt) : 0;
-  const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
+  const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : says && v === says[1] ? says[0] : "";
   if (ended && known && !installed) loadNew(reload);
   // The mark's look says who has to act: nobody (asked), the developer when they like (the offer, a reload), the developer now (warn, fail).
   const [look, word, head, body, at] = {
@@ -3626,6 +3637,8 @@ function drawUpdate() {
     wait: ["warn", T.upWaitApp, T.upWaitApp, T.upMoveNoteApp, ["done", "done", "warn"]],
     stuck: ["warn", T.upStuck, T.upStuckHead, T.upStuckNote, ["done", "done", "warn"]],
     lost: ["fail", T.upLost, T.upLostHead, "", ["done", "done", "fail"]],
+    changed: ["asked done", T.upChanged, T.upChangedHead && T.upChangedHead(v), T.upChangedNote, []],
+    trust: ["warn", T.upTrust, T.upTrustHead, T.upTrustNote, []],
     reload: ["go", T.upReload, upDone ? T.upDoneHead : moved ? T.upReload : T.upStaleHead, upDone ? T.upDoneNote : moved ? T.upReloadNote : T.upStaleNote, ["done", "done", "done"]]
   }[kind];
   // The line to type in a new session, only in an invocation's own form, on a line of its own so that no break falls inside it.
@@ -4778,6 +4791,10 @@ html[data-view="s"] { .fd-l > div { --fd: 6.25rem; padding-inline: 12px; } .fd-p
 @media (width >= 82.5em) { html[data-view="s"] #app > .sec[data-col="1"]:not(.sec[data-col="1"] ~ .sec) > .fd-l { padding-top: 0; } }
 /* the longest name of a row in the panel */
 #vw:lang(en) .vw-r { grid-template-columns: 3.5rem minmax(0, 1fr); } @media (max-width: 22em) { .td-nav { display: none; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; } .fd-c > small { grid-area: 2 / 1 / auto / -1; } #vw:nth-child(n) .vw-r { grid-template-columns: minmax(0, 1fr); } #vw .vw-r > div { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+<style>
+/* The notice of an update where it offers nothing: the hub changed over, or Codex asks. */
+.up-b.asked.done i::before { content: "✓"; } .up-steps:empty { display: none; }
 </style>
 <style>
 /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
