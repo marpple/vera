@@ -273,7 +273,7 @@ async function start(hub, item, wtArg, opt) {
     }
     if (last.state === "shown") {
       if (await unsure(s, last)) refuse(`unit ${last.n}'s ${await unseen(s, last)}`);
-      if (!await endPage(s, last)) refuse(`unit ${last.n}'s page did not end when asked: ask the developer to close it, then run start again`);
+      if (!await endPage(s, last)) refuse(`unit ${last.n}'s page did not end when asked: ask the developer to close ${last.url}, then run start again`);
       if (!settle(s, last)) { last.state = "closed"; s.save(); }
     }
     // notes the developer wrote just now are not dropped for a newer change: the hub passes them on first
@@ -356,7 +356,7 @@ async function approve(hub, item) {
     const ended = await endPage(s, u);
     const d = decisionOf(s, u.n);
     if (d && d.decision !== "dismissed") { settle(s, u); return said(u); }
-    if (!ended) refuse(`unit ${u.n}'s page did not end when asked: ask the developer to close it`);
+    if (!ended) refuse(`unit ${u.n}'s page did not end when asked: ask the developer to close ${u.url}`);
   }
   // A page this script took for closed may have given a decision since: that one counts, as in read.
   if (late(s, u)) { settle(s, u); return said(u); }

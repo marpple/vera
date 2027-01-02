@@ -149,7 +149,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
       }
     }
     if (decided) {
-      const left = open && !await end(open) && !await pn.over(session(open)); if (open) fs.rmSync(openFile, { force: true });
+      const ended = !open || await end(open), left = !ended && (ended === null || !await pn.over(session(open))); if (open) fs.rmSync(openFile, { force: true });
       const first = readHash(n);
       if (sameText && first !== String(fileHash())) {
         return { out: `decision: none (round ${n}): its decision was read before, and ${path.basename(file)} holds another text since: run start to show that one`, code: 0 };
@@ -177,7 +177,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
     const ended = await end(open);
     if (theirs(decisionOf(open.round))) return decidedLine(open.round);
     if (!ended && await unsure(open)) return { out: `still open: round ${open.round}'s process runs, but ${await pn.unseen(session(open))}`, code: 0 };
-    const still = !ended && await isOpen(open);
+    const still = ended === null || !ended && await isOpen(open);
     fs.rmSync(openFile, { force: true });
     if (ended) return { out: `stopped: round ${open.round}`, code: 0 };
     if (still) return { out: `nothing open: round ${open.round} is still open and did not end when asked: ask the developer to close ${open.url}; it ends 30 s after that`, code: 0 };
@@ -190,7 +190,7 @@ module.exports = ({ hub, file, dir, what, inChat, waitMs, graceMs, script, key =
     const open = await readOpen(), n = open ? open.round : nextRound() - 1;
     if (n < 1) return { out: `nothing to void: no ${what} was started in ${hub}`, code: 0 };
     fs.writeFileSync(readOf(n), "void");
-    const left = open && !await end(open) && (await isOpen(open) || await unsure(open));
+    const ended = !open || await end(open), left = !ended && (ended === null || await isOpen(open) || await unsure(open));
     fs.rmSync(openFile, { force: true });
     return { out: [`voided: round ${n}: read gives no decision until start shows the text again${left ? `; its page did not end: ask the developer to close that tab, ${open.url}, since Approve in it does nothing now` : ""}`, ...feedbackOf(n)].join("\n"), code: 0 };
   }

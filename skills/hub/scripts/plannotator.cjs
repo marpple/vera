@@ -122,14 +122,16 @@ async function signalGroup(pid, stillThere) {
 
 // Ends the session: first through the page itself (POST /api/exit, what its own Close does), so Plannotator shuts down
 // as it does when the developer closes it, then, when that does not end it and ps shows it is this session, with a
-// signal. True when it ended. One it cannot tell only gets that time, since it may be ending already.
+// signal. True when it ended, null when it was asked and its process still runs. One it cannot tell only gets that time, since it may be ending already.
 async function end(s) {
-  const w = await whose(s);
+  const w = await whose(s), asked = !!s.url && (w === "ours" || w === "page");
   if (w === "gone" || w === "other") return false;
-  if (s.url && (w === "ours" || w === "page")) await ask(s.url, "/api/exit", "POST");
-  for (let i = 0; s.url && i < 40 && !await over(s); i++) await sleep(100);
-  if (await over(s)) return true;
-  if (await whose(s) !== "ours") return false;
+  if (asked) await ask(s.url, "/api/exit", "POST");
+  // It was this page a moment ago, so its process alone says when it ended: where there is no ps, whose takes a page that only stopped to answer for another program.
+  const ended = async () => (asked ? !(s.own ? s.own() : alive(s.pid)) : over(s));
+  for (let i = 0; s.url && i < 40 && !await ended(); i++) await sleep(100);
+  if (await ended()) return true;
+  if (await whose(s) !== "ours") return asked ? null : false;
   await signalGroup(s.pid, async () => await whose(s) === "ours");
   return true;
 }
