@@ -170,7 +170,7 @@ for (const { name, root } of copies(FEATURE)) {
     const r = await line(check("a", 0), { turn: `node "${path.join(ROOT, root, "skills/hub/scripts/checkturn.cjs")}" touch "${mark}" -e 'require("fs").writeFileSync("${mark}", "")' --run "touch ${mark}"`, input: `touch ${mark}\n` }).done;
     assert.deepEqual([r.err, read(), fs.existsSync(mark)], ["turn: taken at once\n", ["begin a", "end a"], false]);
     const source = text(root, "scripts/checkturn.cjs");
-    assert.deepEqual(source.replace(/(\/m|\bre)\.exec\(/g, "").match(/\b(exec\w*|spawn\w*|fork|eval|Function)\(|process\.(argv|stdin)/g), ["execFileSync(", "execFileSync(", "execFileSync("], "it reads neither, and starts two programs");
+    assert.deepEqual(source.replace(/(\/m|\bre)\.exec\(/g, "").replace("process.argv0.split(\" \").length", "").replace("process.argv.slice(1).join(\" \").match(", "").match(/\b(exec\w*|spawn\w*|fork|eval|Function)\(|process\.(argv|stdin)/g), ["execFileSync(", "execFileSync(", "execFileSync("], "it reads neither but to tell a launcher of node by the same words, and starts two programs");
     assert.deepEqual(source.match(/execFileSync\([^,]+,/g), ['execFileSync("ps",', 'execFileSync("ps",', 'execFileSync("vm_stat",'], "each by its name");
   });
 

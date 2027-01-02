@@ -204,7 +204,7 @@ both("the time a computer slept does not count", async (t, file) => {
 both("on the Claude app a live --wait or a written state.js is the sign of the hub; without one the loop ends after the longer limit, and its page reads that first", async (t, file) => {
   const h = await hub(t, file, { state: { runtime: "claude-app" }, env: { ...LIMITS, ...NO_NAP, VERA_CYCLE_MS: "600" } }); // it serves the end for five cycles
   const ps = body => h.put(h.at("ps"), "#!/bin/sh\n" + body, 0o755), asked = () => fs.readFileSync(h.at("asked"), "utf8").length;
-  ps('[ "$1" != -A ] || exec /bin/ps "$@"\nexit 1\n'); // from before the wait on: it is told its session, and the loop gets no answer whether it is one
+  ps('case "$1" in -A | -ww) exec /bin/ps "$@";; esac\nexit 1\n'); // from before the wait on: it is told its session by the list and the two commands, and the loop gets no answer whether it is one
   const wait = spawn(process.execPath, [path.join(h.dir, "sync.cjs"), "--wait"], { env: { ...process.env, ...h.env }, stdio: "ignore" });
   atEnd(t, () => wait.kill("SIGKILL"));
   await until("the wait", () => fs.existsSync(path.join(h.dir, "wait.pid")));

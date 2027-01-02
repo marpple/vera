@@ -168,6 +168,17 @@ for (const { name, root } of copies(FEATURE)) {
     assert.deepEqual(read(), ["begin " + mine, "end " + mine, "begin other", "end other"]);
   });
 
+  test(`${name}: behind a launcher of node the line's shell holds the place also when ps told it only while the line waited`, async t => {
+    const { dir, line, launcher, runs, waits, turns, open } = lab(t, root), other = line("other", "b");
+    await runs("other");
+    launcher(), fs.writeFileSync(path.join(dir, "first"), ""), fs.writeFileSync(path.join(dir, "bin", "ps"), `#!/bin/sh\ncase "$1" in -A) rm "${dir}/first" 2> /dev/null && exit 2; echo x > "${dir}/told";; esac\nexec /bin/ps "$@"\n`, { mode: 0o755 });
+    const a = line("a");
+    await waits(a, "turn: waiting"), await until("the line to ask again", () => fs.existsSync(path.join(dir, "told"))), await sleep(1000);
+    open("other"), await runs("a");
+    assert.deepEqual(turns().map(e => e.pid), [a.pid], "not the launcher, which has ended");
+    open("a"), assert.equal(await a.done, 0);
+  });
+
   test(`${name}: a full check that another session starts in the same worktree still waits for its turn`, async t => {
     const { dir, line, read, runs, waits, open } = lab(t, root), worker = line("worker");
     await runs("worker");

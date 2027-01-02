@@ -47,15 +47,15 @@ index fb62ddc..a29e4b8 100644
     a. When the checks your change concerns pass, commit locally, start the full check on that commit (rule 5, ONCE), and do NOT push yet. Write `<hub>/walkthroughs/<item-id>-w<n>.js` (n = 1, then +1 each round) in the shape of "Walkthrough template" at the end of this protocol, every part of it filled as its comments say. Run `node <hub>/walkcheck.cjs <that file> <your worktree's absolute path> origin/<base>` and fix every line it prints until it prints `ok`. A line starting `note:` under `ok` names sentences to write again as it says: do so, and run it again. A line starting `cannot check:` is about the command, not the file: run `git fetch origin`, check the path and base, and run it again. The hub writes `review` and adds to `qa`: whenever you write a walkthrough file again, load it first and keep both as they are. While the full check runs, walkcheck can name an untracked file that the check made: leave that file, ask all the same, and run walkcheck again once the check has ended.
     b. `orca orchestration ask --question "<item-id>: ready for review: <path>. Head <sha>."`, and wait for the reply (rule 8). An independent reviewer reads your commits and the walkthrough; once the review and the full check have passed, the hub walks <the developer> through it (at medium and high the hub approves it itself: rule 13). The walkthrough file is outside your worktree; if writing it needs a permission prompt, send `--phase approval` (rule 7) first.
 diff --git a/skills/hub/scripts/checkturn.cjs b/skills/hub/scripts/checkturn.cjs
-index 85678dd..11c82a6 100644
+index 9b8343d..9431c8e 100644
 --- a/skills/hub/scripts/checkturn.cjs
 +++ b/skills/hub/scripts/checkturn.cjs
 @@ -2,10 +2,12 @@
  "use strict";
  // Lets the full checks of workers and reviewers take turns on one machine. An agent runs one line of two parts,
  //   node "<this skill's folder>/scripts/checkturn.cjs"; <the full check>
--// and the check is its own command: this script takes no command, reads no argument and no input, and starts nothing but `ps`.
-+// and the check is its own command: this script takes no command, reads no argument and no input, and starts nothing but `ps` and `vm_stat`.
+-// and the check is its own command: this script takes no command, reads no input, its arguments only to tell a launcher of node by them, and starts nothing but `ps`.
++// and the check is its own command: this script takes no command, reads no input, its arguments only to tell a launcher of node by them, and starts nothing but `ps` and `vm_stat`.
  // It waits until one of the places is free (one, or VERA_CHECK_PLACES), takes it for the shell that runs the line, and ends. The place is
  // free once that shell is gone and, where the shell leads a process group as an agent's tool starts it, no process of the group is left:
  // a check that ended, was killed or was cut off gives its place back with no step of its own. First come, first served.
@@ -74,7 +74,7 @@ index 85678dd..11c82a6 100644
  // and the times and nothing of the command. While it waits (`at` null) it names this process, afterwards the shell.
  // No list is changed: the next one is linked under the next number, which one process alone can do, so there is no lock to break.
  const fs = require("node:fs");
-@@ -62,6 +65,7 @@ const OWNER_GONE = "ended: the session that started this is gone"; // what a wai
+@@ -77,6 +80,7 @@ const OWNER_GONE = "ended: the session that started this is gone"; // what a wai
  // End of the owner.
  
  const PLACES = Math.max(1, Math.floor(Number(process.env.VERA_CHECK_PLACES)) || 1), LONGEST = (Number(process.env.VERA_CHECK_TURN_MINUTES) > 0 ? Number(process.env.VERA_CHECK_TURN_MINUTES) : 30) * 60000;
@@ -82,7 +82,7 @@ index 85678dd..11c82a6 100644
  const xdg = process.env.XDG_CACHE_HOME, dir = path.join(process.env.VERA_CACHE_DIR || (xdg && path.isAbsolute(xdg) ? xdg
    : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
    : process.platform === "win32" && process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA : path.join(os.homedir(), ".cache")), "vera-check-turns");
-@@ -69,16 +73,16 @@ const file = n => path.join(dir, `turns.${n}.json`), number = f => +(f.match(/^t
+@@ -84,16 +88,16 @@ const file = n => path.join(dir, `turns.${n}.json`), number = f => +(f.match(/^t
  const say = text => process.stderr.write(`turn: ${text}\n`), LOOK = Number(process.env.VERA_CHECK_TURN_LOOK_MS) || 2000;
  const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
  
@@ -95,23 +95,17 @@ index 85678dd..11c82a6 100644
    if (noPs || !pids.length) return noPs ? null : new Map();
    try {
 -    rows = execFileSync("ps", ["-o", "pid=,pgid=,lstart=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
-+    rows = execFileSync("ps", ["-o", "pid=,ppid=,pgid=,lstart=,comm=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
++    rows = execFileSync("ps", ["-o", "pid=,ppid=,pgid=,lstart=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
    } catch (e) { if (e.status !== 1) return (noPs = true, null); rows = String(e.stdout); }
 -  return new Map(rows.split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/)).filter(Boolean).map(m => [+m[1], { group: +m[2], born: ticks(m[1]) || m[3] }]));
-+  return new Map(rows.split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.*)$/)).filter(Boolean).map(m => [+m[1], { above: +m[2], group: +m[3], born: ticks(m[1]) || m[4], name: path.basename(m[5]) }]));
++  return new Map(rows.split("\n").map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/)).filter(Boolean).map(m => [+m[1], { above: +m[2], group: +m[3], born: ticks(m[1]) || m[4] }]));
  }
  const lives = pid => { try { return process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
  // An entry counts while its owner lives: the process that began when the entry says (another program that got its id did not), or,
-@@ -119,13 +123,49 @@ function endLine(shell) {
+@@ -134,12 +138,42 @@ function endLine(shell) {
    }
  }
  
-+// The shell of the line. Where `node` is a launcher that starts the real one (Volta), the process above this script is that launcher, which ends with it: a place
-+// in its name would be free again before the check began. So a `node` right under a shell is passed over.
-+function shellOf(ps) {
-+  const p = ps.get(process.ppid), above = p && p.name === "node" && p.above > 1 && (seen([p.above]) || new Map()).get(p.above);
-+  return above && SHELL.test(above.name) ? { pid: p.above, ...above } : { pid: process.ppid, ...p };
-+}
 +// The lines that share a place: one worktree, one session, and the start of the first of them. An entry of an older script names no session and is its own.
 +// What a line that was cut off left behind is joined by nobody, nor is another group beside it: the check that runs again waits until it is gone.
 +const setOf = e => `${e.cwd}\n${e.by || ""}\n${e.set || e.since}`;
@@ -145,31 +139,27 @@ index 85678dd..11c82a6 100644
  function main() {
    const owner = findOwner();
    fs.mkdirSync(dir, { recursive: true });
--  const began = Date.now(), since = new Date(began).toISOString(), ps = seen([process.pid, process.ppid]) || new Map(), shell = ps.get(process.ppid) || {};
+   const began = Date.now(), since = new Date(began).toISOString(), line = owner.line || process.ppid, ps = seen([process.pid, line]) || new Map();
+   let shell = { pid: line, ...ps.get(line) };
 -  const me = { pid: process.pid, born: (ps.get(process.pid) || {}).born || "", group: false, cwd: process.cwd(), since, at: null };
-+  const began = Date.now(), since = new Date(began).toISOString(), ps = seen([process.pid, process.ppid]) || new Map(), shell = shellOf(ps);
 +  const me = { pid: process.pid, born: (ps.get(process.pid) || {}).born || "", group: false, cwd: process.cwd(), by: shell.above || 0, since, at: null };
    // A place this shell still holds is of a line it ran before: a shell that runs many lines waits for none of its own.
--  const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === process.ppid && e.born === (shell.born || "");
-+  const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === shell.pid && e.born === (shell.born || "");
+   const mine = e => e.pid === me.pid && e.since === since, earlier = e => e.at && e.pid === shell.pid && e.born === (shell.born || "");
    for (let told; ;) {
-     if (ownerGone(owner)) {
-       change(l => l.filter(e => !mine(e)));
-@@ -133,16 +173,18 @@ function main() {
-       process.exitCode = 4;
-       return endLine(owner.line);
+@@ -151,8 +185,10 @@ function main() {
      }
+     // Told only now: until then a launcher of node, which ends with this script, can have stood for the shell, and a place in its name would be free before the check began.
+     if (owner.line && owner.line !== shell.pid) shell = { pid: owner.line, ...(seen([owner.line]) || new Map()).get(owner.line) };
 -    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : [...l.filter(e => !earlier(e)), me])), k = list.findIndex(mine), [head] = list;
 -    if (k < PLACES) {
--      change(l => l.map(e => (mine(e) ? { ...me, pid: process.ppid, born: shell.born || "", group: shell.group === process.ppid, at: new Date().toISOString() } : e)));
 +    const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : join(l.filter(e => !earlier(e)), me))), k = list.findIndex(mine);
 +    const own = setOf(list[k]), before = list.slice(0, k), sets = new Set(before.map(setOf).filter(s => s !== own)).size, beside = before.filter(e => setOf(e) === own).length;
 +    const head = before.find(e => setOf(e) !== own) || list[0];
 +    if (sets < PLACES && room(beside)) {
-+      change(l => l.map(e => (mine(e) ? { ...me, pid: shell.pid, born: shell.born || "", group: shell.group === shell.pid, at: new Date().toISOString() } : e)));
+       change(l => l.map(e => (mine(e) ? { ...me, pid: shell.pid, born: shell.born || "", group: shell.group === shell.pid, at: new Date().toISOString() } : e)));
        return say(told ? `taken after ${Math.round(waited / 1000)} s` : "taken at once");
      }
-     if (waited >= LONGEST) {
+@@ -160,7 +196,7 @@ function main() {
        change(l => l.filter(e => !mine(e)));
        return say(`waited ${LONGEST / 60000} min, the longest (VERA_CHECK_TURN_MINUTES); the check runs without a turn`);
      }

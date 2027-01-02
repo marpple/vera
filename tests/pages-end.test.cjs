@@ -8,7 +8,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawn, execFile, execFileSync } = require("node:child_process");
-const { until, atEnd, sleep } = require("./helpers.cjs");
+const { until, atEnd, sleep, launcher } = require("./helpers.cjs");
 const { endOwn } = require("./own.cjs");
 
 const ROOT = path.join(__dirname, ".."), LIMIT = 1000, WAITS = ms => Object.fromEntries(["APPROVAL", "SPEC_REVIEW", "CODE_REVIEW"].map(k => [`VERA_${k}_WAIT_MS`, String(ms)])); // for the address of a page
@@ -22,7 +22,8 @@ setInterval(() => { if (fs.existsSync(top + "/decide." + process.pid)) { settle(
 const srv = require("http").createServer((q, r) => { if (q.url === "/api/exit") process.env.PN_STAYS === "silent" ? (r.setHeader("connection", "close"), srv.close()) : process.env.PN_STAYS || settle({ decision: "dismissed" }, 20); r.end(JSON.stringify(q.url === "/api/diff" ? { serverSession: "s" + process.pid } : { filePath: a[1] })); });
 if (!process.env.PN_SILENT) srv.listen(0, "127.0.0.1", () => fs.writeFileSync(process.env.PLANNOTATOR_READY_FILE, JSON.stringify({ url: "http://localhost:" + srv.address().port }) + "\\n"));
 `;
-const SESSION = `const fs = require("fs"), [to, ...line] = process.argv.slice(1); fs.writeFileSync(to + ".tmp", require("child_process").execFileSync(process.execPath, line)); fs.renameSync(to + ".tmp", to); setTimeout(() => process.exit(0), 300000);`;
+// With SESSION_NODE the command is the one of a shell's line, and zsh replaces itself by it.
+const SESSION = `const fs = require("fs"), [to, ...line] = process.argv.slice(1), run = require("child_process").execFileSync; fs.writeFileSync(to + ".tmp", process.env.SESSION_NODE ? run("/bin/zsh", ["-f", "-c", '"' + [process.env.SESSION_NODE, ...line].join('" "') + '"']) : run(process.execPath, line)); fs.renameSync(to + ".tmp", to); setTimeout(() => process.exit(0), 300000);`;
 // Ends the process that starts the other, as KILL_WHO and KILL_WHEN say, by SIGKILL. A start first starts the keepers again that somebody killed in the hubs beside it: not those.
 // noted: the page is on record and not told to begin. told: it was just told. heard: the file with its address is just gone. Of the keepers only the first, which has the page's command line, and not the one that follows it.
 const KILLER = `const cp = require("child_process"), fs = require("fs"), real = cp.spawn, rm = fs.rmSync, { KILL_WHO, KILL_WHEN } = process.env, kill = (when, it = true) => it && when === KILL_WHEN && process.kill(process.pid, "SIGKILL");
@@ -263,6 +264,14 @@ both("a page is its session's although ps gave the command that opened it no ans
   fs.writeFileSync(path.join(l.top, "first"), ""), fs.writeFileSync(path.join(l.top, "bin", "ps"), `#!/bin/sh\ncase "$1" in -A) rm "${l.top}/first" 2> /dev/null && exit 2;; esac\nexec /bin/ps "$@"\n`, { mode: 0o755 });
   const h = await l.open("missed", "specreview.cjs");
   assert.deepEqual([fs.existsSync(path.join(l.top, "first")), l.json(h.watch.replace(/watch$/, "owner")).owner?.pid], [false, h.session.pid]);
+});
+
+for (const script of Object.keys(KINDS)) both(`a page of ${script} is its session's where node is a launcher that the session started with no shell between`, async (t, l) => {
+  launcher(path.join(l.top, "bin"));
+  const h = await l.open("launched", script, { SESSION_NODE: path.join(l.top, "bin", "node") });
+  assert.equal(l.json(h.watch.replace(/watch$/, "owner")).owner?.pid, h.session.pid, "not the launcher, which ended with the command");
+  await sleep(3 * LIMIT), assert.ok(alive(h.page), "its session lives");
+  h.session.kill("SIGKILL"), await gone(h.page, "the page whose session was killed");
 });
 
 both("an orca that takes no SIGTERM does not hold the keeper of a page that was decided", async (t, l) => {

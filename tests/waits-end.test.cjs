@@ -7,7 +7,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process"), { createHash } = require("node:crypto");
-const { until, atEnd } = require("./helpers.cjs");
+const { until, atEnd, launcher } = require("./helpers.cjs");
 const { endOwn, held } = require("./own.cjs");
 const { copies } = require("./channel.cjs");
 const start = require("./start.cjs");
@@ -16,6 +16,8 @@ const ROOT = path.join(__dirname, ".."), BOTH = [{ name: "Stable", root: "" }, {
 const LONGEST = 4000, ENDED = /^(turn: )?ended: the session that started this is gone/m, UNTOLD = /^ended: after [\d.]+ hours, since nothing tells which session started this; start it again$/m;
 // -f: no file of this user's shell puts another folder before the PATH given here.
 const SESSION = `require("node:child_process").spawn("/bin/zsh", ["-f", "-c", '/bin/sh "$0/line"; echo $? > "$0/code"', process.argv[1]], { stdio: "ignore" }); setTimeout(() => {}, 300000);`;
+// The same with one shell, as Codex has it, and zsh replaces itself by the last command of its line: what the line starts alone is a child of the session.
+const ONE = `const fs = require("node:fs"), dir = process.argv[1], out = fs.openSync(dir + "/said", "a"); fs.writeFileSync(dir + "/session", String(process.pid)); require("node:child_process").spawn("/bin/zsh", ["-f", "-c", fs.readFileSync(dir + "/line", "utf8")], { stdio: ["ignore", out, out] }); setTimeout(() => {}, 300000);`;
 const script = (root, name) => path.join(ROOT, root, "skills/hub/scripts", name);
 const sync = (runtime, ...args) => (t, root, dir) => {
   fs.writeFileSync(path.join(dir, "state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime, lanes: [] })};\n`);
@@ -45,8 +47,9 @@ const WAITS = {
 };
 
 // A folder for one wait, which wait(name) starts under a session of its own. A check that holds the only turn goes before a turn, until free().
-// how: "none" where its `ps` answers nothing, "first" and "late" where it gives the first question alone no answer and "late" comes back before the second, and "launcher" where
-// `node` is one, as Volta's, which starts the real one as a child and ends with it. other(): from then on it gives the session another start time.
+// how: "none" where its `ps` answers nothing, "first" and "late" where it gives the first question alone no answer and "late" comes back before the second, "launcher" where `node` is
+// one and has a shell above it, "direct" where it has none, and "bare" where the session is a plain `node` under a shell and starts the wait with no launcher and no shell between, and as "between" with a `ps` that takes two seconds
+// for its second question, in which the test gets the session. other(): from then on it gives the session another start time.
 async function lab(t, { args, turn }, root, env = {}, how = "") {
   const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "waits-end-"))), groups = [], at = (...p) => path.join(top, ...p), waiting = [];
   atEnd(t, () => fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
@@ -55,17 +58,18 @@ async function lab(t, { args, turn }, root, env = {}, how = "") {
   const session = async (name, line) => {
     const dir = at(name), bin = path.join(dir, "bin"), file = f => path.join(dir, f), read = f => { try { return fs.readFileSync(file(f), "utf8"); } catch { return ""; } };
     fs.mkdirSync(bin, { recursive: true });
-    fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\necho "$@" >> "${dir}/asked"\n[ -e "${dir}/none" ] && exit 2\nrm "${dir}/first" 2> /dev/null && exit 2\n/bin/ps "$@" | sed "/^ *$(cat "${dir}/other" 2> /dev/null || echo none) /s/ 20[0-9][0-9]/ 1999/"\necho "$@" >> "${dir}/answered"\n`, { mode: 0o755 });
-    if (how === "launcher") fs.writeFileSync(path.join(bin, "node"), `#!${process.execPath}\nrequire("node:child_process").spawn(process.execPath, process.argv.slice(2), { stdio: "inherit" }).on("close", c => process.exit(c));\n`, { mode: 0o755 });
-    else if (how) fs.writeFileSync(file(how === "none" ? "none" : "first"), "");
-    fs.writeFileSync(file("line"), line || `node ${args(t, root, dir, all).map(a => `"${a}"`).join(" ")} > "${dir}/said" 2>&1${turn ? `; touch "${dir}/ran"` : ""}\n`);
-    const began = Date.now(), p = spawn(process.execPath, ["-e", SESSION, dir], { detached: true, stdio: "ignore", env: { ...all, PATH: [bin, all.PATH].join(path.delimiter) } });
+    fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\necho "$@" >> "${dir}/asked"\n[ -e "${dir}/none" ] && exit 2\nrm "${dir}/first" 2> /dev/null && exit 2\ncase "$*" in *args=*) [ -e "${dir}/between" ] && touch "${dir}/now" && sleep 2;; esac\n/bin/ps "$@" | sed "/^ *$(cat "${dir}/other" 2> /dev/null || echo none) /s/ 20[0-9][0-9]/ 1999/"\necho "$@" >> "${dir}/answered"\n`, { mode: 0o755 });
+    const plain = how === "bare" || how === "between", one = plain || how === "direct", late = how === "first" || how === "late";
+    if (how === "launcher" || how === "direct") launcher(bin, dir);
+    else if (late && !line || how === "none" || how === "between") fs.writeFileSync(file(late ? "first" : how), "");
+    fs.writeFileSync(file("line"), line || `node ${args(t, root, dir, all).map(a => `"${a}"`).join(" ")}${one ? "" : ` > "${dir}/said" 2>&1`}${turn ? `; touch "${dir}/ran"` : ""}\n`);
+    const began = Date.now(), p = spawn(...(plain ? ["/bin/sh", ["-c", '"$0" -e "$1" "$2"; :', process.execPath, ONE, dir]] : [process.execPath, ["-e", one && !line ? ONE : SESSION, dir]]), { detached: true, stdio: "ignore", env: { ...all, PATH: [bin, all.PATH].join(path.delimiter) } });
     groups.push(held(p));
-    const looks = f => read(f).split("\n").filter(l => l.includes("stat=")).length, s = { said: () => read("said"), over: () => read("code").trim(), ran: () => fs.existsSync(file("ran")), asked: () => looks("asked"), answered: () => looks("answered"), other: () => fs.writeFileSync(file("other"), String(p.pid)),
-      kill: async () => { p.kill("SIGKILL"); await until("the session to exit", () => p.signalCode); },
+    const looks = f => read(f).split("\n").filter(l => l.includes("stat=")).length, s = { said: () => read("said"), over: () => read("code").trim() || (plain && ENDED.test(read("said")) ? "-" : ""), above: () => [read("above"), String(p.pid)], ran: () => fs.existsSync(file("ran")), asked: () => looks("asked"), answered: () => looks("answered"), other: () => fs.writeFileSync(file("other"), String(p.pid)),
+      kill: async () => { if (plain) assert.equal(endOwn([{ pid: Number(read("session")), at: Date.now(), words: dir }]).length, 1); else p.kill("SIGKILL"); await until("the session to exit", () => p.signalCode || p.exitCode !== null); },
       ended: async () => { await until("the wait to end", s.over, 60000).catch(e => assert.fail(`${e.message}; it said "${s.said()}"`)); return { code: Number(s.over()), took: Date.now() - began }; } };
     // Until it knows its session: on a busy computer ps may give it no answer within its 20 seconds, and it asks again after a minute. A wait that never asks goes on below, where it has to end.
-    await until("it to know its session", () => (how === "none" || how === "late" ? s.asked() : s.answered()) || s.over(), how && how !== "launcher" ? 10000 : 120000).catch(() => {});
+    await until("it to know its session", () => (how === "none" || how === "late" ? s.asked() : how === "between" ? fs.existsSync(file("now")) : s.answered()) || s.over(), how === "none" || how === "late" ? 10000 : 120000).catch(() => {});
     s.missed = s.asked() - 1;
     return s;
   };
@@ -101,8 +105,8 @@ for (const [what, wait] of Object.entries(WAITS)) for (const { name, root } of w
   });
 
   test(`${name}: ${what} asks again for its session when ps gave no answer at the start, and ends with it`, { timeout: 360000 }, async t => {
-    const h = await lab(t, wait, root, { VERA_OWNER_MS: "500" }, "first"), mine = await h.wait("mine");
-    assert.deepEqual([mine.answered() > 0, mine.over()], [true, ""], "it asked again, and goes on");
+    const from = Date.now(), h = await lab(t, wait, root, {}, "first"), mine = await h.wait("mine");
+    assert.deepEqual([mine.answered() > 0, mine.over(), Date.now() - from < 55000], [true, "", true], "it asked again within the first minute, and goes on");
     await mine.kill();
     const { code } = await mine.ended();
     assert.match(mine.said(), ENDED);
@@ -115,6 +119,25 @@ for (const [what, wait] of Object.entries(WAITS)) for (const { name, root } of w
     const { code } = await mine.ended();
     assert.match(mine.said(), ENDED);
     assert.deepEqual([code, mine.ran(), h.turns().length], [wait.turn ? 143 : 4, false, wait.turn ? 1 : 0]);
+  });
+
+  test(`${name}: ${what} ends with its session where node is a launcher that the session started with no shell between`, { timeout: 360000 }, async t => {
+    const h = await lab(t, wait, root, {}, "direct"), mine = await h.wait("mine");
+    if (!wait.turn) assert.equal(...mine.above(), "the launcher is a child of the session: zsh replaced itself");
+    await mine.kill();
+    assert.deepEqual([(await mine.ended()).code, !!mine.said().match(ENDED), mine.ran()], [4, true, false], mine.said());
+  });
+
+  test(`${name}: ${what} ends with a session that is a plain node under a shell`, { timeout: 360000 }, async t => {
+    const h = await lab(t, wait, root, {}, "bare"), mine = await h.wait("mine");
+    await mine.kill(), await mine.ended();
+    assert.deepEqual([!!mine.said().match(ENDED), mine.ran()], [true, false]);
+  });
+
+  if (what.startsWith("sync.cjs")) test(`${name}: ${what} keeps its longest time beside a session that only a later question told`, { timeout: 360000 }, async t => {
+    const h = await lab(t, wait, root, { VERA_OWNER_MS: "500", VERA_SILENT_MS: "15000" }, "first"), mine = await h.wait("mine"), { code, took } = await mine.ended();
+    assert.match(mine.said(), /^ended: after [\d.]+ hours, since ps did not tell at once which session started this; start it again$/m);
+    assert.ok(code === 4 && took > 13000, `${code} after ${took} ms`);
   });
 
   test(`${name}: ${what} ends after its longest time where no session can be told, and not before`, { timeout: 360000 }, async t => {
@@ -136,6 +159,12 @@ for (const { name, root } of BOTH) test(`${name}: a wait whose session was gone 
   assert.deepEqual([code, mine.said().match(ENDED), mine.asked()], [3, null, 2], mine.said());
 });
 
+for (const { name, root } of BOTH) test(`${name}: a wait whose session ended between the questions for it and for its command ends at once`, { timeout: 360000 }, async t => {
+  const h = await lab(t, WAITS["checkswait.cjs"], root, {}, "between"), mine = await h.wait("mine");
+  await mine.kill(), await mine.ended();
+  assert.match(mine.said(), ENDED);
+});
+
 for (const { name, root } of BOTH) test(`${name}: a gh that takes no SIGTERM holds checkswait.cjs no longer than one call may take, and ends with it`, { timeout: 360000 }, async t => {
   const hangs = (t, root, dir) => { fs.writeFileSync(path.join(dir, "bin/gh"), `#!/usr/bin/env node\nprocess.on("SIGTERM", () => {});\nrequire("fs").writeFileSync("${dir}/gh", String(process.pid));\nsetTimeout(() => process.exit(0), 300000);\n`, { mode: 0o755 }); return [script(root, "checkswait.cjs"), dir, "41"]; };
   let dir = "";
@@ -149,13 +178,17 @@ for (const { name, root } of BOTH) test(`${name}: a gh that takes no SIGTERM hol
 for (const { name, root } of copies("start-page")) test(`${name}: the server of the start page ends once its session is gone for longer than it may, and the next --start is the session from then on`, { timeout: 360000 }, async t => {
   const env = { VERA_OWNER_MS: "100", VERA_LOST_MS: "1000", VERA_SILENT_MS: "4000" }, h = start.hub(t, root, { serve: false, env }), owner = h.at("start-page.owner"), steps = () => h.run("startsteps.cjs").split(":")[0];
   atEnd(t, () => h.run("startserve.cjs", "--stop"));
-  const session = async said => {
-    const kid = spawn(process.execPath, ["-e", "console.log(String(require('child_process').execFileSync(process.execPath, process.argv.slice(1)))); setTimeout(() => {}, 300000)", script(root, "startserve.cjs"), h.at(), "--start"], { stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000", ...env } });
+  // one: the line that zsh replaces itself by, whose `node` is a launcher.
+  const session = async (said, one) => {
+    const line = one ? ["/bin/zsh", "-f", "-c", one] : [process.execPath, script(root, "startserve.cjs"), h.at(), "--start"];
+    const kid = spawn(process.execPath, ["-e", "console.log(String(require('child_process').execFileSync(...JSON.parse(process.argv[1])))); setTimeout(() => {}, 300000)", JSON.stringify([line[0], line.slice(1)])], { stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000", ...env, ...(one ? { PATH: h.at() + path.delimiter + process.env.PATH } : {}) } });
     atEnd(t, () => kid.kill("SIGKILL"));
     assert.match(String(await new Promise(done => kid.stdout.once("data", done))), said);
     return { pid: kid.pid, kill: async () => { kid.kill("SIGKILL"); await until("the session to exit", () => kid.signalCode); } };
   };
-  const first = await session(/^started/), page = await start.open(h), { port } = h.live(), second = await session(/^running/);
+  launcher(h.at()); const first = await session(/^started/, `node "${script(root, "startserve.cjs")}" "${h.at()}" --start`), page = await start.open(h), { port } = h.live();
+  assert.equal(JSON.parse(fs.readFileSync(owner, "utf8")).owner?.pid, first.pid, "not the launcher, which ended with the command"), fs.rmSync(h.at("node"));
+  const second = await session(/^running/);
   await first.kill();
   await new Promise(done => setTimeout(done, 3000));
   await page.p.tick();
@@ -171,6 +204,36 @@ for (const { name, root } of copies("start-page")) test(`${name}: the server of 
   const from = Date.now(); fs.writeFileSync(owner, JSON.stringify({ owner: null }));
   await h.ends();
   assert.ok(Date.now() - from > 3000, "one whose session nothing tells has the longer limit");
+});
+
+// A command that says whom it takes for its session, started by a launcher of node that is the session's child. ps: a shell line that changes what `ps` prints, for the question for the commands or for all of them.
+for (const [what, ps, told, given] of [
+  ["its words hold spaces, other letters and a backslash", "cat", true],
+  ["ps cuts the commands", "case \"$*\" in *args=*) cut -c1-60;; *) cat;; esac", false],
+  ["ps gives a name in place of the commands", "case \"$*\" in *args=*) sed 's/^\\( *[0-9]*\\) .*/\\1 (node)/';; *) cat;; esac", false],
+  ["ps gives no answer on the commands", "case \"$*\" in *args=*) cat > /dev/null;; *) cat;; esac", false],
+  ["a session that is a plain node was given the same words after a flag", "cat", false, true],
+  ["what stands above adopts the processes whose parent is gone", "sed \"s/^\\( *$PPID_OF .* \\)[^ ]*node$/\\1\\/usr\\/lib\\/systemd\\/systemd/\"", false],
+].map(row => [...row, false])) test(`a launcher of node is told by what it runs, and a doubt names no session: ${what}`, async t => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "waits-end é "))), at = f => path.join(dir, f);
+  atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true }));
+  if (!given) launcher(dir);
+  fs.writeFileSync(at("ps"), `#!/bin/sh\n/bin/ps "$@" | ${ps}\n`, { mode: 0o755 });
+  fs.writeFileSync(at("who é.cjs"), `console.log(JSON.stringify(require(${JSON.stringify(script("", "owner.cjs"))}).findOwner()))`);
+  const kid = spawn(process.execPath, ["-e", "process.env.PPID_OF = process.pid; require('child_process').spawn('/bin/zsh', ['-f', '-c', process.argv[1]], { stdio: 'inherit' })", `node "${at("who é.cjs")}" "a b" 'é\\x' 한글 41`, ...(given ? [process.execPath, at("who é.cjs"), "a b", "é\\x", "한글", "41"] : [])], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH } });
+  let out = ""; kid.stdout.on("data", d => out += d), await new Promise(done => kid.on("close", done));
+  assert.deepEqual([JSON.parse(out).pid, JSON.parse(out).asked > 0 || JSON.parse(out).asked], [told ? kid.pid : undefined, what.startsWith("what stands") ? null : true]);
+});
+
+test("a wait that knows no session asks for it after 5, 15 and 30 seconds, and then once a minute", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "waits-end-")), was = process.env.PATH, { findOwner, ownerGone } = require(script("", "owner.cjs")), at = [];
+  atEnd(t, () => { process.env.PATH = was; fs.rmSync(dir, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(dir, "ps"), "#!/bin/sh\necho x >> \"${0%/*}/asked\"\nexit 2\n", { mode: 0o755 }), process.env.PATH = dir + path.delimiter + was;
+  const asked = () => fs.readFileSync(path.join(dir, "asked"), "utf8").length / 2, from = Date.now(); let now = from, n = 1;
+  t.mock.method(Date, "now", () => now);
+  const o = findOwner();
+  for (; now < from + 180000; now += 1000) if (ownerGone(o), asked() > n) at.push((now - from) / 1000), n = asked();
+  assert.deepEqual(at, [5, 20, 50, 110, 170]);
 });
 
 test("the time a computer slept is none in which a session was gone", t => {

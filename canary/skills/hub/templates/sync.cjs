@@ -1291,32 +1291,47 @@ function waitLines(S, workers, vera, now = Date.now()) {
 }
 
 // The owner of a wait: the nearest process above this one that is no shell, { pid, born, line }. Its id alone does not tell it, since another program can get that, so the time it
-// began stands beside it. line: the shell right above this process. Where `node` is a launcher (Volta), which starts the real one as its child and ends with it, that is the one above it.
-// null where none can be told, since launchd took this process over. { asked } alone where ps gave no answer, as on a busy computer: ownerGone asks again.
-// As long as none is known nothing ends early, and the wait keeps its longest time.
+// began stands beside it. line: what started this process, which for a line of a shell is that shell. A launcher of node between them is passed over: it ends with this process.
+// Without pid none is known, nothing ends early, and the wait keeps its longest time. { line, asked: Infinity }: none will be, since the one above had ended and what adopts such
+// processes stands there. { asked, missed }: ps gave no answer, as on a busy computer, or one in doubt, and ownerGone asks again. An owner found that way keeps missed: the session
+// can have ended before the answer, so the longest time holds beside it. In the moments before a first answer that is as good as never, and a wait for a session that lives goes on.
 // Linux reckons the time of ps from when it started, which moves with the clock: there the ticks since then stand for it, in /proc.
 const ticks = pid => { try { return fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\)\s+/s, "").split(" ")[19]; } catch { return ""; } };
-const OWNER_MS = Number(process.env.VERA_OWNER_MS) || 60000, SHELL = /^-?(?:.*\/)?(?:sh|bash|zsh|dash|ash|ksh|mksh|csh|tcsh|fish|nu|pwsh)$/;
-function processes(which, time = 5000) {
-  try {
-    return execFileSync("ps", [...which, "-o", "pid=,ppid=,stat=,lstart=,comm="], { encoding: "utf8", timeout: time, killSignal: "SIGKILL", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } })
-      .split("\n").map(l => l.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.*\S)/)).filter(Boolean).map(([, pid, ppid, stat, at, comm]) => ({ pid: Number(pid), ppid: Number(ppid), stat, at, born: ticks(pid) || at, comm }));
-  } catch { return []; }
+const OWNER_MS = Number(process.env.VERA_OWNER_MS) || 60000, SOON_MS = [5000, 15000, 30000]; // how often ps is asked for the owner, and before the first questions after one it gave no answer
+const SHELL = /^-?(?:.*\/)?(?:sh|bash|zsh|dash|ash|ksh|mksh|csh|tcsh|fish|nu|pwsh)$/, NODE = /(?:^|\/)node$/, ADOPTS = /(?:^|\/)(?:launchd|systemd|init)$/;
+const askPs = (args, time = 5000) => { try { return execFileSync("ps", args, { encoding: "utf8", timeout: time, killSignal: "SIGKILL", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } }).split("\n"); } catch { return []; } };
+function processes(which, time) {
+  return askPs([...which, "-o", "pid=,ppid=,stat=,lstart=,comm="], time)
+    .map(l => l.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.*\S)/)).filter(Boolean).map(([, pid, ppid, stat, at, comm]) => ({ pid: Number(pid), ppid: Number(ppid), stat, at, born: ticks(pid) || at, comm }));
+}
+// Whether the process right above is a launcher of node (Volta), which starts the real one as its child and ends with it. What it runs tells: it is named node, and its command
+// ends with the script and the words of this one. What stands above it does not, since zsh replaces itself by the last command of a line. ps writes other letters in signs of its
+// own, the same for both. null, a doubt: the words come after a flag, so that it may be a program that was given them, or ps does not give this command up to its last letters,
+// and so may have cut or changed the other one too, or gives only the name of that one, in brackets.
+function launches(above) {
+  if (!NODE.test(above.comm)) return false;
+  const lines = askPs(["-ww", "-o", "pid=,args=", "-p", `${process.pid},${above.pid}`]), of = pid => (lines.map(l => l.match(/^\s*(\d+) (.*)$/)).find(m => m && Number(m[1]) === pid) || [])[2] || "";
+  const mine = of(process.pid), its = of(above.pid), words = mine.split(" ").slice(process.argv0.split(" ").length).join(" "), last = process.argv.slice(1).join(" ").match(/[!-.0-[\]-~]*$/)[0];
+  const before = its.slice(0, -words.length - 1), same = words && its.endsWith(" " + words) && NODE.test(before);
+  if (same && !before.includes(" -")) return true;
+  if (process.ppid !== above.pid) return false; // it ended meanwhile: whichever it was, nobody is left for this process
+  return !same && /^[^(]/.test(its) && last && mine.endsWith(last) ? false : null;
 }
 function findOwner() {
-  const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // on a busy computer the whole list takes a while
-  const first = all.get(process.ppid), above = first && /(?:^|\/)node$/.test(first.comm) && all.get(first.ppid), line = above && SHELL.test(above.comm) ? above : first;
-  let p = line;
+  const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])), first = all.get(process.ppid), passed = first && launches(first); // on a busy computer the whole list takes a while
+  const line = passed ? all.get(first.ppid) : first;
+  let p = passed === null ? null : line;
   while (p && SHELL.test(p.comm)) p = all.get(p.ppid);
-  return !p ? { asked: Date.now() } : p.pid > 1 ? { pid: p.pid, born: p.born, line: line.pid, asked: Date.now() } : null;
+  if (!p) return { asked: Date.now(), missed: 0 };
+  return p.pid > 1 && !ADOPTS.test(p.comm) ? { pid: p.pid, born: p.born, line: line.pid, asked: Date.now() } : { line: line.pid, asked: Infinity };
 }
 // Whether it is gone. Each look asks only whether the id still lives, which starts no program, and ps once a minute whether it is still the same process, and no zombie.
 function ownerGone(o) {
   if (!o) return false;
   if (o.pid) try { process.kill(o.pid, 0); } catch (e) { if (e.code !== "EPERM") return true; }
-  if (Date.now() - o.asked < OWNER_MS) return false;
+  if (Date.now() - o.asked < (o.pid ? OWNER_MS : Math.min(OWNER_MS, SOON_MS[o.missed] || OWNER_MS))) return false;
+  if (!o.pid) { Object.assign(o, findOwner(), { missed: o.missed + 1 }); return false; }
   o.asked = Date.now();
-  if (!o.pid) { Object.assign(o, findOwner() || { asked: Infinity }); return false; } // launchd by now: none will be known
   const [p] = processes(["-p", String(o.pid)]);
   return !!p && (p.born !== o.born || p.stat.startsWith("Z"));
 }
@@ -1327,7 +1342,8 @@ let waiter = null;
 function waitOver() {
   waiter ||= { owner: findOwner(), at: Date.now() };
   if (ownerGone(waiter.owner)) return OWNER_GONE;
-  return waiter.owner?.pid || Date.now() - waiter.at < SILENT_MS ? "" : `ended: after ${SILENT_MS / 3600000} hours, since nothing tells which session started this; start it again`;
+  const { pid, missed } = waiter.owner, told = pid ? "ps did not tell at once" : "nothing tells";
+  return pid && missed === undefined || Date.now() - waiter.at < SILENT_MS ? "" : `ended: after ${SILENT_MS / 3600000} hours, since ${told} which session started this; start it again`;
 }
 
 // One wait per hub folder: a new one replaces the one wait.pid names, which leaves with exit 3 and prints nothing,
