@@ -493,6 +493,67 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     fs.chmodSync(from, 0o644), w.edit(from, s => s.replace('"client":"claude"', '"client":"codex"')), await sync("--stop"), await sync("--start"), await until("the word on Codex", () => w.live().trust === "0.1.4");
   });
 
+  // A change-over cut off at the step AT, as a compaction cuts one off: begun for the developer and, where nobody asked, with that taken out of the record. HELD is what stops one that goes by itself.
+  const HELD = { "failed once": w => w.cut({ step: "failed", failed: 1 }), "within the 12 hours": w => w.put(path.join(w.hub, "moved.json"), JSON.stringify({ version: OLD, at: Date.now(), self: Date.now() })) };
+  const cutAt = async (w, AT, { held = "failed once", asked = true, to = NEW } = {}) => {
+    await w.begin(), HELD[held](w);
+    if (AT === "copy") await w.with({ ROLE: "call", AT: "node owncopy.cjs hub" }, "--to", to); else assert.equal((await w.move("--to", to)).word, "read");
+    assert.equal(w.record().step, AT);
+    if (!asked) w.edit(path.join(w.hub, "move.json"), s => JSON.stringify({ ...JSON.parse(s), asked: undefined }));
+  };
+
+  for (const AT of ["copy", "read"]) test(`a change-over that the developer asked for goes on after it was cut off at ${AT}, and one that nobody asked for is held as before`, async t => {
+    const w = await world(t, root, { differ: false }), got = [], want = [];
+    for (const held of Object.keys(HELD)) for (const asked of [true, false]) {
+      await cutAt(w, AT, { held, asked });
+      const why = [AT, held, asked ? "asked" : "not asked"].join(), self = JSON.parse(maybe(path.join(w.hub, "moved.json")) || "{}").self, r = await w.move();
+      got.push([why, r.word, r.word === "read" ? (await w.move("--swap")).word : ""]), want.push([why, ...(asked ? ["read", "done"] : ["none", ""])]);
+      if (got.at(-1)[2] !== "done") { await w.fits(OLD, why); continue; }
+      await w.fits(NEW, why), assert.equal(w.record(), null, why + ": nothing is left of the request"), assert.equal(JSON.parse(read(w.hub, "moved.json")).self, self, why + ": it starts no 12 hours");
+    }
+    assert.deepEqual(got, want);
+  });
+
+  test("a request that was cut off goes to the newest version the client holds by then, as a press does, and only a version counts as one", async t => {
+    const w = await world(t, root, { differ: false, versions: [NEW, "0.1.2"] }), away = path.join(w.skill("0.1.2"), "../../.orphaned_at");
+    fs.writeFileSync(away, "1"), await cutAt(w, "read", { held: "within the 12 hours" }), fs.rmSync(away);
+    assert.equal((await w.move()).word, "read"), assert.equal(w.record().to, w.copy("0.1.2"));
+    // Workers can write that record.
+    for (const asked of [true, "now", 1]) w.cut({ step: "read", to: w.copy("0.1.2"), failed: 1, asked }), assert.equal((await w.move()).word, "none", String(asked));
+  });
+
+  test("a request that was cut off waits for what is under way and for its version", async t => {
+    const w = await world(t, root, { state: asks }), away = path.join(w.skill(NEW), "../../.orphaned_at");
+    const line = `node ${w.copy(OLD)}/scripts/move.cjs ${w.hub} --to ${NEW}`, answer = w.answer(1, "decision", "Q1", { option: "a" }), busy = () => w.put(...answer), quiet = () => fs.rmSync(answer[0]);
+    for (const AT of ["copy", "read"]) for (const asked of [true, false]) {
+      await cutAt(w, AT, { asked }), busy();
+      for (const n of [1, 2]) { const r = await w.move(); assert.deepEqual([r.word, r.out.includes(line)], asked ? ["later", true] : ["none", false], [AT, asked, n, r.out].join()); }
+      quiet(), assert.equal((await w.move()).word, asked ? "read" : "none", AT);
+      if (!asked) continue;
+      busy();
+      const swap = await w.move("--swap");
+      assert.deepEqual([swap.word, swap.out.includes(line)], ["later", true], swap.out), quiet(), assert.equal((await w.move()).word, "read", "what came before the swap ends no request");
+    }
+    await w.begin(), assert.equal((await w.move()).word, "read"), busy();
+    for (const args of [["--swap"], []]) { const r = await w.move(...args); assert.deepEqual([r.word, r.out.includes("--to")], ["later", false], "nobody asked for it"); }
+    quiet(), await cutAt(w, "read"), fs.writeFileSync(away, "1");
+    assert.equal((await w.move()).word, "install"), fs.rmSync(away), assert.equal((await w.move()).word, "read", "once the client holds it");
+  });
+
+  test("a request that was cut off is gone once it was answered", async t => {
+    const w = await world(t, root), away = path.join(w.skill(NEW), "../../.orphaned_at"), from = v => w.edit(path.join(w.skill(NEW), "scripts/move.cjs"), s => s.replace(/^const FROM = ".*";/m, `const FROM = "${v}";`)), failed = n => w.edit(path.join(w.hub, "move.json"), s => JSON.stringify({ ...JSON.parse(s), failed: n }));
+    // Each answer but the change-over itself. With what caused it gone, the next call goes nowhere: that version failed once.
+    for (const [word, prepare, undo, to] of [["tab", () => failed(2), () => failed(1)], ["tab", () => from("9.9.9"), () => from("0.0.0")], ["none", () => fs.writeFileSync(away, "1"), () => fs.rmSync(away), OLD]]) {
+      await cutAt(w, "read", { to }), prepare();
+      const r = await w.move();
+      undo(), assert.equal(r.word, word, r.out + r.err), assert.equal(w.record().asked, undefined, word), assert.match((await w.move()).out, /^none: .* failed\./, word);
+    }
+    const x = await world(t, root);
+    x.edit(path.join(x.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", "if (require.main === module && !process.argv[2]) process.exit(1);\n$&"));
+    assert.equal((await x.move("--to", NEW)).word, "read"), assert.equal((await x.move()).word, "read"), assert.equal((await x.move("--swap")).word, "back");
+    assert.equal(x.record().asked, undefined), assert.match((await x.move()).out, /^none: .* failed\./, "a failure answers it too");
+  });
+
   test("once another session holds the Run, nothing more is written", async t => {
     const w = await world(t, root);
     for (let k = 1, last = ""; last !== "left"; k++) {
