@@ -10,6 +10,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { until, atEnd } = require("./helpers.cjs");
+const { endOwn } = require("./own.cjs");
 
 const LIFE = path.join(__dirname, "longest-life.cjs"), HOUR = 3600000, AGO = HOUR / 3, WAITS = "setTimeout(() => {}, 300000)", LOOP = "#!/bin/sh\nn=0; while [ $((n += 1)) -lt 3000 ]; do sleep 0.1; done\n";
 // One that was ended and that its parent has not yet asked for (Z) still has its id.
@@ -64,7 +65,7 @@ function lab(t) {
     atEnd(t, () => kid.kill("SIGKILL"));
     return { kid, ended, says: () => until("the run to say what it has", () => fs.existsSync(said) && fs.readFileSync(said, "utf8")) };
   };
-  const ends = pid => atEnd(t, () => { try { if (lives(pid)) process.kill(pid, "SIGKILL"); } catch (e) { if (e.code !== "ESRCH") throw e; } }); // it can end between the two
+  const own = new Map(), end = pid => endOwn([own.get(pid)]), ends = pid => { own.set(pid, { pid, at: Date.now() }); atEnd(t, () => { end(pid); }); };
   // A run that holds a sync, and the same ended by SIGKILL with all it started but that sync.
   const held = async way => { const r = run(way), has = JSON.parse(await r.says()); ends(has.pid); return { ...r, ...has }; };
   const killed = async way => { const r = await held(way); r.kid.kill("SIGKILL"), await r.ended; assert.ok(lives(r.pid) && fs.existsSync(r.folder), "the sync and the folder outlive the run"); return r; };
@@ -76,7 +77,7 @@ function lab(t) {
   // A ps, or an lsof, that writes down each call, answers the list of all with what `list` says, where it is given, and does `all` at each.
   const tool = (name, all, list) => { const bin = path.join(top, "bin"), log = path.join(top, "log"); fs.mkdirSync(bin, { recursive: true }), fs.writeFileSync(log, ""); fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$*" >> "${log}"\n${list ? `[ "$1" = -p ] || { echo '${list}'; exit 0; }\n` : ""}${all || ""}\nexec ${name === "ps" ? "/bin/ps" : "/usr/sbin/lsof"} "$@"\n`, { mode: 0o755 }); return { env: { PATH: `${bin}:${process.env.PATH}` }, calls: of => fs.readFileSync(log, "utf8").split("\n").filter(call => call.startsWith(of)) }; };
   const { takeBack } = require(path.join(tests, "run-folder.cjs"));
-  return { takeBack, top, temp, runs, run, held, killed, folder, start, orphan, inApp, tool, left: () => fs.readdirSync(temp) };
+  return { end, takeBack, top, temp, runs, run, held, killed, folder, start, orphan, inApp, tool, left: () => fs.readdirSync(temp) };
 }
 
 for (const [way, what] of [["loop", "a sync.cjs"], ["--start", "a sync.cjs of --start"]]) test(`${what} that outlived its killed test is gone after the next run started, and so is the folder`, async t => {
@@ -144,7 +145,7 @@ test("what cannot be told to be of a dead run stays, and the folder it works in 
     const dir = l.folder(id, old - 99), pid = named(dir);
     takeBack(l.runs, Date.now(), boot);
     assert.deepEqual([lives(pid), fs.existsSync(dir)], [true, true], what);
-    process.kill(pid, "SIGKILL");
+    l.end(pid);
   }
 });
 

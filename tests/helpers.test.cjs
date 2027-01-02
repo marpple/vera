@@ -8,8 +8,9 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const { atEnd, until } = require("./helpers.cjs");
+const { endOwn, held } = require("./own.cjs");
 
 // What node:test gives a test as `t`, as far as atEnd uses it: `end` runs the hooks, in their order, as the runner does.
 const fakeT = () => { const hooks = []; return { after: fn => hooks.push(fn), hooks, end: async () => { for (const fn of hooks) await fn(); } }; };
@@ -75,4 +76,33 @@ test("a removal that fails", t => {
   assert.match(run.stdout, /failureType: 'hookFailed'[\s\S]*ENOTEMPTY: directory not empty/);
   const kid = Number(fs.readFileSync(pid, "utf8"));
   await until("the process the later step was to end to be gone", () => { try { process.kill(kid, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 5000);
+});
+
+// No test can have an id given out again when it wants to. What a note of an older process looks like then is the same: what has the id began after the note, or runs another command.
+// A program that says whether it still runs, by what it answers, and ends with this test.
+async function program(t, name) {
+  const kid = spawn(process.execPath, ["-e", "process.stdin.pipe(process.stdout)", name], { stdio: ["pipe", "pipe", "ignore"], detached: true });
+  atEnd(t, () => kid.kill("SIGKILL")), kid.stdin.on("error", () => {});
+  kid.answers = () => new Promise(done => { kid.once("exit", () => done(false)), kid.stdout.once("data", () => done(true)), kid.stdin.write("x"); });
+  assert.ok(await kid.answers());
+  return kid;
+}
+
+test("a program that got the id of a process after a test noted it lives on, and what the test noted is ended", async t => {
+  const before = Date.now() - 5000, [other, mine] = await Promise.all(["other", "mine"].map(name => program(t, name))), at = Date.now(), note = { pid: mine.pid, at, words: "mine" };
+  for (const [why, old] of [["it began after the note", { at: before }], ["its command has other words", { at, words: "mine" }], ["the note has no moment", {}]]) {
+    const ended = endOwn([{ pid: other.pid, ...old }]);
+    assert.deepEqual([await other.answers(), ended], [true, []], why);
+  }
+  assert.deepEqual([endOwn([note]), await mine.answers(), await other.answers()], [[note], false, true]);
+});
+
+test("a program whose group got its id after a test noted that lives on, and a group that outlives the child that led it is ended", async t => {
+  const before = Date.now() - 5000, other = await program(t, "other"), ended = endOwn([{ pid: other.pid, at: before, group: true }]);
+  assert.deepEqual([await other.answers(), ended], [true, []]);
+  const shell = spawn("/bin/sh", ["-c", "sleep 60 &"], { stdio: "ignore", detached: true }), group = held(shell);
+  await until("the shell to end", () => shell.exitCode !== null);
+  assert.ok(group.at <= Date.now(), "from the end of the child on, only what began before is its group");
+  assert.deepEqual(endOwn([group]), [group]);
+  await until("the group to be gone", () => !endOwn([group]).length);
 });

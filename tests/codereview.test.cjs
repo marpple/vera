@@ -19,6 +19,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFile, execFileSync, spawnSync } = require("node:child_process");
 const { sleep, until, publishDecision, fakeOrca } = require("./helpers.cjs");
+const { endOwn } = require("./own.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "codereview.cjs");
 
@@ -27,7 +28,7 @@ const FAKE = `#!/usr/bin/env node
 const fs = require("fs"), http = require("http"), path = require("path");
 const args = process.argv.slice(2);
 const log = d => fs.appendFileSync(process.env.FAKE_RECORD, JSON.stringify(d) + "\\n");
-log({ pn: args, browser: process.env.PLANNOTATOR_BROWSER, pid: process.pid });
+log({ pn: args, browser: process.env.PLANNOTATOR_BROWSER, pid: process.pid, at: Date.now(), words: __dirname });
 if (process.env.FAKE_PN_MODE === "fail") { console.error("no such folder"); process.exit(1); }
 const session = "s" + process.pid;
 let settled = false;
@@ -62,7 +63,7 @@ const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { re
 // Each fake by its own pid: it leads no process group, since the detached page process started it, and that process
 // ends by itself once the fake's output closes.
 test.after(() => {
-  for (const p of new Set(pids)) { try { process.kill(p, "SIGKILL"); } catch { /* ended */ } }
+  endOwn(pids);
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 
@@ -101,7 +102,7 @@ const taken = (ctx, item = "N1") => !fs.existsSync(path.join(ctx.hub, "code-revi
 const onDisk = (ctx, n, item = "N1") => fs.existsSync(path.join(ctx.hub, "code-review", item, `u${n}.json`));
 const start = async (ctx, extra = [], env = {}, item = "N1") => {
   const r = await run(ctx, ["start", ctx.hub, item, ctx.wt, ...extra], env);
-  for (const p of records(ctx).filter(x => x.pn)) pids.push(p.pid);
+  pids.push(...records(ctx).filter(x => x.pn));
   return r;
 };
 const treeOf = out => (out.match(/^commit: ([0-9a-f]{40})$/m) || [])[1];

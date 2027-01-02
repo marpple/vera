@@ -13,13 +13,14 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
 const { sleep, until, publishDecision, FAKE_PLANNOTATOR, fakeOrca } = require("./helpers.cjs");
+const { endOwn } = require("./own.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "approval.cjs");
 const dirs = [], records = [];
 const lines = f => { try { return fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map(JSON.parse); } catch { return []; } };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 test.after(() => {
-  for (const r of records) for (const s of lines(r)) if (s.pid) { try { process.kill(s.pid, "SIGKILL"); } catch { /* ended */ } }
+  endOwn(records.flatMap(r => lines(r)).filter(s => s.pid));
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 
@@ -168,7 +169,7 @@ test("a round set aside says so although its page left no decision", { timeout: 
   const ctx = setup();
   ctx.write("PLAN", "# Plan\n");
   await ctx.run(["start", ctx.hub, "PLAN"]);
-  process.kill(ctx.starts()[0].pid, "SIGKILL");
+  endOwn(ctx.starts());
   await ctx.run(["void", ctx.hub, "PLAN"]);
   assert.match((await ctx.run(["read", ctx.hub, "PLAN"])).out, /^decision: none \(round 1\): it was set aside/);
 });
@@ -224,7 +225,7 @@ test("a page the developer closes, or that ends by itself, wakes the hub and rea
   assert.strictEqual((await ctx.run(["read", ctx.hub, "PLAN"])).out, "decision: dismissed (round 1, the page was closed)");
   await ctx.run(["start", ctx.hub, "PLAN", "--run", "run_1"]);
   const page = ctx.starts().at(-1).pid;
-  process.kill(page, "SIGKILL");
+  endOwn(ctx.starts().slice(-1));
   await until("the page to be gone", () => !alive(page));
   await until("the hub to be told again", () => ctx.sent().length === 2);
   assert.match((await ctx.run(["read", ctx.hub, "PLAN"])).out, /^decision: none \(round 2\): the session ended without a decision\./);

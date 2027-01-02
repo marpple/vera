@@ -22,6 +22,7 @@ const path = require("node:path");
 const { EventEmitter } = require("node:events");
 const { execFile, spawn } = require("node:child_process");
 const { until, publishDecision, FAKE_PLANNOTATOR: FAKE } = require("./helpers.cjs");
+const { endOwn } = require("./own.cjs");
 
 const SCRIPT = path.join(__dirname, "..", "skills", "hub", "scripts", "specreview.cjs");
 
@@ -78,8 +79,7 @@ const openJson = ctx => JSON.parse(fs.readFileSync(path.join(ctx.hub, "spec-revi
 // not, and every process a test spawns itself.
 const leftover = [];
 test.after(() => {
-  const pages = records.flatMap(f => { try { return starts({ record: f }).map(s => s.pid); } catch { return []; } });
-  for (const pid of new Set([...leftover, ...pages])) { try { process.kill(pid, "SIGKILL"); } catch { /* ended */ } }
+  endOwn([...leftover, ...records.flatMap(f => { try { return starts({ record: f }); } catch { return []; } })]);
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 async function opened(ctx, extra = [], env = {}) {
@@ -87,7 +87,6 @@ async function opened(ctx, extra = [], env = {}) {
   const m = r.out.match(/^open: (http:\/\/localhost:\d+) \(round (\d+)\)$/);
   assert.ok(m, `start printed: ${r.out}`);
   assert.strictEqual(r.code, 0);
-  leftover.push(openJson(ctx).pid);
   return { url: m[1], round: Number(m[2]), pid: openJson(ctx).pid };
 }
 
@@ -325,7 +324,7 @@ test("read after a session that ended without a decision says none and quotes it
   const ctx = setup();
   const o = await opened(ctx);
   await logged(ctx, 1);
-  process.kill(o.pid, "SIGKILL");
+  endOwn(starts(ctx));
   await until("the killed session to end", () => !alive(o.pid));
   const r = await run(ctx, ["read", ctx.hub]);
   assert.match(r.out, /^decision: none \(round 1\): the session ended without a decision\. Its log ends: .*Plannotator session ready: http:\/\/localhost:\d+/);
@@ -354,7 +353,7 @@ async function checkSilentTimeout(ctx) {
   assert.match(r.out, /^failed: plannotator gave no page address: no address within 3000 ms\. Its log ends: \(empty log\)$/);
   const pid = Number(fs.readFileSync(ctx.record + ".pid", "utf8"));
   assert.ok(Number.isSafeInteger(pid) && pid > 0, "start spawned the silent session");
-  leftover.push(pid);
+  leftover.push({ pid, at: Date.now(), words: ctx.bin });
   await until("the silent session to be ended", () => !alive(pid));
 }
 
@@ -375,7 +374,6 @@ test("a pid in open.json that is not this round's session is never ended, not ev
   const ctx = setup();
   const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)", "plannotator", "annotate", "/elsewhere/spec.md",
     "--gate", "--json", "--result-file", "/elsewhere/spec-review/r1.json"], { stdio: "ignore" });
-  leftover.push(other.pid);
   try {
     fs.mkdirSync(path.join(ctx.hub, "spec-review"));
     fs.writeFileSync(path.join(ctx.hub, "spec-review", "open.json"), JSON.stringify({ pid: other.pid, round: 1, url: "http://localhost:9" }));

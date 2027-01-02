@@ -72,7 +72,7 @@ const fs = require("fs"), http = require("http"), path = require("path");
 const args = process.argv.slice(2);
 const mode = process.env.FAKE_PN_MODE || "serve";
 const rf = args[args.indexOf("--result-file") + 1];
-fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ args, browser: process.env.PLANNOTATOR_BROWSER, ready: process.env.PLANNOTATOR_READY_FILE, cwd: process.cwd(), pid: process.pid }) + "\\n");
+fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ args, browser: process.env.PLANNOTATOR_BROWSER, ready: process.env.PLANNOTATOR_READY_FILE, cwd: process.cwd(), pid: process.pid, at: Date.now(), words: __dirname }) + "\\n");
 process.on("SIGTERM", () => { fs.appendFileSync(process.env.FAKE_PN_RECORD, JSON.stringify({ sigterm: process.pid }) + "\\n"); process.exit(143); });
 if (mode === "fail") { console.error("File not found: spec.md"); process.exit(2); }
 setTimeout(() => process.exit(0), 300000); // a run cut short, with no test.after, leaves no fake behind for long
