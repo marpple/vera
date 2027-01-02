@@ -9,6 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawn, execFile, execFileSync } = require("node:child_process");
 const { until, atEnd, sleep } = require("./helpers.cjs");
+const { endOwn } = require("./own.cjs");
 
 const ROOT = path.join(__dirname, ".."), LIMIT = 1000, WAITS = ms => Object.fromEntries(["APPROVAL", "SPEC_REVIEW", "CODE_REVIEW"].map(k => [`VERA_${k}_WAIT_MS`, String(ms)])); // for the address of a page
 const PN = `#!/usr/bin/env node
@@ -48,8 +49,9 @@ function lab(t, skill, hubs) {
   const json = file => JSON.parse(fs.readFileSync(file, "utf8"));
   const run = (...args) => execFileSync(process.execPath, args, { env, encoding: "utf8" }).trim();
   const listed = (...dirs) => execFileSync("/bin/ps", ["-ww", "-A", "-o", "pid=,command="], { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n").filter(l => dirs.some(d => l.includes(d + "/") || l.includes(d + " ") || l.endsWith(d)));
-  atEnd(t, async () => { // by what ps shows now, and never by an id kept from before: on a busy computer that is another program's within a minute
-    await until("all of it to exit before cleanup", () => { const left = listed(top).map(l => parseInt(l)); for (const pid of left) try { process.kill(pid, "SIGKILL"); } catch {} return !left.length; });
+  const end = lines => endOwn(lines.map(l => ({ pid: parseInt(l), at: Date.now(), words: top }))).length; // lines of listed(): each names this folder, which no other program does
+  atEnd(t, async () => {
+    await until("all of it to exit before cleanup", () => !end(listed(top)));
     fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   const start = (...args) => spawn(process.execPath, args, { env, stdio: "ignore" });
@@ -81,9 +83,9 @@ function lab(t, skill, hubs) {
     const h = hub(name, script), s = withEnv(more, () => session(h, script, name)), said = await s.said();
     assert.match(said, /^open: /);
     const keeper = fs.existsSync(h.watch) ? json(h.watch).pid : 0, page = pagesOf(h)[0].pid;
-    return Object.assign(h, { said, url: said.match(/http:\S+/)[0], page, keeper, session: s.kid, decide: async () => { fs.writeFileSync(path.join(top, "decide." + page), ""); await until("the page to hear the decision", () => fs.existsSync(path.join(top, "taken." + page))); }, kill: async pid => { assert.ok(named(h).some(l => parseInt(l) === pid), "there is none to kill"); process.kill(pid, "SIGKILL"); await gone(pid, "what was killed"); } });
+    return Object.assign(h, { said, url: said.match(/http:\S+/)[0], page, keeper, session: s.kid, decide: async () => { fs.writeFileSync(path.join(top, "decide." + page), ""); await until("the page to hear the decision", () => fs.existsSync(path.join(top, "taken." + page))); }, kill: async pid => { assert.equal(end(named(h).filter(l => parseInt(l) === pid)), 1, "there is none to kill"); await gone(pid, "what was killed"); } });
   };
-  return { top, hub, open, start, start2, withEnv, begun, session, keeps, pagesOf, named, json, run, skill, killer: path.join(top, "killer.cjs") };
+  return { top, end, hub, open, start, start2, withEnv, begun, session, keeps, pagesOf, named, json, run, skill, killer: path.join(top, "killer.cjs") };
 }
 
 for (const script of Object.keys(KINDS)) both(`a page of ${script} ends once its hub is closed, its folder or its record is gone or its session is lost, and stays while the hub lives, however old it is`, async (t, l) => {
@@ -175,9 +177,9 @@ both("a page that gives no address ends too when its keeper is killed while it w
   await Promise.all(Object.keys(KINDS).flatMap(script => ["start", "read", "stop"].map(async asks => {
     const h = l.hub(asks + script, script), out = l.begun(h, script, env), at = () => { try { return l.json(h.watch); } catch { return {}; } };
     const now = await until("the shell to become the page that gives no address", () => { const pid = at().page?.pid, now = pid ? l.named(h) : []; return now.some(x => parseInt(x) === pid && !x.includes(" vera-page ")) && now; });
-    if (asks !== "start") for (const line of now.filter(x => x.includes(" start "))) process.kill(parseInt(line), "SIGKILL");
+    if (asks !== "start") l.end(now.filter(x => x.includes(" start ")));
     const { pid, page, argv } = at();
-    assert.ok(now.some(x => parseInt(x) === pid), "its keeper waits for the address"); process.kill(pid, "SIGKILL");
+    assert.equal(l.end(now.filter(x => parseInt(x) === pid)), 1, "its keeper waits for the address");
     if (asks === "start") { // two keepers follow, and the one that the other passed leaves at once, before it could end the page
       const first = await until("a keeper to follow", () => ![pid, undefined].includes(at().pid) && at().pid); l.withEnv(env, () => l.start(...argv));
       await gone(first, "the keeper that another one passed");
