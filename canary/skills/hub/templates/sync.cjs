@@ -688,9 +688,9 @@ function capacity(S, found = {}) {
 // gives, statecheck.cjs refuses. None in state.js: a hub of an older version, which is never held. `review` in wakes.json: which one, and since when, { of, at }.
 const REVIEW = "review ", OWED = { ko: "스테이지 검토가 남아 있습니다", en: "A stage review is owed" };
 function owedReview(S) {
-  const own = ownLanes(S).flat(), ids = new Set(own.map(i => String(i.id))), all = rows(S.decisions), mark = all.find(d => d.id === "STAGE-REVIEW");
+  const own = ownLanes(S).flat().filter(i => i.pr !== false), ids = new Set(own.map(i => String(i.id))), all = rows(S.decisions), mark = all.find(d => d.id === "STAGE-REVIEW");
   if (all.some(d => d.status === "open" && /^(PLAN|CUT-\d+)$/.test(d.id))) return "";
-  for (const w of rows(S.workers)) if (itemsOf(S).some(i => String(i.id) === String(w.item))) ids.add(String(w.item)); // a parked item that had a worker passed through too
+  for (const w of rows(S.workers)) if (itemsOf(S).some(i => String(i.id) === String(w.item) && i.pr !== false)) ids.add(String(w.item)); // a parked item that had a worker passed through too
   return mark || Number.isInteger(S.planLimit) && ids.size > S.planLimit && own.some(i => i.status === "todo") ? ids.size + (mark ? " marked " + (mark.cut || "") : "") : "";
 }
 // What holds a change-over to another version back (scripts/move.cjs asks with --busy), in words for the hub: nothing at a quiet moment. It marks no answer as
@@ -749,7 +749,7 @@ function undone(S, hub, found) {
   const of = next.map(i => [i.id, ...i.done].join(" ")).sort().join(", "), same = wakes.free && wakes.free.of === of;
   if (ids ? !same : wakes.free && !(same && wakes[FREE + wakes.free.at])) keep("free", ids ? { of, at: Date.now() } : undefined);
   if (ids) add(FREE + wakes.free.at, wakes.free.at, `${free} free place${free > 1 ? "s" : ""} for ${ids}`, (ROOM[S.lang] || ROOM.ko)(free, ids), FREE_MS);
-  // The close: every PR item is merged, nobody is at work and no decision is open. The hub closes itself, so nobody else notices one that was cut off.
+  // The close: every PR item is merged, every job without one in those lanes is finished, nobody is at work and no decision is open. The hub closes itself, so nobody else notices one that was cut off.
   // Not while it waits for the developer (waitsAtEnd): it closes after the answer.
   // A row left of a merged item's worker does not count as work, whatever its tone: cleaning it up is the first step of the close (references/cleanup.md, "Closing the hub").
   const prs = ownLanes(S).flat(), ends = !waitsAtEnd(S) && prs.length > 0 && prs.every(i => i.status === "merged") && !open.length && !rows(S.workers).some(w => w.tone === "active" && !prs.some(i => String(i.id) === String(w.item)));

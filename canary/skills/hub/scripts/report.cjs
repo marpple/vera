@@ -64,10 +64,10 @@ const ENTRIES = { followUps: ["title", "text", "when", "leave", "size", "evidenc
 const MARKS = ["seen", "calc", "none", "fact"], DOES = ["work", "none", "later"];
 const option = (name, text, does) => ({ name, text, does });
 const SPAN = { began: "when the run began", merged: "when the last pull request merged" }, TIME = /^(\d{4}-\d\d-\d\d \d\d:\d\d)?$/;
-const FACTS = ["feature", "items", "other", "notes", "records"];
+const FACTS = ["feature", "items", "jobs", "other", "notes", "records"];
 const WORDS = {
   en: {
-    title: f => `${f}: final report`, merged: "Merged pull requests", table: ["Item", "PR", "Commit", "What changed", "Review", "Walkthrough"], rounds: n => `${n} round${n === 1 ? "" : "s"}`, noCi: "no CI ran",
+    title: f => `${f}: final report`, merged: "Merged pull requests", jobs: "Finished without a pull request", table: ["Item", "PR", "Commit", "What changed", "Review", "Walkthrough"], rounds: n => `${n} round${n === 1 ? "" : "s"}`, noCi: "no CI ran",
     checked: "How each was checked", after: "Changed after the walkthrough was approved", other: "Not merged", held: n => `Its reviews left ${n} note${n === 1 ? "" : "s"}, in `+"`reviews/`"+".", care: "What to know",
     decided: rec => rec ? "Decided, as recommended:" : "Decided:", left: "What is left", none: "Nothing is left to do.", groups: { seen: "Bugs", bug: "Suspected bugs, not confirmed", old: "Problems from before this work", more: "What would make it better", put: "Put off" },
     count: (all, done) => `The reviews left ${all} note${all === 1 ? "" : "s"} that did not block. ${done === all ? all === 1 ? "It needs nothing more" : "None of them needs anything more" : `${done} of them ${done === 1 ? "needs" : "need"} nothing more`}.`,
@@ -80,7 +80,7 @@ const WORDS = {
       option("Do not do it", "It stays in this report alone.", "none"), option("Decide later", "It goes into the hand-over as open, and the hub closes.", "later")],
   },
   ko: {
-    title: f => `${f}: 최종 보고서`, merged: "병합한 PR", table: ["항목", "PR", "병합 커밋", "달라진 점", "리뷰", "워크스루"], rounds: n => `${n}회`, noCi: "CI 없음",
+    title: f => `${f}: 최종 보고서`, merged: "병합한 PR", jobs: "PR 없이 끝난 작업", table: ["항목", "PR", "병합 커밋", "달라진 점", "리뷰", "워크스루"], rounds: n => `${n}회`, noCi: "CI 없음",
     checked: "PR마다 확인한 것", after: "워크스루를 승인하신 뒤에 바뀐 것", other: "병합하지 않은 것", held: n => `리뷰 지적 ${n}건은 `+"`reviews/`"+"에 있습니다.", care: "알아 두실 것",
     decided: rec => rec ? "추천대로 정하심:" : "정하신 것:", left: "남은 일", none: "남은 일이 없습니다.", groups: { seen: "버그", bug: "버그 의심", old: "기존 문제", more: "보강할 것", put: "미뤄 둔 일" },
     count: (all, done) => `리뷰에서 병합을 막지 않은 지적이 ${all}건 나왔고, ${done === all ? "모두" : `그중 ${done}건은`} 더 할 일이 없습니다.`,
@@ -209,7 +209,9 @@ function facts(hub) {
   try { live = run(fs.readFileSync(path.join(hub, "live.js"), "utf8")).HUB_LIVE || {}; } catch {}
   const at = Date.parse(live.startedAt), began = at > 0 ? new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", " ") : null;
   const left = names(path.join(hub, "handoff")).filter(n => /\.(patch|bundle)$/i.test(n)).sort();
-  return { state, items, other, records, raised, done, alone: [...alone.values(), ...aside], left, began };
+  // A job without a pull request (`pr: false`) is told apart from what merged.
+  const jobs = new Set(all.filter(i => i.pr === false).map(i => i.id));
+  return { state, items: items.filter(i => !jobs.has(i.id)), jobs: items.filter(i => jobs.has(i.id)), other, records, raised, done, alone: [...alone.values(), ...aside], left, began };
 }
 
 // What in report.json has another form than the head of this file says, or null. The hub wrote it, so it is said and never dropped.
@@ -293,9 +295,10 @@ function merge(old, now) {
   for (const o of spoken.filter(o => !alone.some(d => key(d) === key(o)))) { alone.push(o); miss("alone", `no decision of yours in state.js reads like ${called(o)}; record it there first, or move its "why" and take it out`); }
   const silent = alone.filter(d => !said(d.why)).map(called);
   if (silent.length) miss("alone", `write "why" for ${silent.join("; ")}, from the log`);
-  if (now.items.some(i => "lost" in i)) care.unshift(lostEntry(now.state.lang, now.items.filter(i => "lost" in i)));
+  const less = [...now.items, ...now.jobs].filter(i => "lost" in i);
+  if (less.length) care.unshift(lostEntry(now.state.lang, less));
 
-  const out = { feature: now.state.title || "", lead: said(old.lead) ? old.lead : "", items: now.items, other: now.other, notes: { raised: now.raised, done: now.done }, care, followUps: sorted, settled, alone };
+  const out = { feature: now.state.title || "", lead: said(old.lead) ? old.lead : "", items: now.items, jobs: now.jobs, other: now.other, notes: { raised: now.raised, done: now.done }, care, followUps: sorted, settled, alone };
   if (!said(out.lead)) miss("lead", "say what became of the feature, in one or two sentences");
   for (const key of LISTS) {
     out[key] = old[key] ? old[key].filter(said) : null;
@@ -305,7 +308,7 @@ function merge(old, now) {
     out[key] = old[key] || null;
     if (!out[key]) miss(key, "write the list, or [] when there is nothing"); else needs(key, out[key], (e, i) => said(e.title) ? `"${flat(e.title)}"` : `entry ${i + 1}`);
   }
-  const nowhere = list(out.stalls).filter(e => said(e.item) && ![...now.items, ...now.other].some(i => i.id === e.item));
+  const nowhere = list(out.stalls).filter(e => said(e.item) && ![...now.items, ...now.jobs, ...now.other].some(i => i.id === e.item));
   if (nowhere.length) miss("stalls", `no item is called ${nowhere.map(e => e.item).join(", ")}`);
   // Where no pull request merged, there is no time of the last one yet: it stays open, for one that merges after this run.
   const { began = null, merged = null } = old.span || {};
@@ -337,6 +340,7 @@ function markdown(r, lang, files) {
     md.push(`## ${w.merged}`, [row(w.table), row(w.table.map(() => "---")).replace(/ /g, ""),
       ...r.items.map(i => row([i.id, link(i) + (r.noCi.includes(i.id) ? ` (${w.noCi})` : ""), i.mergeSha.slice(0, 7), cell(i.done || i.title), i.rounds ? w.rounds(i.rounds) : "", i.walkthrough ? `[${i.walkthrough}](${files}/walkthrough.html?w=${i.walkthrough})` : ""]))].join("\n"));
   }
+  section(w.jobs, r.jobs.map(i => `- ${i.id}: ${flat(i.done || i.title)}`));
   section(w.checked, r.items.filter(i => i.checked).map(i => `- ${i.id}: ${flat(i.checked)}`));
   section(w.after, r.items.flatMap(i => i.after.map(a => `- ${i.id}: ${flat(a)}`)));
   // A title is closed by its own full stop, or by a colon.

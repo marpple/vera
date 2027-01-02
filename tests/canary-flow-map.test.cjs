@@ -210,9 +210,9 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
       const one = (await open([lane("One", item("A", "active"))], { room })).m;
       assert.deepEqual([one.ids, one.said], [["A"], []]); assert.match(one.head, ko ? /^지금 한 건을 진행하고 있습니다 1건 중 0건 병합$/ : /^One item is under way 0 of 1 merged$/);
       const flat = (await open([1, 2, 3].map(k => lane(`L${k}`, item(`A${k}`))), { room })).m;
-      assert.deepEqual([flat.ids, flat.said], [["A1", "A2", "A3"], []]); assert.match(flat.head, ko ? /^지금 진행하는 작업이 없습니다/ : /^Nothing is under way now/);
+      assert.deepEqual([flat.ids, flat.said], [["A1", "A2", "A3"], []]); assert.match(flat.head, ko ? /^지금 진행 중인 PR이 없습니다/ : /^No pull request is under way now/);
       const all = (await open([lane("One", ...Array.from({ length: 12 }, (_, k) => item(`A${k}`, "merged", { pr: k + 1 })))], { room })).m;
-      assert.deepEqual([all.ids.length, all.said, all.lines.length], [12, [], 0]); assert.match(all.head, ko ? /^모든 작업이 끝났습니다 12건 중 12건 병합$/ : /^All work is done 12 of 12 merged$/);
+      assert.deepEqual([all.ids.length, all.said, all.lines.length], [12, [], 0]); assert.match(all.head, ko ? /^PR이 모두 병합되었습니다 12건 중 12건 병합$/ : /^Every pull request is merged 12 of 12 merged$/);
       assert.equal(all.ids[0], "A11", "the newest pull request first"); assert.match(all.all, /<details class="fm-more"><summary>/);
     }
     const parked = (await open([lane("One", item("A", "active")), { name: "On hold", countsAsPr: false, items: [item("Z")] }])).m;
