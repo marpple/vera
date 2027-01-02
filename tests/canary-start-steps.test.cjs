@@ -19,8 +19,8 @@ const SETTLED = "settled: spec.md holds every answer the start waits for";
 
 // A hub folder before its start, with spec.md, and the script over it.
 function folder(t, root, { spec = SPEC, ...o } = {}) {
-  const h = hub(t, root, { serve: false, ...o }), script = name => path.join(ROOT, root, "skills/hub/scripts", name), env = { ...process.env, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000" };
-  const call = (name, more, ...args) => { const r = spawnSync(process.execPath, [script(name), h.at(), ...args], { encoding: "utf8", env: { ...env, ...more }, timeout: 30000 }); return { code: r.status, said: (r.stdout + r.stderr).trim() }; };
+  const h = hub(t, root, { serve: false, ...o }), script = name => path.join(ROOT, root, "skills/hub/scripts", name);
+  const call = (name, more, ...args) => { const r = spawnSync(process.execPath, [script(name), h.at(), ...args], { encoding: "utf8", env: { ...h.env, ...more }, timeout: 30000 }); return { code: r.status, said: (r.stdout + r.stderr).trim() }; };
   if (spec !== null) fs.writeFileSync(h.at("spec.md"), spec);
   const steps = (...args) => call("startsteps.cjs", {}, ...args), serve = (...args) => call("startserve.cjs", {}, ...args);
   // What the page sends: how each question is answered, by its id, and by the recommendation for several where it is not named.

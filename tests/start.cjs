@@ -27,16 +27,20 @@ const dial = li => ({ at: one(li, /class="lg-n"><b>(.*?)<\/b>/), count: [...(li.
   cards: li.split(/(?=<div class="gc)/).slice(1).map(c => ({ up: / ag\b/.test(c.match(/class="([^"]*)"/)[1]) ? 1 : 0, tilts: / peek\b/.test(c.match(/class="([^"]*)"/)[1]), label: c.match(/aria-label="(.*?)"/)?.[1], sides: ["m", "a"].map(x => [...(c.match(new RegExp(`<span class="gc-f ${x}"[^>]*>([\\s\\S]*?)</small>`)) || ["", ""])[1].matchAll(/<(?:span class="gc-w"|b|small)>([^<]*)/g)].map(m => m[1])) })),
   names: [...li.matchAll(/<(button|span)( [^>]*class="lg-b[^>]*)>(.*?)<\/\1>/g)].map(([, tag, a, name]) => ({ tag, name: text(name), ...Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => m.slice(1))) })) });
 
-// A hub folder at its start with those questions, and its server unless `serve` is false.
+// The computer every start of these tests runs on: 20 GB of free memory and a home without another hub, since the page says what sets the number of workers. Two pages then differ by what was asked alone.
+const COMPUTER = fs.mkdtempSync(path.join(os.tmpdir(), "start-computer-")); process.on("exit", () => fs.rmSync(COMPUTER, { recursive: true, force: true }));
+fs.writeFileSync(path.join(COMPUTER, "vm_stat"), '#!/bin/sh\necho "(page size of 16384 bytes)\nPages free: 1310720.\nFile-backed pages: 0.\nPages purgeable: 0."\n', { mode: 0o755 });
+
+// A hub folder at its start with those questions, and its server unless `serve` is false. env: what its scripts run with.
 function hub(t, root, { serve = true, env: more, ...data } = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "start-answer-"))), at = (...p) => path.join(dir, ...p), env = { ...process.env, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000", ...more };
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "start-answer-"))), at = (...p) => path.join(dir, ...p), env = { ...process.env, HOME: COMPUTER, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000", ...more, PATH: COMPUTER + path.delimiter + (more?.PATH ?? process.env.PATH) };
   atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const run = (file, ...args) => spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts", file), dir, ...args], { encoding: "utf8", env, timeout: 30000 }).stdout.trim();
   const write = now => { fs.writeFileSync(at("new"), JSON.stringify(form({ ...data, ...now }))); fs.renameSync(at("new"), at("start-page.json")); };
   const live = () => { try { const c = { window: {} }; vm.runInNewContext(fs.readFileSync(at("start-page.js"), "utf8"), c); return JSON.parse(JSON.stringify(c.window.START_PAGE)); } catch { return null; } };
   write();
   if (serve) { atEnd(t, () => run("startserve.cjs", "--stop")); assert.match(run("startserve.cjs", "--start"), /^started/); }
-  return { at, run, write, live, saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")) : [], list: () => JSON.parse(run("startserve.cjs", "--feedback")), ends: () => until("the server to end", () => live()?.ended) };
+  return { at, env, run, write, live, saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")) : [], list: () => JSON.parse(run("startserve.cjs", "--feedback")), ends: () => until("the server to end", () => live()?.ended) };
 }
 
 // The row of the tabs as a browser has it, for a page that writes it whole or one tab of it. writes: what was drawn anew, "all" or the place of a tab. stages(html): of each tab where it leads, its name and what stands small in it. rooms(html): what each tab keeps room for, in the order of its texts.

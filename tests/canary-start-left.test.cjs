@@ -36,6 +36,13 @@ function start(t, root, lang, own, env) {
   const note = answers => { fs.writeFileSync(h.at("note.json"), JSON.stringify({ lang, answers })); return h.run("startsteps.cjs", "--note", h.at("note.json")); };
   return { ...h, closed, ask, data, left, lines, page, note, answer: () => JSON.parse(fs.readFileSync(h.at("answers", h.saved()[0]), "utf8")).answers.filter(a => a.id.startsWith("left-")) };
 }
+// The computer that runs the tests, with 3.4 GB of free memory and a little more at each reading. The page says how much where that sets the number of workers; a start folder of start.cjs reads none of it.
+function memoryMoves(t) {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "start-memory-")), was = process.env.PATH, file = path.join(bin, "vm_stat");
+  fs.writeFileSync(file, `#!/bin/sh\necho >> "${bin}/read"\necho "(page size of 16384 bytes)\nPages free: $(($(wc -l < "${bin}/read") * 6554 + 216269)).\nFile-backed pages: 0.\nPages purgeable: 0."\n`, { mode: 0o755 });
+  process.env.PATH = bin + path.delimiter + was; t.after(() => { process.env.PATH = was; fs.rmSync(bin, { recursive: true, force: true }); });
+  const free = () => spawnSync("vm_stat", { encoding: "utf8" }).stdout; assert.notEqual(free(), free(), "two readings differ");
+}
 // Answers what is not of the close and has no answer yet, and sends. The last view before that names what was handed over by its title: several are of one kind.
 const finish = async (at, h) => { for (const q of h.data().questions) if (q.group !== "left" && ["", "open"].includes(at.now()[at.n(q.id) - 1])) await at.press(at.n(q.id), "pick", q.id === "level" ? 1 : 0); await at.press(0, "end");
   for (const q of h.left()) assert.ok(at.dlg.innerHTML.includes(`<li value="${at.n(q.id)}">${at.li(at.n(q.id)).match(/class="ask-q"[^>]*>([\s\S]*?)<\/button>/)[1]}: <b>`), `the last view names ${q.ask}`);
@@ -75,6 +82,7 @@ for (const { name, root } of copies(NAME)) for (const lang of ["en", "ko"]) {
   });
 
   it("without a document, and with one another hub took, the page is as it is without this part, one that cannot be read is said, and two stand each under its own name", async t => {
+    memoryMoves(t);
     const h = start(t, root, lang); h.ask(); const bare = h.data();
     h.closed("day", [1, null], { slug: "another" }); assert.match(h.ask(), /^open: [^\n]*$/); assert.deepEqual(h.data(), bare);
     assert.equal(part(await h.page()), "");
