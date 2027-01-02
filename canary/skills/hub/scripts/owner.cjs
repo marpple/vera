@@ -5,8 +5,9 @@
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 
-// The owner of a wait: the nearest process above this one that is no shell, { pid, born }. Its id alone does not tell it, since another program can get that, so the time it
-// began stands beside it. null where none can be told, since launchd took this process over. { asked } alone where ps gave no answer, as on a busy computer: ownerGone asks again.
+// The owner of a wait: the nearest process above this one that is no shell, { pid, born, line }. Its id alone does not tell it, since another program can get that, so the time it
+// began stands beside it. line: the shell right above this process. Where `node` is a launcher (Volta), which starts the real one as its child and ends with it, that is the one above it.
+// null where none can be told, since launchd took this process over. { asked } alone where ps gave no answer, as on a busy computer: ownerGone asks again.
 // As long as none is known nothing ends early, and the wait keeps its longest time.
 // Linux reckons the time of ps from when it started, which moves with the clock: there the ticks since then stand for it, in /proc.
 const ticks = pid => { try { return fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\)\s+/s, "").split(" ")[19]; } catch { return ""; } };
@@ -19,9 +20,10 @@ function processes(which, time = 5000) {
 }
 function findOwner() {
   const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // on a busy computer the whole list takes a while
-  let p = all.get(process.ppid);
+  const first = all.get(process.ppid), above = first && /(?:^|\/)node$/.test(first.comm) && all.get(first.ppid), line = above && SHELL.test(above.comm) ? above : first;
+  let p = line;
   while (p && SHELL.test(p.comm)) p = all.get(p.ppid);
-  return !p ? { asked: Date.now() } : p.pid > 1 ? { pid: p.pid, born: p.born, asked: Date.now() } : null;
+  return !p ? { asked: Date.now() } : p.pid > 1 ? { pid: p.pid, born: p.born, line: line.pid, asked: Date.now() } : null;
 }
 // Whether it is gone. Each look asks only whether the id still lives, which starts no program, and ps once a minute whether it is still the same process, and no zombie.
 function ownerGone(o) {

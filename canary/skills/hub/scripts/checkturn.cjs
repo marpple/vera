@@ -31,8 +31,9 @@ const LINE = /^[\p{L}\p{M}\p{N}_ .\/@+=,%-]+$/u.test(__filename) ? `node "${__fi
 
 // A worker's line can lead here from beside the copies (turnline.cjs), which compares this file alone with the one its copy was made with. So it loads nothing of this folder,
 // and holds the lines on who started a wait as owner.cjs has them: tests/waits-end.test.cjs compares them.
-// The owner of a wait: the nearest process above this one that is no shell, { pid, born }. Its id alone does not tell it, since another program can get that, so the time it
-// began stands beside it. null where none can be told, since launchd took this process over. { asked } alone where ps gave no answer, as on a busy computer: ownerGone asks again.
+// The owner of a wait: the nearest process above this one that is no shell, { pid, born, line }. Its id alone does not tell it, since another program can get that, so the time it
+// began stands beside it. line: the shell right above this process. Where `node` is a launcher (Volta), which starts the real one as its child and ends with it, that is the one above it.
+// null where none can be told, since launchd took this process over. { asked } alone where ps gave no answer, as on a busy computer: ownerGone asks again.
 // As long as none is known nothing ends early, and the wait keeps its longest time.
 // Linux reckons the time of ps from when it started, which moves with the clock: there the ticks since then stand for it, in /proc.
 const ticks = pid => { try { return fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\)\s+/s, "").split(" ")[19]; } catch { return ""; } };
@@ -45,9 +46,10 @@ function processes(which, time = 5000) {
 }
 function findOwner() {
   const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // on a busy computer the whole list takes a while
-  let p = all.get(process.ppid);
+  const first = all.get(process.ppid), above = first && /(?:^|\/)node$/.test(first.comm) && all.get(first.ppid), line = above && SHELL.test(above.comm) ? above : first;
+  let p = line;
   while (p && SHELL.test(p.comm)) p = all.get(p.ppid);
-  return !p ? { asked: Date.now() } : p.pid > 1 ? { pid: p.pid, born: p.born, asked: Date.now() } : null;
+  return !p ? { asked: Date.now() } : p.pid > 1 ? { pid: p.pid, born: p.born, line: line.pid, asked: Date.now() } : null;
 }
 // Whether it is gone. Each look asks only whether the id still lives, which starts no program, and ps once a minute whether it is still the same process, and no zombie.
 function ownerGone(o) {
@@ -109,11 +111,13 @@ function change(fn) {
   }
 }
 
-// Ends the line: the shell that runs it, which cannot begin the check while this script still runs. Only the process that was the parent when the script began, and
-// only while it still is: a parent that ended has another one in its place at once, so the id is never that of another program. With a session above it that is no
-// shell, the parent is one (findOwner passes over shells alone), or it was the session itself and is gone. SIGKILL after 2 seconds, for a shell that takes no SIGTERM.
+// Ends the line: the shell that runs it, which cannot begin the check while this script still runs. Only the process that findOwner found above this one, and only while
+// it still is: a parent that ended has another one in its place at once, so the id is never that of another program. With a session above it that is no shell, it is one
+// (findOwner passes over shells alone), or it was the session itself and is gone. Behind a launcher of node it is the parent of that, which only ps can tell: where it gives
+// no answer the line goes on. SIGKILL after 2 seconds, for a shell that takes no SIGTERM.
 function endLine(shell) {
-  for (let n = 0; process.ppid === shell; n++) {
+  const above = () => process.ppid === shell || (processes(["-p", String(process.ppid)])[0] || {}).ppid === shell;
+  for (let n = 0; above(); n++) {
     try { process.kill(shell, n < 20 ? "SIGTERM" : "SIGKILL"); } catch { return; }
     sleep(100);
   }
@@ -156,7 +160,7 @@ function room(n) {
 }
 
 function main() {
-  const line = process.ppid, owner = findOwner();
+  const owner = findOwner();
   fs.mkdirSync(dir, { recursive: true });
   const began = Date.now(), since = new Date(began).toISOString(), ps = seen([process.pid, process.ppid]) || new Map(), shell = shellOf(ps);
   const me = { pid: process.pid, born: (ps.get(process.pid) || {}).born || "", group: false, cwd: process.cwd(), by: shell.above || 0, since, at: null };
@@ -167,7 +171,7 @@ function main() {
       change(l => l.filter(e => !mine(e)));
       say(`${OWNER_GONE}, so its check does not run`);
       process.exitCode = 4;
-      return endLine(line);
+      return endLine(owner.line);
     }
     const waited = Date.now() - began, list = change(l => (l.some(mine) ? l : join(l.filter(e => !earlier(e)), me))), k = list.findIndex(mine);
     const own = setOf(list[k]), before = list.slice(0, k), sets = new Set(before.map(setOf).filter(s => s !== own)).size, beside = before.filter(e => setOf(e) === own).length;
