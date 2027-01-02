@@ -25,7 +25,7 @@ Vera ships the hub skill for Claude Code and Codex as the stable plugin and a se
 - When it fails for the change, or a line changes after it, the fix is reviewed before the push, since a review stands only for the lines it read. Then the full check runs again.
 - When a test fails for load alone, in a file the change does not touch, run that file alone and report both results. If it passes alone, the full check counts as passed.
 - Where a hub of Vera develops Vera, this goes before the worker protocol of a hub, which asks for the full check before each review.
-- The full checks of one user on one computer take turns. A run that waits says for which one and starts by itself, after 30 minutes at the latest. `--list` never waits, and `--now` starts at once, for a person who knows why. Runs that come later wait for it too; those already waiting do not.
+- The full checks of one user on one computer take turns. A run that waits says for which one and starts by itself, after 30 minutes at the latest. `--list` never waits, and `--now` starts at once, for a person who knows why. Runs that come later wait for it too; those already waiting do not. A test file that runs for over 20 minutes is ended and named, and the check fails.
 - Nothing else is less than before: a test fails before its code is written, a review reads every line, CI runs the whole suite before a merge, and `test` and `sandbox` stay required.
 
 ### When a real hub runs

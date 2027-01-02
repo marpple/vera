@@ -24,6 +24,7 @@
 // in the list that the preview's hubs use too: TURN says on stderr what it waits for, and gives up after 30 minutes. The place
 // is free once this process is gone. --list asks for no place. --now takes one beside the others, for a person who knows why:
 // runs that come later wait for it, those already waiting do not.
+// A test file that runs for over 20 minutes is ended and named, and the check fails: one that stands still would hold every turn.
 // Started by git (a hook, `git rebase --exec`), it reads this repo all the same, not the one git's variables name.
 require("../tests/git-env.cjs");
 const { execFileSync, spawn } = require("node:child_process");
@@ -116,6 +117,28 @@ function holdsTurn() {
   } catch { return false; } // no list, or no ps: TURN says what it cannot do
 }
 
+// Ends a test file that runs for over FILE_MINUTES, with what hangs below it, and says which: the runner then counts it as failed.
+// The runner's own --test-timeout ends no file that stands still in a synchronous call or a loop (tried with Node 26). It counts
+// its looks and not the time, which goes on while the computer sleeps; the first look can come right after the file began. What a
+// program left behind when it ended has another parent by then and is not found: the next test run takes it back where
+// tests/run-folder.cjs knows it.
+// The longest file, tests/canary-hub-watch.test.cjs, took 460 s on a full Mac on 2027-01-02. When it takes half the limit, split it.
+const FILE_MINUTES = Number(process.env.VERA_CHECK_FILE_MINUTES) || 20, LOOKS = 20;
+function endLate(runner) {
+  const seen = new Map();
+  return setInterval(() => {
+    let rows;
+    try { rows = [...execFileSync("ps", ["-A", "-o", "pid=,ppid=,command="], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28, timeout: 30000, killSignal: "SIGKILL" }).matchAll(/^\s*(\d+)\s+(\d+)\s+(.*)$/gm)].map(([, pid, parent, command]) => ({ pid: Number(pid), parent: Number(parent), command })); } catch { return; }
+    const below = (pid) => [pid, ...rows.filter((row) => row.parent === pid).flatMap((row) => below(row.pid))];
+    for (const { pid, command } of rows.filter((row) => row.parent === runner.pid)) {
+      seen.set(pid, (seen.get(pid) || 0) + 1);
+      if (seen.get(pid) !== LOOKS + 1) continue;
+      console.error(`test-changed: ended ${(/tests\/[\w-]+\.test\.cjs/.exec(command) || [command])[0]}, which ran for over ${FILE_MINUTES} minutes`);
+      for (const id of below(pid)) try { process.kill(id, "SIGKILL"); } catch { /* it ended by itself */ }
+    }
+  }, FILE_MINUTES * 60000 / LOOKS);
+}
+
 async function main(argv) {
   const list = argv.includes("--list"), now = argv.includes("--now");
   const [base = "origin/main"] = argv.filter((a) => a !== "--list" && a !== "--now");
@@ -142,9 +165,10 @@ async function main(argv) {
   if (!run.length) { console.error(`test-changed: nothing changed since ${base}`); return 0; }
   if (list) { console.log(run.join("\n")); return 0; }
   console.error(`test-changed: ${run.length} of ${tests.length} test files for ${changed.length} changed file(s)`);
-  const code = await node(["--test", ...run]);
+  const ended = node(["--test", ...run]), watch = endLate(child), code = await ended;
+  clearInterval(watch);
   return stopped ?? code ?? 1;
 }
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
-module.exports = { pick, textOf, within, ALWAYS, FOLDERS };
+module.exports = { pick, textOf, within, endLate, ALWAYS, FOLDERS };

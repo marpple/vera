@@ -406,3 +406,14 @@ test("public workflows use no private inputs and leave no checkout credentials",
     assert.doesNotMatch(workflow, /^\s*runs-on:(?! (?:macos|ubuntu)-latest$)/m, file);
   }
 });
+
+// In tests/ git-env.cjs gives each synchronous call its limit. Nothing loads that into a tool.
+test("a tool's synchronous call that can wait for ever has a limit and SIGKILL (#1038)", () => {
+  const open = (text) => [...text.matchAll(/\b(?:spawnSync|execFileSync|execSync)\(/g)].map((m) => {
+    let end = m.index + m[0].length, deep = 1;
+    for (; deep && end < text.length; end++) deep += "([{".includes(text[end]) ? 1 : ")]}".includes(text[end]) ? -1 : 0;
+    return text.slice(m.index, end);
+  }).filter((call) => (/\binput\b/.test(call) || !/^\w+\("(git|ps)"/.test(call) || !/[}\]]\s*\)$/.test(call) || /"(fetch|push)"/.test(text)) && !(/\btimeout: \w/.test(call) && /killSignal: "SIGKILL"/.test(call)));
+  assert.deepStrictEqual(['spawnSync("git", ["apply", "-"], { input: diff })', 'execFileSync(bin, args, { cwd })', 'execFileSync("git", ["apply", "-"], handed)', 'execFileSync("git", ["log"])', 'spawnSync("git", args, { cwd })'].map((text) => open(text).length), [1, 1, 1, 0, 0], "it finds what hands over input, what starts any program, and options it cannot read");
+  assert.deepStrictEqual(fs.readdirSync(path.join(root, "tools")).filter((f) => f.endsWith(".cjs")).flatMap((f) => open(read(`tools/${f}`)).map((call) => `tools/${f}: ${call}`)), []);
+});

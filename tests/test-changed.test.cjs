@@ -12,7 +12,7 @@ const { atEnd, until } = require("./helpers.cjs");
 
 const root = path.join(__dirname, "..");
 const script = path.join(root, "tools", "test-changed.cjs");
-const { pick, textOf, ALWAYS, FOLDERS } = require(script);
+const { pick, textOf, endLate, ALWAYS, FOLDERS } = require(script);
 
 const TESTS = [
   ["tests/mergecheck.test.cjs", 'run("skills/hub/scripts/mergecheck.cjs")'],
@@ -143,9 +143,9 @@ function turns(t) {
   const log = () => (fs.existsSync(path.join(tmp, "log")) ? fs.readFileSync(path.join(tmp, "log"), "utf8").trim().split("\n") : []);
   const file = () => Math.max(0, ...(fs.existsSync(places) ? fs.readdirSync(places) : []).map((name) => Number((name.match(/^turns\.(\d+)\.json$/) || [])[1] || 0)));
   const list = () => (file() ? JSON.parse(fs.readFileSync(path.join(places, `turns.${file()}.json`), "utf8")) : []), put = (entries) => fs.writeFileSync(path.join(places, `turns.${file() + 1}.json`), JSON.stringify(entries));
-  const start = (dir, run, { args = [], inner = "", line } = {}) => {
+  const start = (dir, run, { args = [], inner = "", line, minutes = "" } = {}) => {
     const [command, rest] = line ? ["/bin/sh", ["-c", line]] : [process.execPath, ["tools/test-changed.cjs", ...args, "HEAD"]];
-    const child = spawn(command, rest, { cwd: dir, detached: Boolean(line), env: { ...env, VERA_CACHE_DIR: cache, OUT: tmp, RUN: run, INNER: inner } }), r = { child, text: "" };
+    const child = spawn(command, rest, { cwd: dir, detached: Boolean(line), env: { ...env, VERA_CACHE_DIR: cache, OUT: tmp, RUN: run, INNER: inner, VERA_CHECK_FILE_MINUTES: minutes } }), r = { child, text: "" };
     for (const from of [child.stdout, child.stderr]) from.on("data", (d) => { r.text += d; });
     [r.gone, r.code] = ["exit", "close"].map((event) => new Promise((done) => child.on(event, done))); // at "close" all it wrote is in text
     r.began = () => until(`${run} to begin`, () => log().includes(`${run} began`));
@@ -247,6 +247,39 @@ test("a run does not wait for a turn that something above it holds: a run, or th
     await until(`${run} to end`, () => c.log().includes(`${run} ended`));
     assert.strictEqual(await r.code, 0, r.text);
   }
+});
+
+// No timer of the file itself can run then, and `node --test --test-timeout` ends none of these.
+const STUCK = `require("./git-env.cjs");
+require("node:test")("stuck", () => { require("node:child_process").spawnSync("/bin/sh", ["-c", "echo $$ > ../pid-sleep; exec sleep 90"]); });
+`;
+test("a test file that stands still in a synchronous call is ended by its name, with what it started, and leaves the turn free", async (t) => {
+  const c = turns(t), file = path.join(c.one, "tests/stuck.test.cjs"), id = path.join(c.one, "..", "pid-sleep");
+  fs.writeFileSync(file, STUCK);
+  c.go("a", "b");
+  const a = c.start(c.one, "a", { minutes: "0.05" });
+  assert.strictEqual(await Promise.race([a.code, new Promise((done) => setTimeout(done, 15000, "it still runs").unref())]), 1, a.text);
+  assert.match(a.text, /test-changed: ended tests\/stuck\.test\.cjs, which ran for over 0\.05 minutes/);
+  assert.doesNotMatch(a.text, /ended tests\/slow/);
+  assert.throws(() => process.kill(Number(fs.readFileSync(id, "utf8")), 0), { code: "ESRCH" }, "what the file waited for still runs");
+  fs.rmSync(file);
+  const b = c.start(c.two, "b");
+  assert.strictEqual(await b.code, 0, b.text);
+  assert.match(b.text, /turn: taken at once/);
+});
+
+test("a test file is ended once it ran for the whole limit, never before", async (t) => {
+  const file = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)", "tests/long.test.cjs"]), gone = new Promise((done) => file.on("exit", (code, signal) => done(signal)));
+  atEnd(t, () => { file.kill("SIGKILL"); return gone; });
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const said = t.mock.method(console, "error", () => {}), watch = endLate({ pid: process.pid });
+  t.after(() => clearInterval(watch));
+  const every = 20 * 60000 / 20;
+  for (let look = 1; look <= 20; look++) t.mock.timers.tick(every); // the first look can come right after the file began
+  assert.strictEqual(said.mock.callCount(), 0, "it was ended before its time");
+  t.mock.timers.tick(every);
+  assert.deepStrictEqual(said.mock.calls.map((call) => call.arguments[0]), ["test-changed: ended tests/long.test.cjs, which ran for over 20 minutes"]);
+  assert.strictEqual(await gone, "SIGKILL");
 });
 
 test("a run that can keep no turn says so and runs", async (t) => {
