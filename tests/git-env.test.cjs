@@ -107,13 +107,13 @@ const SPAWN = { spawn: 'spawnSync("git", ["apply", "-"], { input: "x" });', plai
   // Three that are not of the call: an orphan from right before it, in the same second where the computer is quick enough; a program that
   // begins during it below a shell that lives; and an orphan that begins during it in a process group of its own.
   others: `while (Date.now() % 1000 > 100); const began = Math.floor(Date.now() / 1000); execFileSync("sh", ["-c", "sleep 31 >/dev/null 2>&1 & echo $! > $IDS.before"]);
-    spawn("sh", ["-c", "until ls $IDS | grep -q .; do sleep 0.05; done; node $IDS.away.cjs; sleep 31 & echo $! > $IDS.during; wait"], { stdio: "ignore" }).unref();
+    spawn("sh", ["-c", "while ! ls $IDS | grep -q . && [ $((n += 1)) -lt 600 ]; do sleep 0.05; done; node $IDS.away.cjs; sleep 31 & echo $! > $IDS.during; wait"], { stdio: "ignore" }).unref();
     if (Date.now() < began * 1000 + 700) console.log("in one second");
     spawnSync("sh", ["-c", "git apply -; true"]);`,
   // A run whose shell is gone hangs on process 1 itself, and here the clock takes it for younger than the call.
   alone: `const now = Date.now; Date.now = () => now() - 60000; spawnSync("sh", ["-c", "git apply -; true"]);`,
   // Killed for its output and not for its time: what it left goes too, and the file passes, as it did.
-  full: `try { execSync("git apply - & until ls $IDS | grep -q .; do sleep 0.05; done; yes", { maxBuffer: 99 }); } catch {}`,
+  full: `try { execSync("git apply - & while ! ls $IDS | grep -q . && [ $((n += 1)) -lt 600 ]; do sleep 0.05; done; yes", { maxBuffer: 99 }); } catch {}`,
   silent: 'process.env.PATH = process.env.BIN + "/no-ps:" + process.env.PATH; spawnSync("sh", ["-c", "git apply -; true"]);' };
 // Whole files: a call in a hook, where node drops a test that is registered, and one where the process is ending already.
 const FILES = { pattern: 'test("calls git", () => { try { spawnSync("git", ["apply", "-"]); } catch {} });', // node skips the registered test
