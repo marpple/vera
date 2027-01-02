@@ -408,15 +408,15 @@ test("--stop returns once the sync has ended, even while the sync waits on a cal
 test("--stop says so and exits 1 when the sync has not ended in time, and ends nothing else", { timeout: 120000 }, async t => {
   const h = hub(t);
   // A sync.cjs that ignores SIGTERM, run as `node sync.cjs` from its own folder, which --stop recognises as a sync.
-  const own = path.join(h.top, "stubborn");
-  fs.mkdirSync(own);
-  fs.writeFileSync(path.join(own, "sync.cjs"), `process.on("SIGTERM", () => {}); require("fs").writeFileSync("ready", ""); setTimeout(() => {}, 300000);\n`);
+  const own = h.dir, file = path.join(own, "sync.cjs");
+  fs.writeFileSync(file, `process.on("SIGTERM", () => {}); require("fs").writeFileSync("ready", ""); setTimeout(() => {}, 300000);\n`);
   const k = spawn(process.execPath, ["sync.cjs"], { cwd: own });
   h.kids.push(k);
   let gone = false;
   k.on("exit", () => { gone = true; });
   // A PID exists before Node has installed the signal handler.
   await until("the stubborn sync to install its handler", () => fs.existsSync(path.join(own, "ready")));
+  fs.copyFileSync(SYNC, file);
   fs.writeFileSync(path.join(h.dir, "sync.pid"), String(k.pid));
   let r;
   try { h.stop({ VERA_STOP_MS: "500" }); } catch (e) { r = e; }
@@ -507,24 +507,35 @@ for (const channel of [".", "canary"]) {
     const program = (real, argv, more = {}) => keep(spawn("/usr/bin/perl", ["-e", "alarm 120; my $real = shift; exec { $real } @ARGV", real, ...argv], { stdio: "ignore", env, ...more }));
     // With a limit: a start that takes the running sync for none becomes the loop itself, and never returns.
     const run = (arg, more = {}, via = file) => { const r = spawnSync(process.execPath, [via, ...arg], { encoding: "utf8", timeout: 30000, env: { ...env, ...more } }); return { code: r.status, said: r.stdout.trim() }; };
-    // A ps, first on PATH, that fails or never answers.
-    const ps = (how, body) => { const bin = path.join(h.top, how); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\n" + body + "\n", { mode: 0o755 }); return { PATH: bin + path.delimiter + process.env.PATH }; };
+    // A ps or an lsof, first on PATH, that says something else than the real one.
+    const tool = (name, body) => { const bin = fs.mkdtempSync(path.join(h.top, "bin-")); fs.writeFileSync(path.join(bin, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 }); return { PATH: bin + path.delimiter + process.env.PATH }; };
     const shown = async (k, text) => until("ps to show " + text, () => spawnSync("/bin/ps", ["-p", String(k.pid), "-o", "command="], { encoding: "utf8", env: { ...process.env, ...UTF8 } }).stdout.normalize("NFC").trim() === text.normalize("NFC"));
-    return { ...h, file, program, run, ps, shown, names: (k, at = "sync.pid") => fs.writeFileSync(path.join(h.dir, at), String(k.pid)), blind: { "fails": ps("fails", "exit 1"), "never answers": ps("hangs", "exec sleep 600") } };
+    return { ...h, file, program, run, tool, shown, names: (k, at = "sync.pid") => fs.writeFileSync(path.join(h.dir, at), String(k.pid)), blind: { "fails": tool("ps", "exit 1"), "never answers": tool("ps", "exec sleep 600") } };
   };
   const lives = async k => { await sleep(200); return k.exitCode === null && k.signalCode === null; };
-  const TAIL = "/usr/bin/tail", NODE = process.execPath;
+  const TAIL = "/usr/bin/tail", NODE = process.execPath, TAKEN = pid => ({ code: 0, said: "no sync running: pid " + pid + " was taken out of sync.pid, and a loop of this hub that still runs under it ends at its next look" });
+  // A program that stands for a process started as `node sync.cjs` in the hub folder: node read its file before the real one is back.
+  const standIn = async (h, ...args) => {
+    const real = fs.readFileSync(h.file), ready = path.join(h.dir, "ready");
+    fs.writeFileSync(h.file, 'const fs = require("fs"); process.on("SIGTERM", () => { fs.rmSync("sync.pid", { force: true }); process.exit(0); }); fs.writeFileSync("ready", ""); setTimeout(() => process.exit(1), 120000);\n');
+    const k = h.program(NODE, ["node", "sync.cjs", ...args], { cwd: h.dir });
+    await until("the stand-in to run", () => fs.existsSync(ready));
+    fs.writeFileSync(h.file, real);
+    return k;
+  };
 
   test(channel + ": --stop ends no program that only names this hub's sync.cjs, and no sync of a hub with a longer name, and a start after it runs", { timeout: 120000 }, async t => {
-    const h = setup(t), editor = path.join(h.top, "editor.js");
-    fs.writeFileSync(editor, "setTimeout(() => process.exit(0), 120000);\n");
+    const h = setup(t), editor = path.join(h.top, "editor.js"), named = path.join(h.top, "node"), project = path.join(h.top, "project");
+    fs.mkdirSync(project);
+    for (const file of [editor, named, path.join(project, "sync.cjs")]) fs.writeFileSync(file, "setTimeout(() => process.exit(0), 120000);\n");
     const others = [[TAIL, [TAIL, "-f", h.file]], [TAIL, ["vim", "-f", h.file]], [NODE, [NODE, editor, h.file]], [NODE, [NODE, "-e", "setTimeout(() => process.exit(0), 120000)", h.file]], [NODE, [NODE, h.file, "--wait"]],
+      [TAIL, [TAIL, "-f", named, h.file]], [NODE, [NODE, named, h.file]], ["/bin/sh", ["/bin/sh", "-c", "sleep 120; : " + NODE + " " + h.file]], [NODE, ["node", "sync.cjs"], { cwd: project }], [NODE, ["node", "./sync.cjs"], { cwd: setup(t, "hub-3", h).dir }],
       ...["hub 2", "hub-2"].map(name => [NODE, [NODE, setup(t, name, h).file]])];
-    for (const [real, argv] of others) {
-      const k = h.program(real, argv), text = argv.join(" ");
+    for (const [real, argv, more] of others) {
+      const k = h.program(real, argv, more), text = argv.join(" ");
       await h.shown(k, text);
       h.names(k);
-      assert.deepStrictEqual([h.run(["--stop"]), await lives(k)], [{ code: 0, said: "no sync running" }, true], text);
+      assert.deepStrictEqual([h.run(["--stop"]), await lives(k)], [TAKEN(k.pid), true], text);
       const { code, said } = h.run(["--start"]);
       assert.deepStrictEqual([code, said, await lives(k)], [0, "started sync (pid " + h.pid() + ")", true], text);
       assert.match(h.run(["--stop"]).said, /^stopped sync/);
@@ -568,11 +579,33 @@ for (const channel of [".", "canary"]) {
     assert.deepStrictEqual([code, h.run(["--stop"])], [0, { code: 0, said: "stopped sync (pid " + pid + ")" }], "--start");
   });
 
+  test(channel + ": a loop started in a form that --stop does not know is not signalled, and ends by itself once sync.pid does not name it", { timeout: 120000 }, async t => {
+    const h = setup(t), k = h.program(NODE, [NODE, "--no-warnings", h.file]);
+    await until("the sync to write sync.pid", () => h.pid() === k.pid);
+    assert.deepStrictEqual(h.run(["--stop"]), TAKEN(k.pid));
+    await until("its end", () => k.exitCode === 0);
+    assert.deepStrictEqual(h.run(["--stop"]), { code: 0, said: "no sync running" }, "nothing is said of a number that is not there");
+  });
+
+  test(channel + ": a relative sync.cjs is left alone when lsof does not tell its folder, and a ps that cuts a line at a width is asked for the whole one", { timeout: 120000 }, async t => {
+    const h = setup(t), k = await standIn(h);
+    h.names(k);
+    for (const body of ["exit 1", "exec sleep 600"]) {
+      const { code, said } = h.run(["--stop"], h.tool("lsof", body));
+      assert.deepStrictEqual([code, await lives(k), h.pid()], [1, true, k.pid], said);
+      assert.match(said, new RegExp("^not stopped: .*\\bpid " + k.pid + "\\b.*left alone"));
+    }
+    assert.match(h.run(["--stop"]).said, /^stopped sync/);
+    const own = h.start();
+    await until("the sync to write sync.pid", () => h.pid() === own.pid);
+    assert.deepStrictEqual(h.run(["--stop"], h.tool("ps", 'case " $* " in *" -ww "*) exec /bin/ps "$@";; esac; /bin/ps "$@" | cut -c1-40')), { code: 0, said: "stopped sync (pid " + own.pid + ")" });
+  });
+
   test(channel + ": a sync that ends right after ps told of it counts as stopped", { timeout: 120000 }, async t => {
     const h = setup(t);
     assert.strictEqual(h.run(["--start"]).code, 0); // no child of this test, whose number would live on until it is waited for
     const pid = h.pid();
-    assert.deepStrictEqual(h.run(["--stop"], h.ps("ends", '/bin/ps "$@"; kill -9 ' + pid + "; while kill -0 " + pid + " 2> /dev/null; do :; done")), { code: 0, said: "stopped sync (pid " + pid + ")" });
+    assert.deepStrictEqual(h.run(["--stop"], h.tool("ps", '/bin/ps "$@"; kill -9 ' + pid + "; while kill -0 " + pid + " 2> /dev/null; do :; done")), { code: 0, said: "stopped sync (pid " + pid + ")" });
   });
 
   test(channel + ": a new --wait ends the older one of this hub and no other program, and none when ps does not tell", { timeout: 120000 }, async t => {
@@ -581,8 +614,10 @@ for (const channel of [".", "canary"]) {
     // In a closed hub a wait ends by itself, and only after it ended the older one.
     const closed = is => fs.writeFileSync(path.join(h.dir, "state.js"), STATE(is)), past = env => assert.deepStrictEqual(h.run(["--wait"], env), { code: 0, said: "closed" });
     closed(true);
-    for (const argv of [[TAIL, "-f", h.file], ["vim", "-f", h.file, "--wait"]]) {
-      const k = h.program(TAIL, argv);
+    const editor = path.join(h.top, "editor.js");
+    fs.writeFileSync(editor, "setTimeout(() => process.exit(0), 120000);\n");
+    for (const [real, argv] of [[TAIL, [TAIL, "-f", h.file]], [TAIL, ["vim", "-f", h.file, "--wait"]], [NODE, [NODE, editor, h.file, "--wait"]], ...["hub 2", "hub-2"].map(name => [NODE, [NODE, setup(t, name, h).file, "--wait"]])]) {
+      const k = h.program(real, argv);
       await h.shown(k, argv.join(" "));
       h.names(k, "wait.pid");
       past();
@@ -594,18 +629,14 @@ for (const channel of [".", "canary"]) {
     const second = wait("60000"); // neither looks again within this test, so only the signal ends one
     await holds(second);
     await until("the first wait to leave", () => first.exitCode === 3);
-    // One that reads no state.js, started as a wait is in its own folder.
-    const still = path.join(h.top, "still");
-    fs.mkdirSync(still), fs.writeFileSync(path.join(still, "sync.cjs"), "setTimeout(() => process.exit(0), 120000);\n");
-    const k = h.program(NODE, ["node", "sync.cjs", "--wait"], { cwd: still });
-    await h.shown(k, "node sync.cjs --wait");
+    const k = await standIn(h, "--wait"); // it reads no state.js
     h.names(k, "wait.pid");
     closed(true);
     past(h.blind.fails);
     assert.ok(await lives(k), "ps did not say what it is");
     h.names(k, "wait.pid");
     past();
-    await until("its end once ps tells", () => k.signalCode === "SIGTERM");
+    await until("its end once ps tells", () => k.exitCode === 0);
   });
 }
 

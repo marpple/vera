@@ -2978,13 +2978,22 @@ async function gh(args, S, repo) {
 }
 
 function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } }
-// What ps shows of a process (its command line, or only the program), in NFC, since macOS reaches one folder by its name in NFC or in NFD. "" for one that is gone, null when ps gives no answer.
+// ps and lsof escape the bytes of a path outside ASCII unless their locale is UTF-8 (en_US.UTF-8 is always there on macOS).
+const utf8 = () => ({ ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" });
+// What ps shows of a process (its command line, or only the program), whole by -ww, and in NFC, since macOS reaches one folder by its name in NFC or in NFD.
+// "" for one that is gone, null when ps gives no answer.
 function psOf(pid, field = "command=") {
   if (!alive(pid)) return "";
-  // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8 (en_US.UTF-8 is always there on macOS).
-  const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
-  try { return execFileSync("ps", ["-p", String(pid), "-o", field], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env }).trim().normalize("NFC") || null; }
+  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", field], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env: utf8() }).trim().normalize("NFC") || null; }
   catch { return alive(pid) ? null : ""; }
+}
+// Whether a process works in this hub's folder, as lsof tells it. null when it does not tell.
+function worksHere(pid) {
+  try {
+    const [, folder] = execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: utf8() }).match(/^n(\/.*)$/m);
+    const [its, own] = [folder, HUB].map(dir => fs.statSync(dir));
+    return its.dev === own.dev && its.ino === own.ino;
+  } catch { return null; }
 }
 // This hub's own sync.cjs, by its real path or by the path this command was run with (a link to the hub folder).
 const ownFiles = () => [path.join(HUB, "sync.cjs"), path.resolve(process.argv[1])].map(file => file.normalize("NFC"));
@@ -2996,15 +3005,21 @@ function maybeSync(pid) {
   return cmd === null || ownFiles().some(file => cmd.includes(file)) || /(^|\s)(\.\/)?sync\.cjs(\s|$)/.test(cmd);
 }
 // For a signal: is it surely this hub's loop, or with "--wait" its wait? The whole line has to be the Node program, sync.cjs and nothing else but that argument: an editor, a
-// tail or an agent session can name the same file. A relative sync.cjs does not say its folder, so there the number in the pid file decides. null when that cannot be told, and nobody ends such a process.
+// tail or an agent session can name the same file. A relative sync.cjs does not say its folder, so there lsof has to. null when that cannot be told, and nobody ends such a process.
 function surelyOwn(pid, arg = "") {
   const cmd = psOf(pid), ends = [...ownFiles(), "sync.cjs", "./sync.cjs"].map(file => ` ${file}${arg && ` ${arg}`}`);
   if (cmd === null) return null;
-  const end = ends.find(text => cmd.endsWith(text)), program = end ? cmd.slice(0, -end.length) : "";
+  const end = ends.find(text => cmd.endsWith(text)), node = !!end && isNode(pid, cmd.slice(0, -end.length));
+  return node && !end.startsWith(" /") ? worksHere(pid) : node;
+}
+function isNode(pid, program) {
   if (program === process.execPath.normalize("NFC") || /^(\/\S*\/)?node$/.test(program)) return true;
   if (!/^\/.*\/node$/.test(program)) return false;
-  // The folder of a Node can hold a space, as fnm's does, and so can "tail -f /x/node". On macOS ps names the program alone as well, also when an update removed it.
-  return psOf(pid, "comm=") === program || fs.existsSync(program) || null;
+  // The folder of a Node can hold a space, as fnm's does, and so can "/usr/bin/tail -f /x/node". On macOS ps names the program alone as well, also when an update removed it: then
+  // the rest are its arguments. On Linux that is a short name without a folder, which tells nothing here.
+  const name = psOf(pid, "comm=");
+  if (name === program) return true;
+  return name === "" || name && program.startsWith(name + " ") ? false : fs.existsSync(program) || null;
 }
 const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 
@@ -3143,12 +3158,14 @@ if (require.main !== module) {
     };
     ended();
   } else if (own === null) {
-    console.log(`not stopped: nothing shows for certain that pid ${other} is this hub's sync, so it was left alone; run --stop again, outside a sandbox that refuses ps, before you start the sync`);
+    console.log(`not stopped: nothing shows for certain that pid ${other} is this hub's sync, so it was left alone; run --stop again, outside a sandbox that refuses ps or lsof, before you start the sync`);
     process.exit(1);
   } else {
     // A loop that gave its pid up to look once more does not take it back, and a start does not take another program that names this file for the sync.
-    try { if (!other || Number(fs.readFileSync(PID, "utf8").trim()) === other) fs.writeFileSync(PID, "", { flag: other ? "w" : "wx" }); } catch {}
-    console.log("no sync running");
+    // A loop of this hub started in a form that is not known here ends then too, at its next cycle.
+    let taken = false;
+    try { if (!other || Number(fs.readFileSync(PID, "utf8").trim()) === other) { fs.writeFileSync(PID, "", { flag: other ? "w" : "wx" }); taken = other && alive(other); } } catch {}
+    console.log("no sync running" + (taken ? `: pid ${other} was taken out of sync.pid, and a loop of this hub that still runs under it ends at its next look` : ""));
   }
 } else if (process.argv.slice(2).some(a => a.startsWith("--"))) {
   // An option this copy does not have comes from newer instructions than the hub folder's sync.cjs. As a start of the loop it would
