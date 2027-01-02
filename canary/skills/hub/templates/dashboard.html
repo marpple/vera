@@ -777,7 +777,6 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
 #vera-update .up-b.warn i, #vera-update .up-b.fail i { width: auto; height: auto; background: none; font: 800 .8125rem/1 var(--sans); } .up-b.warn i::before { content: "!"; } .up-b.fail i::before { content: "✕"; }
 .up-b.asked:hover, .up-b.asked:focus-visible, .up-b.asked[aria-expanded="true"] { background: var(--soft); color: var(--text); }
 .up-note { position: absolute; z-index: 8; top: calc(100% + 8px); right: 0; width: min(21.25rem, calc(100vw - 40px)); padding: 16px 18px 18px; background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--clay); box-shadow: 0 12px 32px rgb(0 0 0 / .45); color: var(--text-2); font: .875rem/1.5 var(--sans); letter-spacing: 0; text-transform: none; }
-.up-b.asked.done i::before { content: "✓"; } .up-steps:empty { display: none; }
 .up-note b { display: block; margin-bottom: 5px; color: var(--text); font-size: .9375rem; } .up-note p { margin: 0; }
 /* the line to type has the note's whole width, so that a usual one shows whole; a longer one scrolls, and the button stands under it */
 .up-line { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; margin-top: 12px; } .up-line code { align-self: stretch; padding: 7px 9px; border: 1px solid var(--line); background: var(--soft); color: var(--text); font: 600 .875rem/1.4 var(--mono); white-space: nowrap; overflow-x: auto; user-select: all; }
@@ -4819,6 +4818,10 @@ html[data-view="s"] { .fd-l > div { --fd: 6.25rem; padding-inline: 12px; } .fd-p
 @media (width >= 82.5em) { html[data-view="s"] #app > .sec[data-col="1"]:not(.sec[data-col="1"] ~ .sec) > .fd-l { padding-top: 0; } }
 /* the longest name of a row in the panel */
 #vw:lang(en) .vw-r { grid-template-columns: 3.5rem minmax(0, 1fr); } @media (max-width: 22em) { .td-nav { display: none; } .fd-c:has(> small:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; } .fd-c > small { grid-area: 2 / 1 / auto / -1; } #vw:nth-child(n) .vw-r { grid-template-columns: minmax(0, 1fr); } #vw .vw-r > div { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+<style>
+/* The notice of an update where it offers nothing: the hub changed over, or Codex asks. */
+.up-b.asked.done i::before { content: "✓"; } .up-steps:empty { display: none; }
 </style>
 <style>
 /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens

@@ -189,7 +189,7 @@ index d70b85f..fef44ec 100644
 +require("./hubcopy.cjs").guard(args[0]);
  const statePath = path.join(args[0], "state.js");
 diff --git a/skills/hub/scripts/compacted.cjs b/skills/hub/scripts/compacted.cjs
-index 4e2e5af..7ac1bf3 100644
+index 47ec092..a4a269c 100644
 --- a/skills/hub/scripts/compacted.cjs
 +++ b/skills/hub/scripts/compacted.cjs
 @@ -21,3 +21,15 @@ const { execFileSync } = require("node:child_process");
@@ -209,14 +209,14 @@ index 4e2e5af..7ac1bf3 100644
 +  return cut ? [cut] : resumed ? [] : [`If you are that hub, and not in the middle of a merge or a deploy step, run this before you read that folder's SKILL.md: ${lineOf(at.folder, "move.cjs", hub)}\nWhen its first word is not "none", ${path.join(at.folder, "references", "change-over.md")} says what you do next.`];
 +}
  
-@@ -57,4 +69,5 @@ const startSync = hub => `start the sync (node "${path.join(hub, "sync.cjs")}" -
+@@ -61,4 +73,5 @@ const startSync = hub => `start the sync (node "${path.join(hub, "sync.cjs")}" -
  function blockOf(hub, resumed) {
 +  const { SKILL, HANDOVER, says } = placeOf(hub, resumed);
    if (resumed) return [
 -    `Vera hub: this session was opened again, and this folder has an open hub: ${hub}`,
 +    `Vera hub: this session was opened again, and this folder has an open hub: ${hub}`, ...says,
      `If you are that hub, your terminal can be another one than its Run names. Before you handle the next event, check "Are you still the hub?" in ${SKILL}, then follow "A new terminal" in ${HANDOVER}: bind the Run to this terminal, ${startSync(hub)}, then the inbox reconcile.`,
-@@ -63,3 +76,3 @@ function blockOf(hub, resumed) {
+@@ -67,3 +80,3 @@ function blockOf(hub, resumed) {
    return [
 -    `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`,
 +    `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`, ...says,
@@ -845,7 +845,7 @@ index 71b2c69..7e2bcae 100644
 +ALSO.push("move.json", "move.read", "moved.json"); // move.cjs: a change-over to a newer version
  const KEPT = new Set([...RECORD, ...ALSO].map(key));
 diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
-index 8fc22a9..8b5c7ad 100644
+index e41ea92..1564601 100644
 --- a/skills/hub/scripts/statecheck.cjs
 +++ b/skills/hub/scripts/statecheck.cjs
 @@ -43,3 +43,3 @@
@@ -918,28 +918,24 @@ index 0000000..1d1b1c7
 +  load(path.basename(copy), "checkturn.cjs").turn();
 +} catch (e) { process.stderr.write(`turn: ${String(e.message).replace(/\s*\n\s*/g, " ")}; the check runs without a turn\n`); }
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 443db2b..0db9f6a 100644
+index 7a989c4..ef2e900 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -743,2 +743,3 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
- .up-note { position: absolute; z-index: 8; top: calc(100% + 8px); right: 0; width: min(21.25rem, calc(100vw - 40px)); padding: 16px 18px 18px; background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--clay); box-shadow: 0 12px 32px rgb(0 0 0 / .45); color: var(--text-2); font: .875rem/1.5 var(--sans); letter-spacing: 0; text-transform: none; }
-+.up-b.asked.done i::before { content: "✓"; } .up-steps:empty { display: none; }
- .up-note b { display: block; margin-bottom: 5px; color: var(--text); font-size: .9375rem; } .up-note p { margin: 0; }
-@@ -1246,2 +1247,6 @@ const L10N = {
+@@ -1246,2 +1246,6 @@ const L10N = {
      upAskedNote: "허브가 진행 중인 단계를 먼저 마친 뒤 설치하고 새 세션을 엽니다.", upChat: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요.", upGone: "보내지 못했습니다. 동기화가 최신 버전을 다시 확인하고 있습니다. 잠시 후 다시 눌러 주세요.",
 +    upHere: [["요청", "설치", "전환"], "허브가 진행 중인 단계를 마친 뒤 이 세션에서 새 버전으로 바꾸고 하던 일을 이어 갑니다. 작업자는 그대로 실행됩니다.", "허브가 진행 중인 단계를 먼저 마친 뒤 이 세션에서 새 버전으로 바꿉니다."], // a hub with a copy of its own
 +    upWaits: [v => `${v} 버전이 준비되었습니다`, "새 버전은 이미 이 컴퓨터에 있습니다. 허브는 진행 중인 일이 없을 때 스스로 새 버전으로 바꾸는데, 하루 동안 그럴 틈이 없었습니다. 버튼을 누르면 진행 중인 단계를 마치는 대로 바꿉니다. 작업자는 그대로 실행됩니다."],
 +    upChanged: "업데이트됨", upChangedHead: v => `이 허브는 이제 ${v} 버전으로 실행됩니다`, upChangedNote: "허브가 이 세션에서 새 버전으로 바꾸었고, 하던 일은 그대로 이어집니다.",
 +    upTrust: "Codex 확인", upTrustHead: "Codex가 훅을 실행해도 되는지 물을 수 있습니다", upTrustNote: "Vera가 새 버전이 되면 Codex는 Vera의 훅을 실행해도 되는지 묻습니다. 훅은 허브에 규칙을 다시 알려 주는 작은 스크립트입니다. 질문이 나오면 “Trust all”을 한 번 눌러 주세요. 그전까지 새로 여는 Codex 세션은 모두 그 질문에서 멈춥니다.",
      startedL: "시작", elapsedL: "경과", levelL: "자율", branchL: "기준 브랜치", levelName: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
-@@ -1336,2 +1341,6 @@ const L10N = {
+@@ -1336,2 +1340,6 @@ const L10N = {
      upAskedNote: "The hub finishes the step it is on first, then installs and opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
 +    upHere: [["Request", "Install", "Change over"], "The hub finishes the step it is on, then changes to the new version in its own session and goes on. The workers keep running.", "The hub finishes the step it is on first, then changes to the new version in its own session."],
 +    upWaits: [v => `Version ${v} is ready`, "It is on this computer already. The hub changes to it by itself when no work is under way, and for a day it had no chance to. Press the button, and it changes as soon as the step it is on is finished. The workers keep running."],
 +    upChanged: "Updated", upChangedHead: v => `This hub now runs version ${v}`, upChangedNote: "It changed to the newer version in its own session, and its work goes on.",
 +    upTrust: "Codex may ask", upTrustHead: "Codex may ask whether hooks may run", upTrustNote: "After each new version of Vera, Codex asks whether Vera’s hooks may run: small scripts that remind the hub of its rules. When it asks, press “Trust all” once. Until then each new Codex session waits at that question.",
      startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
-@@ -3012,3 +3021,26 @@ const UP_SAY = UP && UP.after && document.createElement ? document.createElement
+@@ -3018,3 +3026,26 @@ const UP_SAY = UP && UP.after && document.createElement ? document.createElement
  if (UP_SAY && UP_SAY.setAttribute) { UP_SAY.setAttribute("role", "status"); UP_SAY.className = "up-sr"; UP.after(UP_SAY); }
 +// The page of a hub with a copy of its own loads the one of the version the hub runs by itself (references/change-over.md): once until this tab is right again, and never while it holds what its developer
 +// began and did not send. state.js and the sync name one version only once a change-over has ended or was taken back (`ended`), and never where the copy is lost. Until then, and wherever it does not load
@@ -966,7 +962,7 @@ index 443db2b..0db9f6a 100644
  function drawUpdate() {
 +  const T = upWords();
    if (!UP || !T) return;
-@@ -3034,5 +3066,6 @@ function drawUpdate() {
+@@ -3040,5 +3071,6 @@ function drawUpdate() {
    if (known && !stale && !pageVersion && upDone) upDone = upSeen = null; // the move this tab saw end changed nothing in its script
 -  const moved = pageVersion ? !!sync && newer(sync, pageVersion) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
 +  const hasCopy = !!S && !!S.skill, ended = hasCopy && !!sync && sync === runs();
@@ -975,19 +971,26 @@ index 443db2b..0db9f6a 100644
 -  const named = installed || !pageVersion || newer(told, pageVersion) ? told : "";
 +  const says = upSays(), named = says ? says[1] : installed || !pageVersion || newer(told, pageVersion) ? told : "";
    if (installed) upSeen = { v: told, at: now };
-@@ -3056,3 +3089,4 @@ function drawUpdate() {
+@@ -3062,3 +3094,4 @@ function drawUpdate() {
    const app = S && S.runtime === "claude-app", lostAt = installed && up.taken !== true ? upTime(up.launchFailedAt) : 0;
 -  const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
 +  const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : says && v === says[1] ? says[0] : "";
 +  if (ended && known && !installed) loadNew(reload);
    // The mark's look says who has to act: nobody (asked), the developer when they like (the offer, a reload), the developer now (warn, fail).
-@@ -3067,2 +3101,4 @@ function drawUpdate() {
+@@ -3073,2 +3106,4 @@ function drawUpdate() {
      lost: ["fail", T.upLost, T.upLostHead, "", ["done", "done", "fail"]],
 +    changed: ["asked done", T.upChanged, T.upChangedHead && T.upChangedHead(v), T.upChangedNote, []],
 +    trust: ["warn", T.upTrust, T.upTrustHead, T.upTrustNote, []],
      reload: ["go", T.upReload, upDone ? T.upDoneHead : moved ? T.upReload : T.upStaleHead, upDone ? T.upDoneNote : moved ? T.upReloadNote : T.upStaleNote, ["done", "done", "done"]]
+@@ -3938,2 +3973,6 @@ setInterval(tick, POLL_MS);
+ <style>
++/* The notice of an update where it offers nothing: the hub changed over, or Codex asks. */
++.up-b.asked.done i::before { content: "✓"; } .up-steps:empty { display: none; }
++</style>
++<style>
+ /* The talk under a decision's ticket, in a sheet of its own. The way in is one more of the stub's own links; the talk opens
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
-index 93c90cc..909b326 100644
+index 801f641..62323f0 100644
 --- a/skills/hub/templates/state.js
 +++ b/skills/hub/templates/state.js
 @@ -33,2 +33,3 @@ window.HUB_STATE = {
@@ -995,7 +998,7 @@ index 93c90cc..909b326 100644
 +  // skill: "/Users/alex/.vera/skills/<plugin>/0.1.0/hub": the copy of this skill that this hub runs from, only when owncopy.cjs printed one (references/own-copy.md). A copy that no open hub names is deleted.
    hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (references/upgrade.md, "From hashes in the old form")
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index d5a76eb..2cf7f56 100644
+index 868816b..633ebca 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
 @@ -87,2 +87,7 @@
