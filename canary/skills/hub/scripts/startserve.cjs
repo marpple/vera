@@ -58,7 +58,7 @@
 //   ended: the session ... --follow alone, once the session that started it is gone (owner.cjs): exit 4, and nobody reads it
 const crypto = require("node:crypto"), fs = require("node:fs"), http = require("node:http"), path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
-const { writeTemp, rename } = require("./statefile.cjs"), { findOwner, ownerGone, OWNER_GONE, alone } = require("./owner.cjs");
+const { writeTemp, rename } = require("./statefile.cjs"), { findOwner, ownerToName, ownerGone, OWNER_GONE, alone } = require("./owner.cjs");
 
 const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
 const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
@@ -301,7 +301,7 @@ function serve() {
 
 const problems = wrong => wrong.map(why => `problem: ${why}`).join("\n");
 async function start() {
-  const { wrong } = load(), pid = named(), owner = JSON.stringify({ owner: findOwner() });
+  const { wrong } = load(), pid = named(), owner = JSON.stringify({ owner: ownerToName() });
   if (fs.existsSync(STATE)) return say("problem: state.js is there, so this start has ended", 1);
   if (wrong.length) return say(problems(wrong), 1);
   if (pid) put(OWNER, owner); // before the look: a server that runs is this session's from now on, and one that ends in this moment is seen to be gone

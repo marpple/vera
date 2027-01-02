@@ -6,7 +6,8 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 
 // The owner of a wait: the nearest process above this one that is no shell, { pid, born }. Its id alone does not tell it, since another program can get that, so the time it
-// began stands beside it. null where none can be told: ps gives no answer, or launchd took this process over. Then nothing ends early, and the wait keeps its longest time.
+// began stands beside it. null where none can be told, since launchd took this process over. { asked } alone where ps gave no answer, as on a busy computer: ownerGone asks again.
+// As long as none is known nothing ends early, and the wait keeps its longest time.
 // Linux reckons the time of ps from when it started, which moves with the clock: there the ticks since then stand for it, in /proc.
 const ticks = pid => { try { return fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\)\s+/s, "").split(" ")[19]; } catch { return ""; } };
 const OWNER_MS = Number(process.env.VERA_OWNER_MS) || 60000, SHELL = /^-?(?:.*\/)?(?:sh|bash|zsh|dash|ash|ksh|mksh|csh|tcsh|fish|nu|pwsh)$/;
@@ -17,22 +18,30 @@ function processes(which, time = 5000) {
   } catch { return []; }
 }
 function findOwner() {
-  const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // asked once, and on a busy computer the whole list takes a while
+  const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // on a busy computer the whole list takes a while
   let p = all.get(process.ppid);
   while (p && SHELL.test(p.comm)) p = all.get(p.ppid);
-  return p && p.pid > 1 ? { pid: p.pid, born: p.born, asked: Date.now() } : null;
+  return !p ? { asked: Date.now() } : p.pid > 1 ? { pid: p.pid, born: p.born, asked: Date.now() } : null;
 }
 // Whether it is gone. Each look asks only whether the id still lives, which starts no program, and ps once a minute whether it is still the same process, and no zombie.
 function ownerGone(o) {
   if (!o) return false;
-  try { process.kill(o.pid, 0); } catch (e) { if (e.code !== "EPERM") return true; }
+  if (o.pid) try { process.kill(o.pid, 0); } catch (e) { if (e.code !== "EPERM") return true; }
   if (Date.now() - o.asked < OWNER_MS) return false;
   o.asked = Date.now();
+  if (!o.pid) { Object.assign(o, findOwner() || { asked: Infinity }); return false; } // launchd by now: none will be known
   const [p] = processes(["-p", String(o.pid)]);
   return !!p && (p.born !== o.born || p.stat.startsWith("Z"));
 }
 const OWNER_GONE = "ended: the session that started this is gone"; // what a wait says then, and it exits with 4
 // End of the owner.
+
+// The owner for a file that others go by, such as the one of a page: nobody looks for it there again, so a ps that gave no answer is asked once more now.
+function ownerToName() {
+  let o = findOwner();
+  if (o && !o.pid) o = findOwner();
+  return o && o.pid ? o : null;
+}
 
 const bornOf = (pid, time) => processes(["-p", String(pid)], time)[0]?.born; // undefined where ps does not say
 
@@ -53,4 +62,4 @@ function alone(file, seen, look, sign) {
   return seen.ms >= (seen.owner ? LOST_MS : SILENT_MS);
 }
 
-module.exports = { findOwner, ownerGone, OWNER_GONE, processes, bornOf, ticks, ms, alone, NAP_MS };
+module.exports = { findOwner, ownerToName, ownerGone, OWNER_GONE, processes, bornOf, ticks, ms, alone, NAP_MS };

@@ -259,6 +259,12 @@ both("without ps the page ends with its hub all the same, and its keeper with it
   }
 });
 
+both("a page is its session's although ps gave the command that opened it no answer at first", async (t, l) => {
+  fs.writeFileSync(path.join(l.top, "first"), ""), fs.writeFileSync(path.join(l.top, "bin", "ps"), `#!/bin/sh\ncase "$1" in -A) rm "${l.top}/first" 2> /dev/null && exit 2;; esac\nexec /bin/ps "$@"\n`, { mode: 0o755 });
+  const h = await l.open("missed", "specreview.cjs");
+  assert.deepEqual([fs.existsSync(path.join(l.top, "first")), l.json(h.watch.replace(/watch$/, "owner")).owner?.pid], [false, h.session.pid]);
+});
+
 both("an orca that takes no SIGTERM does not hold the keeper of a page that was decided", async (t, l) => {
   fs.writeFileSync(path.join(l.top, "bin", "orca"), `#!/usr/bin/env node\nprocess.on("SIGTERM", () => {});\nrequire("fs").writeFileSync(${JSON.stringify(path.join(l.top, "sends"))}, String(process.pid));\nsetTimeout(() => process.exit(0), 300000);\n`, { mode: 0o755 });
   const h = await l.open("h", "approval.cjs", { VERA_WAKE_TIMEOUT_MS: "2000" }), sends = path.join(l.top, "sends");

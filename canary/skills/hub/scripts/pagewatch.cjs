@@ -13,7 +13,7 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { findOwner, bornOf, ms, alone, NAP_MS } = require("./owner.cjs");
+const { ownerToName, bornOf, ms, alone, NAP_MS } = require("./owner.cjs");
 const { run, topFields } = require("./statefile.cjs");
 const pn = require("./plannotator.cjs");
 
@@ -95,7 +95,7 @@ const spawnKeeper = (file, argv) => {
   return kid;
 };
 // Names the session that runs this command as the one the page is for.
-const own = file => put(beside(file, "owner"), { owner: findOwner() });
+const own = file => put(beside(file, "owner"), { owner: ownerToName() });
 // Starts the keeper, which starts the page: what follows "watch" in argv says which page it is, and launch how to start it.
 function begin(file, argv, launch) { own(file); return spawnKeeper(file, [...argv, JSON.stringify(launch)]); }
 // Waits for what the keeper says of its page: { pid, born, mark, url }, or { failed }, and no longer than two keepers need, one after the other.

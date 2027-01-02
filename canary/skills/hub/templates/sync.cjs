@@ -1291,7 +1291,8 @@ function waitLines(S, workers, vera, now = Date.now()) {
 }
 
 // The owner of a wait: the nearest process above this one that is no shell, { pid, born }. Its id alone does not tell it, since another program can get that, so the time it
-// began stands beside it. null where none can be told: ps gives no answer, or launchd took this process over. Then nothing ends early, and the wait keeps its longest time.
+// began stands beside it. null where none can be told, since launchd took this process over. { asked } alone where ps gave no answer, as on a busy computer: ownerGone asks again.
+// As long as none is known nothing ends early, and the wait keeps its longest time.
 // Linux reckons the time of ps from when it started, which moves with the clock: there the ticks since then stand for it, in /proc.
 const ticks = pid => { try { return fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\)\s+/s, "").split(" ")[19]; } catch { return ""; } };
 const OWNER_MS = Number(process.env.VERA_OWNER_MS) || 60000, SHELL = /^-?(?:.*\/)?(?:sh|bash|zsh|dash|ash|ksh|mksh|csh|tcsh|fish|nu|pwsh)$/;
@@ -1302,17 +1303,18 @@ function processes(which, time = 5000) {
   } catch { return []; }
 }
 function findOwner() {
-  const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // asked once, and on a busy computer the whole list takes a while
+  const all = new Map(processes(["-A"], 20000).map(p => [p.pid, p])); // on a busy computer the whole list takes a while
   let p = all.get(process.ppid);
   while (p && SHELL.test(p.comm)) p = all.get(p.ppid);
-  return p && p.pid > 1 ? { pid: p.pid, born: p.born, asked: Date.now() } : null;
+  return !p ? { asked: Date.now() } : p.pid > 1 ? { pid: p.pid, born: p.born, asked: Date.now() } : null;
 }
 // Whether it is gone. Each look asks only whether the id still lives, which starts no program, and ps once a minute whether it is still the same process, and no zombie.
 function ownerGone(o) {
   if (!o) return false;
-  try { process.kill(o.pid, 0); } catch (e) { if (e.code !== "EPERM") return true; }
+  if (o.pid) try { process.kill(o.pid, 0); } catch (e) { if (e.code !== "EPERM") return true; }
   if (Date.now() - o.asked < OWNER_MS) return false;
   o.asked = Date.now();
+  if (!o.pid) { Object.assign(o, findOwner() || { asked: Infinity }); return false; } // launchd by now: none will be known
   const [p] = processes(["-p", String(o.pid)]);
   return !!p && (p.born !== o.born || p.stat.startsWith("Z"));
 }
@@ -1323,7 +1325,7 @@ let waiter = null;
 function waitOver() {
   waiter ||= { owner: findOwner(), at: Date.now() };
   if (ownerGone(waiter.owner)) return OWNER_GONE;
-  return waiter.owner || Date.now() - waiter.at < SILENT_MS ? "" : `ended: after ${SILENT_MS / 3600000} hours, since nothing tells which session started this; start it again`;
+  return waiter.owner?.pid || Date.now() - waiter.at < SILENT_MS ? "" : `ended: after ${SILENT_MS / 3600000} hours, since nothing tells which session started this; start it again`;
 }
 
 // One wait per hub folder: a new one replaces the one wait.pid names, which leaves with exit 3 and prints nothing,
