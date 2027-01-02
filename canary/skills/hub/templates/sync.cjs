@@ -116,7 +116,8 @@
                                 with the VERA message as its text instead (references/claude-app.md).
    node <hub>/sync.cjs --wait --now   the same lines at once (none when nothing waits), then exit; never touches wait.pid
    node <hub>/sync.cjs --stop   stop the running loop, when sync.pid names one, and return once it has ended; exit 1 when it
-                                still runs after 10 s */
+                                still runs after 10 s, or when nothing shows for certain that the process is this hub's loop:
+                                that one is left alone */
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -1348,12 +1349,6 @@ function waitOver() {
 
 // One wait per hub folder: a new one replaces the one wait.pid names, which leaves with exit 3 and prints nothing,
 // so a hub that started a second wait (after a compaction, or in a new session) is woken once per message.
-// A wait of this hub: never the sync loop, which a stale pid in wait.pid could name after a reboot.
-function isWait(pid, unread = false) { // unread: what it says when ps gives no answer
-  if (!isSync(pid)) return false;
-  try { return /\s--wait(\s|$)/.test(execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL" })); }
-  catch { return unread; } // without ps, end nothing: a stale pid may name something else
-}
 const ownsWait = () => { try { return fs.readFileSync(WAIT_PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 function waitForWorkers(now) {
   const every = Number(process.env.VERA_WAIT_MS) || 5000;
@@ -1375,12 +1370,13 @@ function waitForWorkers(now) {
     if (ownsWait()) leave(143);
     let next = 0;
     try { next = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
-    process.exit(next && next !== process.pid && isWait(next) ? 3 : 143);
+    process.exit(next && next !== process.pid && surelyOwn(next, "--wait") ? 3 : 143);
   });
   let other = 0;
   try { other = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
   fs.writeFileSync(WAIT_PID, String(process.pid)); // first, so the replaced wait, which removes only its own pid, leaves it
-  if (other && other !== process.pid && isWait(other)) { try { process.kill(other, "SIGTERM"); } catch {} }
+  // Only a wait of this hub: a stale wait.pid can name the loop or another program. One that ps does not tell leaves at its next look.
+  if (other && other !== process.pid && surelyOwn(other, "--wait")) { try { process.kill(other, "SIGTERM"); } catch {} }
   let misses = 0;
   const tick = () => {
     if (!ownsWait()) { // a newer wait took over; with none left (wait.pid removed), 143 so the hub starts one
@@ -2926,7 +2922,7 @@ function signOf(S, ps, answered) { // answered: Orca said whom the Run names
   if (S.runtime === "claude-app") { // a --wait that runs. wait.pid can be stale and name something else, so ps is asked, once for each
     let pid = 0; try { pid = Number(fs.readFileSync(WAIT_PID, "utf8").trim()); } catch {}
     if (!pid || !alive(pid)) wait = {};
-    else if (pid !== wait.pid || wait.is === null) wait = { pid, is: isWait(pid, null) };
+    else if (pid !== wait.pid || wait.is === null) wait = { pid, is: surelyOwn(pid, "--wait") };
     return wait.is ? "here" : "";
   }
   livePanes = [];
@@ -3109,20 +3105,52 @@ async function gh(args, S, repo) {
 }
 
 function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } }
-// Is the process sync.pid names a sync? After a reboot the pid may belong to another program, and the sync would never start.
-// Without a ps to ask (or when it fails), a live pid counts as the sync, as before.
-function isSync(pid) {
-  if (!alive(pid)) return false;
-  let cmd;
-  // ps escapes the bytes of a path outside ASCII unless its locale is UTF-8 (en_US.UTF-8 is always there on macOS).
-  const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
-  try { cmd = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env }).normalize("NFC"); }
-  catch { return true; }
-  // This hub's own copy, by its real path or by the path this command was run with (a link to the hub folder), or one
-  // started with a relative path. Another hub's sync (an absolute path to another folder) is not this one.
-  // macOS reaches one folder by its name in NFC or in NFD, so both sides are compared in NFC.
-  const own = file => cmd.includes(file.normalize("NFC"));
-  return own(path.join(HUB, "sync.cjs")) || own(path.resolve(process.argv[1])) || /(^|\s)(\.\/)?sync\.cjs(\s|$)/.test(cmd);
+// ps and lsof escape the bytes of a path outside ASCII unless their locale is UTF-8 (en_US.UTF-8 is always there on macOS).
+const utf8 = () => ({ ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" });
+// What ps shows of a process (its command line, or only the program), whole by -ww, and in NFC, since macOS reaches one folder by its name in NFC or in NFD.
+// "" for one that is gone, null when ps gives no answer.
+function psOf(pid, field = "command=") {
+  if (!alive(pid)) return "";
+  try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", field], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env: utf8() }).trim().normalize("NFC") || null; }
+  catch { return alive(pid) ? null : ""; }
+}
+// Whether a process works in this hub's folder, as lsof tells it: not in one that is gone. null when it does not tell, or not by the plain path: it escapes
+// some names with a backslash or a ^, and adds in brackets why it could not look at a folder.
+function worksHere(pid) {
+  try {
+    const [, folder] = execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: utf8() }).match(/^n(\/.*)$/m);
+    const [its, own] = [folder, HUB].map(dir => fs.statSync(dir, { throwIfNoEntry: false }));
+    if (!its) return /^(?!.* \(deleted\)$).*([\\^]| \(.*\)$)/.test(folder) ? null : false;
+    return its.dev === own.dev && its.ino === own.ino;
+  } catch { return null; }
+}
+// This hub's own sync.cjs, by its real path or by the path this command was run with (a link to the hub folder).
+const ownFiles = () => [path.join(HUB, "sync.cjs"), path.resolve(process.argv[1])].map(file => file.normalize("NFC"));
+// For a start: may the process sync.pid names be a sync? Then none is started beside it. After a reboot the pid may belong to another program, and the sync would never start.
+// Without a ps to ask (or when it fails), a live pid counts as the sync, and so does any line that holds the path, or a relative one.
+// Another hub's sync (an absolute path to another folder) is not this one.
+function maybeSync(pid) {
+  const cmd = psOf(pid);
+  return cmd === null || ownFiles().some(file => cmd.includes(file)) || /(^|\s)(\.\/)?sync\.cjs(\s|$)/.test(cmd);
+}
+// For a signal: is it surely this hub's loop, or with "--wait" its wait? The whole line has to be the Node program, sync.cjs and nothing else but that argument: an editor, a
+// tail or an agent session can name the same file. A relative sync.cjs does not say its folder, so there lsof has to. null when that cannot be told, and nobody ends such a process.
+function surelyOwn(pid, arg = "") {
+  const cmd = psOf(pid), ends = [...ownFiles(), "sync.cjs", "./sync.cjs"].map(file => ` ${file}${arg && ` ${arg}`}`);
+  if (cmd === null) return null;
+  const end = ends.find(text => cmd.endsWith(text)), node = !!end && isNode(pid, cmd.slice(0, -end.length));
+  return node && !end.startsWith(" /") ? worksHere(pid) : node;
+}
+function isNode(pid, program) {
+  if (program === process.execPath.normalize("NFC") || /^(\/\S*\/)?node$/.test(program)) return true;
+  if (!/^\/.*\/node$/.test(program)) return false;
+  // The folder of a Node can hold a space, as fnm's does, and so can "/usr/bin/tail -f /x/node". On macOS ps names the program alone as well, also when an update removed it: then
+  // the rest are its arguments. On Linux it is a short name without a folder, for a Node the one that its main thread has: node in Node 22, MainThread and then
+  // node-MainThread since. One that is like them can be a later Node's.
+  const name = psOf(pid, "comm=");
+  if (name === program) return true;
+  const another = name !== null && (name.includes("/") ? program.startsWith(name + " ") : !/node|mainthread/i.test(name));
+  return another ? false : fs.existsSync(program) || null;
 }
 const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 
@@ -3203,7 +3231,7 @@ if (require.main !== module) {
   syncOnce(true).then(() => process.exit(0));
 } else if (process.argv.includes("--start")) {
   const named = () => { try { return Number(fs.readFileSync(PID, "utf8").trim()) || 0; } catch { return 0; } };
-  const running = () => { const pid = named(); return pid && isSync(pid) ? pid : 0; };
+  const running = () => { const pid = named(); return pid && maybeSync(pid) ? pid : 0; };
   // A sync runs: is the account it asks GitHub as one that sees the hub's repo? It asks with the environment of the command
   // that starts it, and a session that resumes a hub may hold another one than the session that started the sync before: a
   // token one command was given, or none. The sync would say so only in `errors` of live.js, and only once an item has a pull
@@ -3250,13 +3278,15 @@ if (require.main !== module) {
   if (!other) launch();
   else { try { fs.utimesSync(PID, new Date(), new Date()); } catch {} setTimeout(() => running() === other ? end(0, `sync already running (pid ${other})`) : launch(), 300); }
 } else if (process.argv.includes("--stop")) {
-  // Stops this hub's running sync. A bare kill of the pid in sync.pid could end another program that got the pid after a reboot.
+  // Stops this hub's running sync. A bare kill of the pid in sync.pid could end another program that got the pid after a reboot. One that cannot be told is left
+  // alone, and sync.pid still names it, so that no start runs a second sync beside it.
   // Returns once the sync has ended: one inside a call that blocks it (git, ps, each with a 5 s limit) runs its SIGTERM
   // handler only after the call, and a start in between would find it still running and leave the hub with none.
   // Ended means sync.pid no longer names it (its handler removes the file) or the process is gone.
   const other = fs.existsSync(PID) ? Number(fs.readFileSync(PID, "utf8").trim()) : 0;
-  if (other && isSync(other)) {
-    process.kill(other, "SIGTERM");
+  const own = other ? surelyOwn(other) : false;
+  if (own) {
+    try { process.kill(other, "SIGTERM"); } catch {} // it may have ended by itself since ps was asked
     const by = Date.now() + (Number(process.env.VERA_STOP_MS) || 10000);
     const named = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(other); } catch { return false; } };
     const ended = () => {
@@ -3265,9 +3295,15 @@ if (require.main !== module) {
       setTimeout(ended, 50);
     };
     ended();
+  } else if (own === null) {
+    console.log(`not stopped: nothing shows for certain that pid ${other} is this hub's sync, so it was left alone; run --stop again, outside a sandbox that refuses ps or lsof, before you start the sync`);
+    process.exit(1);
   } else {
-    try { fs.writeFileSync(PID, "", { flag: "wx" }); } catch {} // a loop that gave its pid up to look once more does not take it back
-    console.log("no sync running");
+    // A loop that gave its pid up to look once more does not take it back, and a start does not take another program that names this file for the sync.
+    // A loop of this hub started in a form that is not known here ends then too, at its next cycle.
+    let taken = false;
+    try { if (!other || Number(fs.readFileSync(PID, "utf8").trim()) === other) { fs.writeFileSync(PID, "", { flag: other ? "w" : "wx" }); taken = other && alive(other); } } catch {}
+    console.log("no sync running" + (taken ? `: pid ${other} was taken out of sync.pid, and a loop of this hub that still runs under it ends at its next look` : ""));
   }
 } else if (process.argv.slice(2).some(a => a.startsWith("--"))) {
   // An option this copy does not have comes from newer instructions than the hub folder's sync.cjs. As a start of the loop it would
@@ -3276,7 +3312,7 @@ if (require.main !== module) {
   process.exit(2);
 } else {
   const other = fs.existsSync(PID) ? Number(fs.readFileSync(PID, "utf8").trim()) : 0;
-  if (other && other !== process.pid && isSync(other)) {
+  if (other && other !== process.pid && maybeSync(other)) {
     console.log(`sync already running (pid ${other})`);
     process.exit(0);
   }
