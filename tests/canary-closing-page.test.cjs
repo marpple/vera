@@ -18,6 +18,7 @@ const read = file => fs.readFileSync(path.join(ROOT, file), "utf8");
 const count = (text, part) => text.split(part).length - 1;
 // The least a finished report.json holds, and what a hub folder of these cases holds beside the page.
 const REPORT = JSON.stringify({ feature: "F", lead: "L", span: { began: "", merged: null }, ...Object.fromEntries(["items", "other", "care", "followUps", "settled", "alone", "noCi", "specChanges", "offBaseline", "kept", "checks", "stalls"].map(k => [k, []])) }), KEPT = ["report.json", "state.js"];
+const LEFT = { of: [], title: "a", text: "b", group: "bug", when: "c", leave: "d", size: "e", evidence: "f", mark: "seen", undo: false, recommend: "Leave it", why: "g", options: [["Fix it", "work"], ["Leave it", "later"]].map(([name, does]) => ({ name, text: name, does })) };
 const sheets = html => html.match(/<style>[\s\S]*?<\/style>/g);
 
 function temp(t) {
@@ -69,6 +70,16 @@ for (const { name, root } of copies(NAME)) {
     for (const part of [/<script id="vw-first">[\s\S]*?<\/script>/, /<svg id="si-set"[\s\S]*?<\/svg>/]) assert.equal(count(page, c.dashboard.match(part)[0]), 1, String(part));
     assert.match(page, /^<!doctype html>\n<html lang="\w+" data-phase="close">\n<head>\n<meta charset="utf-8">[\s\S]*<title>[^<]+<\/title>[\s\S]*<\/head>\n<body>[\s\S]*<main id="app"><\/main>\n<script>[\s\S]*<\/script>\n<\/body>\n<\/html>\n$/);
     assert.deepEqual(fs.readdirSync(c.hub).sort(), ["closing.html", ...KEPT], "and nothing else");
+  });
+
+  test(`${name}: where a decision is left and state.js has no closing, the run says in one more line what to write there, and nothing in any other case`, t => {
+    const c = closing(t, root), put = (state, ...more) => { fs.writeFileSync(path.join(c.hub, "state.js"), `window.HUB_STATE = ${JSON.stringify(state)};\n`); fs.writeFileSync(path.join(c.hub, "report.json"), JSON.stringify({ ...JSON.parse(REPORT), followUps: more.map(m => ({ ...LEFT, ...m })) })); };
+    const says = (...of) => { put(...of); const { status, stdout, stderr } = c.run(); assert.deepEqual([status, stderr, stdout.split("\n")[0]], [0, "", "ok: closing.html"]); return stdout.split("\n").slice(1, -1); }, line = n => [`write closing: { left: ${n} } into state.js: without it the dashboard does not lead to this page`];
+    const filed = { issue: "https://x.test/1" }, given = { answer: { option: "Leave it", by: "self", note: "" } };
+    assert.deepEqual(says({}, {}, filed, {}, given), line(2), "what has an issue or an answer waits for nobody"); assert.deepEqual(says({ lang: "ko" }, {}), line(1), "a hub that talks Korean reads the same");
+    for (const [what, state, ...more] of [["closing is there", { closing: { left: 1 } }, {}], ["the developer answered", { closing: { left: 0, then: "close" } }, {}], ["every one has an issue or an answer", {}, filed, given], ["nothing was left", {}], ["the hub is closed", { closed: true }, {}]]) assert.deepEqual(says(state, ...more), [], what);
+    put({}, {}); const before = KEPT.map(n => fs.readFileSync(path.join(c.hub, n), "utf8")); c.run(); assert.deepEqual(KEPT.map(n => fs.readFileSync(path.join(c.hub, n), "utf8")), before, "it only says it");
+    fs.writeFileSync(path.join(c.hub, "report.json"), "{"); assert.match(c.run().stdout, /^cannot build: [^\n]*\n$/, "no page, so no line");
   });
 
   test(`${name}: the page carries the licence notice of the icons, and the mark of its channel as the dashboard shows it`, t => {

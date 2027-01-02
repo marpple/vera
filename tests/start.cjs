@@ -27,16 +27,20 @@ const dial = li => ({ at: one(li, /class="lg-n"><b>(.*?)<\/b>/), count: [...(li.
   cards: li.split(/(?=<div class="gc)/).slice(1).map(c => ({ up: / ag\b/.test(c.match(/class="([^"]*)"/)[1]) ? 1 : 0, tilts: / peek\b/.test(c.match(/class="([^"]*)"/)[1]), label: c.match(/aria-label="(.*?)"/)?.[1], sides: ["m", "a"].map(x => [...(c.match(new RegExp(`<span class="gc-f ${x}"[^>]*>([\\s\\S]*?)</small>`)) || ["", ""])[1].matchAll(/<(?:span class="gc-w"|b|small)>([^<]*)/g)].map(m => m[1])) })),
   names: [...li.matchAll(/<(button|span)( [^>]*class="lg-b[^>]*)>(.*?)<\/\1>/g)].map(([, tag, a, name]) => ({ tag, name: text(name), ...Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => m.slice(1))) })) });
 
-// A hub folder at its start with those questions, and its server unless `serve` is false.
+// The computer every start of these tests runs on: 20 GB of free memory and a home without another hub, since the page says what sets the number of workers. Two pages then differ by what was asked alone.
+const COMPUTER = fs.mkdtempSync(path.join(os.tmpdir(), "start-computer-")); process.on("exit", () => fs.rmSync(COMPUTER, { recursive: true, force: true }));
+fs.writeFileSync(path.join(COMPUTER, "vm_stat"), '#!/bin/sh\necho "(page size of 16384 bytes)\nPages free: 1310720.\nFile-backed pages: 0.\nPages purgeable: 0."\n', { mode: 0o755 });
+
+// A hub folder at its start with those questions, and its server unless `serve` is false. env: what its scripts run with.
 function hub(t, root, { serve = true, env: more, ...data } = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "start-answer-"))), at = (...p) => path.join(dir, ...p), env = { ...process.env, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000", ...more };
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "start-answer-"))), at = (...p) => path.join(dir, ...p), env = { ...process.env, HOME: COMPUTER, VERA_CYCLE_MS: "40", VERA_START_NOBODY_MS: "60000", ...more, PATH: COMPUTER + path.delimiter + (more?.PATH ?? process.env.PATH) };
   atEnd(t, () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const run = (file, ...args) => spawnSync(process.execPath, [path.join(ROOT, root, "skills/hub/scripts", file), dir, ...args], { encoding: "utf8", env, timeout: 30000 }).stdout.trim();
   const write = now => { fs.writeFileSync(at("new"), JSON.stringify(form({ ...data, ...now }))); fs.renameSync(at("new"), at("start-page.json")); };
   const live = () => { try { const c = { window: {} }; vm.runInNewContext(fs.readFileSync(at("start-page.js"), "utf8"), c); return JSON.parse(JSON.stringify(c.window.START_PAGE)); } catch { return null; } };
   write();
   if (serve) { atEnd(t, () => run("startserve.cjs", "--stop")); assert.match(run("startserve.cjs", "--start"), /^started/); }
-  return { at, run, write, live, saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")) : [], list: () => JSON.parse(run("startserve.cjs", "--feedback")), ends: () => until("the server to end", () => live()?.ended) };
+  return { at, env, run, write, live, saved: () => fs.existsSync(at("answers")) ? fs.readdirSync(at("answers")) : [], list: () => JSON.parse(run("startserve.cjs", "--feedback")), ends: () => until("the server to end", () => live()?.ended) };
 }
 
 // The row of the tabs as a browser has it, for a page that writes it whole or one tab of it. writes: what was drawn anew, "all" or the place of a tab. stages(html): of each tab where it leads, its name and what stands small in it. rooms(html): what each tab keeps room for, in the order of its texts.
@@ -66,4 +70,21 @@ async function open(h, { stored = {}, calm = true, live = v => v, wire = send =>
     now: () => [...p.html().matchAll(/<li class="tn-ask/g)].map((_, i) => one(li(i + 1), /<div class="got"><span>([\s\S]*?)<\/span>/) || (/^<li class="[^"]*\bopen\b/.test(li(i + 1)) ? "open" : "")), line: () => one(p.html(), /<p class="none how"[^>]*>([\s\S]*?)<\/p>/), alert: () => one(p.html(), /role="alert">([\s\S]*?)<\/p>/), alone: () => [...foot().matchAll(/<small>(.*?)<\/small>/g)].map(m => text(m[1])),
     several: () => one(foot(), /<span class="rec-w">([\s\S]*?)<\/span>/), button: () => one(foot(), /class="big[^"]*"[^>]*>([\s\S]*?)<\/button>/), takes: () => /data-do=|<textarea|class="dock"/.test(p.html()) };
 }
-module.exports = { FACTS, LEVELS, question, level, form, text, one, strip, stages, rooms, seen, hub, open };
+// Makes #app of an open page a tree of elements, each one line of 20px under the one before it, and the window stand y px down: a drawing then shows which elements it kept and where the page stands.
+function tree({ p: { app, ctx } }, y) {
+  class El {
+    constructor(nodeName, attrs = [], data) { Object.assign(this, { nodeName, a: new Map(attrs), data, nodeType: data === undefined ? 1 : 3, childNodes: [], classList: { add() {}, remove() {} } }); }
+    focus() { ctx.document.activeElement = this; } get attributes() { return [...this.a].map(([name, value]) => ({ name, value })); } hasAttribute(k) { return this.a.has(k); } getAttribute(k) { return this.a.get(k) ?? null; } setAttribute(k, v) { this.a.set(k, v); } removeAttribute(k) { this.a.delete(k); }
+    get dataset() { return Object.fromEntries([...this.a].filter(([k]) => k.startsWith("data-")).map(([k, v]) => [k.slice(5), v])); } get firstChild() { return this.childNodes[0]; } get all() { return this.childNodes.flatMap(n => n.data === undefined ? [n, ...n.all] : []); }
+    append(n) { n.remove(); n.up = this; this.childNodes.push(n); } remove() { this.up?.childNodes.splice(this.up.childNodes.indexOf(this), 1); this.up = null; } replaceWith(n) { const { up } = this, i = up.childNodes.indexOf(this); n.remove(); up.childNodes[i] = n; n.up = up; this.up = null; }
+    get html() { return this.data ?? `<${this.nodeName}${[...this.a].map(([k, v]) => v === undefined ? ` ${k}` : ` ${k}="${v}"`).join("")}${this.void || ""}>${this.innerHTML}${this.void !== undefined ? "" : `</${this.nodeName}>`}`; } isEqualNode(n) { return this.html === n.html; } get innerHTML() { return this.childNodes.map(n => n.html).join(""); }
+    set innerHTML(html) { this.childNodes = []; let to = this; for (const [, end, name, attrs, shut, data] of html.matchAll(/<(?:(\/)[\w-]+|([\w-]+)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*(\/?))>|([^<]+)/g)) { if (end) { to = to.up; continue; } const n = new El(name, [...(attrs || "").matchAll(/([\w:-]+)(?:="([^"]*)")?/g)].map(m => m.slice(1)), data); to.append(n); if (shut || /^(br|img|input|hr|wbr)$/.test(name)) n.void = shut; else if (name) to = n; } assert.equal(this.innerHTML, html, "the tree holds the page as it was written"); }
+    matches(s) { const [, k, c] = s.match(/^(?:\.([\w-]+)|\[([\w-]+)\])$/); return k ? (this.a.get("class") || "").split(" ").includes(k) : this.a.has(c); } closest(s) { return this.a.size && this.matches(s) ? this : this.up?.closest(s) ?? null; } contains(n) { return n === this || this.all.includes(n); } querySelectorAll(s) { return this.all.filter(n => n.matches(s)); } querySelector(s) { return this.querySelectorAll(s)[0] ?? null; }
+    getBoundingClientRect() { const top = app.all.indexOf(this) * 20 - ctx.scrollY, height = this.all.length * 20 + 20; return { top, height, bottom: top + height }; }
+  }
+  const html = app.innerHTML, make = ctx.document.createElement; for (const k of Object.keys(app)) delete app[k];
+  Object.setPrototypeOf(app, El.prototype); Object.assign(app, new El("main")); app.innerHTML = html; Object.assign(ctx, { scrollY: y, scrollTo({ top }) { ctx.scrollY = top; } });
+  ctx.document.createElement = name => { if (name !== "template") return make(name); const content = new El("template"); return { content, set innerHTML(v) { content.innerHTML = v; } }; };
+  return app;
+}
+module.exports = { tree, FACTS, LEVELS, question, level, form, text, one, strip, stages, rooms, seen, hub, open };

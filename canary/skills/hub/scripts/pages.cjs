@@ -19,7 +19,7 @@
 //                          start-page.json: lang, asked and start, the hash of what the start asks and the whole of the file (startserve.cjs, of the experiment start-page), with links, the link of each issue by the id of its question, dashboard, whether the folder holds one, and answer, what was answered to it
 //                          a name that ends in .html: there, whether the folder holds that page, which it need not
 //                          report.json: asked and report, the hash of what the page asks (asked.cjs), and the whole of the file (report.cjs)
-// Exit 0: "ok: <page>.html".
+// Exit 0: "ok: <page>.html". For "closing" one more line where a decision is left and state.js of an open hub has no `closing`: what to write there. Without it the dashboard does not lead to the page.
 // Exit 2: "cannot build: <reason>"; no file changed. Each part that is missing, or there more often than it should be, is named, and so is a place,
 //   a file the page needs and the folder does not hold, and each field that the hub has still to write in report.json. Whether what it wrote still fits its records is for report.cjs to say.
 const fs = require("node:fs");
@@ -69,7 +69,7 @@ function starting(hub) {
   const { load, answerTo } = require("./startserve.cjs"), { data: start, wrong, asked } = load(path.join(hub, asks(hub)));
   if (wrong.length) cannot(`${asks(hub)} does not fit: ${wrong.join("; ")}`);
   // What a closed hub handed over and has its issue by now: the page shows each link, also of one that was filed after the questions were written.
-  const links = start.questions.some(q => q.of) ? Object.fromEntries(require("./startleft.cjs").handed(hub).all.filter(e => e.url).map(e => [e.id, e.url])) : undefined;
+  const links = start.questions.some(q => q.of) ? require("./startleft.cjs").linked(hub) : undefined;
   return { lang: start.lang, asked, start: { ...start, links }, dashboard: fs.existsSync(path.join(hub, "dashboard.html")), answer: answerTo(asked) };
 }
 // A finished report. project: the hub is a stage of one, and its report says what comes next.
@@ -85,6 +85,12 @@ function reported(hub, project) {
   }
   if (open.length) cannot(`report.json is not finished (${open.join(", ")}): run report.cjs until it prints ok:`);
   return { asked: asked(report), report };
+}
+
+// How many decisions of the page wait for the developer while nothing in state.js says so.
+function unsaid(hub) {
+  const state = run(fs.readFileSync(path.join(hub, "state.js"), "utf8")).HUB_STATE || {}, { followUps } = JSON.parse(fs.readFileSync(path.join(hub, "report.json"), "utf8"));
+  return state.closed === true || state.closing ? 0 : followUps.filter(e => !e.issue && !e.answer).length;
 }
 
 function main() {
@@ -108,6 +114,8 @@ function main() {
   try { rename(writeTemp(file, template.replace(PLACE, (place, key) => parts[key] ?? place), temps), file); }
   catch (e) { for (const tmp of temps) fs.rmSync(tmp, { force: true }); throw e; }
   console.log(`ok: ${name}`);
+  const left = want === "closing" ? unsaid(hub) : 0;
+  if (left) console.log(`write closing: { left: ${left} } into state.js: without it the dashboard does not lead to this page`);
 }
 
 try { main(); }

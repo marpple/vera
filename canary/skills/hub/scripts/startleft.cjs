@@ -1,6 +1,7 @@
 "use strict";
 // What closed hubs handed over to this start, as questions of its start page. startsteps.cjs asks for it, and no model writes these texts again. It writes nothing.
 //   handed(<hub folder>, "ko" | "en" or none for the document's own) → { lang, hubs, questions, all, wrong }
+//   linked(<hub folder>) → the link of each of `all` that has one, by its id
 // It reads each folder beside <hub> whose handover.taken names <hub> by its folder name, so a session that goes on with a start finds the same: handover.json as it was taken, and from report.json the links that were written since.
 //   lang       the one it was asked for, else the one of the first document
 //   hubs       [{ hub, name, filed: [{ title, option, note, url }] }]: the folder, the name of its feature, and what has its issue, with the link
@@ -46,4 +47,5 @@ function handed(hub, lang) {
   for (const h of all.hubs) if (h.same) { h.name = `${h.name} (${h.hub})`; delete h.same; }
   return all;
 }
-module.exports = { handed, FILE };
+const linked = hub => Object.fromEntries(handed(hub).all.filter(e => e.url).map(e => [e.id, e.url]));
+module.exports = { handed, linked, FILE };

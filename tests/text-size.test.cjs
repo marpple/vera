@@ -8,7 +8,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { draw, cssRules, DASHBOARDS } = require("./page.cjs");
+const { draw, cssRules, DASHBOARDS } = require("./page.cjs"), { copies } = require("./channel.cjs");
 
 const PAGES = ["walkthrough.html", "doc.html"], ALL = ["", "canary/"].flatMap(root => PAGES.map(name => [root ? "the preview" : "Stable", root, name]));
 const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8"), sheets = html => [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].flatMap(m => cssRules(m[1]));
@@ -173,6 +173,36 @@ for (const file of DASHBOARDS) {
     assert.match(body(".mini > .line > .sync", "@media (max-width: 37.5em)"), /max-width: none; white-space: normal;/, "how old the page is takes a second line of the bar before it is cut");
   });
 }
+
+// The start page and the closing page of the preview, with the sheet they share, before pages.cjs puts the dashboard's sheets before them.
+for (const { name, root } of copies("closing-page")) for (const [file, least] of [["ticket.css", 50], ["closing.html", 8], ["start-page.html", 25]]) {
+  const text = read(`${root}skills/hub/pages/${file}`), rules = file.endsWith(".css") ? cssRules(text) : sheets(text), title = `${name}, pages/${file}`, own = body => [...body.matchAll(/(?:^|[;\s])(?:font(?:-size)?|line-height|--u): ?([^;]+)/g)].map(m => m[1]);
+
+  test(`${title}: no text has a size or a line in px, in the sheet or in what the script writes`, () => {
+    const sizes = rules.flatMap(r => own(r.body).map(v => [r.selector, v]));
+    assert.deepEqual(sizes.filter(([, v]) => /[1-9]px/.test(v)), []);
+    assert.ok(sizes.filter(([, v]) => /[\d.]+rem|var\(--u\)/.test(v)).length >= least, "the scan reads the sheet");
+    assert.doesNotMatch(text, /font(?:-size)?: ?(?:\d|\$\{)[^;"`]*px/);
+  });
+
+  test(`${title}: a fold follows the browser's text size and leaves no width between two rules, and what holds text has no measure in px`, () => {
+    const folds = [...new Set(rules.flatMap(r => r.at).filter(at => /width/.test(at)))], DRAWN = /::(?:before|after)|\bi\b|svg|\.stall|\.all-in|\.cn-b$/;
+    assert.ok(folds.length > 1, "the scan reads the folds");
+    for (const at of folds) { assert.match(at, at.startsWith("@media") ? /[\d.]em\b/ : /[\d.]rem\b/, at); assert.doesNotMatch(at, /px/, at); if (at.startsWith("@media")) assert.doesNotMatch(at, /min-width/, `${at}: two folds at one width leave no window between them`); }
+    const box = /(?:^|[;\s])((?:min-|max-)?(?:width|height)|flex|flex-basis|grid-template-(?:columns|rows)|padding-right|--(?:foot|col)): ?([^;]+)/g;
+    const px = rules.filter(r => !DRAWN.test(r.selector)).flatMap(r => [...r.body.matchAll(box)].filter(m => [...m[2].replace(/100(?:d?v[wh]|%) - [\d.]+px|\+ [\d.]+px/g, "").matchAll(/([\d.]+)px/g)].some(n => n[1] >= 16)).map(m => `${r.selector} { ${m[1]}: ${m[2]} }`));
+    assert.deepEqual(px, []);
+  });
+}
+
+for (const { name, root } of copies("closing-page")) test(`${name}, pages/ticket.css: where a line holds some twenty letters no button is wider than the page, the bar at the foot leaves part of the window, and the window over the page scrolls as one`, () => {
+  const few = cssRules(read(`${root}skills/hub/pages/ticket.css`)).filter(r => r.at.join() === "@media (max-width: 22em)"), says = (selector, text) => assert.ok(few.some(r => r.selector === selector && r.body.includes(text)), `${selector} { ${text} }`);
+  says(".rec-b.rec-b", "flex: 0 1 auto; white-space: normal;"); says(".dock.dock", "max-height: 60vh; overflow-y: auto;"); says("html:has(.dock)", "--foot: 60vh !important;");
+  says("#end#end", "overflow-y: auto;"); says("#end#end > div", "flex: none;"); says("#end#end section", "overflow: visible;"); says("#end#end .pair", "position: sticky; bottom: 0;");
+  // With a line of what went wrong the foot of the start page, which names what has to be decided one by one, is higher than that of the close.
+  const start = sheets(read(`${root}skills/hub/pages/start-page.html`)).filter(r => r.at.join() === "@media (max-width: 37.5em)" && /--foot/.test(r.body)).map(r => [r.selector, r.body]); assert.deepEqual(start, [["html:root:root:has(.dock)", "--foot: 11.875rem;"], ["html:root:root:root:has(.dock p[role]:not([hidden]))", "--foot: 14rem;"]]);
+  assert.deepEqual(cssRules(read(`${root}skills/hub/pages/ticket.css`)).filter(r => r.at.join() === "@media (max-width: 57.5em)").map(r => [r.selector, r.body]), [["html:root:has(.dock)", "--foot: 7.75rem;"]], "up to 920px the foot has a second line");
+});
 
 test("the preview: a view's sizes are measured in the browser's text size too, and the steps have room in each of them", () => {
   const rules = sheets(read("canary/skills/hub/templates/dashboard.html")), of = (selector, at) => rules.filter(r => r.at.join(" ") === at && r.selector.endsWith(selector)).map(r => r.body).join(" ");

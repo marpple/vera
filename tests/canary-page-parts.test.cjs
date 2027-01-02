@@ -6,7 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { draw, DASHBOARD } = require("./page.cjs"), { copies } = require("./channel.cjs");
+const { draw, cssRules, DASHBOARD } = require("./page.cjs"), { copies } = require("./channel.cjs");
 
 const NAME = "closing-page", ROOT = path.join(__dirname, ".."), PAGES = "skills/hub/pages";
 const PARTS = { TICKET_SHEET: "ticket.css", TICKET_SCRIPT: "ticket.js", NOTICE: "icons.txt" };
@@ -178,6 +178,16 @@ for (const { name, root } of copies(NAME)) {
     assert.deepEqual([at.gave(1), at.button()], [["This same as recommended Why"], ["Begin", true]]);
   });
 
+  // WebKit measures a field that is sized by its content one line too low where its hint wraps. A copy of the hint that nobody sees or hears lies in the same place, and the two are as high as the higher one.
+  test(`${name}: the field for own words is as high as its hint in every browser: a copy of the hint, set as the field is, stands behind it on each page`, async t => {
+    const first = await open(t, root), pages = path.join(ROOT, root, PAGES), rule = selector => cssRules(fs.readFileSync(path.join(pages, "ticket.css"), "utf8")).filter(r => !r.at.length && r.selector === selector).map(r => r.body).join(" "), has = (selector, ...of) => { for (const text of of) assert.ok(rule(selector).includes(text), `${selector} { ${text} }`); };
+    const [, copy, attrs] = first.li(1).match(/<span class="own-w" data-hint="([^"]+)"><textarea ([^>]*)>[^<]*<\/textarea><\/span>/) || [];
+    assert.ok(copy, "the field stands in a place of its own, with its hint"); assert.ok(attrs.includes(`placeholder="${copy}"`) && attrs.includes('rows="1"'));
+    assert.deepEqual(fs.readdirSync(pages).filter(n => n !== "ticket.js" && fs.readFileSync(path.join(pages, n), "utf8").includes("<textarea")), [], "no page writes a field without it"); assert.equal(count(fs.readFileSync(path.join(pages, "ticket.js"), "utf8"), "<textarea"), 1);
+    has(".own-w", "display: grid;", "grid-template-columns: minmax(0, 1fr);"); has(".own-w::after", "content: attr(data-hint);", "visibility: hidden;", "white-space: pre-wrap;", "overflow-wrap: break-word;"); for (const one of [".own-w > *", ".own-w::after"]) has(one, "grid-area: 1 / 1;");
+    for (const prop of ["padding", "border", "font"]) { const of = selector => rule(selector).match(new RegExp(`(?:^|[;\\s])${prop}: ([^;]+);`))?.[1]; assert.ok(of("textarea.own")); assert.equal(of(".own-w::after"), of("textarea.own"), prop); }
+  });
+
   test(`${name}: the draft is kept where the page says and for the questions it says, and a page that takes no answer shows what was given`, async t => {
     const stored = {}, first = await open(t, root, {}, { stored });
     first.type(2, "Why"); await first.press(1, "pick", 1);
@@ -188,7 +198,7 @@ for (const { name, root } of copies(NAME)) {
   });
 
   test(`${name}: what another tab decided is shown at once by a page that has read what it shows, as the closing page has once it read state.js, and else at its next reading`, async t => {
-    const q = question(1), entry = { ...q, options: q.options.map((o, k) => ({ ...o, does: ["work", "later"][k] })), of: [], group: "bug", when: "w", leave: "l", size: "s", evidence: "e", mark: "seen", undo: false }, s = skill(t, root, { files: { ...HUB, "report.json": JSON.stringify({ ...JSON.parse(REPORT), followUps: [entry] }) } });
+    const q = question(1), entry = { ...q, options: q.options.map((o, k) => ({ ...o, does: ["work", "later"][k] })), of: [], group: "bug", when: "w", leave: "l", size: "s", evidence: "e", mark: "seen", undo: false }, s = skill(t, root, { files: { "state.js": 'window.HUB_STATE = { lang: "en", repo: "acme/app", closing: { left: 1 } };\n', "report.json": JSON.stringify({ ...JSON.parse(REPORT), followUps: [entry] }) } });
     assert.deepEqual(s.run("closing"), [0, "ok: closing.html\n", ""]);
     const textContent = s.built("closing").match(/id="report">([\s\S]*?)<\/script>/)[1], { asked } = JSON.parse(textContent);
     for (const state of [null, { closing: { left: 1 } }]) {

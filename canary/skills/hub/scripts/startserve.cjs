@@ -44,8 +44,8 @@
 // It gets 201 { id }, or { why }, and then nothing was saved. 409: "changed" the questions did, "sent" they have an answer, "started" state.js is there, "form" start-page.json does
 //   not fit, "missing" a question is, or stands twice; with the id of the question: "option", "bulk", "words". 403 "host", "origin", "token"; 400 "request", 405 "method", 413 "size", 500 "save".
 // An answer is saved as <hub>/answers/<id>.json, { id, at, kind: "start", asked, answers }, and never written again. For a script that reads no language, the one to "level" also holds the level, the one to "worker-agent" the agent and the one to "worker-count" the count, each as its option does. `stale` in the list of --feedback: the questions changed since, so it answers nothing.
-// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer }: when it was written, every 5 seconds; where to send; the hash of the questions as
-//   they are now, none while the form does not fit; and the answer they have, with `handled`. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped", "nobody" or "lost", and
+// What the page reads, <hub>/start-page.js: window.START_PAGE = { at, port, token, asked, answer, links }: when it was written, every 5 seconds; where to send; the hash of the questions as
+//   they are now, none while the form does not fit; and the answer they have, with `handled`; once they have one, the link of each issue of what the last close handed over, by the id of its question (startleft.cjs), for a page that is open. Once the start or the server ended, `ended` stands in place of port and token: "started", "stopped", "nobody" or "lost", and
 //   `dashboard` says whether dashboard.html was there when the server ended.
 //
 // The server listens on 127.0.0.1. On the Claude app, where no page opens from file://, it also serves the folder's .html, .js and .md files, start-page.html for /. It ends when state.js and dashboard.html are there or the folder
@@ -58,7 +58,7 @@
 //   ended: the session ... --follow alone, once the session that started it is gone (owner.cjs): exit 4, and nobody reads it
 const crypto = require("node:crypto"), fs = require("node:fs"), http = require("node:http"), path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
-const { writeTemp, rename } = require("./statefile.cjs"), { findOwner, ownerToName, ownerGone, OWNER_GONE, alone } = require("./owner.cjs");
+const { writeTemp, rename } = require("./statefile.cjs"), { findOwner, ownerToName, ownerGone, OWNER_GONE, alone } = require("./owner.cjs"), { linked } = require("./startleft.cjs");
 
 const VALUES = { level: "level", "worker-agent": "agent", "worker-count": "count" }; // what the saved answer to a question holds beside the words of a language, by its id
 const first = id => String(id).replace(/-\d+$/, ""), keyOf = id => Object.hasOwn(VALUES, first(id)) ? VALUES[first(id)] : ""; // the first form of an id, by which every rule goes, here and in startsteps.cjs
@@ -196,9 +196,15 @@ function own(pid) {
   catch { return null; }
 }
 
+const keep = said => put(LIVE, `window.START_PAGE = ${JSON.stringify(said)};\n`);
 function show(door) {
-  const { asked } = load(), answer = asked && answerTo(asked);
-  put(LIVE, `window.START_PAGE = ${JSON.stringify({ at: Date.now(), ...door, asked, answer })};\n`);
+  const { data, asked } = load(), answer = asked && answerTo(asked), links = answer && data.questions.some(q => q.of) ? linked(hub) : undefined;
+  keep({ at: Date.now(), ...door, asked, answer, links });
+}
+// Issues are filed after the start too, when no server is left to say so: startsteps.cjs --file then puts their links beside what the last one wrote.
+function link() {
+  const last = shown();
+  if (last.at && !own(named())) keep({ ...last, links: linked(hub) });
 }
 const shown = () => { try { return JSON.parse(fs.readFileSync(LIVE, "utf8").replace(/^.*?= |;\n$/g, "")); } catch { return {}; } };
 const address = () => (load().data || {}).runtime === "claude-app" ? `, http://127.0.0.1:${shown().port}/` : "";
@@ -348,6 +354,6 @@ function answered(ids) {
 }
 
 const wait = rest[0] === "--follow", fits = { "--start": !rest.length, "--stop": !rest.length, "--serve": !rest.length, "--feedback": !rest.length || wait && rest.length === 1, "--answered": rest.length > 0 };
-if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, AGENTS, COUNTS, LEVELS, first, keyOf, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
+if (require.main !== module) module.exports = { load, check, saved, answerTo, own, named, put, link, AGENTS, COUNTS, LEVELS, first, keyOf, SHUT, standing, hub, ASKED, STATE }; // for pages.cjs, which draws only what fits, startcrew.cjs, which writes the questions about the workers, and startsteps.cjs, which takes the answers on
 else if (!hub || !fits[command]) { console.error("usage: node startserve.cjs <hub> --start | --stop | --feedback [--follow] | --answered <id>..."); process.exitCode = 2; }
 else ({ "--start": start, "--stop": stop, "--serve": serve, "--feedback": () => feedback(wait), "--answered": () => answered(rest) })[command]();
