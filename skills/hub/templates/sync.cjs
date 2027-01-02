@@ -2993,7 +2993,7 @@ function worksHere(pid) {
   try {
     const [, folder] = execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: utf8() }).match(/^n(\/.*)$/m);
     const [its, own] = [folder, HUB].map(dir => fs.statSync(dir, { throwIfNoEntry: false }));
-    if (!its) return /[\\^]| \((?!deleted\)$).*\)$/.test(folder) ? null : false;
+    if (!its) return /^(?!.* \(deleted\)$).*([\\^]| \(.*\)$)/.test(folder) ? null : false;
     return its.dev === own.dev && its.ino === own.ino;
   } catch { return null; }
 }

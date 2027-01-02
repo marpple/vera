@@ -627,9 +627,9 @@ for (const channel of [".", "canary"]) {
     const k = h.program(NODE, ["node", "sync.cjs"], { cwd: gone });
     await until("it to run", () => fs.existsSync(path.join(gone, "ready")));
     fs.rmSync(gone, { recursive: true });
-    for (const env of [{}, h.tool("lsof", "echo 'n" + gone + " (deleted)'")]) { // as on Linux
+    for (const name of ["", "gone", "hub (1)", "my (old) hub"]) { // a name: as lsof says it on Linux
       h.names(k);
-      assert.deepStrictEqual([h.run(["--stop"], env), await lives(k)], [TAKEN(k.pid), true]);
+      assert.deepStrictEqual([h.run(["--stop"], name && h.tool("lsof", "echo 'n" + path.join(h.top, name) + " (deleted)'")), await lives(k)], [TAKEN(k.pid), true], name);
     }
   });
 
