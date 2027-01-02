@@ -242,15 +242,14 @@ index b9ecc4b..7570f60 100644
    if (e && e.animate) e.animate([{ outlineOffset: "14px", outlineColor: "transparent" }, { outlineOffset: "2px", offset: .3 }, { outlineOffset: "6px", offset: .55 }, { outlineOffset: "2px" }], { duration: 1200, easing: EASE });
  });
  // The answer field is as tall as its text, up to the height its style allows.
-@@ -3607,8 +3658,8 @@ function qaToggle(id, on, quiet) {
+@@ -3607,7 +3658,7 @@ function qaToggle(id, on, quiet) {
      const ta = el.querySelector("textarea");
      if (ta && !ta.disabled) ta.focus({ preventScroll: true });
      const over = el.getBoundingClientRect().top + H - room();
 -    if (over > 0) scrollBy({ top: over, behavior: lessMotion() ? "instant" : "smooth" });
 +    if (over > 0) scrollBy({ top: over, behavior: pageStill() ? "instant" : "smooth" });
-     // A window that draws no frames never finishes a smooth scroll: see to it once more, at once, unless the reader took over.
-     const glide = qaGlide = over > 0 ? { y: scrollY } : null;
-     setTimeout(() => { if (!glide || qaGlide !== glide || !el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
+     // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
+     setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
    } else {
 @@ -3792,6 +3843,210 @@ setInterval(tick, POLL_MS);
  })();

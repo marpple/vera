@@ -3706,10 +3706,6 @@ function qaDraw() {
 }
 // Before a redraw takes the list away: where the caret is, if it is in a talk.
 function qaHold() { const e = document.activeElement; qaHeld = e && e.matches && e.matches(".qa textarea") ? { el: e, a: e.selectionStart, b: e.selectionEnd } : null; }
-// The page's own scroll to a talk that was just opened. It is the reader's once they move the page: by the wheel, a finger or the pointer, or upwards in any other way. A key alone moves nothing: the caret stands in the talk's field, and a letter typed there breaks the scroll off.
-let qaGlide = null;
-for (const type of ["wheel", "touchmove", "pointerdown"]) addEventListener(type, () => { qaGlide = null; }, { capture: true, passive: true });
-addEventListener("scroll", () => { if (qaGlide) qaGlide = scrollY < qaGlide.y ? null : Object.assign(qaGlide, { y: scrollY }); }, { passive: true });
 function qaToggle(id, on, quiet) {
   const li = qaLi(id); if (!li) return;
   const t = qaOf(id), room = () => innerHeight - 10;
@@ -3731,9 +3727,8 @@ function qaToggle(id, on, quiet) {
     if (ta && !ta.disabled) ta.focus({ preventScroll: true });
     const over = el.getBoundingClientRect().top + H - room();
     if (over > 0) scrollBy({ top: over, behavior: lessMotion() ? "instant" : "smooth" });
-    // A window that draws no frames never finishes a smooth scroll: see to it once more, at once, unless the reader took over.
-    const glide = qaGlide = over > 0 ? { y: scrollY } : null;
-    setTimeout(() => { if (!glide || qaGlide !== glide || !el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
+    // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
+    setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
   } else {
     QA_OPEN.delete(id);
     const el = QA_BOX.get(id), was = !!el && !!wrap && el.parentNode === wrap, inBox = was && el.contains(document.activeElement);
