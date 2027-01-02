@@ -245,7 +245,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     const w = await world(t, root), node = process.execPath, sync = `${w.hub}/sync.cjs`, move = `${w.copy(OLD)}/scripts/move.cjs`, spaced = w.at("my tools/node");
     fs.mkdirSync(w.at("my tools")), fs.symlinkSync(node, spaced);
     for (const name of ["night 2", "night-2"]) w.put(path.join(w.hub, "..", name, "sync.cjs"), "");
-    const rows = [[`${node} ${sync}`, "sync"], [`node ${sync} --start`, "start"], [`${spaced} ${sync}`, "sync"], [`${spaced} ${sync} --stop`, "stop"], [`${node} ${move} ${w.hub}`, "move"], [`${spaced} ${move} ${w.hub} --child`, "move"], [`node ${move} ${w.hub} --to ${NEW}`, "move"],
+    const rows = [[`${node} ${sync}`, "sync"], [`node ${sync} --start`, "start"], [`${spaced} ${sync}`, "sync"], [`${spaced} ${sync} --stop`, "stop"], [`${node} ${move} ${w.hub}`, "move"], [`${spaced} ${move} ${w.hub} --child`, "move"], [`node ${move} ${w.hub} --to ${NEW}`, "move"], [`node ${move} ${w.hub} --drop`, "move"],
       // another program, another hub, and a command that does nothing to the sync
       [`/usr/bin/tail -n 9 ${sync}`, ""], [`vim ${sync}`, ""], [`claude Look at ${sync}`, ""], [`${node} /x/editor.js ${sync}`, ""], [`${node} -e 1 ${sync}`, ""], [`/usr/bin/tail -n 9 ${move} ${w.hub}`, ""], [`${node} ${sync} --wait --now`, ""],
       ...[" 2", "-2"].flatMap(x => [[`${node} ${w.hub}${x}/sync.cjs`, ""], [`${node} ${move} ${w.hub}${x} --swap`, ""]]),
@@ -495,9 +495,9 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
 
   // A change-over cut off at the step AT, as a compaction cuts one off: begun for the developer and, where nobody asked, with that taken out of the record. HELD is what stops one that goes by itself.
   const HELD = { "failed once": w => w.cut({ step: "failed", failed: 1 }), "within the 12 hours": w => w.put(path.join(w.hub, "moved.json"), JSON.stringify({ version: OLD, at: Date.now(), self: Date.now() })) };
-  const cutAt = async (w, AT, { held = "failed once", asked = true, to = NEW } = {}) => {
+  const cutAt = async (w, AT, { held = "failed once", asked = true } = {}) => {
     await w.begin(), HELD[held](w);
-    if (AT === "copy") await w.with({ ROLE: "call", AT: "node owncopy.cjs hub" }, "--to", to); else assert.equal((await w.move("--to", to)).word, "read");
+    if (AT === "copy") await w.with({ ROLE: "call", AT: "node owncopy.cjs hub" }, "--to", NEW); else assert.equal((await w.move("--to", NEW)).word, "read");
     assert.equal(w.record().step, AT);
     if (!asked) w.edit(path.join(w.hub, "move.json"), s => JSON.stringify({ ...JSON.parse(s), asked: undefined }));
   };
@@ -514,12 +514,25 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.deepEqual(got, want);
   });
 
-  test("a request that was cut off goes to the newest version the client holds by then, as a press does, and only a version counts as one", async t => {
+  test("a request that was cut off goes to the newest version the client holds by then, as a press does, and only a version newer than its own counts as one", async t => {
     const w = await world(t, root, { differ: false, versions: [NEW, "0.1.2"] }), away = path.join(w.skill("0.1.2"), "../../.orphaned_at");
     fs.writeFileSync(away, "1"), await cutAt(w, "read", { held: "within the 12 hours" }), fs.rmSync(away);
     assert.equal((await w.move()).word, "read"), assert.equal(w.record().to, w.copy("0.1.2"));
     // Workers can write that record.
-    for (const asked of [true, "now", 1]) w.cut({ step: "read", to: w.copy("0.1.2"), failed: 1, asked }), assert.equal((await w.move()).word, "none", String(asked));
+    for (const asked of [true, "now", 1, OLD]) w.cut({ step: "read", to: w.copy("0.1.2"), failed: 1, asked }), assert.deepEqual([(await w.move()).word, w.record().asked], ["none", undefined], String(asked));
+  });
+
+  test("a request stands from its first call on, also where nothing began yet", async t => {
+    const w = await world(t, root, { state: asks }), away = path.join(w.skill(NEW), "../../.orphaned_at");
+    const line = `node ${w.copy(OLD)}/scripts/move.cjs ${w.hub} --to ${NEW}`, answer = w.answer(1, "decision", "Q1", { option: "a" }), busy = () => w.put(...answer), quiet = () => fs.rmSync(answer[0]);
+    // The first call finds work under way, or no such version: the request stands from then on, and nothing was cut off.
+    for (const held of Object.keys(HELD)) for (const [word, stop, go] of [["later", busy, quiet], ["install", () => fs.writeFileSync(away, "1"), () => fs.rmSync(away)]]) {
+      await w.begin(), HELD[held](w), stop();
+      const r = await w.move("--to", NEW), why = [held, word].join();
+      assert.deepEqual([r.word, r.out.includes(line), w.record()?.asked], [word, true, NEW], why), assert.doesNotMatch((await w.run(OLD, "trimlog.cjs", w.hub)).out, /cut off/, why);
+      assert.equal((await w.move()).word, word, why + ": after a compaction"), go(), assert.equal((await w.move()).word, "read", why + ": once nothing is in the way");
+    }
+    busy(), assert.equal((await w.move("--to", "0.1.9")).word, "install"), quiet(), assert.match((await w.move()).out, /^install: .* no 0\.1\.9 /, "the last request counts");
   });
 
   test("a request that was cut off waits for what is under way and for its version", async t => {
@@ -541,13 +554,18 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
   });
 
   test("a request that was cut off is gone once it was answered", async t => {
-    const w = await world(t, root), away = path.join(w.skill(NEW), "../../.orphaned_at"), from = v => w.edit(path.join(w.skill(NEW), "scripts/move.cjs"), s => s.replace(/^const FROM = ".*";/m, `const FROM = "${v}";`)), failed = n => w.edit(path.join(w.hub, "move.json"), s => JSON.stringify({ ...JSON.parse(s), failed: n }));
-    // Each answer but the change-over itself. With what caused it gone, the next call goes nowhere: that version failed once.
-    for (const [word, prepare, undo, to] of [["tab", () => failed(2), () => failed(1)], ["tab", () => from("9.9.9"), () => from("0.0.0")], ["none", () => fs.writeFileSync(away, "1"), () => fs.rmSync(away), OLD]]) {
-      await cutAt(w, "read", { to }), prepare();
-      const r = await w.move();
-      undo(), assert.equal(r.word, word, r.out + r.err), assert.equal(w.record().asked, undefined, word), assert.match((await w.move()).out, /^none: .* failed\./, word);
+    const w = await world(t, root), from = v => w.edit(path.join(w.skill(NEW), "scripts/move.cjs"), s => s.replace(/^const FROM = ".*";/m, `const FROM = "${v}";`)), failed = n => w.edit(path.join(w.hub, "move.json"), s => JSON.stringify({ ...JSON.parse(s), failed: n }));
+    // Each answer but the change-over itself, and the call for an install that failed or a yes that was taken back. With what caused it gone, the next call goes nowhere: that version failed once.
+    const shut = closed => w.write(OLD, { protocolFrom: w.hash, closed }), away = path.join(w.skill(NEW), "../../.orphaned_at"), gone = async () => { fs.writeFileSync(away, "1"), assert.equal((await w.move()).word, "install"); };
+    for (const [word, prepare, undo, ...args] of [["tab", () => failed(2), () => failed(1)], ["tab", () => from("9.9.9"), () => from("0.0.0")], ["tab", () => fs.chmodSync(path.join(w.copy(NEW), "../.."), 0o555), () => fs.chmodSync(path.join(w.copy(NEW), "../.."), 0o755)], ["none", () => shut(true), () => shut(false)], ["none", () => {}, () => {}, "--drop"], ["none", gone, () => fs.rmSync(away), "--drop"]]) {
+      await cutAt(w, "read"), await prepare();
+      const r = await w.move(...args);
+      undo(), assert.equal(r.word, word, r.out + r.err), assert.equal(w.record()?.asked, undefined, word), assert.match((await w.move()).out, /^none: .* failed\./, word);
     }
+    await cutAt(w, "read"), w.put(w.at("bin/run-current.json"), '{"result":{"runId":"run_2"}}');
+    const before = w.held();
+    assert.equal((await w.move("--drop")).word, "stop"), assert.deepEqual(w.held(), before, "only the session that holds the Run takes it back");
+    for (const [file, row] of [["change-over.md", /^\| `install:` .*$/m], ["change-over.md", /^- \*\*The developer takes the yes back.*$/m], ["update.md", /(?<=^3\. \*\*When the commands fail.*\n) {3}\*\*When `state\.js` has a `skill`.*$/m]]) assert.match(read(w.copy(OLD), "references", file).match(row)?.[0] || "", /move\.cjs <hub> --drop`/, String(row));
     const x = await world(t, root);
     x.edit(path.join(x.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", "if (require.main === module && !process.argv[2]) process.exit(1);\n$&"));
     assert.equal((await x.move("--to", NEW)).word, "read"), assert.equal((await x.move()).word, "read"), assert.equal((await x.move("--swap")).word, "back");
