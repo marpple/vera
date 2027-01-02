@@ -1140,6 +1140,12 @@ index 868816b..633ebca 100644
    const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
 +  heardAt = { inbox, at: readAt, all: !!ps && !!runShow };
    prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
+@@ -3035,2 +3110,5 @@ async function syncAgain(S) {
+   const say = line => console.error(`sync: ${line}`), none = why => say(`none runs, and none was started: ${why}`);
++  // From the stop of the old sync to the start of the new one a change-over (scripts/move.cjs) alone starts one. A record that cannot be read may say so.
++  let step = ""; try { ({ step } = JSON.parse(fs.readFileSync(path.join(HUB, "move.json"), "utf8"))); } catch (e) { if (e.code !== "ENOENT") step = "swap"; }
++  if (["swap", "swapped", "stuck"].includes(step)) return none("the change-over to another version is not finished (move.json). Run scripts/move.cjs <hub> of this skill's folder");
+   let known = false; try { known = listed(registryOf(S.hubWorktree)); } catch {}
 @@ -3091,2 +3166,8 @@ if (require.main !== module) {
    markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
 +} else if (process.argv.includes("--busy")) {

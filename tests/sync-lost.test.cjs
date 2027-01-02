@@ -330,9 +330,12 @@ both("--start says that a loop runs only of one that still owns sync.pid a momen
   const h = await hub(t, file), pid = path.join(h.dir, "sync.pid");
   h.cli("--stop");
   // Stands for a loop that ends just then: it gives its pid up once --start saw it.
-  const ending = spawn(process.execPath, ["-e", "const fs = require('fs'), at = () => fs.statSync(process.argv[2]).mtimeMs; fs.writeFileSync(process.argv[2], String(process.pid)); const was = at(), look = setInterval(() => { if (at() !== was) { clearInterval(look); fs.unlinkSync(process.argv[2]); } }, 10); setTimeout(() => process.exit(0), 60000);", path.join(h.dir, "sync.cjs"), pid], { stdio: "ignore", env: { ...process.env } });
+  const sync = path.join(h.dir, "sync.cjs"), real = fs.readFileSync(sync); // ps has to show it as a sync: a start takes no other program for one
+  fs.writeFileSync(sync, "const fs = require('fs'), file = __dirname + '/sync.pid', at = () => fs.statSync(file).mtimeMs; fs.writeFileSync(file, String(process.pid)); const was = at(), look = setInterval(() => { if (at() !== was) { clearInterval(look); fs.unlinkSync(file); } }, 10); setTimeout(() => process.exit(0), 60000);");
+  const ending = spawn(process.execPath, [sync], { stdio: "ignore", env: { ...process.env } });
   atEnd(t, () => ending.kill("SIGKILL"));
   await until("its pid", () => fs.existsSync(pid) && fs.readFileSync(pid, "utf8"));
+  fs.writeFileSync(sync, real);
   assert.match(h.start(), /^started sync \(pid \d+\)/);
   assert.notEqual(h.pid, ending.pid);
 });

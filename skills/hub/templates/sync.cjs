@@ -61,6 +61,8 @@
    wakes.json holds the end of the hub's last turn that ended
    well, the usage limit that ended one, since when it does not answer, when the developer was last told so, the items a free place waits for, and the
    wakes sent, so a sync that starts again repeats none.
+   --feedback without --follow, which a hub in Orca runs at every wake, also starts the loop again when none runs (syncAgain). What it says of that is one
+   line on stderr that begins with "sync: "; stdout holds the list alone.
    In loop mode it also asks the repository, when it starts and once an hour after that, which version of this skill is the
    newest, and live.js carries a newer one as `update` (references/update.md, "An update asked for on the dashboard"). It
    installs nothing: the dashboard's button is an answer of the kind `update`, and the hub runs the update.
@@ -1476,7 +1478,8 @@ function feedback(wait, misses = 0) {
     console.log(JSON.stringify([...walk, ...answers]));
     notice(answers); noticeWalks(s, walk);
     for (const m of walk) { hear(MAIL, m.id); mark(m.id, "read", MAIL); }
-    return answers.forEach(a => { hear(ANSWERS, a.id); mark(a.id, "read"); });
+    answers.forEach(a => { hear(ANSWERS, a.id); mark(a.id, "read"); });
+    return wait ? undefined : syncAgain(s);
   }
   setTimeout(() => feedback(true), 1500);
 }
@@ -3000,13 +3003,6 @@ function worksHere(pid) {
 }
 // This hub's own sync.cjs, by its real path or by the path this command was run with (a link to the hub folder).
 const ownFiles = () => [path.join(HUB, "sync.cjs"), path.resolve(process.argv[1])].map(file => file.normalize("NFC"));
-// For a start: may the process sync.pid names be a sync? Then none is started beside it. After a reboot the pid may belong to another program, and the sync would never start.
-// Without a ps to ask (or when it fails), a live pid counts as the sync, and so does any line that holds the path, or a relative one.
-// Another hub's sync (an absolute path to another folder) is not this one.
-function maybeSync(pid) {
-  const cmd = psOf(pid);
-  return cmd === null || ownFiles().some(file => cmd.includes(file)) || /(^|\s)(\.\/)?sync\.cjs(\s|$)/.test(cmd);
-}
 // For a signal: is it surely this hub's loop, or with "--wait" its wait? The whole line has to be the Node program, sync.cjs and nothing else but that argument: an editor, a
 // tail or an agent session can name the same file. A relative sync.cjs does not say its folder, so there lsof has to. null when that cannot be told, and nobody ends such a process.
 function surelyOwn(pid, arg = "") {
@@ -3025,6 +3021,36 @@ function isNode(pid, program) {
   if (name === program) return true;
   const another = name !== null && (name.includes("/") ? program.startsWith(name + " ") : !/node|mainthread/i.test(name));
   return another ? false : fs.existsSync(program) || null;
+}
+// For a start: may the process sync.pid names be this hub's sync? Then none is started beside it. Not when it is surely another program, which got the number after a crash or a reboot.
+const maybeSync = pid => surelyOwn(pid) !== false;
+const pidNamed = () => { try { return Number(fs.readFileSync(PID, "utf8").trim()) || 0; } catch { return 0; } };
+const syncRuns = () => { const pid = pidNamed(); return pid && maybeSync(pid) ? pid : 0; };
+// A hub in Orca runs --feedback at every wake, so that is where a sync that was ended meanwhile starts again, as by --start. Only for the session that holds the Run, and in a folder
+// that a loop of its own put into the list of open hubs (register): a copy of a hub folder is not in it. What cannot be known starts none.
+// `again` in wakes.json: how many syncs started here in a row ended within AGAIN_MS, when the last was started, and how long sync.log was then.
+const AGAIN_MAX = 3, AGAIN_MS = 10 * 60000, LOG = path.join(HUB, "sync.log");
+async function syncAgain(S) {
+  if (S.runtime === "claude-app" || syncRuns()) return; // there --start runs before each wait
+  const say = line => console.error(`sync: ${line}`), none = why => say(`none runs, and none was started: ${why}`);
+  let known = false; try { known = listed(registryOf(S.hubWorktree)); } catch {}
+  if (!known) return none("this folder is not in the list of open hubs of its repo, so it can be a copy. If it is your hub, run --start");
+  const held = S.runId ? await run("orca", ["orchestration", "run-current", "--json"]).then(r => result(r).runId, () => undefined) : undefined;
+  if (held === undefined) return none("Orca does not say who holds the Run");
+  if (held !== S.runId) return none('this session does not hold the Run of this hub (references/handover.md, "One hub session at a time")');
+  const was = wakes.again, n = was && mtime(LIVE) - was.at < AGAIN_MS ? was.n : 0;
+  const logSays = from => { // since a start: its last error, else its last line, and not the one that each sync writes as it begins
+    let lines = []; try { lines = fs.readFileSync(LOG).subarray(from).toString().split("\n").filter(l => l.trim() && !l.startsWith("serving ")); } catch {}
+    return lines.length ? `sync.log says: ${oneLine(lines.findLast(l => /^(?!\s).*error/i.test(l)) || lines.at(-1), 300)}` : "sync.log says nothing of why, so it was ended from outside";
+  };
+  const TELL = "Tell the developer so in one sentence, and run --start once the cause is gone";
+  if (n >= AGAIN_MAX) return none(`it ended ${n} times in a row, each within ten minutes, so it is not tried again. ${logSays(was.log)}. ${TELL}`);
+  const log = fs.existsSync(LOG) ? fs.statSync(LOG).size : 0;
+  keep("again", { n: n + 1, at: Date.now(), log });
+  execFile(process.execPath, [__filename, "--start"], { encoding: "utf8" }, (err, out) => {
+    const said = String(out).trim().split("\n").join(". ") || "not started";
+    say(err ? `${said}. ${logSays(log)}${n + 1 < AGAIN_MAX ? "" : `. It is not tried again. ${TELL}`}` : said.replace(/^started sync( \(pid \d+\))/, "started again$1: none ran"));
+  });
 }
 const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 
@@ -3097,8 +3123,7 @@ if (require.main !== module) {
 } else if (process.argv.includes("--once")) {
   syncOnce(true).then(() => process.exit(0));
 } else if (process.argv.includes("--start")) {
-  const named = () => { try { return Number(fs.readFileSync(PID, "utf8").trim()) || 0; } catch { return 0; } };
-  const running = () => { const pid = named(); return pid && maybeSync(pid) ? pid : 0; };
+  const named = pidNamed, running = syncRuns;
   // A sync runs: is the account it asks GitHub as one that sees the hub's repo? It asks with the environment of the command
   // that starts it, and a session that resumes a hub may hold another one than the session that started the sync before: a
   // token one command was given, or none. The sync would say so only in `errors` of live.js, and only once an item has a pull
