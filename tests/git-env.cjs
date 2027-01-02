@@ -1,5 +1,5 @@
 "use strict";
-// Not a test: every test file loads this before anything else, and so does the check before a push. It takes git's own
+// Not a test: every test file loads this before anything else, and so does the full check. It takes git's own
 // variables out of this process, so neither a test nor a script a test starts inherits them. Git gives them to what it
 // runs: a command of `git rebase --exec`, a hook, an alias. With GIT_DIR set, the `git init`, `git commit`, `git branch`
 // and `git config` a test runs in its temp folder act on the repo GIT_DIR names instead: on 2026-12-29 a suite run under
@@ -33,8 +33,8 @@ process.env.VERA_TEST_PID = String(process.pid);
 const main = (require.main && require.main.filename) || "", isTest = path.dirname(main) === __dirname && main.endsWith(".test.cjs");
 if (isTest && !process.env.VERA_TEST_RUN) require("./run-folder.cjs").begin();
 
-// A test that lists a folder of this repo without its row in FOLDERS of tools/test-changed.cjs stops here: the check before
-// a push would not pick it for a file added there (#878). A file the test loads counts as the test. It fails at its end too,
+// A test that lists a folder of this repo without its row in FOLDERS of tools/test-changed.cjs stops here: the full
+// check would not pick it for a file added there (#878). A file the test loads counts as the test. It fails at its end too,
 // since a caller can take the error for an empty folder, as fs.globSync does. Not seen: `git ls-files`, fs.promises, readdir
 // and opendir with a callback, cpSync and what a script the test starts lists. Such a test gets its row by hand.
 const stopped = new Set();
