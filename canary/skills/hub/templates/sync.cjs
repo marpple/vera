@@ -1622,13 +1622,16 @@ const KINDS = ["decision", "walk", "merge", "need", "blocked", "update"];
 // write their own words (text). Its ref is "<kind>:<ref>" of that to-do. It is a kind of its own so that nothing that reads
 // a walk, a merge or a need as the approval it is can take a note for one.
 KINDS.push("note");
-const noted = ref => /^(walk|merge|need):([\s\S]+)$/.exec(ref) || [];
+const noted = ref => /^(walk|merge|need|hold):([\s\S]+)$/.exec(ref) || [];
+// The developer lifts the hold of an item (ref), for its words as the page showed them (hold). It approves nothing.
+KINDS.push("hold");
 const itemsOf = s => rows(s.lanes).flatMap(l => rows(l.items));
-// Without a row the hub kept for the chat (chat): the page shows no button there.
+// Without a row that only a message in the chat does (chat: true), on the Claude app: a worker starts there in no other turn, and the page shows no button.
 const needsOf = s => (Array.isArray(s.needs) ? s.needs : typeof s.needs === "string" && s.needs ? [s.needs] : [])
-  .map(n => typeof n === "string" ? n : n && !n.chat && n.text).filter(n => typeof n === "string" && n);
-// A decision the page may answer: it has a name, and the hub did not keep it for the chat (chat, a stop-list step).
-const clickable = d => !d.chat && !!decRef(d);
+  .map(n => typeof n === "string" ? n : n && !(n.chat === true && s.runtime === "claude-app") && n.text).filter(n => typeof n === "string" && n);
+// A decision the page may answer: it has a name. One that asks for a step of the stop list names it in chat, and so does its answer (step).
+const clickable = d => !!decRef(d);
+const stepOf = d => d.chat ? String(d.chat) : null, otherStep = (a, d) => (a.step ?? null) !== stepOf(d);
 // What an answer calls a decision: its id, also a number, or its text when the hub gave it none. The same name as the dashboard's decRef.
 const decRef = d => /^[A-Za-z0-9_-]+$/.test(String(d.id || "")) ? String(d.id) : typeof d.text === "string" && d.text && d.text.length <= 2000 ? d.text : "";
 // The options a click may choose. The plan (PLAN) and a change that waits for its commit at very-low (CODE-<item>) have
@@ -1699,6 +1702,7 @@ function todoFor(s, kind, ref) {
   if (kind === "update") return newerThanOwn(ref) ? {} : null;
   // A blocked item of any lane is the developer's to-do; a walkthrough and a merge approval only in the owner's lanes, as on the page.
   const i = (kind === "blocked" ? itemsOf(s) : rows(s.lanes).filter(l => l.countsAsPr).flatMap(l => rows(l.items))).find(x => x.id === ref);
+  if (kind === "hold") { const on = itemsOf(s).find(x => x.id === ref && x.hold && x.status !== "merged"); return on ? { i: on } : null; }
   if (!i) return null;
   if (kind === "blocked") return i.status === "blocked" ? { i } : null;
   if (i.hold) return null; // the developer stopped it, and lifts that in the chat
@@ -1710,6 +1714,8 @@ function todoFor(s, kind, ref) {
 }
 // Why a saved answer no longer fits its to-do, "" when it still does.
 function staleWhy(s, a, t) {
+  if (a.hold != null && a.hold !== String(t.i.hold)) return "the words of the hold changed";
+  if (a.kind === "decision" && otherStep(a, t.d)) return "the step the decision asks for changed";
   if (a.kind === "note") return a.round != null && (a.round !== t.i.walkthrough || a.diff !== t.i.reviewedDiff) ? "the walkthrough round or the reviewed code changed"
     : a.shownHash != null && a.shownHash !== shownHash(s, "merge", t.i) ? "what the merge row showed changed" : "";
   // Once stale, for good: a level that comes back to the one the page showed does not make an overtaken request theirs again.
@@ -1965,6 +1971,8 @@ function answerRequest(req, res) {
         if (isCode(t.d) && b.unit == null) return end(400, { why: "old" }); // a tab from before the update has no way to show the new number: it sends them to the chat
         if (!sameChange(b, t.d)) return end(409, { why: "changed" });
         if (isCode(t.d)) a.unit = b.unit;
+        if (otherStep(b, t.d)) return end(409, { why: "changed" }); // the step the page showed is the one it asks for now
+        if (stepOf(t.d)) a.step = stepOf(t.d);
         if (b.explain === true) a.explain = true; // the row's last button: they chose nothing, and the hub explains the question again
         else if (b.option != null) { if (!optionsOf(t.d).includes(b.option)) return end(409, { why: "changed" }); a.option = b.option; }
         else if (text) a.text = text;
@@ -2011,6 +2019,7 @@ function answerRequest(req, res) {
         if (b.head !== t.i.head || mergeStopped(t.i)) return end(409, { why: "changed" });
         Object.assign(a, { pr: t.i.pr, head: t.i.head, round: t.i.walkthrough || null });
       }
+      if (b.kind === "hold" || b.kind === "note" && noted(b.ref)[1] === "hold") { if (b.hold !== String(t.i.hold)) return end(409, { why: "changed" }); a.hold = b.hold; }
       if (b.kind === "level") {
         // The level the page showed must be the one state.js holds now. High is asked for only from the page's second step,
         // which says what it allows: a tab from before that step is refused. As for every answer, the token is what says
@@ -2023,7 +2032,7 @@ function answerRequest(req, res) {
       // a note on one name it as a decision does. It is added after every check above and changes none: the talk approves nothing.
       { const talk = talkFor(talkTicket(s, talkRefOf(a.kind, a.ref, t))); if (talk && talk.turns.length) a.talk = `talks/${talk.file || talk.ref}.md`; }
       // One Send for a card: the words in its field go with the row they chose, an approval included. The hub reads them before it acts (walkthrough.md).
-      if (text && ["decision", "walk", "merge", "need"].includes(a.kind)) a.text = text;
+      if (text && ["decision", "walk", "merge", "need", "hold"].includes(a.kind)) a.text = text;
       fs.mkdirSync(ANSWERS, { recursive: true, mode: 0o700 });
       const tmp = path.join(ANSWERS, a.id);
       fs.writeFileSync(tmp, JSON.stringify(a), { flag: "wx", mode: 0o600 });

@@ -13,10 +13,13 @@ const vm = require("node:vm");
 const { spawn, execFileSync } = require("node:child_process");
 const { sleep, until, atEnd, wholeFetch, fakeOrca, fakeGh, shownNow } = require("./helpers.cjs");
 const { draw } = require("./page.cjs");
+const { copies } = require("./channel.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const HUB = path.join(ROOT, process.env.VERA_TEST_HUB || "skills/hub");
 const SYNC = path.join(HUB, "templates", "sync.cjs");
+// Whether this copy answers every to-do where it stands (canary-answer-here.test.cjs): then a step of the stop list has its buttons.
+const HERE = copies("answer-here").some(c => path.join(ROOT, c.root, "skills/hub") === HUB);
 const read = (...p) => fs.readFileSync(path.join(HUB, ...p), "utf8");
 // Each row of a decision that has buttons ends with one more, which chooses nothing (canary-explain-option.test.cjs). A click on an option chooses it, and
 // the one Send of the card sends it (canary-todo-send.test.cjs): what these cases call a click is the choice and then Send, and the mark of an answer on its way is on the card's form.
@@ -138,7 +141,7 @@ test("a click on a row that shows an earlier change approves nothing, and the ro
   // A hub that has not written the number yet: no button, and the row says where the answer goes.
   await page.cycle(changes(change(2), change(3, 1)));
   assert.doesNotMatch(page.row("CODE-N2"), /data-ans=/);
-  assert.match(page.row("CODE-N2"), /This one has no button\. Answer it in the hub chat\./);
+  assert.match(page.row("CODE-N2"), HERE ? /The button to approve comes here once the hub has written all it needs\./ : /This one has no button\. Answer it in the hub chat\./);
 });
 
 // The text of a double click on the send button was listed as the answer to a change that had only just appeared.
@@ -444,7 +447,7 @@ test("an answer is refused without the token, from another site, for a to-do tha
   assert.strictEqual((await h.post({ token: "0".repeat(32), kind: "decision", ref: "K1", option: "Ten" })).status, 403);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1", option: "Ten" }, { origin: "https://example.com" })).status, 403);
   for (const ref of ["K2", "K3", "K4", "K9"])
-    assert.deepStrictEqual(await h.post({ kind: "decision", ref, option: "Ten" }).then(x => [x.status, x.body.why]), [409, "gone"], ref);
+    assert.deepStrictEqual(await h.post({ kind: "decision", ref, option: "Ten" }).then(x => [x.status, x.body.why]), [409, HERE && /K[34]/.test(ref) ? "changed" : "gone"], ref);
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K1", option: "Thirty" }).then(x => [x.status, x.body.why]), [409, "changed"]);
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1" })).status, 400);
   assert.strictEqual((await h.post({ kind: "command", ref: "K1", text: "x" })).status, 400);
@@ -1060,7 +1063,7 @@ for (const lang of ["en", "ko"]) test(`${lang}: a press on the ticket of an open
     assert.deepStrictEqual(open.posts.filter(x => /\/answer$/.test(x.url)).map(({ body: { token, ...b } }) => b), [{ kind: "walk", ref: "N1", round: "N1-w1", diff: "0f1e2d3c", pr: 41 }]);
   }
   for (const autonomy of ["medium", "high"]) assert.strictEqual(ticket(await draws({}, { autonomy })), "", `${autonomy}: no to-do`);
-  for (const [p, says, what] of [[await draws({}, {}, { walkReady: [] }), T.chat, "a round the sync would refuse"], [await draws({ hold: "until Friday" }), "until Friday", "on hold: the ticket stays, and says so"]]) { assert.deepStrictEqual(buttons(p), [], what); assert.ok(ticket(p).includes(says) && !ticket(p).includes(T.how), what); }
+  for (const [p, says, what] of [[await draws({}, {}, { walkReady: [] }), HERE ? "" : T.chat, "a round the sync would refuse"], [await draws({ hold: "until Friday" }), "until Friday", "on hold: the ticket stays, and says so"]]) { assert.strictEqual(buttons(p).length, HERE && says === "until Friday" ? 3 : 0, what); assert.ok(ticket(p).includes(says) && !ticket(p).includes(T.how), what); }
   assert.match(buttons(await draws({ status: "ready", phases: 7, walkApproved: "N1-w1" })).join(), /^(Merge N1|N1 병합),/, "its one approval is the merge");
 });
 
@@ -1091,7 +1094,7 @@ test("the hub sends the developer only to a place that takes the answer, and fol
   assert.match(skill, /^\*\*Where they answer\.\*\* Name a button only when the ticket has it at that moment, and for a worker's permission prompt that worker's terminal\. Else name the chat, or no place: \[references\/walkthrough\.md\]\(references\/walkthrough\.md\), "Where you send the developer"\.$/m);
   assert.doesNotMatch(skill, /waits on a prompt; the dashboard lists it too/);
   const where = part("## Where you send the developer", "\n## ");
-  for (const re of [/\| A worker's permission prompt \| That worker's terminal/, /\| A walkthrough [^|]*\| [^|]*with its pull request open or not/, /\| A decision \| [^|]*with \`chat\`, the chat alone/, /\| A merge \| [^|]*closed, conflicting, or failing/, /\| An item on hold \| The chat alone[^|]*stays in the list and says that it is on hold: never say that it was taken off/]) assert.match(where, re);
+  for (const re of [/\| A worker's permission prompt \| That worker's terminal/, /\| A walkthrough [^|]*\| [^|]*with its pull request open or not/, HERE ? /\| A decision, also one for a step of the stop list \| Its ticket or the chat \|/ : /\| A decision \| [^|]*with \`chat\`, the chat alone/, /\| A merge \| [^|]*closed, conflicting, or failing/, /\| An item on hold \| (?:The chat alone|Its ticket, whose button lifts the hold, or the chat)[^|]*stays in the list and says that it is on hold: never say that it was taken off/]) assert.match(where, re);
   assert.match(where, /\| A merge \|[^\n]*A merge with `--admin`: the chat alone, by an answer that names the bypass/);
   assert.match(part("- A `proceed`", "\n"), /one with `stale`[^.]*its `pr` is not the item's[^.]*: do not act on it/);
   assert.match(walk, /with its pull request open already, the first choice is \*\*Approve the walkthrough\*\*/);
@@ -1287,11 +1290,11 @@ test("--follow outlives a state.js that is being written, and ends when the file
   assert.throws(() => h.run("--feedback", "--follow"), e => e.status === 1 && !/ at /.test(String(e.stderr)));
 });
 
-test("a need the hub keeps for the chat, whose row has no button, takes no Done", async t => {
+test("a need the hub keeps for the chat takes no Done where its row has no button", async t => {
   const h = await hub(t, state({ needs: [{ text: "Buy the plan.", chat: "money" }, { text: "Start the simulator." }] }));
-  assert.deepStrictEqual(await h.post({ kind: "need", ref: "Buy the plan." }).then(x => [x.status, x.body.why]), [409, "gone"]);
+  assert.deepStrictEqual(await h.post({ kind: "need", ref: "Buy the plan." }).then(x => [x.status, x.body.why]), HERE ? [201, undefined] : [409, "gone"]);
   assert.strictEqual((await h.post({ kind: "need", ref: "Start the simulator." })).status, 201);
-  assert.deepStrictEqual(h.feedback().map(a => a.ref), ["Start the simulator."]);
+  assert.deepStrictEqual(h.feedback().map(a => a.ref), [...(HERE ? ["Buy the plan."] : []), "Start the simulator."]);
 });
 
 test("a decision whose id is a number takes a click on its button", async t => {
@@ -1399,8 +1402,8 @@ test("at very-low the dashboard has a button for the plan, a commit, a walkthrou
     return [...app.innerHTML.matchAll(/<button type="button" class="opt[^>]*data-ans="[^>]*>(?:<span>)?([^<]*)</g)].filter(m => !m[0].includes('class="opt unsure"')).map(m => m[1]); // the buttons that answer
   };
   // A button that says not yet stands beside an approval: tests/canary-todo-options.test.cjs.
-  assert.deepStrictEqual((await drawn("en")).filter(w => !/^Do not .* yet$/.test(w)), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
-  assert.deepStrictEqual((await drawn("ko")).filter(w => !/^아직 .* 안 함$/.test(w)), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
+  assert.deepStrictEqual((await drawn("en")).filter(w => !/^Do not .* yet$| hold$/.test(w)), ["Approve", "Approve", "Approve · open the PR", "Merge N3"]);
+  assert.deepStrictEqual((await drawn("ko")).filter(w => !/^아직 .* 안 함$|보류/.test(w)), ["승인", "승인", "승인 · PR 열기", "N3 병합"]);
   // The answer that was sent reads as the button did.
   const sent = [{ kind: "decision", ref: "CODE-N1", option: "Approve", unit: 1, at: Date.now() }];
   assert.match(await drawn("ko", sent), /승인/); assert.match(await drawn("en", sent), /Approve/);
@@ -1499,7 +1502,7 @@ for (const [name, old] of [["a hub folder of version 0.20.0, resumed on this one
 // Version 0.20.0 had no `chat`: it kept a stop-list hit as an open decision without it, or in `ask` or `needs` alone.
 // The second case marks each as the resume's step says, when SKILL.md has that step before the copy of the new pages.
 const [MARKS = ""] = read("SKILL.md").match(/\n   - Stop-list steps[^\n]*`chat`[^\n]*(?=\n   - No `v: 2`)/) || [];
-for (const marked of [false, true]) test(`a stop-list step version 0.20.0 asked about, ${marked ? "marked on the resume: only the chat answers it" : "not marked: the new page takes a click, or does not show it"}`, async t => {
+for (const marked of [false, true]) test(`a stop-list step version 0.20.0 asked about, ${marked ? "marked on the resume: answered by the rule of this copy" : "not marked: the new page takes a click, or does not show it"}`, async t => {
   const HIT = "Run N1's migration? It drops the column quiet_hours for good.", PAY = "Buy the SMS plan for N4?", LOGIN = "Log in to the SMS console.", moved = marked && MARKS.includes("`needs`"), asks = `options: ["Run it", "Do not run it"], items:`;
   const h = await hub(t, null, undefined, dir => {
     const at = path.join(dir, "state.js"), secret = `{ id: "Q2", status: "open", text: "Run gh secret set NOTIFY_KEY? N2 signs with it.", ${asks} ["N2"]`;
@@ -1508,7 +1511,7 @@ for (const marked of [false, true]) test(`a stop-list step version 0.20.0 asked 
       .replace("\n  decisions: [", m => `${m} ${secret}${marked && MARKS ? `, chat: "secrets" }, { id: "Q3", status: "open", text: "${HIT}", ${asks} ["N1"], chat: "data"` : ""}${moved ? ` }, { id: "Q4", status: "open", text: "${PAY}", ${asks} ["N4"], chat: "money"` : ""} },`));
     put(dir, RESUME);
   });
-  const page = await openPage(h, "dashboard.html"), click = ref => h.post({ kind: "decision", ref, option: ref === "Q1" ? "On by default" : "Run it" }).then(x => [x.status, x.body.why]);
+  const page = await openPage(h, "dashboard.html"), click = ref => h.post({ kind: "decision", ref, option: ref === "Q1" ? "On by default" : "Run it", ...(HERE && marked && ref !== "Q1" ? { step: { Q2: "secrets", Q3: "data", Q4: "money" }[ref] } : {}) }).then(x => [x.status, x.body.why]);
   assert.match(page.row("Q1"), /data-opt="0"/, "an ordinary decision has its buttons");
   for (const [ref, status] of [[PAY, marked ? 409 : 201], [LOGIN, 201]]) assert.strictEqual((await h.post({ kind: "need", ref })).status, status, `Done on the needs row: ${ref}`);
   if (!marked) {
@@ -1518,6 +1521,7 @@ for (const marked of [false, true]) test(`a stop-list step version 0.20.0 asked 
   }
   for (const [ref, text] of [["Q2", "NOTIFY_KEY"], ["Q3", "quiet_hours"], ["Q4", "SMS plan"]]) {
     assert.ok(page.row(ref).includes(text), `${ref} is on the page`);
+    if (HERE) { assert.match(page.row(ref), /cannot be taken back[^\n]*data-opt="0"/, ref); assert.strictEqual((await click(ref))[0], 201); continue; }
     assert.doesNotMatch(page.row(ref), /data-ans=/, `${ref} has no button`);
     assert.match(page.row(ref), /This one has no button\. Answer it in the hub chat\./);
     assert.deepStrictEqual(await click(ref), [409, "gone"]);

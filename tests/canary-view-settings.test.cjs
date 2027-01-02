@@ -79,7 +79,7 @@ whileExperiment(NAME, "Regular draws what the page without the experiment draws,
     const p = await open("canary/" + DASHBOARD, { clock: CLOCK, ...o, lang, stored: { [KEY]: '{"view":"m"}' } }), without = await draw(DASHBOARD, { ...o, state: { ...o.state, lang }, now: CLOCK });
     without.run("render()"); // drawn twice, as the other: the sign of a new reading shows once
     assert.equal(p.root.view, "m");
-    assert.equal(noFolds(p.html()).replace(/<span class="vw-g">(.*?)<button type="button" class="vw-b"[^>]*>.*?<\/button><\/span>/, "$1"), without.html(), `${what}, ${lang}`);
+    assert.equal(noFolds(p.html()).replace(/<span class="vw-g">(.*?)<button type="button" class="vw-b"[^>]*>.*?<\/button><\/span>/, "$1"), without.html().replace(/(Tell the hub when it is done\.|끝나면 허브 대화에 알려 줍니다\.)/, p.run("T.needDone")), `${what}, ${lang}`); // answer-here
   }
 });
 

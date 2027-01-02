@@ -11,10 +11,10 @@ const { draw, item, ASKS, DASHBOARDS } = require("./page.cjs");
 const SAYS = {
   ko: { gone: "이 항목이 방금 바뀌었거나 이미 처리되었습니다. 새로 그려진 내용을 확인해 주세요.", fail: "보내지 못했습니다. 허브 대화에서 답해 주세요.", open: "워크스루에서 보낸 질문이 아직 열려 있습니다. 허브의 답을 받은 뒤 승인합니다.",
     old: "이 항목이 바뀌기 전에 적은 내용입니다. 지금 보내는 답에는 들어가지 않습니다.", kept: "여기에 적었지만 허브에 전달되지 않은 내용입니다.", put: "답에 넣기", apart: "여기에 적었지만 보낸 답에는 들어가지 않은 내용입니다.", long: "답은 2,000자까지라서 넣지 못했습니다. 지워진 내용은 없으니 필요한 부분만 복사해 넣어 주세요.", drop: "지우기", how: "여기서 답하신 할 일은 더 이상 열려 있지 않습니다. 필요한 내용이면 허브 대화에서 전해 주세요.", none: ["답할 것 없음", "지금 답하실 것은 없습니다"], line: "전달되지 않은 답이 있습니다.",
-    isOpen: "PR은 이미 열려 있습니다.", closed: "GitHub에서 닫힘", merged: "GitHub에서 이미 병합됨", left: "허브 대화에 알립니다. 승인할 것이 없습니다." },
+    isOpen: "PR은 이미 열려 있습니다.", closed: "GitHub에서 닫힘", merged: "GitHub에서 이미 병합됨", left: /^(?:허브 대화에 알립니다\. )?승인할 것이 없습니다\./ },
   en: { gone: "This to-do just changed or was already handled. Check what the page shows now.", fail: "Could not send it. Answer in the hub chat.", open: "A question you sent from the walkthrough is still open. Approve after the hub answers it.",
     old: "You wrote this before the to-do changed. It does not go with the answer you send now.", kept: "You wrote this here, but it did not reach the hub.", put: "Put in the answer", apart: "You wrote this here, but it is not in the answer that was sent.", long: "Not put in: an answer holds 2,000 characters, and this would be longer. Nothing was deleted. Copy the part you need.", drop: "Discard", how: "The to-do you answered here is no longer open. If the hub needs to know, say it in the hub chat.", none: ["No answer due", "Nothing to answer right now"], line: "An answer did not arrive.",
-    isOpen: "The PR is open already.", closed: "Closed on GitHub", merged: "Already merged on GitHub", left: "Tell the hub: there is nothing left to approve." } };
+    isOpen: "The PR is open already.", closed: "Closed on GitHub", merged: "Already merged on GitHub", left: /^(?:Tell the hub: t|T)here is nothing left to approve\./ } };
 const WORDS = "Rename <b>it</b> first\nthen merge", HTML = "Rename &lt;b&gt;it&lt;/b&gt; first\nthen merge";
 const dec = (id, o = {}) => ({ id, status: "open", text: `Which one for ${id}?`, options: ["This", "That"], recommend: "That", ...o });
 const lanes = (...items) => [{ name: "Lane", countsAsPr: true, items }], walk = (n, o = {}) => ({ lanes: lanes(item("N1", "walk", 4, { walkthrough: `N1-w${n}`, reviewedDiff: `d${n}`, ...o })) });
@@ -343,10 +343,10 @@ each("the reason of a failed answer does not stand on a to-do that changed in it
 each("a walkthrough's ticket calls its pull request open only while GitHub does not say that it is closed or merged", async (T, page) => {
   const pr = { pr: 41, prUrl: "https://github.com/acme/app/pull/41" }, at = state => ({ prs: { N1: { pr: 41, state } } });
   for (const live of [{ walkReady: [] }, READY]) {
-    for (const now of [{}, at("OPEN")]) { const a = await page(walk(1, pr), { ...live, ...now }); assert.ok(a.row("N1").includes(T.isOpen) && !a.row("N1").includes(T.left)); }
+    for (const now of [{}, at("OPEN")]) { const a = await page(walk(1, pr), { ...live, ...now }); assert.ok(a.row("N1").includes(T.isOpen) && !/nothing left|승인할 것이/.test(a.row("N1"))); }
     for (const [state, says] of [["CLOSED", T.closed], ["MERGED", T.merged]]) {
       const a = await page(walk(1, pr), { ...live, ...at(state) });
-      assert.ok(!a.row("N1").includes(T.isOpen) && a.row("N1").includes(`<div class="how">${says}. ${T.left}`), `${state}: ${a.row("N1")}`);
+      assert.ok(!a.row("N1").includes(T.isOpen) && T.left.test(a.row("N1").split(`<div class="how">${says}. `)[1]), `${state}: ${a.row("N1")}`);
     }
   }
   const b = await page(walk(1, { ...pr, pr: 42 }), at("CLOSED"));

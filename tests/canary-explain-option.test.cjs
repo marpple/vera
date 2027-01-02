@@ -101,7 +101,7 @@ test("a click on it reaches the hub as an answer with explain and no option, and
 test("the sync takes explain only as true, once per to-do, and never as a choice", async t => {
   const h = await hub(t, state({ decisions: [decision(), decision({ id: "K2", chat: true }), decision({ id: "K3", status: "done" })] }));
   for (const explain of ["true", 1, {}, false]) assert.strictEqual((await h.post({ kind: "decision", ref: "K1", explain })).status, 400, JSON.stringify(explain));
-  assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K2", explain: true }).then(r => [r.status, r.why]), [409, "gone"], "a decision only the chat answers");
+  assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K2", explain: true }).then(r => [r.status, r.why]), [409, "changed"], "a step of the stop list, from a page that did not show it as one");
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "K3", explain: true }).then(r => [r.status, r.why]), [409, "gone"], "a closed one");
   // With an option beside it, it is still a request to explain: the option is not saved, so the hub cannot read a choice in it. Their words are (todo-send).
   assert.strictEqual((await h.post({ kind: "decision", ref: "K1", explain: true, option: "Ten", text: "ten" })).status, 201);
@@ -129,13 +129,12 @@ test("the plan's row and the row of a change that waits for its commit have it t
   assert.deepStrictEqual(await h.post({ kind: "decision", ref: "PLAN", explain: true, plan: "0" }).then(r => [r.status, r.why]), [409, "changed"]);
 });
 
-test("a row without buttons has none for this either: no sync, or a decision only the chat answers", async t => {
+test("a row without buttons has none for this either, and a step of the stop list has it as every decision has", async t => {
   const s = state({ decisions: [decision()] }), alone = await open(null, { files: { "state.js": `window.HUB_STATE = ${JSON.stringify(s)};` } });
   assert.match(alone.row("K1"), /<span class="opt chat">Ten · hub suggests<\/span><span class="opt chat">Twenty<\/span>/);
   assert.doesNotMatch(alone.html(), /Not sure/);
   const h = await hub(t, state({ decisions: [decision({ chat: true })] })), page = await open(h);
-  assert.match(page.row("K1"), /<span class="opt chat">Ten/);
-  assert.doesNotMatch(page.html(), /Not sure|class="opt unsure"/);
+  assert.deepStrictEqual(page.buttons("K1").map(b => b.text), ["Ten", "Twenty", EN]);
 });
 
 test("the button is set apart: a mark in place of a letter, and a tone of its own", () => {
