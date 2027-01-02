@@ -66,13 +66,22 @@ function lab(t) {
     atEnd(t, () => kid.kill("SIGKILL"));
     return { kid, ended, says: () => until("the run to say what it has", () => fs.existsSync(said) && fs.readFileSync(said, "utf8")) };
   };
-  const own = new Map(), end = pid => endOwn([own.get(pid)]), ends = (pid, words) => { own.set(pid, { pid, at: Date.now(), words }); atEnd(t, () => { end(pid); }); assert.ok(words && shown(pid).includes(words), "what is started is noted with a word of its command"); };
+  const own = new Map(), end = pid => endOwn([own.get(pid)]), ends = (pid, words, ms = 30000) => {
+    const note = { pid, at: Date.now() }, last = note.at + ms; // without the words until they are there, so that the cleanup ends it in any case
+    own.set(pid, note), atEnd(t, () => { end(pid); });
+    // Until its program is in place, ps shows what started it, whose line can hold the word as well, or neither of the two (#1075).
+    for (let line = ""; !words || !line.includes(words) || /mkfifo|exec -a/.test(line); line = shown(pid)) {
+      assert.ok(lives(pid), `it ended before ps showed "${words}"`);
+      assert.ok(words && Date.now() < last, `what is started is noted with a word of its command: "${line}" has no "${words}"`);
+    }
+    note.words = words;
+  };
   // A run that holds a sync, and the same ended by SIGKILL with all it started but that sync.
   const held = async way => { const r = run(way), has = JSON.parse(await r.says()); ends(has.pid, path.basename(has.folder)); return { ...r, ...has }; };
   const killed = async way => { const r = await held(way); r.kid.kill("SIGKILL"), await r.ended; assert.ok(lives(r.pid) && fs.existsSync(r.folder), "the sync and the folder outlive the run"); return r; };
   // A folder as a run leaves it, and a process that waits with no parent of this test, as what a dead run left has none. Its input never ends, so a node gets a longest life.
   const folder = (pid, began) => { const dir = path.join(runs, `${pid}-${began.toString(36)}`); fs.mkdirSync(path.join(dir, "in"), { recursive: true }); return dir; };
-  const start = (cwd, ...command) => { const pid = Number(execFileSync("/bin/sh", ["-c", '[ -p "$0" ] || mkfifo "$0"; "$@" <>"$0" >/dev/null 2>&1 & echo $!', path.join(top, "input"), ...command], { cwd, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--require ${JSON.stringify(LIFE)}` } })); while (/mkfifo|exec -a/.test(shown(pid))) /* still the shell that starts it */; ends(pid, command.at(-1)); return pid; };
+  const start = (cwd, ...command) => { const pid = Number(execFileSync("/bin/sh", ["-c", '[ -p "$0" ] || mkfifo "$0"; "$@" <>"$0" >/dev/null 2>&1 & echo $!', path.join(top, "input"), ...command], { cwd, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--require ${JSON.stringify(LIFE)}` } })); ends(pid, command.at(-1)); return pid; };
   // A process that ps shows as `/usr/bin/env node <script>` for as long as it runs, in place of the moment before env has become node (#1050): a shell under that name, which runs the file `node` of its folder.
   const asEnv = (words, as = "/usr/bin/env") => { const cwd = path.join(top, "env"); fs.mkdirSync(cwd, { recursive: true }), fs.writeFileSync(path.join(cwd, words[0]), LOOP); const pid = start(cwd, "/bin/bash", "-c", 'exec -a "$0" /bin/bash "$@"', as, ...words); assert.equal(shown(pid), [as, ...words].join(" ")); return pid; };
   const orphan = (cwd, ...args) => start(cwd, process.execPath, path.join(top, "repo/wait.cjs"), ...args); // by itself a script of the checkout
@@ -80,8 +89,18 @@ function lab(t) {
   // A ps, or an lsof, that writes down each call, answers the list of all with what `list` says, where it is given, and does `all` at each.
   const tool = (name, all, list) => { const bin = path.join(top, "bin"), log = path.join(top, "log"); fs.mkdirSync(bin, { recursive: true }), fs.writeFileSync(log, ""); fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "$*" >> "${log}"\n${list ? `[ "$1" = -p ] || { echo '${list}'; exit 0; }\n` : ""}${all || ""}\nexec ${name === "ps" ? "/bin/ps" : "/usr/sbin/lsof"} "$@"\n`, { mode: 0o755 }); return { env: { PATH: `${bin}:${process.env.PATH}` }, calls: of => fs.readFileSync(log, "utf8").split("\n").filter(call => call.startsWith(of)) }; };
   const { takeBack } = require(path.join(tests, "run-folder.cjs"));
-  return { asEnv, end, takeBack, top, temp, runs, run, held, killed, folder, start, orphan, inApp, tool, left: () => fs.readdirSync(temp) };
+  return { asEnv, end, ends, takeBack, top, temp, runs, run, held, killed, folder, start, orphan, inApp, tool, left: () => fs.readdirSync(temp) };
 }
+
+test("a program is noted once ps shows it, and one that ends at once or never shows its word is said to (#1075)", t => {
+  const l = lab(t), run = line => { const kid = spawn("/bin/sh", ["-c", line], { stdio: "ignore" }); atEnd(t, () => kid.kill("SIGKILL")); return kid.pid; };
+  // Both are held back: until then ps shows a line without the word, and the line of the shell of start(), which has it too.
+  for (const line of ["sleep 1; exec sleep 30$((0 + 1))", "sleep 1; exec sleep 301 # mkfifo"]) { const pid = run(line); l.ends(pid, "sleep 301"); assert.equal(shown(pid), "sleep 301"); }
+  assert.throws(() => l.ends(run("exit 0"), "sleep 301"), /ended before ps showed "sleep 301"/);
+  const other = run("exec sleep 302");
+  assert.throws(() => l.ends(other, "sleep 301", 500), /what is started is noted with a word of its command: "sleep 302" has no "sleep 301"/);
+  assert.equal(l.end(other).length, 1, "the cleanup ends it all the same");
+});
 
 for (const [way, what] of [["loop", "a sync.cjs"], ["--start", "a sync.cjs of --start"]]) test(`${what} that outlived its killed test is gone after the next run started, and so is the folder`, async t => {
   const l = lab(t), dead = await l.killed(way);
