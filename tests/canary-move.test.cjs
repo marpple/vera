@@ -174,7 +174,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) ${wrong}\n$&`));
       for (const n of [1, 2]) {
         assert.equal((await w.move()).word, "read");
-        const r = await w.with({ VERA_MOVE_MS: what.startsWith("writes") ? "1500" : "15000", VERA_STOP_MS: "1000" }, "--swap");
+        const r = await w.with({ VERA_MOVE_MS: what.startsWith("writes") ? "6000" : "15000", VERA_STOP_MS: "1000" }, "--swap");
         assert.match(r.out, new RegExp(`^back: .*${NEW}.*`), r.out + r.err), assert.ok(r.out.includes(`${w.copy(OLD)}/SKILL.md`), "its text is read again");
         assert.deepEqual(w.rest(), before, "byte for byte"), assert.equal(w.record().failed, n), await w.fits(OLD, what); // its one sync is the old one: nothing of the new one is left
       }
@@ -415,10 +415,15 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       const r = await w.move(...args);
       shut(0o755), assert.deepEqual([r.word.replace(/^Read .*/s, ""), again(r), word ? again(await w.move(...args)) : 0], [word, 1, 0], `once: ${args}: ${r.out}${r.err}`), fs.rmSync(away, { force: true }), from("0.0.0"), await until("the hook to name this folder and no other", () => hook().includes(`${own} is this skill's folder`) && !hook().includes(w.copy(NEW)));
     }
-    // While nobody knows who holds the Run the hub does nothing, after a compaction too, and is told once that is known.
+    // While nobody knows who holds the Run, as in Codex without the terminal's handle, the hub is told what brings the answer back and to say so when it does not, and then goes on with the same call.
     const orca = w.at("bin/run-current.json"), says = read(orca);
-    await w.begin(), await w.move(), answer(), w.put(orca, "no json");
-    for (const args of [[], ["--swap"]]) assert.match((await w.move(...args)).out, /^wait: Orca does not say .*do nothing for this hub/i);
+    await w.begin(), await w.move(), answer();
+    for (const [what, ...args] of [["no json"], ['{"ok":false,"error":{"code":"no_active_sender_terminal"}}', "--to", NEW], ['{"ok":false}', "--swap"]]) {
+      w.put(orca, what);
+      const { out } = await w.move(...args), [, parts, file] = out.match(/^wait: Orca does not say who holds the Run\. In Codex first do (".*") of (\S+\/codex\.md)/) || [];
+      assert.ok(file && parts.split(" and ").every(p => read(file).includes(`\n## ${JSON.parse(p)}\n`)), out), assert.ok(out.endsWith([`scripts/move.cjs ${w.hub}`, ...args].join(" ")), out);
+    }
+    for (const word of ["wait", "stop"]) assert.match(read(own, "references/change-over.md").match(new RegExp(`^\\| \`${word}:\` .*$`, "m"))[0], /tell the developer/i, `${word}: nothing stands still in silence`);
     w.put(orca, says), assert.equal(again(await w.move("--swap")), 1);
     // A call that slept right after it said so takes only its own mark away, not the one of a later read.
     const review = on => w.write(OLD, { protocolFrom: w.hash, ...(on && { lanes: [{ name: "L", countsAsPr: true, items: [{ id: "N1", title: "T", base: "main", status: "review" }] }] }) });
@@ -477,8 +482,8 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     const mark = v => `document.querySelector = q => q === "#vc a span" ? { textContent: "PREVIEW ${v}" } : null`, same = { pageHash: fnv(read(page).match(/<script>([\s\S]*?)<\/script>/)[1]), syncVersion: NEW }, was = { ...asks, skill: "/copies/0.1.0/hub" }, words = '; DRAFT["decision:Q1"] = "not yet"';
     assert.deepEqual((await opened(asks, mark(OLD), same)).slice(0, 2), [1, true], "the same script in a newer version"), assert.equal((await opened({ ...asks, skill: "/copies/0.1.1-4ec89617/hub" }, mark(OLD), same))[0], 1, "a copy with a name of its own");
     assert.deepEqual((await opened(asks, mark(OLD) + words, same)).slice(0, 2), [0, true]), assert.deepEqual((await opened(asks, mark(NEW), same)).slice(0, 2), [0, false]);
-    // Until the swap ended or was taken back state.js and the sync name two versions. A tab that got the newer page meanwhile goes back with the hub, each time.
-    for (const live of [same, { ...same, pageHash: "00000000" }]) assert.deepEqual((await opened(was, mark(OLD), live)).slice(0, 2), [0, false], "a swap that has not ended");
+    // Until the swap ended or was taken back state.js and the sync name two versions, and for a hub whose copy is lost they always do: then it is only offered. A tab that got the newer page meanwhile goes back with the hub, each time.
+    for (const live of [same, { ...same, pageHash: "00000000" }]) assert.deepEqual((await opened(was, mark(OLD), live)).slice(0, 2), [0, true], "a swap that has not ended, and a copy that is lost");
     const old = { ...same, syncVersion: OLD }, [n, offers, , , kept] = await opened(was, mark(NEW), old);
     assert.deepEqual([n, offers], [1, true], "a swap that was taken back"), assert.deepEqual((await opened(was, mark(NEW) + words, old)).slice(0, 2), [0, true]);
     assert.equal((await opened(was, mark(NEW), old, kept))[0], 0, "one try"), assert.equal((await opened(was, mark(OLD), old, kept))[0], 0), assert.equal((await opened(was, mark(NEW), old, kept))[0], 1, "and one more after the tab was right");
@@ -514,9 +519,10 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     const same = { walkHash: fnv("this page"), syncVersion: NEW }, tab = await opened("", { live: same, shows: NEW, kept: { ...(await opened())[4] } });
     assert.deepEqual([tab[0], tab[5]], [0, [700]], "at its place again"), assert.deepEqual((await opened("", { live: same, shows: NEW, kept: { ...tab[4] } }))[5], [], "and not at each load");
     assert.deepEqual((await opened("", { live: same })).slice(0, 2), [1, true], "the same script in a newer version"), assert.deepEqual((await opened("sending = true", { live: same })).slice(0, 2), [0, true]);
+    for (const live of [same, { ...same, walkHash: "00000000" }]) assert.deepEqual((await opened("", { skill: "/copies/0.1.0/hub", live })).slice(0, 3), [0, true, 1], "a swap that has not ended, and a copy that is lost: only offered");
     const was = "/copies/0.1.0/hub", back = { skill: was, shows: NEW, live: { ...same, syncVersion: OLD } }, once = await opened("", back);
     assert.deepEqual(once.slice(0, 2), [1, true], "a swap that was taken back"), assert.equal((await opened("", { ...back, kept: once[4] }))[0], 0, "one try");
-    for (const [why, o] of [["a hub without a copy: as before", { skill: null }], ["nor for a newer version", { skill: null, live: same }], ["the sync of this version", { skill: was, live: { ...same, syncVersion: OLD } }], ["a swap that has not ended", { skill: was }], ["nor with the same script", { skill: was, live: same }], ["a sync that says nothing of it", { live: {} }]]) assert.deepEqual((await opened("", o)).slice(0, 2), [0, false], why);
+    for (const [why, o] of [["a hub without a copy: as before", { skill: null }], ["nor for a newer version", { skill: null, live: same }], ["the sync of this version", { skill: was, live: { ...same, syncVersion: OLD } }], ["a sync that says nothing of it", { live: {} }]]) assert.deepEqual((await opened("", o)).slice(0, 2), [0, false], why);
   });
 });
 

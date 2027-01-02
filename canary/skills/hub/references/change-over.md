@@ -23,8 +23,8 @@ Go by the first word it prints. Where a line says to read a `SKILL.md` again, do
 | `install:` | The client does not hold that version yet. Do steps 2 and 3 of [update.md](update.md), "An update asked for on the dashboard", without the part on `skill`, and then run the last command it names |
 | `tab:` | This hub needs a new session for that version, which the developer said yes to: do [update.md](update.md), "An update asked for on the dashboard", from its step 1 |
 | `none:` | Nothing to do. Go on |
-| `wait:` | Run the line it gives, when it says so, and do nothing else for the hub before |
-| `stop:` | You do not hold the Run. Only when the developer's last message asks you to resume this hub here, run the two lines it gives. Otherwise, and above all when another session took this hub over from you, run neither, do nothing to this hub, and read the part of [handover.md](handover.md) it names |
+| `wait:` | Do what it says and run the line it gives, before anything else for the hub. When it prints `wait:` once more, tell the developer so in one sentence, with the reason it gives, and run the line again at each event |
+| `stop:` | You do not hold the Run. Only when the developer's last message asks you to resume this hub here, run the two lines it gives. Otherwise, and above all when another session took this hub over from you, run neither, do nothing to this hub, tell the developer in one sentence that this session does not hold it, and read the part of [handover.md](handover.md) it names |
 
 ## What you leave alone
 

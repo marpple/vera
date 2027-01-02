@@ -722,7 +722,7 @@ const cutPath = h => h.replace(/(?<!&lt;)\/+(?=[^\/])/g, "$&<wbr>").replace(/-{1
 const hold = h => h.replace(/(<[^>]*>)|[)\]}’”%][\uAC00-\uD7A3]/g, (run, tag) => tag || `<span class="hy">${run}</span>`);
 const id = new URLSearchParams(location.search).get("w") || "";
 // The page of a hub with a copy of its own loads the one of the version the hub runs by itself, as the dashboard does: once until this tab is right again, and never while a form
-// is open or holds words that were not sent. Then the bar offers it. OWN_PAGE: the script this tab runs, as sync.cjs names the one in the folder (walkHash).
+// is open or holds words that were not sent. Then, and until state.js and the sync name one version (`ended`), the bar offers it. OWN_PAGE: the script this tab runs, as sync.cjs names the one in the folder (walkHash).
 const OWN_PAGE = (() => { try { const text = document.currentScript.textContent; let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return text ? (h >>> 0).toString(16).padStart(8, "0") : ""; } catch { return ""; } })();
 let outdated = false;
 // How far down the reader of the page before this one was: the new page opens there, once.
@@ -1732,8 +1732,8 @@ async function tick() {
   const live = ID_RE.test(id) ? await load("live.js", "HUB_LIVE") : null;
   if (live) prs = live.prs || {}; // one that cannot be read now keeps the last answer, or the line under the title would change back for a moment
   const was = outdated, page = OWN_PAGE && /^[0-9a-f]{8}$/.test(live?.walkHash) ? live.walkHash : OWN_PAGE, shown = document.querySelector?.("#vc a span")?.textContent.match(/[\d.]+$/)?.[0];
-  const ended = !!live?.syncVersion && live.syncVersion === String(S?.skill || "").match(/(\d+\.\d+\.\d+)(-[^\/\\]*)?[\/\\]hub[\/\\]?$/)?.[1]; // until then state.js and the sync name two versions
-  if (live) outdated = ended && (page !== OWN_PAGE || !!shown && shown !== live.syncVersion);
+  const ended = !!live?.syncVersion && live.syncVersion === String(S?.skill || "").match(/(\d+\.\d+\.\d+)(-[^\/\\]*)?[\/\\]hub[\/\\]?$/)?.[1]; // a change-over has ended or was taken back
+  if (live) outdated = !!S?.skill && (page !== OWN_PAGE || !!shown && !!live.syncVersion && shown !== live.syncVersion);
   if (ended) loadNew();
   if (was !== outdated) lastDock = ""; // the bar is drawn again
   const key = JSON.stringify([D, EARLIER, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, me()?.branch, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new

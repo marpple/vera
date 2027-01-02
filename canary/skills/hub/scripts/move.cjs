@@ -189,14 +189,15 @@ async function main() {
   const tab = why => stay(TO ? `tab: ${why}. Move this hub to a new session, as references/update.md says.` : `none: ${why}. It stays on ${OWN} until the developer asks for the update.`);
   if (S.closed) say("none: this hub is closed.");
   if (!copy) tab("this hub has no copy of its own");
-  const mine = held(), UNKNOWN = `wait: Orca does not say who holds the Run. Until it does, do nothing for this hub. Run this at your next event: ${line(SKILL)}`;
+  const mine = held(), again = line(SKILL, ...args); // the same call, --to with it
+  const UNKNOWN = `wait: Orca does not say who holds the Run. In Codex first do "The terminal's handle" and "The sandbox" of ${path.join(SKILL, "references/codex.md")}: then it does. Do nothing else for this hub until the first word is another one, and run this again: ${again}`;
   if (mine !== true) say(mine === false ? STOP() : UNKNOWN);
   let r = record();
   if (r.step === "read" && does === "--swap" && isCopy(String(r.to))) {
     const child = spawn(process.execPath, [__filename, hub, "--child"], { detached: true, stdio: "ignore" });
     r = keep(r, "swap", { pid: child.pid }), child.unref();
   }
-  const began = Date.now(), WAIT = `wait: the swap is still under way, and which text holds is not decided: do nothing for this hub until the first word is another one. Run this again: ${line(SKILL)}`, open = () => ["swap", "swapped", "stuck"].includes(r.step);
+  const began = Date.now(), WAIT = `wait: the swap is still under way, and which text holds is not decided: do nothing for this hub until the first word is another one. Run this again: ${again}`, open = () => ["swap", "swapped", "stuck"].includes(r.step);
   if (open()) {
     while (open() && alive(r.pid) && Date.now() - r.at < GONE_MS) { if (Date.now() - began > 110000) say(WAIT); await sleep(50); r = record(); }
     if (open() && !(r.said && r.at >= began)) { // its process is gone, or slept

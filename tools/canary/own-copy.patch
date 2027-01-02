@@ -33,7 +33,7 @@ index 320905b..b8046ca 100644
  **Deletion at every level.** Very low and Low add only the `rm` rules and, for Claude Code, the body edit below. Claude Code allows `Bash(rm *)` (High already allows Bash). Codex allows the `rm` argument prefix, which can authorize execution outside its sandbox. This covers direct relative and absolute paths and options. A variable or compound shell command may need a runtime check. Other commands, even ones in the same request, keep their own rules. Scripts and shell wrappers receive no new allowance. User and managed restrictions and the stop list still apply. Never change a client mode or bypass a prompt.
 diff --git a/skills/hub/references/change-over.md b/skills/hub/references/change-over.md
 new file mode 100644
-index 0000000..e0080bf
+index 0000000..b8c31da
 --- /dev/null
 +++ b/skills/hub/references/change-over.md
 @@ -0,0 +1,34 @@
@@ -62,8 +62,8 @@ index 0000000..e0080bf
 +| `install:` | The client does not hold that version yet. Do steps 2 and 3 of [update.md](update.md), "An update asked for on the dashboard", without the part on `skill`, and then run the last command it names |
 +| `tab:` | This hub needs a new session for that version, which the developer said yes to: do [update.md](update.md), "An update asked for on the dashboard", from its step 1 |
 +| `none:` | Nothing to do. Go on |
-+| `wait:` | Run the line it gives, when it says so, and do nothing else for the hub before |
-+| `stop:` | You do not hold the Run. Only when the developer's last message asks you to resume this hub here, run the two lines it gives. Otherwise, and above all when another session took this hub over from you, run neither, do nothing to this hub, and read the part of [handover.md](handover.md) it names |
++| `wait:` | Do what it says and run the line it gives, before anything else for the hub. When it prints `wait:` once more, tell the developer so in one sentence, with the reason it gives, and run the line again at each event |
++| `stop:` | You do not hold the Run. Only when the developer's last message asks you to resume this hub here, run the two lines it gives. Otherwise, and above all when another session took this hub over from you, run neither, do nothing to this hub, tell the developer in one sentence that this session does not hold it, and read the part of [handover.md](handover.md) it names |
 +
 +## What you leave alone
 +
@@ -328,10 +328,10 @@ index 62b6f64..b5ab9d1 100644
 +module.exports = { parse, newer, ownVersion, commands, latest, URL_DEFAULT, ROOT: PLUGIN_ROOT, ORIGIN };
 diff --git a/skills/hub/scripts/move.cjs b/skills/hub/scripts/move.cjs
 new file mode 100644
-index 0000000..773400c
+index 0000000..a5b7f6b
 --- /dev/null
 +++ b/skills/hub/scripts/move.cjs
-@@ -0,0 +1,232 @@
+@@ -0,0 +1,233 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Changes a running hub over to a newer version of this skill in its own session (references/change-over.md). It installs nothing: it goes from the
@@ -523,14 +523,15 @@ index 0000000..773400c
 +  const tab = why => stay(TO ? `tab: ${why}. Move this hub to a new session, as references/update.md says.` : `none: ${why}. It stays on ${OWN} until the developer asks for the update.`);
 +  if (S.closed) say("none: this hub is closed.");
 +  if (!copy) tab("this hub has no copy of its own");
-+  const mine = held(), UNKNOWN = `wait: Orca does not say who holds the Run. Until it does, do nothing for this hub. Run this at your next event: ${line(SKILL)}`;
++  const mine = held(), again = line(SKILL, ...args); // the same call, --to with it
++  const UNKNOWN = `wait: Orca does not say who holds the Run. In Codex first do "The terminal's handle" and "The sandbox" of ${path.join(SKILL, "references/codex.md")}: then it does. Do nothing else for this hub until the first word is another one, and run this again: ${again}`;
 +  if (mine !== true) say(mine === false ? STOP() : UNKNOWN);
 +  let r = record();
 +  if (r.step === "read" && does === "--swap" && isCopy(String(r.to))) {
 +    const child = spawn(process.execPath, [__filename, hub, "--child"], { detached: true, stdio: "ignore" });
 +    r = keep(r, "swap", { pid: child.pid }), child.unref();
 +  }
-+  const began = Date.now(), WAIT = `wait: the swap is still under way, and which text holds is not decided: do nothing for this hub until the first word is another one. Run this again: ${line(SKILL)}`, open = () => ["swap", "swapped", "stuck"].includes(r.step);
++  const began = Date.now(), WAIT = `wait: the swap is still under way, and which text holds is not decided: do nothing for this hub until the first word is another one. Run this again: ${again}`, open = () => ["swap", "swapped", "stuck"].includes(r.step);
 +  if (open()) {
 +    while (open() && alive(r.pid) && Date.now() - r.at < GONE_MS) { if (Date.now() - began > 110000) say(WAIT); await sleep(50); r = record(); }
 +    if (open() && !(r.said && r.at >= began)) { // its process is gone, or slept
@@ -869,7 +870,7 @@ index 0000000..1d1b1c7
 +  load(path.basename(copy), "checkturn.cjs").turn();
 +} catch (e) { process.stderr.write(`turn: ${String(e.message).replace(/\s*\n\s*/g, " ")}; the check runs without a turn\n`); }
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 516ab64..e3c6f8f 100644
+index 516ab64..cecd007 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
 @@ -1252,2 +1252,3 @@ const L10N = {
@@ -880,10 +881,11 @@ index 516ab64..e3c6f8f 100644
      upAskedNote: "The hub finishes the step it is on first, then installs and opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
 +    upHere: [["Request", "Install", "Change over"], "The hub finishes the step it is on, then changes to the new version in its own session and goes on. The workers keep running.", "The hub finishes the step it is on first, then changes to the new version in its own session."],
      startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
-@@ -2997,3 +2999,20 @@ const UP_SAY = UP && UP.after && document.createElement ? document.createElement
+@@ -2997,3 +2999,21 @@ const UP_SAY = UP && UP.after && document.createElement ? document.createElement
  if (UP_SAY && UP_SAY.setAttribute) { UP_SAY.setAttribute("role", "status"); UP_SAY.className = "up-sr"; UP.after(UP_SAY); }
 +// The page of a hub with a copy of its own loads the one of the version the hub runs by itself (references/change-over.md): once until this tab is right again, and never while it holds what its developer
-+// began and did not send. Then, and where the browser keeps nothing for a tab, it offers the reload. state.js and the sync name one version only once a change-over has ended or was taken back (`ended`).
++// began and did not send. state.js and the sync name one version only once a change-over has ended or was taken back (`ended`), and never where the copy is lost. Until then, and wherever it does not load
++// itself, it offers the reload.
 +const begun = () => !!sending || upBusy || [...Object.values(DRAFT), ...Object.values(OLD)].some(x => String(x || "").trim()) || Object.keys(PICK).length > 0 || Object.values(QA).some(t => t.busy)
 +  || [...document.querySelectorAll("textarea, input[data-reason]")].some(e => String(e.value || "").trim());
 +function loadNew(behind) {
@@ -901,13 +903,13 @@ index 516ab64..e3c6f8f 100644
  function drawUpdate() {
 +  const T = upWords();
    if (!UP || !T) return;
-@@ -3019,3 +3038,4 @@ function drawUpdate() {
+@@ -3019,3 +3039,4 @@ function drawUpdate() {
    if (known && !stale && !pageVersion && upDone) upDone = upSeen = null; // the move this tab saw end changed nothing in its script
 -  const moved = pageVersion ? !!sync && newer(sync, pageVersion) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
 +  const hasCopy = !!S && !!S.skill, ended = hasCopy && !!sync && sync === runs();
-+  const moved = pageVersion ? !!sync && (hasCopy ? sync !== pageVersion : newer(sync, pageVersion)) : !!upDone, reload = (!hasCopy || ended) && (stale || moved); // moved: an update is what this tab is behind by
++  const moved = pageVersion ? !!sync && (hasCopy ? sync !== pageVersion : newer(sync, pageVersion)) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
    // After a move the sync of the older copy may still run: it names this page's own version, which is no update to offer.
-@@ -3042,2 +3062,3 @@ function drawUpdate() {
+@@ -3042,2 +3063,3 @@ function drawUpdate() {
    const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
 +  if (ended && known && !installed) loadNew(reload);
    // The mark's look says who has to act: nobody (asked), the developer when they like (the offer, a reload), the developer now (warn, fail).
@@ -1012,7 +1014,7 @@ index cef262b..b632d5d 100644
 +  })().then(() => process.exit(0), e => { console.error(oneLine(e.message, 200)); process.exit(1); });
  } else if (process.argv.includes("--feedback")) {
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index a31d40f..b8d1a72 100644
+index a31d40f..3ce78bb 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -323,2 +323,3 @@ const L10N = {
@@ -1026,7 +1028,7 @@ index a31d40f..b8d1a72 100644
 @@ -648,2 +650,13 @@ const hold = h => h.replace(/(<[^>]*>)|[)\]}’”%][\uAC00-\uD7A3]/g, (run, tag
  const id = new URLSearchParams(location.search).get("w") || "";
 +// The page of a hub with a copy of its own loads the one of the version the hub runs by itself, as the dashboard does: once until this tab is right again, and never while a form
-+// is open or holds words that were not sent. Then the bar offers it. OWN_PAGE: the script this tab runs, as sync.cjs names the one in the folder (walkHash).
++// is open or holds words that were not sent. Then, and until state.js and the sync name one version (`ended`), the bar offers it. OWN_PAGE: the script this tab runs, as sync.cjs names the one in the folder (walkHash).
 +const OWN_PAGE = (() => { try { const text = document.currentScript.textContent; let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return text ? (h >>> 0).toString(16).padStart(8, "0") : ""; } catch { return ""; } })();
 +let outdated = false;
 +// How far down the reader of the page before this one was: the new page opens there, once.
@@ -1051,8 +1053,8 @@ index a31d40f..b8d1a72 100644
 @@ -1521,2 +1535,7 @@ async function tick() {
    if (live) prs = live.prs || {}; // one that cannot be read now keeps the last answer, or the line under the title would change back for a moment
 +  const was = outdated, page = OWN_PAGE && /^[0-9a-f]{8}$/.test(live?.walkHash) ? live.walkHash : OWN_PAGE, shown = document.querySelector?.("#vc a span")?.textContent.match(/[\d.]+$/)?.[0];
-+  const ended = !!live?.syncVersion && live.syncVersion === String(S?.skill || "").match(/(\d+\.\d+\.\d+)(-[^\/\\]*)?[\/\\]hub[\/\\]?$/)?.[1]; // until then state.js and the sync name two versions
-+  if (live) outdated = ended && (page !== OWN_PAGE || !!shown && shown !== live.syncVersion);
++  const ended = !!live?.syncVersion && live.syncVersion === String(S?.skill || "").match(/(\d+\.\d+\.\d+)(-[^\/\\]*)?[\/\\]hub[\/\\]?$/)?.[1]; // a change-over has ended or was taken back
++  if (live) outdated = !!S?.skill && (page !== OWN_PAGE || !!shown && !!live.syncVersion && shown !== live.syncVersion);
 +  if (ended) loadNew();
 +  if (was !== outdated) lastDock = ""; // the bar is drawn again
    const key = JSON.stringify([D, EARLIER, broken, hubGone, DIFF && [DIFF.head, DIFF.code], S && S.title, S && S.project, S && S.repo, S && S.lang, S && S.autonomy, me()?.reviewedDiff, me()?.branch, allItems().map(i => [i.id, i.title, i.status, i.pr, i.walkthrough, i.walkApproved]), ["MERGED", "CLOSED"].find(x => x === prOf(me())?.state)]); // an open PR says nothing new

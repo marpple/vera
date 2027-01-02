@@ -3535,7 +3535,8 @@ const UP_LINE = /^[\/$](?:[A-Za-z0-9_-]{1,40}:)?hub [A-Za-z0-9][A-Za-z0-9._-]{0,
 const UP_SAY = UP && UP.after && document.createElement ? document.createElement("span") : null;
 if (UP_SAY && UP_SAY.setAttribute) { UP_SAY.setAttribute("role", "status"); UP_SAY.className = "up-sr"; UP.after(UP_SAY); }
 // The page of a hub with a copy of its own loads the one of the version the hub runs by itself (references/change-over.md): once until this tab is right again, and never while it holds what its developer
-// began and did not send. Then, and where the browser keeps nothing for a tab, it offers the reload. state.js and the sync name one version only once a change-over has ended or was taken back (`ended`).
+// began and did not send. state.js and the sync name one version only once a change-over has ended or was taken back (`ended`), and never where the copy is lost. Until then, and wherever it does not load
+// itself, it offers the reload.
 const begun = () => !!sending || upBusy || [...Object.values(DRAFT), ...Object.values(OLD)].some(x => String(x || "").trim()) || Object.keys(PICK).length > 0 || Object.values(QA).some(t => t.busy)
   || [...document.querySelectorAll("textarea, input[data-reason]")].some(e => String(e.value || "").trim());
 function loadNew(behind) {
@@ -3574,7 +3575,7 @@ function drawUpdate() {
   const known = !!OWN_PAGE && !!L && typeof L.pageHash === "string" && /^[0-9a-f]{8}$/.test(L.pageHash), stale = known && L.pageHash !== OWN_PAGE;
   if (known && !stale && !pageVersion && upDone) upDone = upSeen = null; // the move this tab saw end changed nothing in its script
   const hasCopy = !!S && !!S.skill, ended = hasCopy && !!sync && sync === runs();
-  const moved = pageVersion ? !!sync && (hasCopy ? sync !== pageVersion : newer(sync, pageVersion)) : !!upDone, reload = (!hasCopy || ended) && (stale || moved); // moved: an update is what this tab is behind by
+  const moved = pageVersion ? !!sync && (hasCopy ? sync !== pageVersion : newer(sync, pageVersion)) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
   // After a move the sync of the older copy may still run: it names this page's own version, which is no update to offer.
   const named = installed || !pageVersion || newer(told, pageVersion) ? told : "";
   if (installed) upSeen = { v: told, at: now };
