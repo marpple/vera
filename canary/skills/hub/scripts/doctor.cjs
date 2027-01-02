@@ -202,7 +202,7 @@ function data(file, key) {
 }
 // The pid of the hub folder's running sync, or 0. A pid that ps cannot be asked about counts as one: a hub that may be
 // in use is never called left behind.
-// The command must be this folder's sync, as isSync of templates/sync.cjs asks: after a reboot the pid may be another
+// The command must be this folder's sync, as maybeSync of templates/sync.cjs asks: after a reboot the pid may be another
 // program's, and another hub's sync (an absolute path to another folder) is not this one.
 function syncOf(dir) {
   const pid = Number((textOf(path.join(dir, "sync.pid")).text || "").trim());

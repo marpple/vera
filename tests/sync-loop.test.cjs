@@ -1,6 +1,6 @@
 "use strict";
 // The loop itself: --start, which leaves it running after the command that started it, the sync.pid guard, which knows this hub's sync by its path whatever locale the shell has and through a
-// link, a state.js that is missing for a moment, closed: true, the page server and the one
+// link, --stop and a new --wait, which signal this hub's process alone and none that ps does not tell, a state.js that is missing for a moment, closed: true, the page server and the one
 // request on it that runs a command (the dashboard's "Open session"),
 // and the hub folder's line in vera-hubs, the list of open hubs the plugin's compaction hook reads.
 require("./git-env.cjs");
@@ -495,6 +495,119 @@ test("a sync.pid that names another hub's sync does not stop this hub's sync fro
   const ka = a.start();
   await until("this hub's sync to take sync.pid", () => a.pid() === ka.pid);
 });
+
+// Issue #1048: whom --stop and a new --wait signal. A number that sync.pid kept can belong to any program by now, and one that holds the path of this hub's sync.cjs is no
+// sync for that. A program that stands for another one is a real tail or node that SIGALRM ends after two minutes: an alarm outlives the exec.
+for (const channel of [".", "canary"]) {
+  const setup = (t, name = "hub", beside) => {
+    const h = hub(t, name, beside), file = path.join(h.dir, "sync.cjs"), env = { ...process.env, VERA_CYCLE_MS: "100", VERA_TRANSCRIPTS: path.join(h.dir, "transcripts"), VERA_UPDATE_CHECK: "0" };
+    fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), file);
+    const keep = k => { h.kids.push(k); return k; };
+    // argv: what ps shows of it, the name of the program first.
+    const program = (real, argv, more = {}) => keep(spawn("/usr/bin/perl", ["-e", "alarm 120; my $real = shift; exec { $real } @ARGV", real, ...argv], { stdio: "ignore", env, ...more }));
+    // With a limit: a start that takes the running sync for none becomes the loop itself, and never returns.
+    const run = (arg, more = {}, via = file) => { const r = spawnSync(process.execPath, [via, ...arg], { encoding: "utf8", timeout: 30000, env: { ...env, ...more } }); return { code: r.status, said: r.stdout.trim() }; };
+    // A ps, first on PATH, that fails or never answers.
+    const ps = (how, body) => { const bin = path.join(h.top, how); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\n" + body + "\n", { mode: 0o755 }); return { PATH: bin + path.delimiter + process.env.PATH }; };
+    const shown = async (k, text) => until("ps to show " + text, () => spawnSync("/bin/ps", ["-p", String(k.pid), "-o", "command="], { encoding: "utf8", env: { ...process.env, ...UTF8 } }).stdout.normalize("NFC").trim() === text.normalize("NFC"));
+    return { ...h, file, program, run, ps, shown, names: (k, at = "sync.pid") => fs.writeFileSync(path.join(h.dir, at), String(k.pid)), blind: { "fails": ps("fails", "exit 1"), "never answers": ps("hangs", "exec sleep 600") } };
+  };
+  const lives = async k => { await sleep(200); return k.exitCode === null && k.signalCode === null; };
+  const TAIL = "/usr/bin/tail", NODE = process.execPath;
+
+  test(channel + ": --stop ends no program that only names this hub's sync.cjs, and no sync of a hub with a longer name, and a start after it runs", { timeout: 120000 }, async t => {
+    const h = setup(t), editor = path.join(h.top, "editor.js");
+    fs.writeFileSync(editor, "setTimeout(() => process.exit(0), 120000);\n");
+    const others = [[TAIL, [TAIL, "-f", h.file]], [TAIL, ["vim", "-f", h.file]], [NODE, [NODE, editor, h.file]], [NODE, [NODE, "-e", "setTimeout(() => process.exit(0), 120000)", h.file]], [NODE, [NODE, h.file, "--wait"]],
+      ...["hub 2", "hub-2"].map(name => [NODE, [NODE, setup(t, name, h).file]])];
+    for (const [real, argv] of others) {
+      const k = h.program(real, argv), text = argv.join(" ");
+      await h.shown(k, text);
+      h.names(k);
+      assert.deepStrictEqual([h.run(["--stop"]), await lives(k)], [{ code: 0, said: "no sync running" }, true], text);
+      const { code, said } = h.run(["--start"]);
+      assert.deepStrictEqual([code, said, await lives(k)], [0, "started sync (pid " + h.pid() + ")", true], text);
+      assert.match(h.run(["--stop"]).said, /^stopped sync/);
+    }
+  });
+
+  for (const how of ["fails", "never answers"]) test(channel + ": with a ps that " + how + " --stop ends nothing and says so, and no start runs a second sync", { timeout: 120000 }, async t => {
+    const h = setup(t), other = h.other();
+    h.names(other);
+    const left = async k => {
+      const { code, said } = h.run(["--stop"], h.blind[how]);
+      assert.deepStrictEqual([code, await lives(k), h.pid()], [1, true, k.pid], said);
+      assert.match(said, new RegExp("^not stopped: .*\\bpid " + k.pid + "\\b.*left alone[^\n]*$"));
+    };
+    await left(other);
+    const own = h.start();
+    await until("the sync to write sync.pid", () => h.pid() === own.pid);
+    await left(own);
+    for (const arg of [[], ["--start"]]) assert.deepStrictEqual([h.run(arg, h.blind[how]), h.pid(), await lives(own)], [{ code: 0, said: "sync already running (pid " + own.pid + ")" }, own.pid, true], arg.join());
+    assert.match(h.run(["--stop"]).said, /^stopped sync/);
+  });
+
+  test(channel + ": --stop ends a sync in each form it is started in, also once its Node is gone", { timeout: 120000 }, async t => {
+    const h = setup(t, "허브 h (2)".normalize("NFC")), link = path.join(h.top, "link"), spaced = path.join(h.top, "my tools", "node"), nfd = path.join(h.top, path.basename(h.dir).normalize("NFD"));
+    fs.symlinkSync(h.dir, link), fs.mkdirSync(path.dirname(spaced)), fs.symlinkSync(NODE, spaced);
+    if (!fs.existsSync(nfd)) fs.symlinkSync(h.dir, nfd);
+    // A Node by another name is known as the one that runs --stop: --start runs the loop by that name.
+    const renamed = path.join(h.top, "renamed.cjs");
+    fs.writeFileSync(renamed, 'process.execPath = "/opt/bin/nodejs";\n');
+    const forms = { "by hand": [["node", h.file]], "in the folder": [["node", "sync.cjs"], { cwd: h.dir }], "in the folder, with ./": [["node", "./sync.cjs"], { cwd: h.dir }], "through a link": [["node", path.join(link, "sync.cjs")], {}, {}, path.join(link, "sync.cjs")],
+      "in NFD": [["node", path.join(nfd, "sync.cjs")]], "by a Node in a folder with a space": [[spaced, h.file]], "by a Node that is gone": [["/gone/node", h.file]], "by a Node that is gone from a folder with a space": [["/gone for good/node", h.file]],
+      "by a Node with another name": [["/opt/bin/nodejs", h.file], {}, { NODE_OPTIONS: "--require=" + JSON.stringify(renamed) }] };
+    for (const [form, [argv, more, env, via]] of Object.entries(forms)) {
+      const k = h.program(NODE, argv, more);
+      await until(form + ": the sync to write sync.pid", () => h.pid() === k.pid);
+      await h.shown(k, argv.join(" "));
+      assert.deepStrictEqual(h.run(["--stop"], env, via), { code: 0, said: "stopped sync (pid " + k.pid + ")" }, form);
+      await until(form + ": its end", () => k.exitCode === 0);
+    }
+    const { code } = h.run(["--start"]), pid = h.pid();
+    assert.deepStrictEqual([code, h.run(["--stop"])], [0, { code: 0, said: "stopped sync (pid " + pid + ")" }], "--start");
+  });
+
+  test(channel + ": a sync that ends right after ps told of it counts as stopped", { timeout: 120000 }, async t => {
+    const h = setup(t);
+    assert.strictEqual(h.run(["--start"]).code, 0); // no child of this test, whose number would live on until it is waited for
+    const pid = h.pid();
+    assert.deepStrictEqual(h.run(["--stop"], h.ps("ends", '/bin/ps "$@"; kill -9 ' + pid + "; while kill -0 " + pid + " 2> /dev/null; do :; done")), { code: 0, said: "stopped sync (pid " + pid + ")" });
+  });
+
+  test(channel + ": a new --wait ends the older one of this hub and no other program, and none when ps does not tell", { timeout: 120000 }, async t => {
+    const h = setup(t), wait = ms => h.program(NODE, [NODE, h.file, "--wait"], { env: { ...process.env, VERA_TRANSCRIPTS: path.join(h.dir, "transcripts"), VERA_WAIT_MS: ms } });
+    const holds = k => until("the wait to write wait.pid", () => { try { return fs.readFileSync(path.join(h.dir, "wait.pid"), "utf8") === String(k.pid); } catch { return false; } });
+    // In a closed hub a wait ends by itself, and only after it ended the older one.
+    const closed = is => fs.writeFileSync(path.join(h.dir, "state.js"), STATE(is)), past = env => assert.deepStrictEqual(h.run(["--wait"], env), { code: 0, said: "closed" });
+    closed(true);
+    for (const argv of [[TAIL, "-f", h.file], ["vim", "-f", h.file, "--wait"]]) {
+      const k = h.program(TAIL, argv);
+      await h.shown(k, argv.join(" "));
+      h.names(k, "wait.pid");
+      past();
+      assert.ok(await lives(k), argv.join(" "));
+    }
+    closed(false);
+    const first = wait("60000");
+    await holds(first);
+    const second = wait("60000"); // neither looks again within this test, so only the signal ends one
+    await holds(second);
+    await until("the first wait to leave", () => first.exitCode === 3);
+    // One that reads no state.js, started as a wait is in its own folder.
+    const still = path.join(h.top, "still");
+    fs.mkdirSync(still), fs.writeFileSync(path.join(still, "sync.cjs"), "setTimeout(() => process.exit(0), 120000);\n");
+    const k = h.program(NODE, ["node", "sync.cjs", "--wait"], { cwd: still });
+    await h.shown(k, "node sync.cjs --wait");
+    h.names(k, "wait.pid");
+    closed(true);
+    past(h.blind.fails);
+    assert.ok(await lives(k), "ps did not say what it is");
+    h.names(k, "wait.pid");
+    past();
+    await until("its end once ps tells", () => k.signalCode === "SIGTERM");
+  });
+}
 
 // vera-hubs in the git common dir of hubWorktree lists the open hubs; scripts/compacted.cjs reads it after a compaction.
 function repoWithRegistry(t, lines) {
