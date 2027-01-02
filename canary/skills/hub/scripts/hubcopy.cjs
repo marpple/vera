@@ -53,7 +53,7 @@ function whose(text, hub) {
     const program = text.slice(0, i), rest = text.slice(i + 1), known = ["node", process.execPath].includes(program);
     if (!known && !(path.isAbsolute(program) && program.endsWith("/node"))) continue; // the disk is asked only for a word that can be a Node: a prompt in the line has thousands
     const sure = known || isFile(program);
-    const [, file = "", arg = ""] = rest.match(/^(.*?\/sync\.cjs)(?: (.*))?$/) || [], [, script = "", folder] = rest.match(/^(.*?\/scripts\/move\.cjs) (.*?)( --(swap|done|child)| --to [\w.+-]+)?$/) || [];
+    const [, file = "", arg = ""] = rest.match(/^(.*?\/sync\.cjs)(?: (.*))?$/) || [], [, script = "", folder] = rest.match(/^(.*?\/scripts\/move\.cjs) (.*?)( --(swap|done|held|child)| --(to|read) [\w.+-]+)?$/) || [];
     if (same(file, path.join(hub, "sync.cjs"))) return /^--(answered|busy|feedback|once|update-|wait)/.test(arg) ? "" : sure && { "": "sync", "--start": "start", "--stop": "stop" }[arg] || "sync?";
     if (path.isAbsolute(script) && !same(folder, hub)) return path.isAbsolute(folder) && isFolder(folder) ? "" : "move?";
     if (path.isAbsolute(script)) return sure && (same(script, path.join(SKILL, "scripts/move.cjs")) || isCopy(path.dirname(path.dirname(script)))) ? "move" : "move?";

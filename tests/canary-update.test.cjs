@@ -235,7 +235,7 @@ test("the packaging writes the preview's version into its sync and its strip, an
   assert.match(sync, /const LATEST_URL = process\.env\.VERA_CANARY_LATEST_URL \|\| "https:\/\/raw\.githubusercontent\.com\/marpple\/vera\/main\/canary\/\.claude-plugin\/plugin\.json";/, "the file latest.cjs reads");
   assert.match(sync, /const KINDS = \["decision", "walk", "merge", "need", "blocked", "update"\];/);
   assert.match(sync, /if \(kind === "update"\) return newerThanOwn\(ref\) \? \{\} : null;/);
-  assert.match(sync, /if \(b\.ref !== latest\) return end\(409, \{ why: "gone" \}\);/);
+  assert.match(sync, /if \(!\[latest, atClient\.version\]\.filter\(Boolean\)\.includes\(b\.ref\)\) return end\(409, \{ why: "gone" \}\);/);
   assert.match(page, /<span>VERA CANARY<\/span><a href="[^"]*" [^>]*><span>PREVIEW [\d.]+<\/span>/, "the strip keeps the channel and the version, and nothing of an update");
   assert.strictEqual(page.split('id="vera-update"').length, 2);
   assert.doesNotMatch(preview("templates", "walkthrough.html"), /vera-update/, "only the dashboard has the notice");

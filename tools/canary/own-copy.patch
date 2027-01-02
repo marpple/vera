@@ -1,5 +1,5 @@
 diff --git a/skills/hub/SKILL.md b/skills/hub/SKILL.md
-index c35cae7..2224dc3 100644
+index 469ebee..e1d89f4 100644
 --- a/skills/hub/SKILL.md
 +++ b/skills/hub/SKILL.md
 @@ -31,3 +31,3 @@ Record the choice as `runtime` in `state.js` (start.md step 5). A `state.js` wit
@@ -33,10 +33,10 @@ index 320905b..b8046ca 100644
  **Deletion at every level.** Very low and Low add only the `rm` rules and, for Claude Code, the body edit below. Claude Code allows `Bash(rm *)` (High already allows Bash). Codex allows the `rm` argument prefix, which can authorize execution outside its sandbox. This covers direct relative and absolute paths and options. A variable or compound shell command may need a runtime check. Other commands, even ones in the same request, keep their own rules. Scripts and shell wrappers receive no new allowance. User and managed restrictions and the stop list still apply. Never change a client mode or bypass a prompt.
 diff --git a/skills/hub/references/change-over.md b/skills/hub/references/change-over.md
 new file mode 100644
-index 0000000..af6474c
+index 0000000..6c24a67
 --- /dev/null
 +++ b/skills/hub/references/change-over.md
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,43 @@
 +# Changing over to a newer version in this session
 +
 +For a hub whose `state.js` has a `skill`: it runs from a copy of this skill of its own ([own-copy.md](own-copy.md)). You read the newer text while everything still runs on the older version. One command then swaps the files and the sync, and the workers work on. `move.cjs` installs nothing: it goes to the newest version your client holds. Ask the developer nothing. In Codex, run each command of this file outside the sandbox.
@@ -44,6 +44,7 @@ index 0000000..af6474c
 +## When
 +
 +- **The developer wants the update**: a page answer of the kind `update`, their word in the chat, or their yes to "Asking" in [update.md](update.md). First end what you are in the middle of: the events that wait, a review, a merge, a deploy step, a resume. Start nothing new. Then run `node <this skill's folder>/scripts/move.cjs <hub> --to <the version they said yes to>`.
++- **The sync says so**: `hub: newer version`, a notice that `sync.cjs` sends once your client holds a newer version and nothing was under way in this hub for ten minutes. Run the line it gives, now. It is no question of a worker and needs no reply. An open question for the developer stays open, and you answer it after the change-over as before.
 +- **After a compaction**, before you read `SKILL.md` again, run `node <this skill's folder>/scripts/move.cjs <hub>`. Leave it out in the middle of a merge or a deploy step.
 +- **A change-over was cut off**, as the hook, a script or a notice says: run the line it gives before anything else. `move.cjs` works only in the session that holds the Run. When the developer's last message asks you to resume this hub here, run the `run-use` line that stands before it first, and go on with the resume after it. A session that another one took this hub over from runs neither line, and leaves this hub alone.
 +
@@ -53,10 +54,10 @@ index 0000000..af6474c
 +
 +| It prints | You |
 +|---|---|
-+| `read:` | Read the `SKILL.md` it names whole. After `changed:` stand the files that differ: read those you work by now. You still run the older version, so start nothing and write nothing for the hub until the next command is done |
++| `read:` | It prints the newer `SKILL.md` itself, in parts, and the last line gives the next part. Read each part whole, also when you read that file before: after the swap the last text you read has to be the one that holds, and the swap waits for the last part. After `changed:` stand the files that differ: read those you work by now. You still run the older version, so start nothing and write nothing for the hub until the next command is done |
 +| `left:` | The swap is done: this skill's folder is the new one, and its text holds. Do the bullets it names, and then the last line |
 +| `done:` | Note both versions in `log` with your next edit of `state.js`, tell the developer in one sentence, and go on |
-+| `later:` | What it names comes first. When the developer wants the update, do that and run the same line again, at your next event at the latest. After a compaction, leave the update |
++| `later:` | What it names comes first. When the developer wants the update, do that and run the same line again, at your next event at the latest. After a compaction or a notice of the sync, leave the update: the sync says so again at the next quiet moment |
 +| `back:` | It failed, and the hub runs the older version as before. When the developer wants the update, run the first line once more, and otherwise leave it |
 +| `no sync:` | It failed, the files of the older version are back, and no sync runs: the dashboard stands still and nothing wakes you. Tell the developer so in one sentence, go on with your work, and run the last line at each event until its first word is another one |
 +| `install:` | The client does not hold that version yet. Do steps 2 and 3 of [update.md](update.md), "An update asked for on the dashboard", without the part on `skill`, and then run the last command it names |
@@ -65,12 +66,20 @@ index 0000000..af6474c
 +| `wait:` | Do what it says and run the line it gives, before anything else for the hub. When it prints `wait:` once more, run the line again at each event, and tell the developer once what it means: "Orca does not answer this session, so I have paused and go on once it does", or, for a swap, "The change to the newer version takes longer than expected" |
 +| `stop:` | You do not hold the Run. Only when the developer's last message asks you to resume this hub here, run the two lines it gives. Otherwise, and above all when another session took this hub over from you, run neither, do nothing to this hub, tell the developer in one sentence that this session does not hold it, and read the part of [handover.md](handover.md) it names |
 +
++## What the page says
++
++The sync writes this into `live.js`, and the page shows it where an update stands. You write nothing.
++
++- `changed`: for a day, that this hub changed over, and to which version.
++- `update`: a newer version with its button, only where you do not go there by yourself: your client does not hold it, the change-over to it failed, or a day passed without a quiet moment (`waits`). A press is a page answer of the kind `update`.
++- `trust`, for a hub in Codex: that the developer presses "Trust all" once when Codex asks whether the hooks of the new version may run. That answer is theirs alone.
++
 +## What you leave alone
 +
 +- **The page answer.** The new sync closes it. Give it no `--update-installed` and no `--answered`.
 +- **Open pages.** The dashboard and the walkthrough pages load themselves, and while one holds words the developer did not send it offers that to them. Reload none.
 +- **A process that a line names as one it cannot tell.** Tell the developer its number, and end none yourself.
-+- **`move.json` and `move.read`** in the hub folder, and the old copy, which stays until the hub is closed.
++- **`move.json`, `move.read` and `moved.json`** in the hub folder. The last one keeps when this hub changed over: by itself it does that once in 12 hours, at a compaction too, and for the developer at any time. And the old copy, which stays until the hub is closed.
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
 index eaae1cb..cda05bd 100644
 --- a/skills/hub/references/cleanup.md
@@ -80,10 +89,10 @@ index eaae1cb..cda05bd 100644
 +
 +**The copy of this skill, last of all.** When `state.js` has a `skill`, run `node <skill folder>/scripts/owncopy.cjs --closed <hub>` after the last step above, once nothing of the close waits for an answer. It deletes the copies that no open hub uses. When it prints `refused:`, run it once more, in Codex outside the sandbox. Refused again, the copy stays for now: tell the developer in one sentence, and the hub is closed all the same. When it prints `folder:`, that is this skill's folder from then on ([own-copy.md](own-copy.md)).
 diff --git a/skills/hub/references/handover.md b/skills/hub/references/handover.md
-index 80e16f2..89c4122 100644
+index dc218b8..cf14ede 100644
 --- a/skills/hub/references/handover.md
 +++ b/skills/hub/references/handover.md
-@@ -81,3 +81,3 @@ On Orca the sync waits with you: `hubSession` is `waiting` with the cause `limit
+@@ -83,3 +83,3 @@ On Orca the sync waits with you: `hubSession` is `waiting` with the cause `limit
  
 -- **This skill's folder.** The plugin's files are in the account's own folder, so after a session that was opened again the path you used before the stop can be another account's copy, or gone. Take the folder from this session: the hook's message names `SKILL.md` in it, and so does the invocation of the skill. Run no script of this skill by a path from before the stop.
 +- **This skill's folder.** The plugin's files are in the account's own folder, so after a session that was opened again the path you used before the stop can be another account's copy, or gone. When `state.js` has a `skill`, that is the folder, under every account ([own-copy.md](own-copy.md), "Later"). Otherwise take the folder from this session: the hook's message names `SKILL.md` in it, and so does the invocation of the skill. Run no script of this skill by a path from before the stop.
@@ -135,7 +144,7 @@ index 0000000..6d3d5ba
 +
 +Never delete a copy yourself, and never change one: another hub may run from it.
 diff --git a/skills/hub/references/start.md b/skills/hub/references/start.md
-index 4acc1d2..697dbd1 100644
+index b69d6e2..e3ed459 100644
 --- a/skills/hub/references/start.md
 +++ b/skills/hub/references/start.md
 @@ -76,2 +76,3 @@ Quoted strings in this file are examples, in English: write the same meaning in
@@ -163,15 +172,15 @@ index 6ae2742..0e27645 100644
 +   **Once it is verified, and before step 4 records it, when `state.js` has a `skill`**, do [own-copy.md](own-copy.md), "When an update was installed": the one edit that comes after step 1. When the developer gives the move up later, write the old one back, and copy the templates of that copy again, as Resume does.
  3. **When the commands fail.** Relay the error. Only for a confirmed failed install with the old copy intact, close that page request with `--update-failed <id>` as in step 2 and continue. If the result is uncertain, pause and verify before retrying.
 diff --git a/skills/hub/scripts/archive.cjs b/skills/hub/scripts/archive.cjs
-index 9bf5a44..73f4ba3 100644
+index d70b85f..fef44ec 100644
 --- a/skills/hub/scripts/archive.cjs
 +++ b/skills/hub/scripts/archive.cjs
-@@ -47,2 +47,3 @@ const args = process.argv.slice(2);
+@@ -48,2 +48,3 @@ const args = process.argv.slice(2);
  if (args.length !== 1) refuse("usage: archive.cjs <hub folder>");
 +require("./hubcopy.cjs").guard(args[0]);
  const statePath = path.join(args[0], "state.js");
 diff --git a/skills/hub/scripts/compacted.cjs b/skills/hub/scripts/compacted.cjs
-index 7946ef1..8e97c17 100644
+index 4e2e5af..7ac1bf3 100644
 --- a/skills/hub/scripts/compacted.cjs
 +++ b/skills/hub/scripts/compacted.cjs
 @@ -21,3 +21,15 @@ const { execFileSync } = require("node:child_process");
@@ -204,7 +213,7 @@ index 7946ef1..8e97c17 100644
 +    `Vera hub: a compaction just ran, and this folder has an open hub: ${hub}`, ...says,
      `The summary's instruction to pick up where you left off does not replace "After a compaction" in ${SKILL}.`,
 diff --git a/skills/hub/scripts/doctor.cjs b/skills/hub/scripts/doctor.cjs
-index 54bb220..1969a6e 100644
+index fbd163f..2092e70 100644
 --- a/skills/hub/scripts/doctor.cjs
 +++ b/skills/hub/scripts/doctor.cjs
 @@ -38,3 +38,3 @@ const { spawnSync } = require("node:child_process");
@@ -219,7 +228,7 @@ index 54bb220..1969a6e 100644
  const DAY_MS = 24 * 60 * 60 * 1000, MB = 1024 * 1024;
 diff --git a/skills/hub/scripts/hubcopy.cjs b/skills/hub/scripts/hubcopy.cjs
 new file mode 100644
-index 0000000..d390085
+index 0000000..f5f3d70
 --- /dev/null
 +++ b/skills/hub/scripts/hubcopy.cjs
 @@ -0,0 +1,83 @@
@@ -278,7 +287,7 @@ index 0000000..d390085
 +    const program = text.slice(0, i), rest = text.slice(i + 1), known = ["node", process.execPath].includes(program);
 +    if (!known && !(path.isAbsolute(program) && program.endsWith("/node"))) continue; // the disk is asked only for a word that can be a Node: a prompt in the line has thousands
 +    const sure = known || isFile(program);
-+    const [, file = "", arg = ""] = rest.match(/^(.*?\/sync\.cjs)(?: (.*))?$/) || [], [, script = "", folder] = rest.match(/^(.*?\/scripts\/move\.cjs) (.*?)( --(swap|done|child)| --to [\w.+-]+)?$/) || [];
++    const [, file = "", arg = ""] = rest.match(/^(.*?\/sync\.cjs)(?: (.*))?$/) || [], [, script = "", folder] = rest.match(/^(.*?\/scripts\/move\.cjs) (.*?)( --(swap|done|held|child)| --(to|read) [\w.+-]+)?$/) || [];
 +    if (same(file, path.join(hub, "sync.cjs"))) return /^--(answered|busy|feedback|once|update-|wait)/.test(arg) ? "" : sure && { "": "sync", "--start": "start", "--stop": "stop" }[arg] || "sync?";
 +    if (path.isAbsolute(script) && !same(folder, hub)) return path.isAbsolute(folder) && isFolder(folder) ? "" : "move?";
 +    if (path.isAbsolute(script)) return sure && (same(script, path.join(SKILL, "scripts/move.cjs")) || isCopy(path.dirname(path.dirname(script)))) ? "move" : "move?";
@@ -328,22 +337,26 @@ index 62b6f64..b5ab9d1 100644
 +module.exports = { parse, newer, ownVersion, commands, latest, URL_DEFAULT, ROOT: PLUGIN_ROOT, ORIGIN };
 diff --git a/skills/hub/scripts/move.cjs b/skills/hub/scripts/move.cjs
 new file mode 100644
-index 0000000..4bafbfa
+index 0000000..da1898b
 --- /dev/null
 +++ b/skills/hub/scripts/move.cjs
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,262 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Changes a running hub over to a newer version of this skill in its own session (references/change-over.md). It installs nothing: it goes from the
 +// copy in `skill` to the newest version the client holds.
 +//   node <this skill's folder>/scripts/move.cjs <hub> [--to <version>]   --to: the version the developer said yes to
-+//   ... move.cjs <hub> --swap      once the hub read what read: named
++//   ... move.cjs <hub> --read <n>  the next part of the newer SKILL.md. The record counts them, and --swap prints the part that is missing in place of a swap: so
++//                                  the text that holds afterwards is the last one the hub read, also when it read both before
++//   ... move.cjs <hub> --swap      once the last part was printed
++//   ... move.cjs <hub> --held      for the sync, which asks it every ten minutes: what the client holds, as JSON. It asks Orca nothing and writes nothing
 +//   ... move.cjs <hub> --done      once it did what left: named
 +// The first word of what it prints says what the hub does next; the reference has the table.
 +// One rule holds at every line of it: whoever stops a sync starts one before it leaves, whatever it finds meanwhile (`owed`), and every process that a swap
 +// starts is known from the record, also when the swap is killed at the next moment (`pid`, `since`). So a call that takes a swap over first ends what is
 +// left of it (end): a process that only slept would go on beside the call.
-+// The record is move.json in the hub folder: { from, to: the two copies, step, run, term, at, failed, why, said, pid: who works on the swap,
++// By itself a hub changes over once in 12 hours: moved.json keeps the last one that was done, { version, at, asked: true for one at a press, which does not count }.
++// The record is move.json in the hub folder: { from, to: the two copies, step, run, term, at, asked, part: of the text, failed, why, said, pid: who works on the swap,
 +// since: when it first started a sync, doubt: the processes that it could not tell }. Its steps:
 +//   copy      the new copy is made                                    cut off: it starts again
 +//   read      the hub reads, and everything is still of the old version   the same
@@ -371,9 +384,10 @@ index 0000000..4bafbfa
 +const FROM = "0.0.0";
 +if (require.main !== module) { module.exports = { FROM }; return; }
 +
++const ONCE_MS = Number(process.env.VERA_ONCE_MS) || 12 * 60 * 60 * 1000, PART = 24000; // characters: a client cuts an output off at 30,000
 +const [dir, ...args] = process.argv.slice(2), TO = args[0] === "--to" ? args[1] : "", does = args[0] || "";
-+if (!dir || dir.startsWith("-") || !["", "--to", "--swap", "--done", "--child"].includes(does) || does === "--to" && !parse(TO)) { console.error("usage: node move.cjs <hub> [--to <version> | --swap | --done]"); process.exit(2); }
-+const hub = path.resolve(dir), RECORD = path.join(hub, "move.json"), SYNC = path.join(hub, "sync.cjs"), MS = Number(process.env.VERA_MOVE_MS) || 60000, GONE_MS = Number(process.env.VERA_GONE_MS) || MS + 300000;
++if (!dir || dir.startsWith("-") || !["", "--to", "--read", "--swap", "--done", "--held", "--child"].includes(does) || does === "--to" && !parse(TO)) { console.error("usage: node move.cjs <hub> [--to <version> | --read <n> | --swap | --done | --held]"); process.exit(2); }
++const hub = path.resolve(dir), RECORD = path.join(hub, "move.json"), MOVED = path.join(hub, "moved.json"), SYNC = path.join(hub, "sync.cjs"), MS = Number(process.env.VERA_MOVE_MS) || 60000, GONE_MS = Number(process.env.VERA_GONE_MS) || MS + 300000;
 +const doubt = new Set(), unsure = () => { const all = [...doubt].filter(id => Number.isInteger(id) && alive(id)); return all.length ? [`It cannot be told whose these processes are, so they were left alone: ${all.join(", ")}. Tell the developer so in one sentence.`] : []; };
 +const say = (first, ...more) => { console.log([first, ...unsure(), ...more].join("\n")); process.exit(0); }, sleep = ms => new Promise(r => setTimeout(r, ms));
 +// A hub that read the newer text and stays on its version reads its own again first, or it would do steps that the older scripts do not know. Each `read:` leaves a mark in
@@ -410,8 +424,30 @@ index 0000000..4bafbfa
 +  return [...list(beside), ...list(path.join(home, "plugins/cache", path.basename(path.dirname(beside)), path.basename(beside)))].filter(v => fs.existsSync(path.join(v, "skills/hub/SKILL.md")) && !fs.existsSync(path.join(v, ".orphaned_at")))
 +    .sort((a, b) => newer(parse(path.basename(a)), parse(path.basename(b))) ? -1 : 1).map(v => path.join(v, "skills/hub"))[0];
 +}
++// What the client holds that is newer than this copy: whether a hub of this version can go there in its session (`can`), how often that failed, and the time from which the hub
++// may go there by itself, none for one that failed.
++function ahead(r) {
++  const to = newest(), v = to && version(to);
++  if (!v || !newer(parse(v), parse(OWN))) return {};
++  let from; try { from = require(path.join(to, "scripts/move.cjs")).FROM; } catch { /* a version without this script */ }
++  const can = !!parse(from) && !newer(parse(from), parse(OWN)), failed = nameOf(String(r.to)).replace(/-.*/, "") === v && r.failed || 0, last = json(MOVED);
++  return { to, v, can, failed, after: !can || failed ? undefined : last.asked ? 0 : (Number(last.at) || 0) + ONCE_MS };
++}
 +const sums = folder => json(path.join(folder, "..", "origin.json")).files || {};
 +const changed = (from, to) => { const a = sums(from), b = sums(to); return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(f => a[f] !== b[f] && !f.endsWith("/") && f !== "VERSION").sort(); };
++
++// Part n of the newer text, whole lines, and what comes next.
++function parts(folder) {
++  const all = [""];
++  for (const l of fs.readFileSync(path.join(folder, "SKILL.md"), "utf8").split(/(?<=\n)/)) if (all.at(-1).length + l.length > PART) all.push(l); else all[all.length - 1] += l;
++  return all;
++}
++function print(r, n) {
++  const all = parts(r.to), last = n === all.length;
++  keep(r, "read", { part: n });
++  say(`read: ${path.join(r.to, "SKILL.md")}, part ${n} of ${all.length}, which stands here. Read it whole, also when you read this file before: the last text you read has to be the one that holds after the swap. Until the swap is done this skill's folder stays ${SKILL}.`,
++    `changed: ${changed(SKILL, r.to).join(", ") || "only the version"}`, "", `${all[n - 1]}\n`, `then: ${line(SKILL, ...(last ? ["--swap"] : ["--read", String(n + 1)]))}`);
++}
 +
 +// The templates of one copy in the place of the other's. state.js is the hub's own. Each file is there whole at every moment.
 +function lay(to, from) {
@@ -513,11 +549,12 @@ index 0000000..4bafbfa
 +  if (hash.ok && hash.out !== state().protocolFrom || turn.ok && !rules.includes(turn.out) || fs.existsSync(path.join(hub, "protocol.new.md"))) left.push("- Protocol, for each live worker.");
 +  if (!r.told && (!isCopy(r.from) || changed(r.from, SKILL).some(f => /^scripts\/(allow|mcpservers|hubcopy|turnline)\.cjs$/.test(f)))) left.push("- Allow list, for each live worker, and \"What High allows\" before it.");
 +  if (left.length) say(`left: this hub runs from ${SKILL} now, which is this skill's folder. Do these bullets of "Resume" in its SKILL.md, and then the last line:`, ...left, `then: ${line(SKILL, "--done")}`);
-+  drop(marks()), fs.rmSync(RECORD, { force: true });
++  put(MOVED, JSON.stringify({ version: OWN, at: Date.now(), asked: r.asked })), drop(marks()), fs.rmSync(RECORD, { force: true });
 +  say(`done: this hub runs Vera ${OWN} now, from ${SKILL}. Say in one sentence to the developer that Vera ${OWN} runs and that everything goes on. Ask nothing.`);
 +}
 +async function main() {
 +  guard(hub);
++  if (does === "--held") { const { v, after } = ahead(record()); say(JSON.stringify({ codex: ORIGIN?.client === "codex", version: v, after, line: line(SKILL) })); }
 +  const S = state(), copy = inForce(hub).copy;
 +  // A new session is opened at the developer's word alone: a compaction leaves the hub on its version.
 +  const tab = why => stay(TO ? `tab: ${why}. Move this hub to a new session, as references/update.md says.` : `none: ${why}. It stays on ${OWN} until the developer asks for the update.`);
@@ -527,7 +564,9 @@ index 0000000..4bafbfa
 +  const UNKNOWN = `wait: Orca does not say who holds the Run. In Codex first do "The terminal's handle" and "The sandbox" of ${path.join(SKILL, "references/codex.md")}: then it does. Do nothing else for this hub until the first word is another one, and run this again: ${again}`;
 +  if (mine !== true) say(mine === false ? STOP() : UNKNOWN);
 +  let r = record();
-+  if (r.step === "read" && does === "--swap" && isCopy(String(r.to))) {
++  if (r.step === "read" && ["--read", "--swap"].includes(does) && isCopy(String(r.to))) {
++    const all = parts(r.to).length, next = (Number(r.part) || 0) + 1;
++    if (does === "--read" || next <= all) print(r, Math.min(Number(args[1]) || next, next, all));
 +    const child = spawn(process.execPath, [__filename, hub, "--child"], { detached: true, stdio: "ignore" });
 +    r = keep(r, "swap", { pid: child.pid }), child.unref();
 +  }
@@ -549,20 +588,19 @@ index 0000000..4bafbfa
 +    say(...(next.out || next.err).split("\n"));
 +  }
 +  if (["copy", "read", "rest"].includes(r.step)) r = keep(r, "off"); // it starts again
-+  const to = newest(), v = to && version(to);
++  const { to, v, can, failed, after } = ahead(r);
 +  if (TO && newer(parse(TO), parse(OWN)) && (!v || newer(parse(TO), parse(v)))) stay(`install: the client holds no ${TO} yet. Run ${commands()}, as references/update.md says, and then this again: ${line(SKILL, "--to", TO)}`);
-+  if (!v || !newer(parse(v), parse(OWN))) stay(`none: this hub runs ${OWN}, and the client holds nothing newer.`);
-+  let from; try { from = require(path.join(to, "scripts/move.cjs")).FROM; } catch { /* a version without this script */ }
-+  if (!parse(from) || newer(parse(from), parse(OWN))) tab(`a hub of ${OWN} cannot change over to ${v} in its session`);
-+  const failed = nameOf(String(r.to)).replace(/-.*/, "") === v && r.failed || 0;
++  if (!v) stay(`none: this hub runs ${OWN}, and the client holds nothing newer.`);
++  if (!can) tab(`a hub of ${OWN} cannot change over to ${v} in its session`);
 +  if (failed > 1) tab(`the change-over to ${v} failed twice`);
++  if (!TO && Date.now() < after) stay(`none: this hub changed over by itself less than 12 hours ago. It goes to ${v} later, or when the developer asks for it.`);
 +  const all = busy();
 +  if (all.length) stay(`later: ${all.join("; ")}.`);
-+  r = keep({ from: SKILL, run: S.runId, term: process.env.ORCA_TERMINAL_HANDLE, failed }, "copy");
++  r = keep({ from: SKILL, run: S.runId, term: process.env.ORCA_TERMINAL_HANDLE, failed, to: failed ? r.to : undefined, asked: !!TO || undefined }, "copy"); // `to`: which one failed
 +  const [, word, folder] = node(path.join(to, "scripts/owncopy.cjs"), to).out.match(/^(\w+): (.*)/) || [];
 +  if (word !== "copy") { fs.rmSync(RECORD, { force: true }); tab(`no copy of ${v} could be made (${folder})`); }
-+  keep(r, "read", { to: folder }), fs.mkdirSync(READ, { recursive: true }), fs.writeFileSync(path.join(READ, `${Date.now()}-${process.pid}`), SKILL);
-+  say(`read: ${path.join(folder, "SKILL.md")} whole. Until the swap is done this skill's folder stays ${SKILL}.`, `changed: ${changed(SKILL, folder).join(", ") || "only the version"}`, `then: ${line(SKILL, "--swap")}`);
++  fs.mkdirSync(READ, { recursive: true }), fs.writeFileSync(path.join(READ, `${Date.now()}-${process.pid}`), SKILL);
++  print({ ...r, to: folder }, 1);
 +}
 +(does === "--child" ? swap() : main()).catch(e => { console.error(`move.cjs: ${e.message}`); if (older().length) console.log(OLDER); process.exitCode = 1; });
 diff --git a/skills/hub/scripts/owncopy.cjs b/skills/hub/scripts/owncopy.cjs
@@ -789,27 +827,27 @@ index 0000000..5fb5e12
 +else if (["--named", "--closed"].includes(first) && second && !more.length) try { (first === "--named" ? hold : close)(path.resolve(second)); } catch (e) { say(2, `refused: ${e.message}`); }
 +else { console.error("usage: node owncopy.cjs <the folder the text came from> | --named <hub> | --closed <hub>"); process.exitCode = 2; }
 diff --git a/skills/hub/scripts/prune.cjs b/skills/hub/scripts/prune.cjs
-index 71b2c69..1da7834 100644
+index 71b2c69..7e2bcae 100644
 --- a/skills/hub/scripts/prune.cjs
 +++ b/skills/hub/scripts/prune.cjs
 @@ -42,2 +42,3 @@ const WORK = /\.(patch|bundle)$/i;
  const key = name => name.normalize("NFC").toLowerCase();
-+ALSO.push("move.json", "move.read"); // move.cjs: a change-over to a newer version
++ALSO.push("move.json", "move.read", "moved.json"); // move.cjs: a change-over to a newer version
  const KEPT = new Set([...RECORD, ...ALSO].map(key));
 diff --git a/skills/hub/scripts/statecheck.cjs b/skills/hub/scripts/statecheck.cjs
-index 44da47b..a761b59 100644
+index 8fc22a9..8b5c7ad 100644
 --- a/skills/hub/scripts/statecheck.cjs
 +++ b/skills/hub/scripts/statecheck.cjs
-@@ -42,3 +42,3 @@
+@@ -43,3 +43,3 @@
  //     at high has none until its message with the plan (SKILL.md, "The record of it");
 -//   - a closed or hubWorktree that the compaction hook reads from the text (statefile.cjs's topFields) differently from
 +//   - a closed, hubWorktree or skill that the compaction hook or owncopy.cjs reads from the text (topFields) differently from
  //     what running the file gives: written as an expression, after a quote inside a regular expression, or in a file
-@@ -61,2 +61,3 @@
+@@ -62,2 +62,3 @@
  //     open hub may still hold, draws no card at all for a text;
 +//   - a `skill` that is no full path, as owncopy.cjs prints one;
  //   - a worker row's `tone` outside the three, a decision's `status` outside the three, a `closed` that is not true or
-@@ -300,5 +301,5 @@ function behind(S, dir) {
+@@ -301,5 +302,5 @@ function behind(S, dir) {
  function standing(S, src, A, dir) {
 -  const out = [], objs = v => list(v).filter(isObj), T = topFields(src, ["closed", "hubWorktree"]);
 -  for (const k of ["closed", "hubWorktree"]) {
@@ -818,11 +856,11 @@ index 44da47b..a761b59 100644
 +  for (const k of ["closed", "hubWorktree", "skill"]) {
 +    if (T[k] !== S[k]) out.push(`warn: ${k}: ${k === "skill" ? "owncopy.cjs" : "the compaction hook"} reads it from the text as ${show(T[k])}, and running state.js gives ${show(S[k])}: write it as a plain value in the window.HUB_STATE = { object the file starts with`);
    }
-@@ -415,2 +416,3 @@ function main() {
+@@ -422,2 +423,3 @@ function main() {
    if (dir === undefined) refuse(USAGE);
 +  require("./hubcopy.cjs").guard(dir);
    const [S, buffer] = load(path.join(dir, "state.js"));
-@@ -418,2 +420,3 @@ function main() {
+@@ -425,2 +427,3 @@ function main() {
    for (const k of ["lanes", "workers", "decisions", "log"]) if (!Array.isArray(S[k])) problem(k, "it", S[k], "a list");
 +  if ("skill" in S && S.skill !== "" && !(typeof S.skill === "string" && path.isAbsolute(S.skill))) problem("skill", "it", S.skill, "the full path owncopy.cjs printed after copy:");
    if ("closed" in S && typeof S.closed !== "boolean") problem("closed", "it", S.closed, "true or false");
@@ -870,18 +908,28 @@ index 0000000..1d1b1c7
 +  load(path.basename(copy), "checkturn.cjs").turn();
 +} catch (e) { process.stderr.write(`turn: ${String(e.message).replace(/\s*\n\s*/g, " ")}; the check runs without a turn\n`); }
 diff --git a/skills/hub/templates/dashboard.html b/skills/hub/templates/dashboard.html
-index 516ab64..cecd007 100644
+index 443db2b..0db9f6a 100644
 --- a/skills/hub/templates/dashboard.html
 +++ b/skills/hub/templates/dashboard.html
-@@ -1252,2 +1252,3 @@ const L10N = {
+@@ -743,2 +743,3 @@ ul.decs .da::before { content: "→"; position: absolute; left: 0; color: var(--
+ .up-note { position: absolute; z-index: 8; top: calc(100% + 8px); right: 0; width: min(21.25rem, calc(100vw - 40px)); padding: 16px 18px 18px; background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--clay); box-shadow: 0 12px 32px rgb(0 0 0 / .45); color: var(--text-2); font: .875rem/1.5 var(--sans); letter-spacing: 0; text-transform: none; }
++.up-b.asked.done i::before { content: "✓"; } .up-steps:empty { display: none; }
+ .up-note b { display: block; margin-bottom: 5px; color: var(--text); font-size: .9375rem; } .up-note p { margin: 0; }
+@@ -1246,2 +1247,6 @@ const L10N = {
      upAskedNote: "허브가 진행 중인 단계를 먼저 마친 뒤 설치하고 새 세션을 엽니다.", upChat: "지금은 이 페이지에서 요청을 보낼 수 없습니다. 허브 대화에서 업데이트를 요청해 주세요.", upGone: "보내지 못했습니다. 동기화가 최신 버전을 다시 확인하고 있습니다. 잠시 후 다시 눌러 주세요.",
 +    upHere: [["요청", "설치", "전환"], "허브가 진행 중인 단계를 마친 뒤 이 세션에서 새 버전으로 바꾸고 하던 일을 이어 갑니다. 작업자는 그대로 실행됩니다.", "허브가 진행 중인 단계를 먼저 마친 뒤 이 세션에서 새 버전으로 바꿉니다."], // a hub with a copy of its own
++    upWaits: [v => `${v} 버전이 준비되었습니다`, "새 버전은 이미 이 컴퓨터에 있습니다. 허브는 진행 중인 일이 없을 때 스스로 새 버전으로 바꾸는데, 하루 동안 그럴 틈이 없었습니다. 버튼을 누르면 진행 중인 단계를 마치는 대로 바꿉니다. 작업자는 그대로 실행됩니다."],
++    upChanged: "업데이트됨", upChangedHead: v => `이 허브는 이제 ${v} 버전으로 실행됩니다`, upChangedNote: "허브가 이 세션에서 새 버전으로 바꾸었고, 하던 일은 그대로 이어집니다.",
++    upTrust: "Codex 확인", upTrustHead: "Codex가 훅을 실행해도 되는지 물을 수 있습니다", upTrustNote: "Vera가 새 버전이 되면 Codex는 Vera의 훅을 실행해도 되는지 묻습니다. 훅은 허브에 규칙을 다시 알려 주는 작은 스크립트입니다. 질문이 나오면 “Trust all”을 한 번 눌러 주세요. 그전까지 새로 여는 Codex 세션은 모두 그 질문에서 멈춥니다.",
      startedL: "시작", elapsedL: "경과", levelL: "자율", branchL: "기준 브랜치", levelName: { "very-low": "매우 낮음", low: "낮음", medium: "중간", high: "높음" }, ansSay: "직접 답하기", ansSayBlocked: "어떻게 풀지 적기", ansSayCode: "바꿀 점 적기", ansSend: "보내기", ansDone: "끝냈음", ansWalk: "승인 · PR 열기", ansMerge: id => `${id} 병합`,
-@@ -1342,2 +1343,3 @@ const L10N = {
+@@ -1336,2 +1341,6 @@ const L10N = {
      upAskedNote: "The hub finishes the step it is on first, then installs and opens a new session.", upChat: "This page cannot send the request now. Ask the hub in its chat to update.", upGone: "Not sent: the sync is reading the newest version again. Try again in a moment.",
 +    upHere: [["Request", "Install", "Change over"], "The hub finishes the step it is on, then changes to the new version in its own session and goes on. The workers keep running.", "The hub finishes the step it is on first, then changes to the new version in its own session."],
++    upWaits: [v => `Version ${v} is ready`, "It is on this computer already. The hub changes to it by itself when no work is under way, and for a day it had no chance to. Press the button, and it changes as soon as the step it is on is finished. The workers keep running."],
++    upChanged: "Updated", upChangedHead: v => `This hub now runs version ${v}`, upChangedNote: "It changed to the newer version in its own session, and its work goes on.",
++    upTrust: "Codex may ask", upTrustHead: "Codex may ask whether hooks may run", upTrustNote: "After each new version of Vera, Codex asks whether Vera’s hooks may run: small scripts that remind the hub of its rules. When it asks, press “Trust all” once. Until then each new Codex session waits at that question.",
      startedL: "Started", elapsedL: "Elapsed", levelL: "Autonomy", branchL: "Base branch", levelName: { "very-low": "very low", low: "low", medium: "medium", high: "high" }, ansSay: "Answer in your own words", ansSayBlocked: "Say how to unblock it", ansSayCode: "Say what to change", ansSend: "Send", ansDone: "Done", ansWalk: "Approve · open the PR", ansMerge: id => `Merge ${id}`,
-@@ -2997,3 +2999,21 @@ const UP_SAY = UP && UP.after && document.createElement ? document.createElement
+@@ -3012,3 +3021,26 @@ const UP_SAY = UP && UP.after && document.createElement ? document.createElement
  if (UP_SAY && UP_SAY.setAttribute) { UP_SAY.setAttribute("role", "status"); UP_SAY.className = "up-sr"; UP.after(UP_SAY); }
 +// The page of a hub with a copy of its own loads the one of the version the hub runs by itself (references/change-over.md): once until this tab is right again, and never while it holds what its developer
 +// began and did not send. state.js and the sync name one version only once a change-over has ended or was taken back (`ended`), and never where the copy is lost. Until then, and wherever it does not load
@@ -893,26 +941,41 @@ index 516ab64..cecd007 100644
 +  location.reload();
 +}
 +const runs = () => String(S && S.skill || "").match(/(\d+\.\d+\.\d+)(-[^\/\\]*)?[\/\\]hub[\/\\]?$/)?.[1];
++// What the notice says where it offers nothing: for a day that the hub changed over, and what Codex asks after a release.
++const upSays = () => !L || L.update || !S || !S.skill ? null : [["changed", L.changed && L.changed.version], ["trust", L.trust]].find(([, v]) => upVersion(v)) || null;
 +// The words of the notice: such a hub changes over in its session, and only a move to a new one that this tab saw is told as a move.
 +const upWords = () => {
 +  if (!T || !S || !S.skill || upMove || upEnd || upDone || L && L.update && L.update.installedAt) return T;
 +  const t = { ...T };
 +  [t.upSteps, t.upBody, t.upAskedNote] = T.upHere;
++  if (L && L.update && L.update.waits) [t.upHead, t.upBody] = T.upWaits;
++  if (upSays()) t.upSteps = [];
++  if (L && L.trust) for (const k of ["upBody", "upChangedNote"]) t[k] += " " + T.upTrustNote;
 +  return t;
 +};
  function drawUpdate() {
 +  const T = upWords();
    if (!UP || !T) return;
-@@ -3019,3 +3039,4 @@ function drawUpdate() {
+@@ -3034,5 +3066,6 @@ function drawUpdate() {
    if (known && !stale && !pageVersion && upDone) upDone = upSeen = null; // the move this tab saw end changed nothing in its script
 -  const moved = pageVersion ? !!sync && newer(sync, pageVersion) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
 +  const hasCopy = !!S && !!S.skill, ended = hasCopy && !!sync && sync === runs();
 +  const moved = pageVersion ? !!sync && (hasCopy ? sync !== pageVersion : newer(sync, pageVersion)) : !!upDone, reload = stale || moved; // moved: an update is what this tab is behind by
    // After a move the sync of the older copy may still run: it names this page's own version, which is no update to offer.
-@@ -3042,2 +3063,3 @@ function drawUpdate() {
-   const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
+-  const named = installed || !pageVersion || newer(told, pageVersion) ? told : "";
++  const says = upSays(), named = says ? says[1] : installed || !pageVersion || newer(told, pageVersion) ? told : "";
+   if (installed) upSeen = { v: told, at: now };
+@@ -3056,3 +3089,4 @@ function drawUpdate() {
+   const app = S && S.runtime === "claude-app", lostAt = installed && up.taken !== true ? upTime(up.launchFailedAt) : 0;
+-  const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : "";
++  const kind = installed ? (up.taken === true ? "taken" : lostAt ? "lost" : app ? "wait" : now - installed >= UP_KEEP_MS ? "stuck" : "moving") : reload ? "reload" : upEnd ? "ending" : asked ? "asked" : says && v === says[1] ? says[0] : "";
 +  if (ended && known && !installed) loadNew(reload);
    // The mark's look says who has to act: nobody (asked), the developer when they like (the offer, a reload), the developer now (warn, fail).
+@@ -3067,2 +3101,4 @@ function drawUpdate() {
+     lost: ["fail", T.upLost, T.upLostHead, "", ["done", "done", "fail"]],
++    changed: ["asked done", T.upChanged, T.upChangedHead && T.upChangedHead(v), T.upChangedNote, []],
++    trust: ["warn", T.upTrust, T.upTrustHead, T.upTrustNote, []],
+     reload: ["go", T.upReload, upDone ? T.upDoneHead : moved ? T.upReload : T.upStaleHead, upDone ? T.upDoneNote : moved ? T.upReloadNote : T.upStaleNote, ["done", "done", "done"]]
 diff --git a/skills/hub/templates/state.js b/skills/hub/templates/state.js
 index 93c90cc..909b326 100644
 --- a/skills/hub/templates/state.js
@@ -922,14 +985,23 @@ index 93c90cc..909b326 100644
 +  // skill: "/Users/alex/.vera/skills/<plugin>/0.1.0/hub": the copy of this skill that this hub runs from, only when owncopy.cjs printed one (references/own-copy.md). A copy that no open hub names is deleted.
    hashForm: 2,               // the form of reviewedDiff and walkDiff: 2 = templates/diffhash.cjs with the neighbouring lines. A state.js without it holds older hashes: a resume converts them (references/upgrade.md, "From hashes in the old form")
 diff --git a/skills/hub/templates/sync.cjs b/skills/hub/templates/sync.cjs
-index cef262b..b632d5d 100644
+index d5a76eb..5e39ffb 100644
 --- a/skills/hub/templates/sync.cjs
 +++ b/skills/hub/templates/sync.cjs
-@@ -84,2 +84,3 @@
+@@ -87,2 +87,7 @@
     node <hub>/sync.cjs --feedback [--follow]   list unanswered walkthrough requests and page answers, optionally waiting for one
++   A hub with a copy of its own changes over to a newer version that its client holds, in its own session, when the loop says so at a quiet moment (proposeNewer): one message to
++   its Run, `hub: newer version`, with the line of scripts/move.cjs, which decides. live.js then has update only where a press is needed: the client does not hold the version, it
++   failed, or a day passed without a quiet moment (waits: true). changed: { version, at } for a day after a change-over. trust: the version, while Codex can ask about the hooks after it.
++   VERA_QUIET_MS stands for the ten minutes of quiet, VERA_ONCE_MS for the 12 hours between two change-overs, for the tests and a trial.
 +   node <hub>/sync.cjs --busy    what a change-over to another version waits for (scripts/move.cjs), a line each; nothing at a quiet moment
     node <hub>/sync.cjs --update-installed <id>  keep the update open until the receiving hub confirms takeover; the mark holds
-@@ -658,2 +659,16 @@ function owedReview(S) {
+@@ -135,3 +140,3 @@ const FROM_WORKERS = new Set(["status", "ask", "question", "worker_done", "escal
+ // wakes no one for a status. A worker may use the same words, so all three count: subject, body, and a sender that is no worker.
+-const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done|overdue)$/, OWN_BODY = /, not a worker( question\.|:) /;
++const OWN_SUBJECT = /^\S+: (page answer|walkthrough feedback|approval decided \(\S+\)|code review decided|review done|overdue|newer version)$/, OWN_BODY = /, not a worker( question\.|:) /;
+ 
+@@ -663,2 +668,51 @@ function owedReview(S) {
  }
 +// What holds a change-over to another version back (scripts/move.cjs asks with --busy), in words for the hub: nothing at a quiet moment. It marks no answer as
 +// read, and leaves the hub's own turn to who asks: hubSession says it. An open question of the developer holds nothing back.
@@ -942,44 +1014,89 @@ index cef262b..b632d5d 100644
 +    ...unhandled(S).map(a => a.installedAt ? "a move to a new session is under way" : a.kind !== "update" && `an answer on the page (${a.kind} ${oneLine(a.ref, 80)})`), outstanding().length > 0 && "a request on a walkthrough page",
 +    Date.parse(String((S.lookAgain || {}).at).replace(" ", "T")) <= Date.now() && "lookAgain is due", talking && "a talk on the page is being answered", S.closing && "the close is under way"].filter(Boolean);
 +}
++// A change-over that the hub makes by itself. atClient: what scripts/move.cjs of its copy says of the version its client holds (--held: { codex, version, after: from when on the hub may go there by
++// itself, line }), asked every ten minutes. wakes.newer: { seen: since when a newer one is held, of: which, count, at: of the notices for it }.
++// Ten minutes of quiet: longer than the developer needs to read what the hub said and to answer, and than the sync waits before it names what the hub left undone (3 and 10 minutes), which so comes first.
++const QUIET_MS = Number(process.env.VERA_QUIET_MS) || 10 * 60000, ONCE_MS = Number(process.env.VERA_ONCE_MS) || 12 * 3600000, PAUSES = [1, 3, 12, 36].map(n => n * QUIET_MS); // after each notice; the fifth is the last
++let atClient = {}, askedAt = 0, calm = 0, heardAt = {}; // calm: since when it is quiet, as the passes saw it. heardAt: what the pass read: { inbox, at: the time of its state.js, all: Orca answered }
++function askClient(S) {
++  if (!S.skill || S.closed || S.runtime === "claude-app" || askedAt && Date.now() - askedAt < QUIET_MS) return;
++  askedAt = Date.now();
++  const folder = copyOf(S.skill);
++  if (!folder) return void (atClient = {});
++  execFile(process.execPath, [path.join(folder, "scripts", "move.cjs"), HUB, "--held"], { timeout: 15000, killSignal: "SIGKILL" }, (e, out) => {
++    try { atClient = JSON.parse(out); } catch { return; } // the next look
++    const was = wakes.newer, of = atClient.version;
++    if (!of) keep("newer"); else if (!was || was.of !== of) keep("newer", { seen: was ? was.seen : Date.now(), of, count: 0, at: 0 });
++  });
++}
++function proposeNewer(S) {
++  const now = Date.now(), { inbox, at, all } = heardAt, was = wakes.newer;
++  let free = false;
++  try { free = !!S.skill && all && at === stateAt() && !moved && !toWake.length && hubSession?.state === "waiting" && !hubSession.cause && !underWay(S, inbox, talkBusy.size).length; } catch {} // an answer that cannot be read
++  calm = free ? calm || now : 0;
++  if (!free || now - Math.max(calm, Date.parse(hubSession.since) || 0, awake) < QUIET_MS || !was || was.of !== atClient.version || !(now >= atClient.after) || was.count > PAUSES.length || was.count && now - was.at < PAUSES[was.count - 1]) return;
++  keep("newer", { ...was, count: was.count + 1, at: now }); // before it goes out: one that fails is not sent again at once
++  execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: newer version", "--body",
++    `Your client holds Vera ${atClient.version}, and nothing is under way in this hub. Change over to it now, in this session: run \`${atClient.line}\` and do what references/change-over.md says for the first word it prints. Ask the developer nothing.${runsFrom(S)} This is a local notice from sync.cjs, not a worker question. No reply needed.`],
++    { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, e => e && console.error(new Date().toISOString(), "hub: newer version: the hub could not be told:", oneLine(e.message, 120)));
++}
++// What the page offers: a version that the client holds only where the hub does not go there by itself, had no moment for it in a day, or was asked to.
++function offered() {
++  const { version: v, after } = atClient, newerThan = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
++  if (!v || latest && newerThan(latest, v)) return latest ? { version: latest } : null;
++  if (after === undefined || answerMail().some(a => a.kind === "update" && a.ref === v)) return { version: v };
++  return wakes.newer && Date.now() - wakes.newer.seen > 2 * ONCE_MS ? { version: v, waits: true } : null;
++}
++function changedTo() { try { const { version, at } = JSON.parse(fs.readFileSync(path.join(HUB, "moved.json"), "utf8")); return version === OWN_VERSION && Date.now() - at < 2 * ONCE_MS ? { version, at } : null; } catch { return null; } }
 +// A change-over that was cut off (move.json): the hub goes on with it at once when it is awake, and is woken for it else.
 +const OVER = { ko: "새 버전으로 바꾸는 일이 끝나지 않았습니다", en: "The change to the newer version is not finished" };
 +const cutOver = S => { try { const { step, at } = JSON.parse(fs.readFileSync(path.join(HUB, "move.json"), "utf8")); return S.skill && ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? at : NaN; } catch { return NaN; } };
  const ROOM = { // 이 after a digit or letter that is read with a final consonant, else 가
-@@ -682,2 +697,3 @@ function undone(S, hub, found) {
+@@ -687,2 +741,3 @@ function undone(S, hub, found) {
    if (/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(look.at)) add(LOOK + look.at, Date.parse(look.at.replace(" ", "T")), "lookAgain in state.js", oneLine(look.why, 200) || "lookAgain", 0);
 +  add("over " + cutOver(S), cutOver(S), "the change-over of this hub to a newer version, which was cut off (run scripts/move.cjs <hub> of this skill's folder before anything else),", OVER[S.lang] || OVER.ko);
    const owed = owedReview(S);
-@@ -845,2 +861,14 @@ const MOVE_SAY = {
+@@ -850,2 +905,19 @@ const MOVE_SAY = {
  };
 +// Where a hub with a copy of its own runs from (references/own-copy.md), said in each notice that wakes it: after a compaction a hub in Codex may have no other
 +// reminder. state.js lies where workers write, so only a folder among the copies is named, once its files are those its origin.json says (hubcopy.cjs).
-+function runsFrom({ skill }) {
-+  if (!skill) return "";
++function copyOf(skill) {
 +  try {
 +    const place = path.join(process.env.VERA_SKILLS_DIR || path.join(os.homedir(), ".vera", "skills"), "vera@mco".split("@")[0]), name = path.basename(path.dirname(skill)), at = path.join(place, name, "hub");
 +    const { files } = JSON.parse(fs.readFileSync(path.join(at, "..", "origin.json"), "utf8")), inside = fs.readdirSync(at, { recursive: true, withFileTypes: true }), sum = f => crypto.createHash("sha256").update(fs.readFileSync(path.join(at, f))).digest("hex");
 +    if (/^\d+\.\d+\.\d+(-[0-9a-f]{8})?$/.test(name) && fs.realpathSync(path.dirname(path.dirname(skill))) === fs.realpathSync(place) && fs.realpathSync(skill) === path.join(fs.realpathSync(place), name, "hub") && inside.length === Object.keys(files).length && inside.every(e => e.isDirectory() || e.isFile()) && Object.entries(files).every(([f, was]) => f.endsWith("/") || sum(f) === was))
-+      return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
++      return at;
 +  } catch { /* it is gone, or a file of it */ }
++  return "";
++}
++function runsFrom({ skill }) {
++  if (!skill) return "";
++  const at = copyOf(skill);
++  if (at) return ` This hub runs from its own copy of Vera: this skill's folder is ${at}.`;
 +  return " This hub's own copy of Vera is missing or damaged: this skill's folder is the one of your client. Leave `skill` as it is, tell the developer in one sentence if you have not yet, and ask nothing.";
 +}
  let toWake = [], nudging = false, renewed = 0, moved = false; // what the wake of this cycle names; one is on its way; how often Orca could not tell what became of one; the hub is in another terminal than the Run names (hubState)
-@@ -855,3 +883,3 @@ function wakeOverdue(S) {
+@@ -860,3 +932,3 @@ function wakeOverdue(S) {
    const send = retry => { try { execFile("orca", ["orchestration", "send", "--to", "run:" + S.runId, "--type", "question", "--subject", "hub: overdue", "--body",
 -    rebind + [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}. This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
 +    rebind + [`Overdue in this hub while your session is idle: ${named.map(t => `${t.what} since ${iso(t.at)}`).join("; ")}.${runsFrom(S)} This is a local notice from sync.cjs, not a worker question. No reply needed.`, move && MOVE_SAY[move.role || ""](move.id),
        named.some(t => t.key.startsWith(LIMIT)) && 'Go on with that turn first, as references/handover.md, "After a usage limit", says.',
-@@ -1472,3 +1500,3 @@ function wakeHub() {
+@@ -1532,3 +1604,3 @@ function wakeHub() {
      execFile("orca", ["orchestration", "send", "--to", "run:" + s.runId, "--type", "question", "--subject", due[0].subject,
 -      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed.", ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, done);
 +      "--body", "Run sync.cjs --feedback for this hub. This is a local inbox notice, not a worker question. No reply needed." + runsFrom(s), ...retry], { timeout: Number(process.env.VERA_WAKE_TIMEOUT_MS) || 15000, killSignal: "SIGKILL" }, done);
    } catch (e) { done(e); } };
-@@ -2503,2 +2531,3 @@ function talkRequest(req, res) {
+@@ -1952,3 +2024,3 @@ function answerRequest(req, res) {
+         if (open.some(a => a.installedAt)) return end(409, { why: "gone" });
+-        if (b.ref !== latest) return end(409, { why: "gone" });
++        if (![latest, atClient.version].filter(Boolean).includes(b.ref)) return end(409, { why: "gone" });
+         a.from = OWN_VERSION;
+@@ -2563,2 +2635,3 @@ function talkRequest(req, res) {
        talkBusy.set(ref, waits);
 +      if (lastLive) writeLive(lastLive); // a change-over that looks now waits for this answer
        res.on("close", () => { if (talkBusy.get(ref) === waits) waits.kill(); });
-@@ -2660,8 +2689,9 @@ const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch
+@@ -2722,8 +2795,9 @@ const STARTED = (() => { try { return iso(fs.statSync(HUB).birthtimeMs); } catch
  const fnv = text => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, "0"); };
 -let pageRead = ["", ""]; // the file as it was hashed last (its time and size), and the hash
 -function pageHash() {
@@ -994,17 +1111,23 @@ index cef262b..b632d5d 100644
 +    if (pageRead[name]?.[0] !== as) { const m = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n")); pageRead[name] = [as, m ? fnv(m[1]) : ""]; }
 +    return pageRead[name][1];
    } catch { return ""; } // no page in the folder, or one being copied: the next cycle reads it
-@@ -2671,2 +2701,3 @@ function writeLive(live) {
+@@ -2733,2 +2807,3 @@ function writeLive(live) {
    if (myPort && readingOn()) live.reading = true; // the page may ask for something to read
 +  if (talkBusy.size) live.talking = talkBusy.size; else delete live.talking; // how many talks are being answered
    if (myPort && talkHere) live.talk = true; else delete live.talk; // a decision's ticket may open a talk
-@@ -2675,4 +2706,3 @@ function writeLive(live) {
+@@ -2737,5 +2812,4 @@ function writeLive(live) {
    live.syncVersion = OWN_VERSION;
 -  const page = pageHash();
 -  if (page) live.pageHash = page; else delete live.pageHash;
+-  if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
 +  for (const [key, name] of [["pageHash", "dashboard.html"], ["walkHash", "walkthrough.html"]]) { const page = pageHash(name); if (page) live[key] = page; else delete live[key]; }
-   if (latest) live.update = { version: latest }; else delete live.update; // lastLive is written again after an answer
-@@ -2991,2 +3021,8 @@ if (require.main !== module) {
++  for (const [key, is] of Object.entries({ update: offered(), changed: changedTo(), trust: atClient.codex && (atClient.version || changedTo()?.version) })) if (is) live[key] = is; else delete live[key]; // lastLive is written again after an answer
+   if (myPort) {
+@@ -2909,2 +2983,3 @@ async function syncOnce(withGh) {
+   const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
++  heardAt = { inbox, at: readAt, all: !!ps && !!runShow };
+   prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
+@@ -3091,2 +3166,8 @@ if (require.main !== module) {
    markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
 +} else if (process.argv.includes("--busy")) {
 +  (async () => {
@@ -1013,8 +1136,18 @@ index cef262b..b632d5d 100644
 +    for (const why of underWay(S, inbox, talking)) console.log(why);
 +  })().then(() => process.exit(0), e => { console.error(oneLine(e.message, 200)); process.exit(1); });
  } else if (process.argv.includes("--feedback")) {
+@@ -3249,3 +3330,3 @@ if (require.main !== module) {
+       if (!serving || S.runtime !== "claude-app" || ++closedFor > CLOSED_CYCLES) stop();
+-    } else if (S) { register(S); wakeOverdue(S); tellDeveloper(S); }
++    } else if (S) { register(S); wakeOverdue(S); proposeNewer(S); tellDeveloper(S); }
+     // A page learns only from a pass after the first where to send. And what changed meanwhile is not in this S: atRest would take an answer to a new to-do for one that nobody waits for.
+@@ -3254,3 +3335,3 @@ if (require.main !== module) {
+     if (serving) wakeHub(); // again for each click whose notice failed
+-    if (S) lookForUpdate();
++    if (S) lookForUpdate(), askClient(S);
+     return S;
 diff --git a/skills/hub/templates/walkthrough.html b/skills/hub/templates/walkthrough.html
-index a31d40f..3ce78bb 100644
+index f79fedb..eabcd30 100644
 --- a/skills/hub/templates/walkthrough.html
 +++ b/skills/hub/templates/walkthrough.html
 @@ -323,2 +323,3 @@ const L10N = {
