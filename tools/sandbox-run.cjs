@@ -163,8 +163,10 @@ function beforeAll(sandbox, name) {
   return names.length && name < names[0] ? wouldBeFirst(name, names[0]) : "";
 }
 
+// What a program here waits for (GitHub's checks, the network, a whole suite) ends within the hour, or the program is killed.
+const HOUR = 3600000;
 function git(cwd, ...args) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: HOUR, killSignal: "SIGKILL" }).trim();
 }
 const gitOk = (cwd, ...args) => { try { git(cwd, ...args); return true; } catch { return false; } };
 
@@ -441,7 +443,7 @@ function evidence(o, repo) {
   const compared = templates.map((file) => {
     let mine;
     try { mine = fs.readFileSync(path.join(hub, file)); } catch { return `- \`${file}\`: not in the hub folder`; }
-    const theirs = execFileSync("git", ["show", `${sha}:${c.templates}/${file}`], { cwd: repo, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 });
+    const theirs = execFileSync("git", ["show", `${sha}:${c.templates}/${file}`], { cwd: repo, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28, timeout: HOUR, killSignal: "SIGKILL" });
     return `- \`${file}\`: ${mine.equals(theirs) ? "same" : "differs"}`;
   });
   // Of an answer only what names it, in the order they were sent: a note that says no then stands between the approvals.
@@ -547,7 +549,7 @@ const SEEDS = path.join(__dirname, "sandbox-seeds");
 const POINTS = ["decided", "merge-waiting", "review-waiting", "walk-waiting"];
 const pad = (n) => String(n).padStart(2, "0");
 const localTime = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const tool = (bin, args, cwd) => execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 }).trim();
+const tool = (bin, args, cwd) => execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26, timeout: HOUR, killSignal: "SIGKILL" }).trim();
 const said = (e) => oneLine(`${e.stdout || ""} ${e.stderr || e.message}`, 300);
 
 function fixtureOf(point) {

@@ -19,6 +19,12 @@ const both = (name, fn) => {
   });
 };
 
+// The diff as a file: of one as large as an experiment's, handed over as `input`, git sometimes never gets the end (#1038).
+const promote = (dir, diff) => {
+  fs.writeFileSync(path.join(dir, "promotion.diff"), diff);
+  execFileSync("git", ["apply", "--no-index", "promotion.diff"], { cwd: dir, stdio: "pipe" });
+};
+
 test("Canary is a separate opt-in marketplace package and updates only itself", () => {
   const plugins = JSON.parse(read(".claude-plugin/marketplace.json")).plugins;
   assert.deepEqual(plugins.map(p => [p.name, p.source]), [["vera", "./"], ["vera-canary", "./canary"]]);
@@ -312,7 +318,7 @@ test("a history-free checkout detects drift and can graduate one feature at a ti
   for (const name of [...profile.features]) {
     const diff = run("--promotion", name);
     if (name === "one") assert.ok(diff.includes(added("one")) && !diff.includes(added("two")), "only the selected experiment");
-    execFileSync("git", ["apply", "--no-index", "-"], { cwd: dir, input: diff });
+    promote(dir, diff);
     profile.features = profile.features.filter(feature => feature !== name);
     fs.writeFileSync(profilePath, JSON.stringify(profile));
     run("--check");
@@ -347,7 +353,7 @@ test("a promotion exports experiments that change the same lines, in the profile
   assert.equal(diff, patches.lower + patches.upper);
   assert.throws(() => run("--promotion", "upper"), /stacked\.md/, "the upper one alone has nothing to change");
   assert.deepEqual(fs.readdirSync(temp), []);
-  execFileSync("git", ["apply", "--no-index", "-"], { cwd: dir, input: diff });
+  promote(dir, diff);
   assert.equal(fs.readFileSync(path.join(dir, file), "utf8"), "Second.\nKept.\n");
 });
 

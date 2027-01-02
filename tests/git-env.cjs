@@ -54,6 +54,61 @@ if (isTest) for (const name of ["readdirSync", "opendirSync"]) {
     return Reflect.apply(list, this, arguments);
   };
 }
-process.on("exit", () => { for (const said of stopped) { console.error(said); process.exitCode = 1; } });
 
-module.exports = { clearGitEnv, cleared: clearGitEnv() };
+// A synchronous call holds the whole process until its child ends, and no timer runs meanwhile: with a child that waits for ever
+// the file, the check and every check after it wait too (#1038). So each call of a test gets a limit, far over what one takes on a
+// busy computer, unless it names one, and SIGKILL, since a child can put off SIGTERM. A call that reaches it fails the file by
+// its name, like the listing above also where the caller takes the error for an answer.
+// What the killed program had started, often the one that did not end (a git below a shell or a script), has no parent then. So once
+// a call was killed, and only then, endLeft ends what is in the process group of this run, hangs on process 1 and began after the
+// killed program, with what hangs below it. ps cuts a start to its second: within that second the id tells, and what can be older
+// is named and not ended. This process and those above it are never taken, whatever the times say. The group can hold more than
+// this call: another test file, or another program of the same command line. One that loses its parent during a call that is then
+// killed is ended too.
+const younger = (pid, first) => { const way = (pid - first + 99999) % 99999; return way > 0 && way < 50000; }; // the ids begin again after 99999
+function endLeft(since, first) {
+  const rows = execFileSync("ps", ["-ww", "-A", "-o", "pid=,ppid=,pgid=,lstart=,command="], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 30000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C.UTF-8", TZ: "UTC" } })
+    .split("\n").map((row) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.{24})\s+(.*)$/.exec(row)).filter(Boolean).map(([, pid, parent, group, began, words]) => ({ pid: Number(pid), parent: Number(parent), group, began: Date.parse(`${began} UTC`), words }));
+  const me = rows.find((row) => row.pid === process.pid), above = new Set(), second = Math.floor(since / 1000) * 1000;
+  if (!me || !(first > 1)) throw Error(me ? "the id of the killed program is not known" : "ps named no process");
+  for (let row = me; row && !above.has(row.pid); row = rows.find(({ pid }) => pid === row.parent)) above.add(row.pid);
+  const near = rows.filter((row) => row.group === me.group && !above.has(row.pid) && row.began >= second), ours = near.filter((row) => row.began > second || younger(row.pid, first));
+  const below = (parent) => ours.filter((row) => row.parent === parent).flatMap((row) => [row, ...below(row.pid)]);
+  // Without the command, which a shell changes as it starts its last program: what has the id and the start that were read is the same process.
+  const left = below(1), ended = require("./own.cjs").endOwn(left.map(({ pid, began }) => ({ pid, at: began })));
+  const say = (what, found) => found.map((row) => `; ${what}: ${row.words.slice(0, 300)}`).join("");
+  return say("ended with it", left.filter((row) => ended.some(({ pid }) => pid === row.pid))) + say("may still run, not ended since it can be older than the call", near.filter((row) => row.parent === 1 && !ours.includes(row)).map((row) => ({ words: `${row.pid} ${row.words}` })));
+}
+// One way to get there: macOS sometimes loses the end of an `input` of some 200 KB. Give a program that much as a file.
+const LIMIT = Number(process.env.VERA_TEST_CALL_MS) || 300000, programs = require("node:child_process");
+// Node drops a test that is registered in a hook, so it is registered from here.
+const atTop = require("node:async_hooks").AsyncLocalStorage.snapshot();
+const named = new Set();
+let ending = false;
+if (isTest) for (const name of ["spawnSync", "execFileSync", "execSync"]) {
+  const call = programs[name];
+  programs[name] = function (...args) {
+    while (args.length > 1 && args.at(-1) === undefined) args.pop();
+    const given = args.length > 1 && !Array.isArray(args.at(-1)) ? args.pop() : {};
+    const options = { killSignal: "SIGKILL", ...given, timeout: given?.timeout || LIMIT }, since = Date.now();
+    let result, error;
+    try { result = Reflect.apply(call, this, [...args, options]); } catch (e) { error = e; }
+    const { code } = error || result?.error || {};
+    if (code === "ETIMEDOUT" || code === "ENOBUFS") {
+      let left;
+      try { left = endLeft(since, (error || result).pid); } catch (e) { left = `; what it had started may still run: ${e.message.split("\n")[0]}`; }
+      if (code === "ENOBUFS") { if (error) throw error; return result; }
+      const what = `did not end within ${options.timeout / 1000} s and was killed: ${args.flat().join(" ").slice(0, 300)}`, said = what + left;
+      // In the list of failures too, also where the caller swallows the error. Once for a command: a beforeEach runs before this test as well.
+      if (ending) { console.error(said); process.exitCode = 1; } else if (!named.has(what)) { named.add(what); atTop(() => require("node:test")("a call that did not end", () => { throw Error(said); })); }
+      stopped.add(said);
+      throw Object.assign(Error(said), { code: "ETIMEDOUT" });
+    }
+    if (error) throw error;
+    return result;
+  };
+  programs[name].plain = call; // for own.cjs, which answers for its own limit
+}
+process.on("exit", () => { ending = true; for (const said of stopped) { console.error(said); process.exitCode = 1; } });
+
+module.exports = { clearGitEnv, younger, cleared: clearGitEnv() };

@@ -1,5 +1,5 @@
 "use strict";
-const { execFileSync } = require("node:child_process");
+const { execFileSync: call } = require("node:child_process"), execFileSync = call.plain || call; // a ps that hangs is an answer here, and fails no file (git-env.cjs)
 
 // Not a test: how a test ends what it started and holds no child object for. The computer gives an id out again, a busy one within two minutes, and a
 // signal to an id from a list or a file then ends a program of somebody else (#1046). kill() of a child object needs none of this: Node sends nothing once it ended.
