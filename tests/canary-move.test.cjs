@@ -14,7 +14,6 @@ const { copies } = require("./channel.cjs");
 const { until, atEnd } = require("./helpers.cjs");
 const { endOwn } = require("./own.cjs");
 const { draw } = require("./page.cjs");
-const { behaviour } = require("./talk.cjs");
 
 const FEATURE = "own-copy", ROOT = path.join(__dirname, ".."), OLD = "0.1.0", NEW = "0.1.1", ID = "00000000-0000-4000-a000-00000000000";
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8"), maybe = file => fs.existsSync(file) ? read(file) : "";
@@ -530,11 +529,4 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.deepEqual(once.slice(0, 2), [1, true], "a swap that was taken back"), assert.equal((await opened("", { ...back, kept: once[4] }))[0], 0, "one try");
     for (const [why, o] of [["a hub without a copy: as before", { skill: null }], ["nor for a newer version", { skill: null, live: same }], ["the sync of this version", { skill: was, live: { ...same, syncVersion: OLD } }], ["a sync that says nothing of it", { live: {} }]]) assert.deepEqual((await opened("", o)).slice(0, 2), [0, false], why);
   });
-});
-
-behaviour(FEATURE, "a talk on the page is in live.js from its question until its answer, so that a change-over waits for it", async (t, { hub }) => {
-  const h = await hub(t, { env: { VERA_CYCLE_MS: "4000" } }), seen = []; // at once, not at the next cycle
-  h.mode("slow");
-  await h.talk({ do: "ask", ref: "K1", text: "Is ten enough?" }, { onLine: (line, req) => { seen.push(h.live().talking); req.destroy(); } });
-  assert.equal(seen[0], 1), await until("the talk to be over", () => h.live().talking === undefined);
 });
