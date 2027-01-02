@@ -234,13 +234,13 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
 });
 
 // A busy computer (#1079): `git` is a stand-in, first in PATH. Both channels wait at the same time. Where git never answers, the
-// script asks it twice, for the session's folder and for the shell's.
-test("in both channels a git that answers after six seconds still gives the refusal, and one that never answers leaves the prompt and no process", async () => {
+// script asks it twice, for the session's folder and for the shell's. The late one is over the 5 s the script once gave it, and far under what it gives now.
+test("in both channels a git that answers after five and a half seconds still gives the refusal, and one that never answers leaves the prompt and no process", async () => {
   const real = path.join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "git");
-  await Promise.all(CHANNELS.flatMap(([channel, prefix, list]) => [["answers late", `sleep 6; exec "${real}" "$@"`], ["never answers", 'echo $$ >> "$0.pids"; exec sleep 300']].map(async ([how, lines]) => {
+  await Promise.all(CHANNELS.flatMap(([channel, prefix, list]) => [["answers after 5.5 s", `sleep 5.5; exec "${real}" "$@"`], ["never answers", 'echo $$ >> "$0.pids"; exec sleep 300']].map(async ([how, lines]) => {
     const l = lab(prefix, list), git = path.join(l.bin, "git"), what = `${channel}: a git that ${how}`;
     put(git, `#!/bin/sh\n${lines}\n`); fs.chmodSync(git, 0o755);
-    if (how === "answers late") return l.refused(what);
+    if (how !== "never answers") return l.refused(what);
     await l.silent(what);
     const pids = fs.readFileSync(git + ".pids", "utf8").trim().split("\n");
     assert.ok(pids.length === 2 && pids.every(pid => !spawnSync("ps", ["-o", "command=", "-p", pid], { encoding: "utf8" }).stdout.includes("sleep 300")), `${what}: ${pids}`);
