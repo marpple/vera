@@ -293,6 +293,30 @@ test("a press on the ticket's question, an option, a field or the open talk leav
   }
 });
 
+// What a press that opens a talk does to the page's place, over a stand-in ticket whose talk ends 250 px under the window. `moves`: whether the window draws the frames of a smooth scroll.
+test("a talk that was opened is brought into view once more only where the page's own scroll stood still, and never after the reader moved the page", async () => {
+  for (const file of DASHBOARDS) {
+    const go = async ({ under = 250, moves = false, reader }) => {
+      const p = await draw(file, { state: { decisions: [decision("K1")] }, live: { talk: true } }), c = p.ctx, went = [], timers = [];
+      const box = { isConnected: true, dataset: {}, offsetHeight: 300, getBoundingClientRect: () => ({ top: c.innerHeight - 10 + under - 300 - c.scrollY, bottom: c.innerHeight - 10 + under - c.scrollY, height: 300 }), querySelector: () => null, firstChild: {} };
+      Object.assign(c, { scrollY: 0, setTimeout: (fn, ms) => timers.push([ms, fn]), clearTimeout() {}, scrollBy: ({ top, behavior }) => { went.push([top, behavior]); if (moves || behavior === "instant") c.scrollY += top; }, qaBoxOf: () => box });
+      p.app.querySelector = q => q.includes("data-qa=") ? { querySelector: () => ({ querySelector: () => null, prepend() {} }), classList: { add() {} } } : null;
+      for (const name of ["qaStill", "qaLoad", "qaBox", "qaChip", "qaAllSync", "qaSlide"]) c[name] = () => {};
+      c.qaToggle("K1", true);
+      const tell = (type, y) => { if (y !== undefined) c.scrollY = y; p.tell(type); };
+      if (moves) tell("scroll");
+      if (reader) reader(tell, c);
+      for (const [ms, fn] of timers) if (ms === 700) fn();
+      return [went.map(w => w[1]), c.scrollY];
+    };
+    assert.deepEqual(await go({}), [["smooth", "instant"], 250], `${file}: no frames, so the page finishes its scroll`);
+    assert.deepEqual(await go({ moves: true }), [["smooth"], 250], `${file}: it was finished`);
+    assert.deepEqual(await go({ moves: true, reader: tell => tell("scroll", 0) }), [["smooth"], 0], `${file}: the reader went back to the top`);
+    for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) assert.deepEqual(await go({ reader: tell => tell(type) }), [["smooth"], 0], `${file}: ${type}`);
+    assert.deepEqual(await go({ under: -50, reader: (tell, c) => { c.scrollY = -200; } }), [[], -200], `${file}: the page began no scroll`);
+  }
+});
+
 // Opening a box asks the sync for its talk, and another tab may have asked there since the page last listed the talks.
 test("a talk that is read when its box opens brings the press over the list, and one that is gone takes it away", async () => {
   for (const [channel, page] of [["Canary", PAGE], ["Stable", read("skills/hub/templates/dashboard.html")]]) {

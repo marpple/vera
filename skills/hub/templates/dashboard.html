@@ -1261,7 +1261,7 @@ const L10N = {
       promptHead: "HUB 답변 대기", prompt: { any: "HUB가 자기 세션에서 개발자의 답을 기다립니다", permission: "HUB가 자기 세션의 권한 요청 앞에서 기다립니다", question: "HUB가 자기 세션에서 질문하고 답을 기다립니다" },
       promptHow: "HUB 세션을 열어 그 터미널에서 직접 답해 주세요. 답하면 HUB가 이어서 진행합니다. 이 페이지에서는 답할 수 없습니다.", promptBoth: "같은 질문이 아래에도 있으면 HUB 세션에서만 답해 주세요. 그 전에는 HUB가 이 페이지의 답을 읽지 못합니다.",
       lasts: (h, m) => `${h ? `<b>${h}</b>시간 ` : ""}<b>${m}</b>분째`, handling: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}을 처리하는 중${ids && ` (${ids})`}`, unread: (n, more, ids) => `작업자 메시지 ${n}건${more ? " 이상" : ""}이 처리되지 않았습니다${ids && ` (${ids})`}`, waits: (n, more, ids) => `아직 처리하지 않은 작업자 메시지 ${n}건${more ? " 이상" : ""}${ids && ` (${ids})`}`, woke: (n, a) => `동기화가 ${n}번 깨웠습니다${a ? ` · 마지막 ${a}` : ""}`,
-      closing: "PR이 모두 병합되어 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요.",
+      closing: "PR이 모두 병합되어 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요.", closingJobs: "작업이 모두 끝나 허브가 마무리하고 있습니다. 최종 보고가 나올 때까지 HUB 세션을 닫지 말아 주세요.",
       lagHead: (n, more) => `HUB 미처리 메시지 ${n}건${more ? " 이상" : ""}`, oldest: a => ` · 가장 오래된 것 ${a}`, last: a => `마지막 갱신 ${a}`, foot: "HUB의 진행", slots: "슬롯", load: (n, cap) => `슬롯 ${n}/${cap}`, just: "방금", now: "점유 중", next: "다음", later: "그 뒤", noWhy: "아직 이유가 적히지 않았습니다", none: "없음", tip: "Orca에서 HUB의 워크트리를 엽니다",
       check: "HUB 확인", mute: (t, why) => `HUB가 ${t} 응답하지 않습니다${why && ": " + why}`, cause: { gone: "세션이 닫혔습니다", silent: "작업 중이라고 하지만 아무 신호가 없습니다" },
       help: { gone: "새 세션을 열어 허브를 다시 시작해 주세요.", silent: "HUB 세션을 확인해 주세요. 연결이 돌아오면 스스로 이어서 진행합니다.", type: 'HUB 세션을 열어 "계속"이라고 입력하면 이어서 진행합니다.' } },
@@ -1352,7 +1352,7 @@ const L10N = {
       promptHead: "HUB waiting for you", prompt: { any: "The hub waits for your answer in its own session", permission: "The hub waits at a permission prompt in its own session", question: "The hub asks you a question in its own session" },
       promptHow: "Open its session and answer in that terminal. The hub then goes on by itself. It cannot be answered on this page.", promptBoth: "If the same question stands below too, answer it in the hub's session alone: until then the hub reads no answer from this page.",
       lasts: (h, m) => `for ${h ? `<b>${h}</b> h ` : ""}<b>${m}</b> min`, handling: (n, more, ids) => `Handling ${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"}${ids && ` (${ids})`}`, unread: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message is" : "messages are"} not handled yet${ids && ` (${ids})`}`, waits: (n, more, ids) => `${n}${more ? "+" : ""} worker ${n === "1" && !more ? "message" : "messages"} not handled yet${ids && ` (${ids})`}`, woke: (n, a) => `The sync woke it ${n === 1 ? "once" : `${n} times`}${a ? ` · last ${a}` : ""}`,
-      closing: "Every PR is merged, and the hub is closing. Keep its session open until its final report.",
+      closing: "Every PR is merged, and the hub is closing. Keep its session open until its final report.", closingJobs: "Every job is finished, and the hub is closing. Keep its session open until its final report.",
       lagHead: (n, more) => `HUB: ${n}${more ? "+" : ""} unhandled ${n === "1" && !more ? "message" : "messages"}`, oldest: a => ` · oldest ${a}`, last: a => `Last updated ${a}`, foot: "HUB progress", slots: "Slots", load: (n, cap) => `Slots ${n}/${cap}`, just: "Just now", now: "In use", next: "Next", later: "Later", noWhy: "No reason written yet", none: "None", tip: "Shows the hub's worktree in Orca",
       check: "Check the hub", mute: (t, why) => `The hub has not answered ${t}${why && ": " + why}`, cause: { gone: "its session is closed", silent: "it says that it works, and gives no sign" },
       help: { gone: "Open a new session and start the hub again.", silent: "Look at its session: it goes on by itself once its connection is back.", type: 'Open its session and type "continue": it goes on from there.' } },
@@ -2103,7 +2103,8 @@ function render(quiet) {
   const own = S.lanes.filter(l => l.countsAsPr);
   const ours = own.flatMap(l => l.items), prs = ours.filter(i => !isJob(i));
   const merged = prs.filter(i => i.status === "merged").length, allMerged = merged === prs.length && prs.length;
-  const allDone = ours.length > 0 && ours.every(i => i.status === "merged"); // an open job keeps the hub at work, a parked one does not
+  // As sync.cjs says it (undone): an open job keeps the hub at work, and so does a worker at work on an item of another lane. A parked job does not.
+  const allDone = ours.length > 0 && ours.every(i => i.status === "merged") && !S.workers.some(w => w.tone === "active" && !ours.some(i => String(i.id) === String(w.item)));
   const reviewing = prs.filter(i => i.status === "review").length;
   const approvals = prs.filter(yours);
   const walks = prs.filter(i => i.status === "walk" && !hubLed(i));
@@ -2473,7 +2474,7 @@ function render(quiet) {
   const hubAt = wroteM === null ? T.updated(esc(S.updatedAt)) : hubQuiet ? `<span class="pill watch" title="${esc(T.hubQuiet)}">${T.hubWrote(ago(L.stateAt))}</span>` : T.hubWrote(ago(L.stateAt));
   // The HUB card: what the hub's own session does (live.js hubSession, sync.cjs). HS is null when there is nothing to trust, from a sync
   // that stopped or that knows no session: the card then says what state.js holds. No card without the key, which an older sync does not write.
-  const HK = T.hubCard, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
+  const HK = prs.length ? T.hubCard : { ...T.hubCard, closing: T.hubCard.closingJobs }, HS = !stale && !S.closed && L && L.hubSession && Object.hasOwn(HK.head, L.hubSession.state) ? L.hubSession : null;
   const hubM = HS && HS.state !== "working" ? mins(HS.since) : null, lasts = hubM === null ? "" : hubM < 1 ? T.justNow : HK.lasts(Math.floor(hubM / 60), hubM % 60);
   // A hub that a usage limit stopped waits for the limit (hubState in sync.cjs): the card says until when, and what helps sooner, in place of the error's own words, and is never cut (.whole): what helps stands last.
   const limited = !!HS && HS.state === "waiting" && HS.cause === "limit", limitSay = limited && HK.limitSay(liftAt(HS.until));
@@ -2632,7 +2633,7 @@ function render(quiet) {
     const all = S.lanes.flatMap(l => l.items), text = i => esc(i.title);
     const waits = own.flatMap(l => l.items.map((i, k) => ({ i, by: [...list(i.after), ...l.items.slice(0, k).slice(-1).map(x => x.id)].find(id => idle.has(String(id))) }))).filter(q => idle.has(String(q.i.id)) && !q.i.hold);
     const lists = [
-      ["under", runs ? RD.under : RD.begun, under, i => T.stage[stageOf(i)], i => esc(runs ? standsAt(i) : i.title)],
+      ["under", runs ? RD.under : RD.begun, under, i => isJob(i) && stageOf(i) === "active" ? T.badge.active : T.stage[stageOf(i)], i => esc(runs ? standsAt(i) : i.title)],
       ["next", RD.next, [...waits.filter(q => q.by === undefined), ...waits.filter(q => q.by !== undefined)], q => q.by === undefined ? T.stage.todo : esc(RD.after(q.by)), q => text(q.i)],
       ["held", RD.held, all.filter(i => i.hold && !["merged", "blocked"].includes(i.status)), () => T.badge.hold, i => typeof i.hold === "string" && i.hold.trim() ? esc(i.hold) : text(i)],
       ["merged", RD.merged, all.filter(i => i.status === "merged" && !isJob(i)), i => prLink(i) || T.stage.merged, text],
@@ -3705,6 +3706,10 @@ function qaDraw() {
 }
 // Before a redraw takes the list away: where the caret is, if it is in a talk.
 function qaHold() { const e = document.activeElement; qaHeld = e && e.matches && e.matches(".qa textarea") ? { el: e, a: e.selectionStart, b: e.selectionEnd } : null; }
+// The page's own scroll to a talk that was just opened. It is the reader's once they move the page: by the wheel, a finger, the pointer or a key, or upwards in any other way.
+let qaGlide = null;
+for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) addEventListener(type, () => { qaGlide = null; }, { capture: true, passive: true });
+addEventListener("scroll", () => { if (qaGlide) qaGlide = scrollY < qaGlide.y ? null : Object.assign(qaGlide, { y: scrollY }); }, { passive: true });
 function qaToggle(id, on, quiet) {
   const li = qaLi(id); if (!li) return;
   const t = qaOf(id), room = () => innerHeight - 10;
@@ -3726,8 +3731,9 @@ function qaToggle(id, on, quiet) {
     if (ta && !ta.disabled) ta.focus({ preventScroll: true });
     const over = el.getBoundingClientRect().top + H - room();
     if (over > 0) scrollBy({ top: over, behavior: lessMotion() ? "instant" : "smooth" });
-    // A window that draws no frames never finishes a smooth scroll: see to it once more, at once.
-    setTimeout(() => { if (!el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
+    // A window that draws no frames never finishes a smooth scroll: see to it once more, at once, unless the reader took over.
+    const glide = qaGlide = over > 0 ? { y: scrollY } : null;
+    setTimeout(() => { if (!glide || qaGlide !== glide || !el.isConnected || !QA_OPEN.has(id)) return; const o = el.getBoundingClientRect().bottom - room(); if (o > 4) scrollBy({ top: o, behavior: "instant" }); }, 700);
   } else {
     QA_OPEN.delete(id);
     const el = QA_BOX.get(id), was = !!el && !!wrap && el.parentNode === wrap, inBox = was && el.contains(document.activeElement);
