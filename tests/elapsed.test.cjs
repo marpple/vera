@@ -40,13 +40,13 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) {
     await open.p.tick(5000);
     assert.deepEqual([await open.after(1000), await open.after(60000)], ["00:42:42", "00:42:42"]);
 
-    // A page opened the next day says the same.
+    // A page opened the next day says the same. No second of a closed hub is counted: its readings write the time.
     const later = await clockOf(file, { state: closed, live: { stateAt: end.toISOString() }, now: new Date(+end + 86400000) });
-    assert.equal(await later.after(1000), "00:42:42");
+    assert.equal(await later.after(5000), "00:42:42");
   });
 
   test(`${file}, ${lang}: the close is timed by state.js where the sync wrote nothing after it, and never lies ahead`, async () => {
-    const now = at(11, 0), end = at(9, 42, 12), of = async (updatedAt, stateAt) => (await clockOf(file, { state: { lang, closed: true, updatedAt }, live: { stateAt }, now })).after(1000);
+    const now = at(11, 0), end = at(9, 42, 12), of = async (updatedAt, stateAt) => (await clockOf(file, { state: { lang, closed: true, updatedAt }, live: { stateAt }, now })).after(5000);
     // A sync that ended before the close read an older edit: the hub's own time of the close counts, to the minute.
     assert.equal(await of(typed(end), at(9, 10).toISOString()), "00:42:00");
     assert.equal(await of(typed(end), undefined), "00:42:00");
@@ -54,7 +54,7 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) {
     assert.equal(await of("", end.toISOString()), "00:42:12");
     // A typed time ahead of the clock is no time of a close that was. With no other, the time runs on, as nothing says when it ended.
     assert.equal(await of(typed(at(15, 0)), end.toISOString()), "00:42:12");
-    assert.equal(await of(typed(at(15, 0)), undefined), "02:00:01");
+    assert.equal(await of(typed(at(15, 0)), undefined), "02:00:05");
   });
 
   test(`${file}, ${lang}: the time stops at the close also while a text is being typed, which holds the page's redraw`, async () => {

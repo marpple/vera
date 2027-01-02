@@ -406,7 +406,7 @@ const PAGE = scriptOf("dashboard.html"), WALK_PAGE = scriptOf("walkthrough.html"
 async function pages(dir, ticks, between = () => {}, walk = null) {
   const app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   let tick = null;
-  const ctx = { console, queueMicrotask, URLSearchParams, structuredClone, setInterval: fn => { tick = fn; }, addEventListener() {}, fetch() {}, navigator: { platform: "" } };
+  const ctx = { console, queueMicrotask, URLSearchParams, structuredClone, setInterval: (fn, ms) => { if (ms === 5000) tick = fn; }, addEventListener() {}, fetch() {}, navigator: { platform: "" } };
   ctx.window = ctx;
   ctx.location = { search: walk ? `?w=${walk}` : "", hash: "#1" };
   ctx.document = {

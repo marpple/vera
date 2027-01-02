@@ -137,7 +137,7 @@ test("it chooses its next act by itself among those of what the hub does, and wa
       assert.ok(b.x === b.x0 || b.y === b.y0, "straight along a strip or a way"); assert.strictEqual(b.dir, b.x > b.x0 ? "r" : b.x < b.x0 ? "l" : b.y > b.y0 ? "d" : "u", "it faces where it goes");
       assert.ok(b.y === b.y0 || [0, 118].includes(b.x), "from strip to strip only by a way");
       assert.ok(b.act === "walk" || b.y === b.y0, "with a broom, on a board and in a cartwheel only along its strip: beside the digits it goes on foot");
-      assert.strictEqual(Math.round(b.dur), Math.round(Math.hypot(b.x - b.x0, b.y - b.y0) / d.run(`BOT_GO.${b.act}`) * 1000), "at the pace of that way");
+      assert.strictEqual(Math.round(b.dur), Math.round(Math.hypot(b.x - b.x0, b.y - b.y0) / d.run(`botStep("${b.act}")`) * d.run("BEAT_MS")), "at the pace of that way, as far with each picture");
       const far = Math.hypot(b.x - b.x0, b.y - b.y0), fast = d.run(`BOT_GO.${b.act}`) > 40;
       assert.strictEqual(v["--ge"], b.act === "roll" ? "linear" : `steps(${Math.max(1, Math.round(far / (fast ? 2 : 1)))})`, "in whole pixels, two at a time on a fast way: drawn as often as the way has steps, and a cartwheel as smoothly as it turns");
       if (b.act === "roll") assert.deepStrictEqual([b.secs, Math.sign(b.turns), d.bot.style.vars["--n"]], [b.dur / 1000, Math.sign(b.x - b.x0), b.turns], "a cartwheel turns the way it goes, for as long as the way takes");
@@ -269,6 +269,11 @@ test("it does nothing behind another tab, for who asked for less motion, or once
   for (const d of [await draw(state(ITEMS), hubIs("waiting"), { room, calm: true }), await draw(state(ITEMS, { closed: true }), null, { room })]) {
     assert.strictEqual(d.timers.length, 0); assert.strictEqual(d.bot.style.transform, "translate(4px, -6px)", "over the digits, not on them"); assert.doesNotMatch(d.bot.className, /\bgo2?\b/);
   }
+  // A tab behind another one in Orca says that it is visible, and gets no frame: the timer is dropped at the second reading, none is set by what comes after, and it lives again with the next frame.
+  const left = await draw(state(ITEMS), hubIs("waiting"), { room }), frames = []; left.ctx.requestAnimationFrame = f => frames.push(f); left.run("frameDue = 0");
+  await left.run("tick()"); assert.deepStrictEqual([left.timers.filter(t => t.ms).length, frames.length], [1, 1]);
+  await left.run("tick()"); left.run("botTick(); botShow()"); assert.strictEqual(left.timers.filter(t => t.ms).length, 0, "nobody sees it: no act and no timer");
+  frames.pop()(); await settle(); assert.strictEqual(left.timers.filter(t => t.ms).length, 1, "its frame came: it lives");
   // A run that closes while it lives, as a hub in the sandbox repo showed: the redraw draws it still, and the act that was to come never does.
   const live = await draw(state(ITEMS), hubIs("waiting"), { room });
   assert.strictEqual(live.timers.length, 1);
@@ -454,7 +459,7 @@ test("back in the window or before the other tabs, it plays what the hub reached
   const t1 = d.run("BOT.t1"); await redraw(); assert.deepStrictEqual([d.run("BOT.t1"), d.timers.length], [t1, 1], "and once is enough: the next redraw goes on with it");
   // Behind another tab: the same for a merge.
   d.ctx.document.hidden = true; s.lanes[0].items[1].status = "merged"; await redraw(); assert.deepStrictEqual(d.get("BOT.seen"), [3, 0]);
-  d.ctx.document.hidden = false; d.park(); d.heard.visibilitychange();
+  d.ctx.document.hidden = false; d.park(); d.heard.visibilitychange(); await settle(); // hidden it drew nothing: the reading on its return shows the merge
   assert.deepStrictEqual([d.run("BOT.act"), d.run("BOT.since") === since], ["yay", true]);
   // The hub turns to something else meanwhile: that is another wait, counted from the redraw that showed it, which the mascot did not see.
   eye.f([{ target: d.figs, isIntersecting: false }]); d.bot.className = "bot b-ask a-wave m-ask"; d.run("botShow()"); const asked = d.run("BOT.since"); assert.ok(asked > since);
@@ -538,7 +543,9 @@ test("an act reads no layout, and with the header out of the window nothing of i
   assert.strictEqual(d.reads.n, reads, "sixty acts, and the layout is not read once");
   d.run("botShow()"); assert.ok(d.reads.n > reads, "a redraw measures it anew");
   // The window tells the page what it shows: scrolled out, its timer is dropped and its movements stand; back, it lives again.
-  assert.strictEqual(d.eyes.length, 1); const eye = d.eyes[0]; assert.strictEqual(eye.on.length, 1); assert.strictEqual(eye.on[0], d.figs, "it watches the stub of this redraw, and no other: a creature that climbs out of a window that shows half of the stub lives on");
+  // The page's other observer, for what its clock moves, watches nothing here.
+  const [eye, ...rest] = d.eyes.filter(e => e.on.length); assert.deepStrictEqual([rest.length, eye.on.length], [0, 1]);
+  assert.strictEqual(eye.on[0], d.figs, "it watches the stub of this redraw, and no other: a creature that climbs out of a window that shows half of the stub lives on");
   eye.f([{ target: d.figs, isIntersecting: false }]);
   assert.deepStrictEqual([d.run("BOT.away"), d.run("BOT.hub"), d.bot.classList.contains("off"), d.timers.length], [true, "", true, 0], "its timer is dropped, and its movements stand");
   d.run("botTick()"); assert.strictEqual(d.timers.length, 0, "an act that is asked for all the same sets no timer");
