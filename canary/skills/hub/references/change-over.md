@@ -30,4 +30,5 @@ Go by the first word it prints. Where the last line begins with `then:`, that is
 
 - **The page answer.** The new sync closes it. Give it no `--update-installed` and no `--answered`.
 - **Open pages.** The dashboard and the walkthrough pages load themselves, and while one holds words the developer did not send it offers that to them. Reload none.
+- **A process that a line names as one it cannot tell.** Tell the developer its number, and end none yourself.
 - **`move.json`** in the hub folder, and the old copy, which stays until the hub is closed.

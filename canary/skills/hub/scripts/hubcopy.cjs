@@ -9,6 +9,7 @@
 //   moveLine(hub)   the sentence on a change-over that was cut off (move.cjs, its record move.json), "" for none. A session that resumes the hub does not
 //                   hold the Run yet when it reads that, and move.cjs works for no other. A guarded script says it with `tell`, and does
 //                   nothing at all in the middle of a swap, when the folder holds two versions
+//   whose(text, hub)   whose a process is
 //   turnLine(hub)   the first part of a worker's line for a full check (checkturn.cjs), "" for none, undefined for a hub that names no copy, but for one that
 //                   asks in its copy: a start writes the protocol before `skill`. It names turnline.cjs, put beside the copies as checkturn.cjs, and so no version
 const fs = require("node:fs");
@@ -41,6 +42,24 @@ function moveLine(hub, at = inForce(hub)) {
   const { step } = at.copy ? json(path.join(hub, "move.json")) : {};
   return ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? `A change-over of this hub was cut off. If another session took this hub over from you, run nothing of this and leave this hub alone.${runUse(hub) && ` Only when the developer's last message asks you to resume this hub here, first run \`${runUse(hub)}\`.`} Before anything else, run this, it says how that goes on: ${lineOf(at.folder, "move.cjs", hub)}` : "";
 }
+// Whose a process is, by its whole command line as ps shows it: the Node program, then a file, then only arguments that are known here. Never by a word found
+// in the line or by an end of it: an editor, a tail or an agent session can name the same file.
+//   sync, start, stop   this hub's sync, and the commands that start and stop it      move   move.cjs of a copy, at work on this hub
+//   sync?, move?        one of these, or not: its Node is gone, or an argument or a folder is not known. Nobody ends such a process
+//   ""                  another program, another hub, or a command that does nothing to the sync
+function whose(text, hub) {
+  const same = (a, b) => path.isAbsolute(a) && onDisk(a) === onDisk(b), isFile = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+  if (/\/(sync|scripts\/move)\.cjs( |$)/.test(text)) for (let i = text.indexOf(" "); i > 0; i = text.indexOf(" ", i + 1)) { // a path can hold spaces
+    const program = text.slice(0, i), rest = text.slice(i + 1), known = ["node", process.execPath].includes(program), sure = known || isFile(program);
+    if (!known && !(path.isAbsolute(program) && path.basename(program) === "node")) continue;
+    const [, file = "", arg = ""] = rest.match(/^(.*?\/sync\.cjs)(?: (.*))?$/) || [], [, script = "", folder] = rest.match(/^(.*?\/scripts\/move\.cjs) (.*?)( --(swap|done|child)| --to [\w.+-]+)?$/) || [];
+    if (same(file, path.join(hub, "sync.cjs"))) return /^--(answered|busy|feedback|once|update-|wait)/.test(arg) ? "" : sure && { "": "sync", "--start": "start", "--stop": "stop" }[arg] || "sync?";
+    if (path.isAbsolute(script) && !same(folder, hub)) return path.isAbsolute(folder) && isFolder(folder) ? "" : "move?";
+    if (path.isAbsolute(script)) return sure && (same(script, path.join(SKILL, "scripts/move.cjs")) || isCopy(path.dirname(path.dirname(script)))) ? "move" : "move?";
+    if (sure) return "";
+  }
+  return "";
+}
 function guard(hub, tell) {
   const at = inForce(hub), script = path.basename(process.argv[1]), cut = script === "move.cjs" ? "" : moveLine(hub, at);
   if (onDisk(at.folder) !== onDisk(SKILL)) {
@@ -60,4 +79,4 @@ function turnLine(hub) {
   } catch { /* no line then */ }
   return isLine() && /^[\p{L}\p{M}\p{N}_ .\/@+=,%"-]+$/u.test(line) && line.split('"').length === 5 ? line : "";
 }
-module.exports = { inForce, isCopy, lostLine, runUse, moveLine, lineOf, guard, turnLine, COPIED: Boolean(ORIGIN) };
+module.exports = { inForce, isCopy, lostLine, runUse, moveLine, whose, lineOf, guard, turnLine, COPIED: Boolean(ORIGIN) };

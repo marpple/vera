@@ -85,6 +85,8 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW], nig
     // What the hub folder holds, by file, but for what a sync writes.
     held: (dir = hub) => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter(f => !SYNCS.test(f) && fs.statSync(path.join(dir, f)).isFile()).sort().map(f => [f, createHash("sha256").update(fs.readFileSync(path.join(dir, f))).digest("hex")])),
     answer: (n, kind, ref, more = {}) => [path.join(hub, "answers", `${ID}${n}.json`), JSON.stringify({ id: ID + n, at: Date.now(), action: "answer", kind, ref, ...more })],
+    takes: () => node([path.join(copy(named()), "scripts/move.cjs"), hub], { VERA_GONE_MS: "1" }), // a call for which the work of another one is long gone
+    alive: pid => ps().some(l => l.trim().startsWith(`${pid} `)),
     cut: more => put(path.join(hub, "move.json"), JSON.stringify({ from: copy(OLD), to: copy(NEW), step: "swap", run: "run_1", term: "term_1", at: 1, ...more })),
     rest: () => { const { "move.json": record, ...files } = w.held(); return files; }, // all of it but the record
     // The hub as it was before: the templates, the records and the sync of OLD.
@@ -154,10 +156,10 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     for (const [label, , AT] of steps) try {
       await w.begin();
       const ran = go({ ROLE, AT, HOW, SLEEPS });
-      if (HOW === "sleep") await until("it to sleep", () => fs.existsSync(SLEEPS)), w.cut({ ...w.record(), at: 1 }); else await ran;
+      if (HOW === "sleep") await until("it to sleep", () => fs.existsSync(SLEEPS)); else await ran;
       const { pid } = w.record() || {};
-      let r = await w.run(w.named(), "move.cjs", w.hub); // what the hub runs next, in the folder that state.js names
-      fs.rmSync(SLEEPS, { force: true }), await ran, await until("the process that slept to end", () => !w.ps().some(l => l.trim().startsWith(`${pid} `)));
+      let r = await (HOW === "sleep" ? w.takes() : w.run(w.named(), "move.cjs", w.hub)); // what the hub runs next, in the folder that state.js names
+      fs.rmSync(SLEEPS, { force: true }), await ran, await until("the process that slept to end", () => !w.alive(pid));
       if (r.word === "read") await w.fits(OLD, label), r = await w.move("--swap");
       assert.ok(["left", "back"].includes(r.word), r.out + r.err), ends.add(r.word);
       await w.fits(r.word === "left" ? NEW : OLD, r.word);
@@ -207,14 +209,41 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.equal((await w.move()).word, "back"), await w.fits(OLD, "once it is gone");
   });
 
+  test("whose a process is, by its whole command line", async t => {
+    const w = await world(t, root), node = process.execPath, sync = `${w.hub}/sync.cjs`, move = `${w.copy(OLD)}/scripts/move.cjs`, spaced = w.at("my tools/node");
+    fs.mkdirSync(w.at("my tools")), fs.symlinkSync(node, spaced);
+    for (const name of ["night 2", "night-2"]) w.put(path.join(w.hub, "..", name, "sync.cjs"), "");
+    const rows = [[`${node} ${sync}`, "sync"], [`node ${sync} --start`, "start"], [`${spaced} ${sync}`, "sync"], [`${spaced} ${sync} --stop`, "stop"], [`${node} ${move} ${w.hub}`, "move"], [`${spaced} ${move} ${w.hub} --child`, "move"], [`node ${move} ${w.hub} --to ${NEW}`, "move"],
+      // another program, another hub, and a command that does nothing to the sync
+      [`/usr/bin/tail -f ${sync}`, ""], [`vim ${sync}`, ""], [`claude Look at ${sync}`, ""], [`${node} /x/editor.js ${sync}`, ""], [`${node} -e 1 ${sync}`, ""], [`/usr/bin/tail -f ${move} ${w.hub}`, ""], [`${node} ${sync} --wait --now`, ""],
+      ...[" 2", "-2"].flatMap(x => [[`${node} ${w.hub}${x}/sync.cjs`, ""], [`${node} ${move} ${w.hub}${x} --swap`, ""]]),
+      // it cannot be told
+      [`${node} ${sync} --other`, "sync?"], [`/gone/node ${sync}`, "sync?"], [`${node} ${move} ${w.hub} --other`, "move?"], [`node ${move} night`, "move?"], [`${node} ${w.at("other/scripts/move.cjs")} ${w.hub}`, "move?"]];
+    const r = await w.node(["-e", `const { whose } = require(${JSON.stringify(w.copy(OLD) + "/scripts/hubcopy.cjs")}); console.log(JSON.stringify(JSON.parse(process.argv[1]).map(text => whose(text, process.argv[2]))))`, JSON.stringify(rows.map(([text]) => text)), w.hub]);
+    assert.deepEqual(JSON.parse(r.out || "[]").map((kind, k) => [rows[k][0], kind]), rows, r.err);
+  });
+
   test("a process is ended only when it is a sync of this hub that began after the swap did, or works on the swap itself", async t => {
-    const w = await world(t, root, { old: true });
-    const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", `${w.hub}-2/sync.cjs`], { stdio: "ignore" });
-    w.cut({ pid: other.pid, since: 1 });
-    assert.equal((await w.move()).word, "back"), assert.ok(w.ps().some(l => l.trim().startsWith(`${other.pid} `)), "the sync of another hub");
-    const [now] = w.syncs();
+    const w = await world(t, root, { old: true }), sync = path.join(w.hub, "sync.cjs"), gone = w.at("gone/node"), still = ["-e", "setInterval(() => {}, 1000)"];
+    const others = [["/usr/bin/tail", "-f", sync], [process.execPath, ...still, sync], [process.execPath, ...still, `${w.hub}-2/sync.cjs`], [process.execPath, ...still, `${w.copy(OLD)}/scripts/move.cjs`, `${w.hub} 2`]].map(([cmd, ...args]) => spawn(cmd, args, { stdio: "ignore" }).pid);
+    for (const pid of others) {
+      w.cut({ pid, since: 1 });
+      const r = await w.takes();
+      assert.equal(r.word, "back", r.out), assert.doesNotMatch(r.out, /cannot be told/), assert.deepEqual(others.filter(p => !w.alive(p)), [], "another program, and another hub");
+    }
+    // Its Node is no longer there: nobody can tell, so it is left alone, and named.
+    w.put(sync, "setInterval(() => {}, 1000);"), fs.mkdirSync(path.dirname(gone)), fs.symlinkSync(process.execPath, gone);
+    const { pid } = spawn(gone, [sync], { stdio: "ignore" });
+    await until("it to run", () => w.ps().some(l => l.includes(gone))), fs.rmSync(gone), w.cut({ since: 1 });
+    const r = await w.move();
+    assert.ok(w.alive(pid) && r.word === "back" && new RegExp(`cannot be told.* ${pid}\\b`).test(r.out), r.out), process.kill(pid, "SIGKILL");
+    // A call that began after the record was written got the pid of the one that wrote it.
+    const SLEEPS = w.at("sleeps"), later = w.with({ ROLE: "call", AT: "orca orchestration run-current --json", HOW: "sleep", SLEEPS });
+    await until("it to sleep", () => fs.existsSync(SLEEPS)), w.cut({ pid: Number(w.ps().find(l => l.trimEnd().endsWith(`move.cjs ${w.hub}`)).trim().split(" ")[0]) });
+    assert.equal((await w.takes()).word, "back"), fs.rmSync(SLEEPS), assert.ok((await later).word, "it was not ended");
+    const now = Number(read(sync, "../sync.pid"));
     w.put(w.at("mood"), "deaf"), w.cut({ pid: now, since: Date.now() + 2000 });
-    assert.equal((await w.with({ VERA_STOP_MS: "300" })).word, "back"), assert.deepEqual(w.syncs(), [now], "one that ran before the swap");
+    assert.equal((await w.with({ VERA_STOP_MS: "300", VERA_GONE_MS: "1" })).word, "back"), assert.ok(w.alive(now) && Number(read(sync, "../sync.pid")) === now, "one that ran before the swap");
   });
 
   for (const [what, wrong, HOW] of [["does not end at SIGTERM", HANGS, "after"], ["never takes sync.pid", NAMELESS, "during"]]) test(`a swap that is killed while it starts a sync that ${what} leaves nothing of it`, async t => {
@@ -225,12 +254,14 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.equal(r.word, "back", r.out + r.err), await w.fits(OLD, what);
   });
 
-  test("a command that a killed swap left behind does nothing to the sync that runs then", async t => {
+  test("a command that a killed swap, or a killed call that took one back, left behind does nothing to the sync that runs then", async t => {
     const w = await world(t, root);
-    for (const AT of ["node sync.cjs --stop", "node sync.cjs --start"]) {
-      await w.begin(), assert.equal((await w.move()).word, "read"), await w.with({ ROLE: "swap", AT, HOW: "during", LATE: "4000" }, "--swap");
+    for (const [ROLE, AT] of ["swap", "call"].flatMap(role => ["node sync.cjs --stop", "node sync.cjs --start"].map(at => [role, at]))) {
+      await w.begin(), assert.equal((await w.move()).word, "read");
+      if (ROLE === "call") w.cut();
+      await w.with({ ROLE, AT, HOW: "during", LATE: "4000" }, ...(ROLE === "swap" ? ["--swap"] : []));
       const r = await w.move();
-      assert.equal(r.word, "back", r.out + r.err), await until(`the end of ${AT}`, () => !w.ps().some(l => /sync\.cjs --st\w+$/.test(l.trimEnd()))), await w.fits(OLD, AT);
+      assert.equal(r.word, "back", r.out + r.err), await until(`the end of ${AT}`, () => !w.ps().some(l => /sync\.cjs --st\w+$/.test(l.trimEnd()))), await w.fits(OLD, `${ROLE}: ${AT}`);
     }
   });
 
@@ -241,7 +272,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     await until("the first to sleep", () => fs.existsSync(SLEEPS)), w.cut();
     const second = w.with({ VERA_MOVE_MS: "60000" }); // it looks for two seconds whether its sync stays
     await until("the sync that the second starts", () => w.syncs().some(pid => pid !== old[0]) && w.live().syncVersion === OLD), fs.rmSync(SLEEPS);
-    for (const r of [await first, await second]) assert.match(r.out, /^(back|later): /, r.err);
+    for (const r of [await first, await second]) assert.match(r.out, /^(back: |wait: .*Run this again: node )/, r.err);
     assert.match((await second).out, /its sync runs again/), await w.fits(OLD, "both"), assert.deepEqual([w.record().step, w.record().failed], ["failed", 1]);
   });
 
@@ -252,9 +283,9 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       await w.begin(), assert.equal((await w.move()).word, "read");
       w.with({ ROLE: "swap", AT, HOW: "sleep", SLEEPS }, "--swap"), await until("it to sleep", () => fs.existsSync(SLEEPS));
       const { pid } = w.record();
-      w.cut({ ...w.record(), at: 1 }), assert.equal((await w.move()).word, "back", AT);
+      assert.equal((await w.takes()).word, "back", AT);
       const said = w.record(), ran = w.syncs();
-      fs.rmSync(SLEEPS), await until("its end", () => !w.ps().some(l => l.trim().startsWith(`${pid} `)));
+      fs.rmSync(SLEEPS), await until("its end", () => !w.alive(pid));
       assert.deepEqual(w.record(), said, AT), await w.fits(OLD, AT), assert.equal(w.syncs().join() === ran.join(), !AT.endsWith("--stop"), `${AT}: the sync that ran is stopped only by one that slept in the stop itself`);
     }
   });

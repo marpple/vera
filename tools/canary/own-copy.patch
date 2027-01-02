@@ -33,10 +33,10 @@ index 320905b..b8046ca 100644
  **Deletion at every level.** Very low and Low add only the `rm` rules and, for Claude Code, the body edit below. Claude Code allows `Bash(rm *)` (High already allows Bash). Codex allows the `rm` argument prefix, which can authorize execution outside its sandbox. This covers direct relative and absolute paths and options. A variable or compound shell command may need a runtime check. Other commands, even ones in the same request, keep their own rules. Scripts and shell wrappers receive no new allowance. User and managed restrictions and the stop list still apply. Never change a client mode or bypass a prompt.
 diff --git a/skills/hub/references/change-over.md b/skills/hub/references/change-over.md
 new file mode 100644
-index 0000000..beab2f3
+index 0000000..4d3b751
 --- /dev/null
 +++ b/skills/hub/references/change-over.md
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,34 @@
 +# Changing over to a newer version in this session
 +
 +For a hub whose `state.js` has a `skill`: it runs from a copy of this skill of its own ([own-copy.md](own-copy.md)). You read the newer text while everything still runs on the older version. One command then swaps the files and the sync, and the workers work on. `move.cjs` installs nothing: it goes to the newest version your client holds. Ask the developer nothing. In Codex, run each command of this file outside the sandbox.
@@ -69,6 +69,7 @@ index 0000000..beab2f3
 +
 +- **The page answer.** The new sync closes it. Give it no `--update-installed` and no `--answered`.
 +- **Open pages.** The dashboard and the walkthrough pages load themselves, and while one holds words the developer did not send it offers that to them. Reload none.
++- **A process that a line names as one it cannot tell.** Tell the developer its number, and end none yourself.
 +- **`move.json`** in the hub folder, and the old copy, which stays until the hub is closed.
 diff --git a/skills/hub/references/cleanup.md b/skills/hub/references/cleanup.md
 index eaae1cb..cda05bd 100644
@@ -218,10 +219,10 @@ index 54bb220..1969a6e 100644
  const DAY_MS = 24 * 60 * 60 * 1000, MB = 1024 * 1024;
 diff --git a/skills/hub/scripts/hubcopy.cjs b/skills/hub/scripts/hubcopy.cjs
 new file mode 100644
-index 0000000..f1862b5
+index 0000000..9944388
 --- /dev/null
 +++ b/skills/hub/scripts/hubcopy.cjs
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,82 @@
 +"use strict";
 +// Where a hub reads from: `skill` in its state.js, a copy that owncopy.cjs made, and nothing else says it (references/own-copy.md). Loaded by the scripts
 +// of a compaction and a resume and by allow.cjs, never run.
@@ -233,6 +234,7 @@ index 0000000..f1862b5
 +//   moveLine(hub)   the sentence on a change-over that was cut off (move.cjs, its record move.json), "" for none. A session that resumes the hub does not
 +//                   hold the Run yet when it reads that, and move.cjs works for no other. A guarded script says it with `tell`, and does
 +//                   nothing at all in the middle of a swap, when the folder holds two versions
++//   whose(text, hub)   whose a process is
 +//   turnLine(hub)   the first part of a worker's line for a full check (checkturn.cjs), "" for none, undefined for a hub that names no copy, but for one that
 +//                   asks in its copy: a start writes the protocol before `skill`. It names turnline.cjs, put beside the copies as checkturn.cjs, and so no version
 +const fs = require("node:fs");
@@ -265,6 +267,24 @@ index 0000000..f1862b5
 +  const { step } = at.copy ? json(path.join(hub, "move.json")) : {};
 +  return ["copy", "read", "swap", "swapped", "stuck", "rest"].includes(step) ? `A change-over of this hub was cut off. If another session took this hub over from you, run nothing of this and leave this hub alone.${runUse(hub) && ` Only when the developer's last message asks you to resume this hub here, first run \`${runUse(hub)}\`.`} Before anything else, run this, it says how that goes on: ${lineOf(at.folder, "move.cjs", hub)}` : "";
 +}
++// Whose a process is, by its whole command line as ps shows it: the Node program, then a file, then only arguments that are known here. Never by a word found
++// in the line or by an end of it: an editor, a tail or an agent session can name the same file.
++//   sync, start, stop   this hub's sync, and the commands that start and stop it      move   move.cjs of a copy, at work on this hub
++//   sync?, move?        one of these, or not: its Node is gone, or an argument or a folder is not known. Nobody ends such a process
++//   ""                  another program, another hub, or a command that does nothing to the sync
++function whose(text, hub) {
++  const same = (a, b) => path.isAbsolute(a) && onDisk(a) === onDisk(b), isFile = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
++  if (/\/(sync|scripts\/move)\.cjs( |$)/.test(text)) for (let i = text.indexOf(" "); i > 0; i = text.indexOf(" ", i + 1)) { // a path can hold spaces
++    const program = text.slice(0, i), rest = text.slice(i + 1), known = ["node", process.execPath].includes(program), sure = known || isFile(program);
++    if (!known && !(path.isAbsolute(program) && path.basename(program) === "node")) continue;
++    const [, file = "", arg = ""] = rest.match(/^(.*?\/sync\.cjs)(?: (.*))?$/) || [], [, script = "", folder] = rest.match(/^(.*?\/scripts\/move\.cjs) (.*?)( --(swap|done|child)| --to [\w.+-]+)?$/) || [];
++    if (same(file, path.join(hub, "sync.cjs"))) return /^--(answered|busy|feedback|once|update-|wait)/.test(arg) ? "" : sure && { "": "sync", "--start": "start", "--stop": "stop" }[arg] || "sync?";
++    if (path.isAbsolute(script) && !same(folder, hub)) return path.isAbsolute(folder) && isFolder(folder) ? "" : "move?";
++    if (path.isAbsolute(script)) return sure && (same(script, path.join(SKILL, "scripts/move.cjs")) || isCopy(path.dirname(path.dirname(script)))) ? "move" : "move?";
++    if (sure) return "";
++  }
++  return "";
++}
 +function guard(hub, tell) {
 +  const at = inForce(hub), script = path.basename(process.argv[1]), cut = script === "move.cjs" ? "" : moveLine(hub, at);
 +  if (onDisk(at.folder) !== onDisk(SKILL)) {
@@ -284,7 +304,7 @@ index 0000000..f1862b5
 +  } catch { /* no line then */ }
 +  return isLine() && /^[\p{L}\p{M}\p{N}_ .\/@+=,%"-]+$/u.test(line) && line.split('"').length === 5 ? line : "";
 +}
-+module.exports = { inForce, isCopy, lostLine, runUse, moveLine, lineOf, guard, turnLine, COPIED: Boolean(ORIGIN) };
++module.exports = { inForce, isCopy, lostLine, runUse, moveLine, whose, lineOf, guard, turnLine, COPIED: Boolean(ORIGIN) };
 diff --git a/skills/hub/scripts/latest.cjs b/skills/hub/scripts/latest.cjs
 index 62b6f64..b5ab9d1 100644
 --- a/skills/hub/scripts/latest.cjs
@@ -307,10 +327,10 @@ index 62b6f64..b5ab9d1 100644
 +module.exports = { parse, newer, ownVersion, commands, latest, URL_DEFAULT, ROOT: PLUGIN_ROOT, ORIGIN };
 diff --git a/skills/hub/scripts/move.cjs b/skills/hub/scripts/move.cjs
 new file mode 100644
-index 0000000..970c4af
+index 0000000..8419364
 --- /dev/null
 +++ b/skills/hub/scripts/move.cjs
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,226 @@
 +#!/usr/bin/env node
 +"use strict";
 +// Changes a running hub over to a newer version of this skill in its own session (references/change-over.md). It installs nothing: it goes from the
@@ -341,7 +361,7 @@ index 0000000..970c4af
 +const path = require("node:path");
 +const { spawn, spawnSync } = require("node:child_process");
 +const { SKILL, ORIGIN, json, nameOf } = require("./owncopy.cjs");
-+const { guard, inForce, isCopy, lineOf, runUse } = require("./hubcopy.cjs");
++const { guard, inForce, isCopy, lineOf, runUse, whose } = require("./hubcopy.cjs");
 +const { parse, newer, ROOT, commands } = require("./latest.cjs");
 +const { topFields, writeTemp, rename } = require("./statefile.cjs");
 +
@@ -352,8 +372,9 @@ index 0000000..970c4af
 +
 +const [dir, ...args] = process.argv.slice(2), TO = args[0] === "--to" ? args[1] : "", does = args[0] || "";
 +if (!dir || dir.startsWith("-") || !["", "--to", "--swap", "--done", "--child"].includes(does) || does === "--to" && !parse(TO)) { console.error("usage: node move.cjs <hub> [--to <version> | --swap | --done]"); process.exit(2); }
-+const hub = path.resolve(dir), RECORD = path.join(hub, "move.json"), SYNC = path.join(hub, "sync.cjs"), MS = Number(process.env.VERA_MOVE_MS) || 60000, GONE_MS = MS + 300000;
-+const say = (...lines) => { console.log(lines.join("\n")); process.exit(0); }, sleep = ms => new Promise(r => setTimeout(r, ms));
++const hub = path.resolve(dir), RECORD = path.join(hub, "move.json"), SYNC = path.join(hub, "sync.cjs"), MS = Number(process.env.VERA_MOVE_MS) || 60000, GONE_MS = Number(process.env.VERA_GONE_MS) || MS + 300000;
++const doubt = new Set(), unsure = () => { const all = [...doubt]; doubt.clear(); return all.length ? [`It cannot be told whose these processes are, so they were left alone: ${all.join(", ")}. Tell the developer so in one sentence.`] : []; };
++const say = (first, ...more) => { console.log([first, ...unsure(), ...more].join("\n")); process.exit(0); }, sleep = ms => new Promise(r => setTimeout(r, ms));
 +const put = (file, text) => rename(writeTemp(file, text, []), file);
 +const node = (...a) => { const r = spawnSync(process.execPath, a, { encoding: "utf8", cwd: process.cwd() }); return { ok: r.status === 0, out: String(r.stdout).trim(), err: String(r.stderr).trim() }; };
 +const line = (folder, ...more) => lineOf(folder, "move.cjs", hub, ...more);
@@ -395,19 +416,21 @@ index 0000000..970c4af
 +const live = () => { try { const s = fs.readFileSync(path.join(hub, "live.js"), "utf8"); return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)); } catch { return {}; } };
 +// Whether this process is still the one that works on the swap.
 +const mine = () => { const r = record(); return r.step === "swap" && r.pid === process.pid; };
-+// What is left of a swap, as ps shows it: the process `pid` and what it runs at that moment, and each sync of this hub that began after `since`. A pid alone
-+// can be another program's by now, so each is also known by its command, which names this hub.
-+function remains({ pid, since }) {
-+  const env = { ...process.env, TZ: "UTC", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" }, out = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,pgid=,lstart=,command="], { encoding: "utf8", timeout: 5000, maxBuffer: 1 << 26, env }).stdout;
-+  const hubs = [hub, fs.realpathSync(hub)].map(h => h.normalize("NFC")), runs = (text, ...more) => hubs.some(h => more.some(m => text.endsWith(` ${h}/sync.cjs${m}`)));
-+  return [...String(out).normalize("NFC").matchAll(/^ *(\d+) +(\d+) +(\d+) +(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.*?) *$/gm)].filter(([, id, parent, group, born, text]) => Number(id) !== process.pid
-+    && ([id, parent, group].includes(String(pid)) && (runs(text, " --start", " --stop") || hubs.some(h => `${text} `.includes(`/scripts/move.cjs ${h} `)))
-+      || Date.parse(`${born} UTC`) > since - 1000 && runs(text, "", " --start"))).map(([, id, , , born]) => ({ id: Number(id), key: id + born }));
++// What is left of a swap, as ps shows it at that moment: the process `pid` that worked on it, which began before it wrote the record (`at`), a command that it
++// started after that, and each sync of this hub that began after `since`. whose() tells what a process is, and what it cannot tell is only named (`doubt`).
++function remains({ pid, at, since }) {
++  const env = { ...process.env, TZ: "UTC", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" }, out = spawnSync("ps", ["-A", "-ww", "-o", "pid=,lstart=,command="], { encoding: "utf8", timeout: 5000, maxBuffer: 1 << 26, env }).stdout;
++  return [...String(out).matchAll(/^ *(\d+) +(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.*?) *$/gm)].map(([, id, born, text]) => ({ id: Number(id), born: Date.parse(`${born} UTC`), kind: whose(text, hub) })).filter(({ id, born, kind }) => {
++    const after = born > since - 1000, later = after || born > at - 1000, worked = id === pid && id !== process.pid; // ps knows whole seconds
++    const left = { sync: after, start: later, stop: later, move: worked && born < at + 1000, "sync?": later, "move?": worked }[kind];
++    if (left && kind.endsWith("?")) doubt.add(id);
++    return left && !kind.endsWith("?");
++  });
 +}
-+// Ends all of that for certain, and no other process. One of them can start another one meanwhile, so it looks again.
++// Ends all of that for certain, and no other process: no signal is sent anywhere else. One of them can start another one meanwhile, so it looks again.
 +async function end(r) {
 +  for (let k = 0, all; k < 3 && (all = remains(r)).length; k++) for (const sign of ["SIGTERM", "SIGKILL"]) {
-+    const now = sign === "SIGTERM" ? all : remains(r).filter(p => all.some(a => a.key === p.key));
++    const now = sign === "SIGTERM" ? all : remains(r).filter(p => all.some(a => a.id === p.id && a.born === p.born));
 +    for (const p of now) try { process.kill(p.id, sign); } catch { /* gone */ }
 +    for (let n = 0; n < 20 && now.some(p => alive(p.id)); n++) await sleep(100);
 +  }
@@ -441,11 +464,11 @@ index 0000000..970c4af
 +  if (held() === false) return r;
 +  r = keep(r, "swap", { pid: process.pid, ...(!r.why && { why, failed: (r.failed || 0) + 1 }) });
 +  lay(SKILL, r.to);
-+  for (let k = 0, ended = false; k < 3 && !ended && mine(); k++) { ended = stop(); await end(r); }
-+  const no = await start(OWN), what = `the change-over to ${isCopy(String(r.to)) ? version(r.to) : "the newer version"} did not work: ${r.why}.`;
++  for (let k = 0, ended = false; k < 3 && !ended && mine(); k++) { ended = stop(); await end({ since: r.since }); }
++  const no = await start(OWN), what = `the change-over to ${isCopy(String(r.to)) ? version(r.to) : "the newer version"} did not work: ${r.why}.`, left = ["", ...unsure()].join(" ");
 +  if (!mine()) return record();
-+  return no ? keep(record(), "stuck", { said: `no sync: ${what} The files of ${OWN} are back, but no sync of this hub runs: ${no}. Tell the developer so in one sentence.` })
-+    : keep(record(), "failed", { said: `back: ${what} This hub runs ${OWN} as before, and its sync runs again.` });
++  return no ? keep(record(), "stuck", { said: `no sync: ${what} The files of ${OWN} are back, but no sync of this hub runs: ${no}. Tell the developer so in one sentence.${left}` })
++    : keep(record(), "failed", { said: `back: ${what} This hub runs ${OWN} as before, and its sync runs again.${left}` });
 +}
 +// state.js names the new copy: only once its sync runs. The same text but for that one value.
 +function name(r) {
@@ -501,21 +524,21 @@ index 0000000..970c4af
 +    const child = spawn(process.execPath, [__filename, hub, "--child"], { detached: true, stdio: "ignore" });
 +    r = keep(r, "swap", { pid: child.pid }), child.unref();
 +  }
-+  const began = Date.now(), open = () => ["swap", "swapped", "stuck"].includes(r.step);
++  const began = Date.now(), WAIT = `wait: the swap is still under way. Run this again: ${line(SKILL)}`, open = () => ["swap", "swapped", "stuck"].includes(r.step);
 +  if (open()) {
-+    while (open() && alive(r.pid) && Date.now() - r.at < GONE_MS) { if (Date.now() - began > 110000) say(`wait: the swap is still under way. Run this again: ${line(SKILL)}`); await sleep(50); r = record(); }
++    while (open() && alive(r.pid) && Date.now() - r.at < GONE_MS) { if (Date.now() - began > 110000) say(WAIT); await sleep(50); r = record(); }
 +    if (open() && !(r.said && r.at >= began)) { // its process is gone, or slept
-+      await end({ pid: r.pid }), r = record();
++      await end({ pid: r.pid, at: r.at }), r = record();
 +      if (open()) r = r.step === "swapped" && isCopy(String(r.to)) ? name(r) : await back(r, "it was cut off");
 +    }
-+    if (/^swap/.test(r.step)) say(held() === false ? STOP() : UNKNOWN);
++    if (/^swap/.test(r.step)) { const now = held(); say(now ? WAIT : now === false ? STOP() : UNKNOWN); } // another call goes on with it
 +    if (r.said) say(String(r.said).replace(/\s+/g, " ").slice(0, 600), r.step === "off" ? `Nothing was changed: this skill's folder is ${SKILL}, and its text holds.` : `Read ${path.join(SKILL, "SKILL.md")} whole again: it holds, and the newer text does not.`,
 +      ...(r.step === "stuck" ? [`At your next event run this, it tries once more: ${line(SKILL)}`] : []));
 +  }
 +  if (r.step === "rest" && isCopy(String(r.to))) {
 +    if (nameOf(String(r.to)) === nameOf(SKILL)) return rest(r);
 +    const next = node(path.join(r.to, "scripts/move.cjs"), hub); // state.js named the new copy: this script is the old one's
-+    say(next.out || next.err);
++    say(...(next.out || next.err).split("\n"));
 +  }
 +  if (["copy", "read", "rest"].includes(r.step)) r = keep(r, "off"); // it starts again
 +  const to = newest(), v = to && version(to);

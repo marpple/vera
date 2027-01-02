@@ -28,7 +28,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { SKILL, ORIGIN, json, nameOf } = require("./owncopy.cjs");
-const { guard, inForce, isCopy, lineOf, runUse } = require("./hubcopy.cjs");
+const { guard, inForce, isCopy, lineOf, runUse, whose } = require("./hubcopy.cjs");
 const { parse, newer, ROOT, commands } = require("./latest.cjs");
 const { topFields, writeTemp, rename } = require("./statefile.cjs");
 
@@ -39,8 +39,9 @@ if (require.main !== module) { module.exports = { FROM }; return; }
 
 const [dir, ...args] = process.argv.slice(2), TO = args[0] === "--to" ? args[1] : "", does = args[0] || "";
 if (!dir || dir.startsWith("-") || !["", "--to", "--swap", "--done", "--child"].includes(does) || does === "--to" && !parse(TO)) { console.error("usage: node move.cjs <hub> [--to <version> | --swap | --done]"); process.exit(2); }
-const hub = path.resolve(dir), RECORD = path.join(hub, "move.json"), SYNC = path.join(hub, "sync.cjs"), MS = Number(process.env.VERA_MOVE_MS) || 60000, GONE_MS = MS + 300000;
-const say = (...lines) => { console.log(lines.join("\n")); process.exit(0); }, sleep = ms => new Promise(r => setTimeout(r, ms));
+const hub = path.resolve(dir), RECORD = path.join(hub, "move.json"), SYNC = path.join(hub, "sync.cjs"), MS = Number(process.env.VERA_MOVE_MS) || 60000, GONE_MS = Number(process.env.VERA_GONE_MS) || MS + 300000;
+const doubt = new Set(), unsure = () => { const all = [...doubt]; doubt.clear(); return all.length ? [`It cannot be told whose these processes are, so they were left alone: ${all.join(", ")}. Tell the developer so in one sentence.`] : []; };
+const say = (first, ...more) => { console.log([first, ...unsure(), ...more].join("\n")); process.exit(0); }, sleep = ms => new Promise(r => setTimeout(r, ms));
 const put = (file, text) => rename(writeTemp(file, text, []), file);
 const node = (...a) => { const r = spawnSync(process.execPath, a, { encoding: "utf8", cwd: process.cwd() }); return { ok: r.status === 0, out: String(r.stdout).trim(), err: String(r.stderr).trim() }; };
 const line = (folder, ...more) => lineOf(folder, "move.cjs", hub, ...more);
@@ -82,19 +83,21 @@ function lay(to, from) {
 const live = () => { try { const s = fs.readFileSync(path.join(hub, "live.js"), "utf8"); return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)); } catch { return {}; } };
 // Whether this process is still the one that works on the swap.
 const mine = () => { const r = record(); return r.step === "swap" && r.pid === process.pid; };
-// What is left of a swap, as ps shows it: the process `pid` and what it runs at that moment, and each sync of this hub that began after `since`. A pid alone
-// can be another program's by now, so each is also known by its command, which names this hub.
-function remains({ pid, since }) {
-  const env = { ...process.env, TZ: "UTC", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" }, out = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,pgid=,lstart=,command="], { encoding: "utf8", timeout: 5000, maxBuffer: 1 << 26, env }).stdout;
-  const hubs = [hub, fs.realpathSync(hub)].map(h => h.normalize("NFC")), runs = (text, ...more) => hubs.some(h => more.some(m => text.endsWith(` ${h}/sync.cjs${m}`)));
-  return [...String(out).normalize("NFC").matchAll(/^ *(\d+) +(\d+) +(\d+) +(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.*?) *$/gm)].filter(([, id, parent, group, born, text]) => Number(id) !== process.pid
-    && ([id, parent, group].includes(String(pid)) && (runs(text, " --start", " --stop") || hubs.some(h => `${text} `.includes(`/scripts/move.cjs ${h} `)))
-      || Date.parse(`${born} UTC`) > since - 1000 && runs(text, "", " --start"))).map(([, id, , , born]) => ({ id: Number(id), key: id + born }));
+// What is left of a swap, as ps shows it at that moment: the process `pid` that worked on it, which began before it wrote the record (`at`), a command that it
+// started after that, and each sync of this hub that began after `since`. whose() tells what a process is, and what it cannot tell is only named (`doubt`).
+function remains({ pid, at, since }) {
+  const env = { ...process.env, TZ: "UTC", LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" }, out = spawnSync("ps", ["-A", "-ww", "-o", "pid=,lstart=,command="], { encoding: "utf8", timeout: 5000, maxBuffer: 1 << 26, env }).stdout;
+  return [...String(out).matchAll(/^ *(\d+) +(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.*?) *$/gm)].map(([, id, born, text]) => ({ id: Number(id), born: Date.parse(`${born} UTC`), kind: whose(text, hub) })).filter(({ id, born, kind }) => {
+    const after = born > since - 1000, later = after || born > at - 1000, worked = id === pid && id !== process.pid; // ps knows whole seconds
+    const left = { sync: after, start: later, stop: later, move: worked && born < at + 1000, "sync?": later, "move?": worked }[kind];
+    if (left && kind.endsWith("?")) doubt.add(id);
+    return left && !kind.endsWith("?");
+  });
 }
-// Ends all of that for certain, and no other process. One of them can start another one meanwhile, so it looks again.
+// Ends all of that for certain, and no other process: no signal is sent anywhere else. One of them can start another one meanwhile, so it looks again.
 async function end(r) {
   for (let k = 0, all; k < 3 && (all = remains(r)).length; k++) for (const sign of ["SIGTERM", "SIGKILL"]) {
-    const now = sign === "SIGTERM" ? all : remains(r).filter(p => all.some(a => a.key === p.key));
+    const now = sign === "SIGTERM" ? all : remains(r).filter(p => all.some(a => a.id === p.id && a.born === p.born));
     for (const p of now) try { process.kill(p.id, sign); } catch { /* gone */ }
     for (let n = 0; n < 20 && now.some(p => alive(p.id)); n++) await sleep(100);
   }
@@ -128,11 +131,11 @@ async function back(r, why) {
   if (held() === false) return r;
   r = keep(r, "swap", { pid: process.pid, ...(!r.why && { why, failed: (r.failed || 0) + 1 }) });
   lay(SKILL, r.to);
-  for (let k = 0, ended = false; k < 3 && !ended && mine(); k++) { ended = stop(); await end(r); }
-  const no = await start(OWN), what = `the change-over to ${isCopy(String(r.to)) ? version(r.to) : "the newer version"} did not work: ${r.why}.`;
+  for (let k = 0, ended = false; k < 3 && !ended && mine(); k++) { ended = stop(); await end({ since: r.since }); }
+  const no = await start(OWN), what = `the change-over to ${isCopy(String(r.to)) ? version(r.to) : "the newer version"} did not work: ${r.why}.`, left = ["", ...unsure()].join(" ");
   if (!mine()) return record();
-  return no ? keep(record(), "stuck", { said: `no sync: ${what} The files of ${OWN} are back, but no sync of this hub runs: ${no}. Tell the developer so in one sentence.` })
-    : keep(record(), "failed", { said: `back: ${what} This hub runs ${OWN} as before, and its sync runs again.` });
+  return no ? keep(record(), "stuck", { said: `no sync: ${what} The files of ${OWN} are back, but no sync of this hub runs: ${no}. Tell the developer so in one sentence.${left}` })
+    : keep(record(), "failed", { said: `back: ${what} This hub runs ${OWN} as before, and its sync runs again.${left}` });
 }
 // state.js names the new copy: only once its sync runs. The same text but for that one value.
 function name(r) {
@@ -188,21 +191,21 @@ async function main() {
     const child = spawn(process.execPath, [__filename, hub, "--child"], { detached: true, stdio: "ignore" });
     r = keep(r, "swap", { pid: child.pid }), child.unref();
   }
-  const began = Date.now(), open = () => ["swap", "swapped", "stuck"].includes(r.step);
+  const began = Date.now(), WAIT = `wait: the swap is still under way. Run this again: ${line(SKILL)}`, open = () => ["swap", "swapped", "stuck"].includes(r.step);
   if (open()) {
-    while (open() && alive(r.pid) && Date.now() - r.at < GONE_MS) { if (Date.now() - began > 110000) say(`wait: the swap is still under way. Run this again: ${line(SKILL)}`); await sleep(50); r = record(); }
+    while (open() && alive(r.pid) && Date.now() - r.at < GONE_MS) { if (Date.now() - began > 110000) say(WAIT); await sleep(50); r = record(); }
     if (open() && !(r.said && r.at >= began)) { // its process is gone, or slept
-      await end({ pid: r.pid }), r = record();
+      await end({ pid: r.pid, at: r.at }), r = record();
       if (open()) r = r.step === "swapped" && isCopy(String(r.to)) ? name(r) : await back(r, "it was cut off");
     }
-    if (/^swap/.test(r.step)) say(held() === false ? STOP() : UNKNOWN);
+    if (/^swap/.test(r.step)) { const now = held(); say(now ? WAIT : now === false ? STOP() : UNKNOWN); } // another call goes on with it
     if (r.said) say(String(r.said).replace(/\s+/g, " ").slice(0, 600), r.step === "off" ? `Nothing was changed: this skill's folder is ${SKILL}, and its text holds.` : `Read ${path.join(SKILL, "SKILL.md")} whole again: it holds, and the newer text does not.`,
       ...(r.step === "stuck" ? [`At your next event run this, it tries once more: ${line(SKILL)}`] : []));
   }
   if (r.step === "rest" && isCopy(String(r.to))) {
     if (nameOf(String(r.to)) === nameOf(SKILL)) return rest(r);
     const next = node(path.join(r.to, "scripts/move.cjs"), hub); // state.js named the new copy: this script is the old one's
-    say(next.out || next.err);
+    say(...(next.out || next.err).split("\n"));
   }
   if (["copy", "read", "rest"].includes(r.step)) r = keep(r, "off"); // it starts again
   const to = newest(), v = to && version(to);
