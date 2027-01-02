@@ -97,8 +97,9 @@ test("a program is noted once ps shows it, and one that ends at once or never sh
   // Both are held back: until then ps shows a line without the word, and the line of the shell of start(), which has it too.
   for (const line of ["sleep 1; exec sleep 30$((0 + 1))", "sleep 1; exec sleep 301 # mkfifo"]) { const pid = run(line); l.ends(pid, "sleep 301"); assert.equal(shown(pid), "sleep 301"); }
   assert.throws(() => l.ends(run("exit 0"), "sleep 301"), /ended before ps showed "sleep 301"/);
-  const other = run("exec sleep 302");
-  assert.throws(() => l.ends(other, "sleep 301", 500), /what is started is noted with a word of its command: "sleep 302" has no "sleep 301"/);
+  const other = run("exec sleep 30$((0 + 2))");
+  l.ends(other, "sleep 302"); // in place, so that the short limit measures no start
+  assert.throws(() => l.ends(other, "sleep 301", 3000), /what is started is noted with a word of its command: "sleep 302" has no "sleep 301"/);
   assert.equal(l.end(other).length, 1, "the cleanup ends it all the same");
 });
 
