@@ -138,7 +138,7 @@ for (const { name, root } of copies(FEATURE)) {
   // Asked for several at once, ps of macOS reads every process of the machine: ten times the time it takes for one.
   test(`${name}: ps starts only while a full check of a worker here waits, and is asked for one process at a time, none behind that worker`, t => {
     const { cycle, entry, ps } = lab(t, root), holds = entry("elsewhere", min(20), { at: min(20) });
-    for (const list of [null, [], [holds], [holds, entry("elsewhere", min(2))], [entry("w/n1", min(3), { at: min(1) })], [holds, entry("w/n3", min(2))]]) cycle(list);
+    for (const list of [null, [], [holds], [holds, entry("elsewhere", min(2))], [entry("w/n1", min(3), { at: min(1) })], [entry("w/n1", min(3), { at: min(1) }), entry("elsewhere", min(2))], [holds, entry("w/n3", min(2))]]) cycle(list);
     assert.deepEqual(ps(), []);
     cycle([holds, entry("elsewhere", min(3), { pid: process.ppid, born: psOf(process.ppid) }), entry("w/n1", min(2)), entry("elsewhere", min(1), { pid: 1 })]);
     assert.deepEqual(ps(), [process.pid, process.ppid].map(String).sort());
@@ -232,7 +232,10 @@ for (const { name, root } of copies(FEATURE)) for (const lang of ["ko", "en"]) {
 
   test(`${name}, ${lang}: a prompt, a review and a stopped sync keep what is true of them`, async () => {
     const wait = { wait: { source: "hook", since: 1 }, waits: [{ wait: { source: "hook", since: 1 }, terminal: "term_1" }] };
-    assert.ok(!(await page(file, { lang, worker: wait })).row.includes(say(2)), "the prompt is what the developer has to see");
+    for (const sum of [false, true]) {
+      const p = await page(file, { lang, worker: wait, sum });
+      for (const text of [p.row, sum ? p.short : p.card]) assert.deepEqual([text.includes("Title N1"), text.includes(say(2))], [true, false], `the prompt is what the developer has to see: ${text}`);
+    }
     const review = await page(file, { lang, item: { status: "review", ext: W.review } });
     assert.ok(review.row.includes(say(2)), `the check in the item's worktree waits, whoever started it: ${review.row}`);
     assert.ok((await page(file, { lang, item: { status: "review", ext: W.review }, turns: null })).row.includes(W.review));

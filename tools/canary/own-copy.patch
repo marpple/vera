@@ -1140,12 +1140,19 @@ index 868816b..633ebca 100644
    const hub = inbox ? pending(S, inbox, workerList, taskList, ids, discovered) : prev.hub;
 +  heardAt = { inbox, at: readAt, all: !!ps && !!runShow };
    prev = { ...(ps ? { workers } : { workers: prev.workers, workersStale: true }), prs, discovered, hub, walkAsked: walkAsked(S), walkReady: walksReady(S) };
-@@ -3036,2 +3111,5 @@ async function syncAgain(S) {
-   if (own !== false) return own ? undefined : say(`it cannot be told whether pid ${pid} is this hub's sync, so none was started`);
+@@ -3036,2 +3111,8 @@ async function syncAgain(S) {
+   if (runs()) return;
 +  // From the stop of the old sync to the start of the new one a change-over (scripts/move.cjs) alone starts one. A record that cannot be read may say so.
-+  let step = ""; try { ({ step } = JSON.parse(fs.readFileSync(path.join(HUB, "move.json"), "utf8"))); } catch (e) { if (e.code !== "ENOENT") step = "swap"; }
-+  if (["swap", "swapped", "stuck"].includes(step)) return none("the change-over to another version is not finished (move.json). Run scripts/move.cjs <hub> of this skill's folder");
++  const moving = () => {
++    let step = ""; try { ({ step } = JSON.parse(fs.readFileSync(path.join(HUB, "move.json"), "utf8"))); } catch (e) { if (e.code !== "ENOENT") step = "swap"; }
++    return ["swap", "swapped", "stuck"].includes(step) && (none("the change-over to another version is not finished (move.json). Run scripts/move.cjs <hub> of this skill's folder"), true);
++  };
++  if (moving()) return;
    let known = false; try { known = listed(registryOf(S.hubWorktree)); } catch {}
+@@ -3041,2 +3122,3 @@ async function syncAgain(S) {
+   if (held !== S.runId) return none('this session does not hold the Run of this hub (references/handover.md, "One hub session at a time")');
++  if (moving()) return; // one that began while Orca was asked
+   const was = readWakes().again, count = again => writeWakes({ ...readWakes(), again }), n = was && mtime(LIVE) - was.at < AGAIN_MS ? was.n : 0;
 @@ -3091,2 +3166,8 @@ if (require.main !== module) {
    markAnswered(process.argv.slice(process.argv.indexOf("--answered") + 1));
 +} else if (process.argv.includes("--busy")) {

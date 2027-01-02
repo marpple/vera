@@ -59,7 +59,9 @@ for (const channel of ["", "canary/"]) {
     const other = spawn(process.execPath, ["-e", "setTimeout(() => process.exit(0), 120000)", h.at("sync.cjs")], { stdio: "ignore" });
     atEnd(t, () => other.kill("SIGKILL"));
     fs.writeFileSync(h.at("sync.pid"), String(other.pid)), fs.writeFileSync(path.join(h.bin, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    assert.deepEqual([await h.feedback(), h.syncs()], [{ list: [], said: `sync: it cannot be told whether pid ${other.pid} is this hub's sync, so none was started\n` }, []], "ps does not say what it is");
+    const { list, said } = await h.feedback();
+    assert.deepEqual([list, h.syncs()], [[], []], "ps does not say what it is");
+    assert.match(said, new RegExp(`^sync: it cannot be told whether pid ${other.pid} is this hub's sync, so none was started\\. live\\.js was written \\d+ min ago: [^\\n]*--stop and then --start[^\\n]*\\n$`), "it says what helps");
     fs.rmSync(path.join(h.bin, "ps"));
     for (const [start, says] of [[async () => (await h.feedback()).said, STARTED], [async () => (await h.run(["--start"])).out, /^started sync \(pid \d+\)\n$/]]) {
       fs.writeFileSync(h.at("sync.pid"), String(other.pid));
@@ -87,6 +89,42 @@ for (const channel of ["", "canary/"]) {
     h.says("ps", { worktrees: [] }), h.says("run-show", { run: { coordinator_handle: "term_1" } });
     await until("the loop to note the holder", () => wakes().holder === "term_1");
     assert.equal(wakes().again?.n, 0);
+  });
+
+  both("a start that came first is seen at the limit too: nothing is said and the developer counts as not told", async t => {
+    const h = await hub(t), slow = path.join(h.bin, "slow"), again = () => JSON.parse(h.read("wakes.json")).again, full = { n: 3, at: Date.now(), log: 0 };
+    await h.end("SIGKILL"), fs.writeFileSync(h.at("wakes.json"), JSON.stringify({ again: full })), fs.writeFileSync(slow, "");
+    const first = h.feedback();
+    await until("its question to Orca", () => fs.existsSync(path.join(h.bin, "asked")));
+    assert.match((await h.run(["--start"])).out, /^started sync/), fs.rmSync(slow);
+    assert.deepEqual([(await first).said, again()], ["", full]);
+  });
+
+  both("a count that another call wrote meanwhile is not taken back", async t => {
+    const h = await hub(t), slow = path.join(h.bin, "slow"), held = path.join(h.bin, "held"), again = () => JSON.parse(h.read("wakes.json") || "{}").again, other = { n: 2, at: 1, log: 0 };
+    await h.end("SIGKILL"), fs.writeFileSync(slow, "");
+    const first = h.feedback();
+    await until("its question to Orca", () => fs.existsSync(path.join(h.bin, "asked")));
+    assert.match((await h.run(["--start"])).out, /^started sync/);
+    // The start of the first call stands at its ps until the other count is there. Its own count was written before that.
+    fs.writeFileSync(held, ""), fs.writeFileSync(path.join(h.bin, "ps"), `#!/bin/sh\nn=0\nwhile [ -f "${held}" ] && [ $n -lt 80 ]; do sleep 0.05; n=$((n + 1)); done\nexec /bin/ps "$@"\n`, { mode: 0o755 }), fs.rmSync(slow);
+    await until("its count", () => again()?.n === 1);
+    fs.writeFileSync(h.at("wakes.json"), JSON.stringify({ again: other })), fs.rmSync(held);
+    assert.match((await first).said, /^sync: sync already running/);
+    assert.deepEqual(again(), other);
+  });
+
+  if (copies("own-copy").some(c => c.root === channel)) both("a change-over that begins while Orca is asked starts none and counts none", async t => {
+    const h = await hub(t), slow = path.join(h.bin, "slow"), asked = path.join(h.bin, "asked");
+    await h.end("SIGKILL");
+    for (const step of ["swap", "swapped", "stuck"]) {
+      fs.writeFileSync(h.at("move.json"), JSON.stringify({ step: "read" })), fs.rmSync(asked, { force: true }), fs.writeFileSync(slow, "");
+      const first = h.feedback();
+      await until("its question to Orca", () => fs.existsSync(asked));
+      fs.writeFileSync(h.at("move.json"), JSON.stringify({ step })), fs.rmSync(slow);
+      assert.match((await first).said, /^sync: none runs, and none was started: [^\n]*move\.json[^\n]*\n$/, step);
+      assert.deepEqual([h.syncs(), JSON.parse(h.read("wakes.json") || "{}").again], [[], undefined], step);
+    }
   });
 
   both("nothing is started for a hub that is closed, held by another session, a copy or in a change-over, nor where that cannot be known", async t => {

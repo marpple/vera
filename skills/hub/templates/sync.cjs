@@ -3032,8 +3032,13 @@ const pidNamed = () => { try { return Number(fs.readFileSync(PID, "utf8").trim()
 const AGAIN_MAX = 3, AGAIN_MS = 10 * 60000, LOG = path.join(HUB, "sync.log");
 async function syncAgain(S) {
   if (S.runtime === "claude-app") return; // there --start runs before each wait
-  const say = line => console.error(`sync: ${line}`), none = why => say(`none runs, and none was started: ${why}`), pid = pidNamed(), own = pid ? surelyOwn(pid) : false;
-  if (own !== false) return own ? undefined : say(`it cannot be told whether pid ${pid} is this hub's sync, so none was started`);
+  const say = line => console.error(`sync: ${line}`), none = why => say(`none runs, and none was started: ${why}`);
+  const runs = () => { // or may run, which it says
+    const pid = pidNamed(), own = pid ? surelyOwn(pid) : false;
+    if (own === null) say(`it cannot be told whether pid ${pid} is this hub's sync, so none was started. live.js was written ${Math.floor((Date.now() - mtime(LIVE)) / 60000)} min ago: once that is more than 2, no sync runs. Then run --stop and then --start, outside a sandbox that refuses ps or lsof`);
+    return own !== false;
+  };
+  if (runs()) return;
   let known = false; try { known = listed(registryOf(S.hubWorktree)); } catch {}
   if (!known) return none("this folder is not in the list of open hubs of its repo, so it can be a copy. If it is your hub, run --start");
   const held = S.runId ? await run("orca", ["orchestration", "run-current", "--json"]).then(r => result(r).runId, () => undefined) : undefined;
@@ -3045,12 +3050,13 @@ async function syncAgain(S) {
     return lines.length ? `sync.log says: ${oneLine(lines.findLast(l => /^(?!\s).*error/i.test(l)) || lines.at(-1), 300)}` : "sync.log says nothing of why, so it was ended from outside";
   };
   const tell = told => `${told ? "The developer was told: run" : "Tell the developer so in one sentence, and run"} --start once the cause is gone`;
+  if (n >= AGAIN_MAX && runs()) return; // another start came while Orca was asked
   if (n >= AGAIN_MAX) { count({ ...was, told: true }); return none(`it ended ${n} times in a row, each within ten minutes, so it is not tried again. ${logSays(was.log)}. ${tell(was.told)}`); }
   const log = fs.existsSync(LOG) ? fs.statSync(LOG).size : 0, now = { n: n + 1, at: Date.now(), log };
   count(now); // before the start, so that one that is cut off counts too
   execFile(process.execPath, [__filename, "--start"], { encoding: "utf8" }, (err, out) => {
     const said = String(out).trim().split("\n").join(". ") || "not started";
-    if (said.startsWith("sync already running")) count({ ...now, n }); // another start came first
+    if (said.startsWith("sync already running") && readWakes().again?.at === now.at) count({ ...now, n }); // another start came first, and no other call counted since
     if (err && now.n === AGAIN_MAX) count({ ...now, told: true });
     say(err ? `${said}. ${logSays(log)}${now.n < AGAIN_MAX ? "" : `. It is not tried again. ${tell()}`}` : said.replace(/^started sync( \(pid \d+\))/, "started again$1: none ran"));
   });
