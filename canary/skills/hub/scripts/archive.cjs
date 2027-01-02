@@ -15,6 +15,8 @@
 // next run moves it, replacing the archived value.
 // Exit 0: "ok: moved <a> items, <b> decisions, and <c> worker rows to archive.js"; or "ok: nothing to move", or "ok: nothing
 // moved: <files> in the hub folder do not read archive.js yet (...)", which write no byte and create no archive.js.
+// It moves nothing either once archive.js is gone, or lacks an item that it held (statefile.cjs, lost): a new file would pass for
+// the whole history. references/lost-archive.md says what the hub does then. A hub that archived nothing yet has lost nothing.
 // Exit 2: "refused: <reason>". A refusal leaves both files as they were and removes its own temp files, except the
 // refusal for a state.js that cannot be renamed into place, which comes after archive.js was replaced (below).
 // state.js is written again whole: its leading comment stays, comments inside the object do not, and every array of
@@ -26,9 +28,8 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { run, scan, skip, writeTemp, rename } = require("./statefile.cjs");
+const { run, scan, skip, writeTemp, rename, STUB: KEEP, lost } = require("./statefile.cjs");
 
-const KEEP = ["id", "title", "status", "phases", "pr", "repo", "after"];
 // The hub folder's copies that draw or read what moves: each must read archive.js before anything moves.
 const PAGES = ["dashboard.html", "walkthrough.html", "sync.cjs"];
 const HEAD = [
@@ -141,6 +142,8 @@ function main() {
   if (!isObj(A.items) || !Object.values(A.items).every(isObj)) refuse("archive.js has no items object");
   for (const k of ["decisions", "workers"]) if (!Array.isArray(A[k]) || !A[k].every(isObj)) refuse(`archive.js has no ${k} array`);
 
+  const gone = lost(S, A, args[0]);
+  if (gone.length) refuse(`archive.js ${ar ? "lacks" : "is gone, and with it"} the history of ${gone.join(", ")}: nothing was moved or written; look for the file, or write down what is lost (references/lost-archive.md)`);
   const live = new Set(S.workers.filter(w => w.tone !== "done").map(w => String(w.item)));
   const merged = new Set(S.lanes.flatMap(l => l.items).filter(i => i.status === "merged" && !live.has(i.id)).map(i => i.id));
   const items = {};

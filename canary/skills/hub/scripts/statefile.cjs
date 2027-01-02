@@ -8,6 +8,9 @@
 //                         plain string, boolean, or number. It refuses nothing: a key written any other way is left out,
 //                         and so is every key written before an entry whose key the text does not give.
 //   scan, skip            walk the file's text past strings and comments.
+//   lost(S, A, hub)       the ids of the merged items whose history archive.js held and holds no more: an item with no field but
+//                         those of STUB, which archive.cjs leaves, and no entry in `A`, the archive ({} without one). Only one with
+//                         a task spec, review, walkthrough or worker row in this hub: another may never have had more fields.
 //   writeTemp, rename     replace a file through a temp file; they throw an Error whose `step` is "write".
 // Every message is a reason with no first word: the caller prints it after its own (`refused:`).
 // node:vm is not a sandbox. run() gives every reader one behaviour, one timeout, and no object of this process to the
@@ -171,4 +174,14 @@ function rename(tmp, file) {
   catch (e) { throw unwritten(file, e); }
 }
 
-module.exports = { run, topFields, scan, skip, writeTemp, rename };
+const STUB = ["id", "title", "status", "phases", "pr", "repo", "after"];
+function lost(S, A, hub) {
+  const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v), objs = v => (Array.isArray(v) ? v : []).filter(isObj);
+  const ours = new Set([...objs(S.workers), ...objs(A.workers)].map(w => String(w.item)));
+  for (const [dir, end] of [["specs", /\.md$/], ["reviews", /-r\d+\.md$/], ["walkthroughs", /-w\d+\.js$/]]) {
+    try { for (const f of fs.readdirSync(path.join(hub, dir))) if (end.test(f)) ours.add(f.replace(end, "")); } catch {}
+  }
+  return objs(S.lanes).flatMap(lane => objs(lane.items)).filter(i => i.status === "merged" && ours.has(String(i.id)) && Object.keys(i).every(k => STUB.includes(k)) && !(isObj(A.items) && Object.hasOwn(A.items, i.id))).map(i => String(i.id));
+}
+
+module.exports = { run, topFields, scan, skip, writeTemp, rename, STUB, lost };

@@ -12,8 +12,9 @@
 // After either first line, one "warn: <id or field>: <sentence>" line for each warning; a warning changes neither the
 // first line nor the exit code. One that state.good.js of the same run already had is printed again only with --resume:
 // a parked item, for one, stays todo with its phases for the rest of the run. --resume also ends the copies' generation,
-// so only the Resume step passes it. The one about HIGH-TOLD, and the one about a stageOrder that is not the line Order:,
+// so only the Resume step passes it. The ones about HIGH-TOLD, archive.js, and a stageOrder that is not the line Order:
 // are printed on every run until they are done. It warns about:
+//   - an archive.js that is gone, or that lacks merged items it held (statefile.cjs, lost), in one line for all of them;
 //   - a ready item without reviewedDiff, unless reviewPending is set; walkApproved without walkDiff; a non-empty
 //     reviewedDiff or walkDiff that is not 40 hex characters; an active item without a live worker row (tone not done);
 //     a mergeApproved that is not the item's reviewedDiff;
@@ -100,7 +101,7 @@
 // refused run, and a state.js without v: 2, change no copy.
 const fs = require("node:fs");
 const path = require("node:path");
-const { run, topFields, writeTemp, rename } = require("./statefile.cjs");
+const { run, topFields, writeTemp, rename, lost } = require("./statefile.cjs");
 const { capacity } = require("../templates/sync.cjs"); // loaded, it starts nothing
 const planStarts = s => { const rows = x => (Array.isArray(x) ? x : []).filter(e => e && typeof e === "object"), all = rows(s.lanes).flatMap(l => rows(l.items)), own = rows(s.lanes).filter(l => l.countsAsPr), open = rows(s.decisions).filter(d => d.status === "open"), live = rows(s.workers).filter(w => w.tone !== "done"), is = (a, b) => String(a) === String(b); if (!open.some(d => d.id === "PLAN")) return []; const taken = new Set([...live.filter(w => w.tone === "active").map(w => String(w.item)), ...own.flatMap(l => rows(l.items)).filter(i => i.status === "active" && !live.some(w => is(w.item, i.id))).map(i => String(i.id))]); return own.flatMap(l => rows(l.items).filter((i, k, lane) => i.status === "todo" && !taken.has(String(i.id)) && !String(i.ext || "").trim() && !i.hold && !open.some(d => d.id !== "PLAN" && [].concat(d.items ?? []).some(id => is(id, i.id))) && ![].concat(i.after || [], k ? lane[k - 1].id : []).some(id => all.some(o => is(o.id, id) && o.status !== "merged")))).slice(0, Math.max((Number(s.workerCap) || Infinity) - taken.size, 0)).map(i => String(i.id)); }; // The items that start once the developer approves the open PLAN: in todo with no worker yet and no reason to wait (`ext`, `hold`, an open decision, an item before it that is not merged), as many as places are free. The page of the start, the dashboard and statecheck.cjs hold this line, each word alike.
 const plan = require("./stageplan.cjs");
@@ -369,6 +370,12 @@ function owed(S) {
   return [`warn: HIGH-TOLD: the developer heard an older text of what High allows (number ${last}, now ${now}), so you owe them a message: the one that ends this turn, with nothing to answer. It begins with what is new, in their language: "Since I last told you what the level high allows, it allows more. ${news}" Then it says the whole (SKILL.md, "Telling the developer what High allows"). In the turn of that message, and in no other, replace the record with one that holds told: ${now} (SKILL.md, "The record of it"): \`told\` without that message tells them nothing`];
 }
 
+// The merged items whose history archive.js held and holds no more. The hub goes on with its work, and archive.cjs moves nothing until this is done.
+function unarchived(S, A, dir) {
+  const ids = lost(S, A, dir);
+  return ids.length ? [`warn: archive.js: it ${fs.existsSync(path.join(dir, "archive.js")) ? "lacks" : "is gone, and with it"} the history of ${ids.map(name).join(", ")}: it was the only copy, so go on with your work and do what references/lost-archive.md says, before the hub closes`] : [];
+}
+
 // Each field of an unmerged item of state.js that held a value in the saved copy G and is now empty: only its branch when
 // no worker of the item is live, since the others then go for its next worker ("against state.good.js" above).
 function emptied(S, G) {
@@ -491,7 +498,7 @@ function main() {
   if (copy) kept(S, ...copy, A);
   const had = new Set(G ? standing(G, saved.toString("utf8"), A, dir) : []);
   warnings.push(...standing(S, buffer.toString("utf8"), A, dir).filter(w => resume || !had.has(w)), ...(G ? emptied(S, G) : []));
-  warnings.push(...behind(S, dir), ...owed(S));
+  warnings.push(...behind(S, dir), ...owed(S), ...unarchived(S, A, dir));
   const mark = resume && plan.review(S, A, dir).mark;
   if (mark) warnings.push(`warn: STAGE-REVIEW: a stage review was cut off${mark.state === "answered" ? `, and ${mark.cut} is answered: finish it, and decide nothing again` : mark.state === "open" ? `, and ${mark.cut} is open: it waits for the developer, so show the question again` : mark.cut ? `, and it has no ${mark.cut} yet: go on with the review` : ": go on with it"} ${READ}`);
   // Items that left are looked for only when every item can be found by its id: a refused lane or id is fixed first.
