@@ -43,7 +43,9 @@
 //   "<item> later.<i>"        later work the last walkthrough names
 //   "<item> unverified.<i>"   what the last walkthrough says nobody verified
 //   "<item> r<round>", "<item> w<round>"   a saved verdict or a walkthrough that is not there or cannot be read
-// Exit 0: "ok: report.md: <n> merged, <n> left to do", and nothing else.
+// Where archive.js lost the history of merged items (statefile.cjs, lost, or the item's own `lost`), `care` starts with an entry the script
+//   writes anew each time, known by its `lost`, the ids, and the last line is "lost: <ids>: <what may be missing>", with exit 0 and with exit 1.
+// Exit 0: "ok: report.md: <n> merged, <n> left to do", and nothing else but that line.
 // Exit 1: "missing: <where>: <what>", a line for each; report.json is written and report.md is not. Then "look: <record> <place> (<why>)" for each
 //   finding without words of which nobody knows whether it is still there: the hub reads its place in what merged first.
 // Exit 2: "cannot report: <reason>"; no file changed. So does a key or a value of another form in report.json: nothing the hub wrote is
@@ -157,20 +159,34 @@ function findings(hub, item, last) {
   return [...known, ...later, ...unread, ...lost];
 }
 
+// What the report says of the merged items whose history archive.js lost, in the developer's language, then the hub's own sentence for each (`lost`).
+const { lost } = require("./statefile.cjs");
+const LOST = {
+  en: ids => ["Part of the hub's record is gone.", `The hub lost its own record of ${ids}. What it decided alone about them may be missing from this report.`],
+  ko: ids => ["허브의 기록 일부가 사라졌습니다.", `${ids}에 대한 허브의 기록이 사라졌습니다. 허브가 이 항목들에 대해 혼자 정한 것이 이 보고서에 빠져 있을 수 있습니다.`],
+};
+function lostEntry(lang, items) {
+  const ids = items.map(i => i.id), [title, text] = LOST[lang === "en" ? "en" : "ko"](ids.join(", ")), by = new Map();
+  for (const i of items.filter(i => said(i.lost))) by.set(flat(i.lost), [...(by.get(flat(i.lost)) || []), i.id]);
+  return { of: [], lost: ids, title, text: [text, ...[...by].map(([what, of]) => `${of.join(", ")}: ${what}`)].join(" ") };
+}
+
 function facts(hub) {
   const state = load(path.join(hub, "state.js"), "HUB_STATE"), archive = load(path.join(hub, "archive.js"), "HUB_ARCHIVE", true);
   const moved = isObj(archive.items) ? archive.items : {}, workers = [...list(archive.workers), ...list(state.workers)].filter(isObj).map(w => String(w.item));
   const all = list(state.lanes).filter(isObj).flatMap(l => list(l.items).filter(isObj).map(i => ({ ...moved[i.id], ...i, lane: l.countsAsPr !== false })));
-  const items = [], other = [], aside = [], records = {};
+  const items = [], other = [], aside = [], records = {}, gone = lost(state, archive, hub);
   let raised = 0, done = 0;
   for (const i of all) {
     const reviewed = findings(hub, i.id, Number(i.reviewRound) || 0), overruled = texts(i.overruled);
     if (i.status !== "merged") { other.push({ id: i.id, title: i.title || "", ext: i.ext || "", pr: i.pr || null, prUrl: i.prUrl || "", notes: reviewed.filter(f => !["fixed", "same"].includes(f.outcome)).length + overruled.length }); continue; }
     // Merged work of another owner, which the hub shows for its dependencies, is not of this report. A parked item that merged later is, and so is work without a pull request.
-    if (!i.lane && i.pr && !workers.includes(String(i.id))) continue;
+    const less = gone.includes(String(i.id)) || i.lost;
+    if (!i.lane && i.pr && !workers.includes(String(i.id)) && !less) continue;
     const saved = walks(hub, i.id), seen = saved.filter(w => w.walk).map(w => w.walk), last = seen[0] || {}, put = (id, r) => { records[`${i.id} ${id}`] = { item: i.id, ...r }; };
     items.push({ id: i.id, title: i.title || "", done: i.done || "", pr: i.pr || null, prUrl: i.prUrl || "", mergeSha: String(i.mergeSha || ""), rounds: i.reviewRound || 0, walkthrough: i.walkthrough || "",
       checked: isObj(last.verify) && said(last.verify.summary) ? last.verify.summary : "", after: [...texts(i.sinceWalk), ...seen.filter(w => w.afterApproval === true).reverse().flatMap(w => texts(w.changes))] });
+    if (less) items[items.length - 1].lost = said(i.lost) ? i.lost : "";
     for (const f of reviewed) {
       if (/\./.test(f.id)) raised++;
       // One the hub set aside is told with its decisions, and not a second time as something that is left.
@@ -277,6 +293,7 @@ function merge(old, now) {
   for (const o of spoken.filter(o => !alone.some(d => key(d) === key(o)))) { alone.push(o); miss("alone", `no decision of yours in state.js reads like ${called(o)}; record it there first, or move its "why" and take it out`); }
   const silent = alone.filter(d => !said(d.why)).map(called);
   if (silent.length) miss("alone", `write "why" for ${silent.join("; ")}, from the log`);
+  if (now.items.some(i => "lost" in i)) care.unshift(lostEntry(now.state.lang, now.items.filter(i => "lost" in i)));
 
   const out = { feature: now.state.title || "", lead: said(old.lead) ? old.lead : "", items: now.items, other: now.other, notes: { raised: now.raised, done: now.done }, care, followUps: sorted, settled, alone };
   if (!said(out.lead)) miss("lead", "say what became of the feature, in one or two sentences");
@@ -394,6 +411,7 @@ function main() {
   if (fs.existsSync(file)) {
     try { old = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { cannot(`report.json is not JSON (${e.message}); correct it, your words are in it`); }
     if (!isObj(old)) cannot("report.json holds no object; move it aside to begin again");
+    if (Array.isArray(old.care)) old.care = old.care.filter(e => !isObj(e) || !("lost" in e)); // the script's own entry, written anew
     const wrong = misshaped(old);
     if (wrong) cannot(`report.json: ${wrong}; correct it, your words are in it`);
   }
@@ -401,8 +419,9 @@ function main() {
   const { out, missing } = merge(old, now);
   write(file, JSON.stringify(out, null, 1) + "\n");
   if (!missing.length) write(path.join(hub, "report.md"), markdown(out, now.state.lang, pathToFileURL(hub).href));
+  const gone = out.care.filter(e => e.lost).map(e => `lost: ${e.lost.join(", ")}: archive.js held their history and holds no more, so the report has no details of them but what the other records give, and decisions you took alone may be missing with them (references/lost-archive.md)`);
   const look = out.followUps.filter(e => !said(e.text)).flatMap(e => e.of).filter(id => (out.records[id] || {}).look).map(id => `look: ${id} ${out.records[id].place || out.records[id].what} (${out.records[id].look})`);
-  console.log([...(missing.length ? missing : [`ok: report.md: ${out.items.length} merged, ${out.followUps.length} left to do`]), ...look].join("\n"));
+  console.log([...(missing.length ? missing : [`ok: report.md: ${out.items.length} merged, ${out.followUps.length} left to do`]), ...look, ...gone].join("\n"));
   process.exit(missing.length ? 1 : 0);
 }
 
