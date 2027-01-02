@@ -88,7 +88,7 @@ async function world(t, root, { differ = true, state = {}, versions = [NEW], nig
     takes: () => node([path.join(copy(named()), "scripts/move.cjs"), hub], { VERA_GONE_MS: "1" }), // a call for which the work of another one is long gone
     alive: pid => ps().some(l => l.trim().startsWith(`${pid} `)),
     cut: more => put(path.join(hub, "move.json"), JSON.stringify({ from: copy(OLD), to: copy(NEW), step: "swap", run: "run_1", term: "term_1", at: 1, ...more })),
-    rest: () => { const { "move.json": record, ...files } = w.held(); return files; }, // all of it but the record
+    rest: () => Object.fromEntries(Object.entries(w.held()).filter(([f]) => !/^move\.(json$|read\/)/.test(f))), // all of it but the record and the marks
     // The hub as it was before: the templates, the records and the sync of OLD.
     begin: async () => {
       if (fs.existsSync(path.join(hub, "sync.cjs"))) await sync("--stop");
@@ -115,7 +115,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.equal(first.word, "read", first.out + first.err);
     assert.ok(first.out.includes(`${w.copy(NEW)}/SKILL.md`) && first.out.endsWith(`then: node ${w.copy(OLD)}/scripts/move.cjs ${w.hub} --swap`), first.out);
     assert.match(first.out, /^changed: references\/worker-spec\.md, scripts\/allow\.cjs, templates\/added\.js, templates\/dashboard\.html, templates\/sync\.cjs, templates\/walkcheck\.cjs$/m);
-    assert.ok(w.record() && w.syncs().join() === old.join(), "the old sync runs while the hub reads"), assert.deepEqual({ ...w.rest(), "move.read": "" }, { ...before, "move.read": "" }, "nothing but the record and the mark is written before the swap");
+    assert.ok(w.record() && w.syncs().join() === old.join(), "the old sync runs while the hub reads"), assert.deepEqual(w.rest(), before, "nothing but the record and the mark is written before the swap");
     const { from, to, step, run, term } = w.record();
     assert.deepEqual({ from, to, step, run, term }, { from: w.copy(OLD), to: w.copy(NEW), step: "read", run: "run_1", term: "term_1" });
     const swap = await w.move("--swap");
@@ -128,7 +128,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.ok(early.word === "left" && /^- Protocol/m.test(early.out) && !/^- Allow list/m.test(early.out), `the protocol is looked at, not taken on trust: ${early.out}`);
     w.write(NEW, { protocolFrom: (await w.run(NEW, "protocolhash.cjs")).out });
     const done = await w.run(NEW, "move.cjs", w.hub, "--done");
-    assert.match(done.out, new RegExp(`^done: this hub runs Vera( Canary)? ${NEW.replaceAll(".", "\\.")} now`), done.out + done.err), assert.deepEqual([w.record(), maybe(path.join(w.hub, "move.read"))], [null, ""]);
+    assert.match(done.out, new RegExp(`^done: this hub runs Vera( Canary)? ${NEW.replaceAll(".", "\\.")} now`), done.out + done.err), assert.deepEqual([w.record(), fs.existsSync(path.join(w.hub, "move.read"))], [null, false]);
     assert.equal((await w.run(NEW, "move.cjs", w.hub, "--to", NEW)).word, "none", "a second press finds nothing to do");
     assert.match((await w.run(NEW, "statecheck.cjs", w.hub)).out, /^ok/m);
     assert.ok(fs.existsSync(w.copy(OLD)), "the old copy stays until the close");
@@ -264,8 +264,9 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     assert.ok(pid && r.word === "back" && new RegExp(`^It cannot be told.* ${pid}\\b`, "m").test(r.out), r.out);
   });
 
-  for (const [what, wrong, HOW] of [["does not end at SIGTERM", HANGS, "after"], ["never takes sync.pid", NAMELESS, "during"]]) test(`a swap that is killed while it starts a sync that ${what} leaves nothing of it`, async t => {
-    const w = await world(t, root);
+  for (const [what, wrong, HOW, night, long = 0] of [["does not end at SIGTERM", HANGS, "after"], ["never takes sync.pid", NAMELESS, "during"], ["never takes sync.pid, in a folder whose name holds a letter outside ASCII,", NAMELESS, "during", "noche-ñ"], ["never takes sync.pid, beside more command lines than a pipe holds by default,", NAMELESS, "during", "night", 5]]) test(`a swap that is killed while it starts a sync that ${what} leaves nothing of it`, async t => {
+    const w = await world(t, root, { night });
+    for (let k = 0; k < long; k++) spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", w.at("x".repeat(300000))], { stdio: "ignore" });
     w.edit(path.join(w.skill(NEW), "templates/sync.cjs"), s => s.replace("if (require.main !== module) {", `if (require.main === module && !process.argv[2]) ${wrong}\n$&`));
     assert.equal((await w.move()).word, "read"), await w.with({ ROLE: "swap", AT: "node sync.cjs --start", HOW }, "--swap"), await until("the new sync to start", () => w.syncs().length);
     const r = await w.move();
@@ -414,6 +415,17 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
       const r = await w.move(...args);
       shut(0o755), assert.deepEqual([r.word.replace(/^Read .*/s, ""), again(r), word ? again(await w.move(...args)) : 0], [word, 1, 0], `once: ${args}: ${r.out}${r.err}`), fs.rmSync(away, { force: true }), from("0.0.0"), await until("the hook to name this folder and no other", () => hook().includes(`${own} is this skill's folder`) && !hook().includes(w.copy(NEW)));
     }
+    // While nobody knows who holds the Run the hub does nothing, after a compaction too, and is told once that is known.
+    const orca = w.at("bin/run-current.json"), says = read(orca);
+    await w.begin(), await w.move(), answer(), w.put(orca, "no json");
+    for (const args of [[], ["--swap"]]) assert.match((await w.move(...args)).out, /^wait: Orca does not say .*do nothing for this hub/i);
+    w.put(orca, says), assert.equal(again(await w.move("--swap")), 1);
+    // A call that slept right after it said so takes only its own mark away, not the one of a later read.
+    const review = on => w.write(OLD, { protocolFrom: w.hash, ...(on && { lanes: [{ name: "L", countsAsPr: true, items: [{ id: "N1", title: "T", base: "main", status: "review" }] }] }) });
+    await w.begin(), await w.move(), review(true);
+    const SLEEPS = w.at("sleeps"), slow = w.with({ ROLE: "call", AT: `rmSync ${fs.readdirSync(path.join(w.hub, "move.read"))[0]}`, HOW: "sleep", SLEEPS });
+    await until("it to sleep", () => fs.existsSync(SLEEPS)), review(false), assert.equal((await w.move()).word, "read"), fs.rmSync(SLEEPS), assert.equal(again(await slow), 1);
+    review(true), assert.equal(again(await w.move("--swap")), 1, "the later one is still said");
     await w.begin(), answer(), assert.deepEqual([(await w.move()).word, again(await w.move())], ["later", 0], "not before it read anything"), await w.begin(), await w.move(), assert.equal((await w.move("--swap")).word, "left"), shut(0o555);
     assert.deepEqual(await w.run(NEW, "move.cjs", w.hub, "--done").finally(() => shut(0o755)).then(r => [r.code, r.out]), [1, ""], "once the newer text holds, nothing sends the hub back");
   });
@@ -452,21 +464,24 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     const page = `${root}skills/hub/templates/dashboard.html`, asks = { lang: "en", skill: "/copies/0.1.1/hub", decisions: [{ id: "Q1", status: "open", text: "Which?", options: ["a", "b"] }] };
     const opened = async (state, prepare, live = { pageHash: "00000000", syncVersion: NEW }, kept = {}) => {
       const p = await draw(page, { state, live: { syncVersion: OLD }, panel: true }), loads = [];
-      p.ctx.sessionStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }, p.ctx.location.reload = () => loads.push(1);
+      p.ctx.sessionStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: k => delete kept[k] }, p.ctx.location.reload = () => loads.push(1);
       if (prepare) p.run(prepare);
       p.set({ live }), await p.tick(), await p.tick(), p.settings.press("open", p.listeners.filter(l => l.type === "click").map(l => l.fn));
       return [loads.length, /data-up="reload"/.test(p.settings.notice()), p.settings.notice(), p.run("T.upSteps[2]"), kept];
     };
     assert.deepEqual((await opened(asks)).slice(0, 2), [1, true], "once, not at each reading");
     for (const begun of ['DRAFT["decision:Q1"] = "not yet"', 'OLD["decision:Q1"] = "kept words"', 'PICK["decision:Q1"] = { k: 0, of: "{}" }', 'qaOf("Q1").busy = true', 'document.querySelectorAll = q => /textarea/.test(q) ? [{ value: "a question" }] : []']) assert.deepEqual((await opened(asks, begun)).slice(0, 2), [0, true], begun);
-    assert.equal((await opened({ ...asks, skill: undefined }))[0], 0, "a hub without a copy: as before");
+    assert.deepEqual((await opened({ ...asks, skill: undefined })).slice(0, 2), [0, true], "a hub without a copy: as before");
     assert.equal((await opened(asks, "", { syncVersion: OLD }))[0], 0, "the page is the one of the folder");
-    // A release can leave the script of the page as it was: without the load, the notice asks for one and hides the next update. Each version loads once, also where the tab loaded that script before.
-    const mark = 'document.querySelector = q => q === "#vc a span" ? { textContent: "PREVIEW 0.1.0" } : null', same = { pageHash: fnv(read(page).match(/<script>([\s\S]*?)<\/script>/)[1]), syncVersion: NEW };
-    assert.deepEqual((await opened(asks, mark, same)).slice(0, 2), [1, true], "the same script in a newer version");
-    assert.deepEqual((await opened(asks, mark + '; DRAFT["decision:Q1"] = "not yet"', same)).slice(0, 2), [0, true]), assert.deepEqual((await opened(asks, mark, { ...same, syncVersion: OLD })).slice(0, 2), [0, false]);
-    const before = JSON.parse(JSON.stringify((await opened(asks, mark, { pageHash: "00000000", syncVersion: OLD }))[4]).replace("00000000", same.pageHash));
-    assert.equal((await opened(asks, mark, same, before))[0], 1, "a tab that loaded that script for the version before");
+    // A release can leave the script of the page as it was: without the load, the notice asks for one and hides the next update.
+    const mark = v => `document.querySelector = q => q === "#vc a span" ? { textContent: "PREVIEW ${v}" } : null`, same = { pageHash: fnv(read(page).match(/<script>([\s\S]*?)<\/script>/)[1]), syncVersion: NEW }, was = { ...asks, skill: "/copies/0.1.0/hub" }, words = '; DRAFT["decision:Q1"] = "not yet"';
+    assert.deepEqual((await opened(asks, mark(OLD), same)).slice(0, 2), [1, true], "the same script in a newer version"), assert.equal((await opened({ ...asks, skill: "/copies/0.1.1-4ec89617/hub" }, mark(OLD), same))[0], 1, "a copy with a name of its own");
+    assert.deepEqual((await opened(asks, mark(OLD) + words, same)).slice(0, 2), [0, true]), assert.deepEqual((await opened(asks, mark(NEW), same)).slice(0, 2), [0, false]);
+    // Until the swap ended or was taken back state.js and the sync name two versions. A tab that got the newer page meanwhile goes back with the hub, each time.
+    for (const live of [same, { ...same, pageHash: "00000000" }]) assert.deepEqual((await opened(was, mark(OLD), live)).slice(0, 2), [0, false], "a swap that has not ended");
+    const old = { ...same, syncVersion: OLD }, [n, offers, , , kept] = await opened(was, mark(NEW), old);
+    assert.deepEqual([n, offers], [1, true], "a swap that was taken back"), assert.deepEqual((await opened(was, mark(NEW) + words, old)).slice(0, 2), [0, true]);
+    assert.equal((await opened(was, mark(NEW), old, kept))[0], 0, "one try"), assert.equal((await opened(was, mark(OLD), old, kept))[0], 0), assert.equal((await opened(was, mark(NEW), old, kept))[0], 1, "and one more after the tab was right");
     const offer = { syncVersion: OLD, update: { version: "99.0.0" } }, moves = { syncVersion: OLD, update: { version: "99.0.0", installedAt: Date.now() } };
     for (const [lang, here, tab] of [["en", "Change over", "New session"], ["ko", "전환", "새 세션"]]) {
       assert.equal((await opened({ ...asks, lang }, "", offer))[3], tab, "what the page holds of its words is as it was");
@@ -481,9 +496,9 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
 
   test("an open walkthrough page does the same, and keeps the words of a form", async () => {
     const round = { item: "N1", round: 1, head: "abc1234", title: "Adds one", owner: "D", worker: "W", base: "main", branch: "b", kind: "behaviour", purpose: { why: "W.", after: "A.", spec: [], notHere: [] }, files: [], review: [], qa: [] };
-    const opened = async (prepare = "", { skill = "/copies/0.1.1/hub", lang = "en", live = { walkHash: "00000000" }, kept = {} } = {}) => {
+    const opened = async (prepare = "", { skill = "/copies/0.1.1/hub", lang = "en", live = { walkHash: "00000000", syncVersion: NEW }, kept = {}, shows = OLD } = {}) => {
       const box = () => ({ innerHTML: "", hidden: false, offsetHeight: 60, dataset: {}, style: {}, contains: () => false, querySelector: () => null, querySelectorAll: () => [] }), parts = { reviewDock: box(), composer: { ...box(), open: false } }, loads = [];
-      const p = await draw(`${root}skills/hub/templates/walkthrough.html`, { search: "?w=N1-w1", parts, early: () => `document.currentScript = { textContent: "this page" }; const tab = ${JSON.stringify(kept)}, went = []; sessionStorage = { getItem: k => tab[k] ?? null, setItem: (k, v) => { tab[k] = v; } }; scrollY = 700; scrollTo = o => went.push(o.top); document.querySelector = q => q === "#vc a span" ? { textContent: "PREVIEW 0.1.0" } : null;`, more: { "walkthroughs/N1-w1.js": ["HUB_WALK", round] },
+      const p = await draw(`${root}skills/hub/templates/walkthrough.html`, { search: "?w=N1-w1", parts, early: () => `document.currentScript = { textContent: "this page" }; const tab = ${JSON.stringify(kept)}, went = []; sessionStorage = { getItem: k => tab[k] ?? null, setItem: (k, v) => { tab[k] = v; }, removeItem: k => delete tab[k] }; scrollY = 700; scrollTo = o => went.push(o.top); document.querySelector = q => q === "#vc a span" ? { textContent: "PREVIEW ${shows}" } : null;`, more: { "walkthroughs/N1-w1.js": ["HUB_WALK", round] },
         state: { lang, skill, lanes: [{ name: "L", countsAsPr: true, items: [{ id: "N1", title: "T", status: "walk", head: "abc1234", walkthrough: "N1-w1", reviewedDiff: "aa", branch: "b", base: "main" }] }] }, fetch: () => ({ ok: true, status: 200, json: async () => ({ mail: [], ready: true, canOpen: true, level: "low" }) }) });
       p.ctx.location.reload = () => loads.push(1);
       if (prepare) p.run(prepare);
@@ -496,11 +511,12 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     for (const begun of ['kept.set("a", { words: "not sent", aim: "" })', "composer.open = true", "sending = true"]) assert.deepEqual((await opened(begun)).slice(0, 3), [0, true, 1], begun);
     for (const [lang, word] of [["en", /drops the words you have not sent.*>Load the new page</s], ["ko", /아직 보내지 않은 글은 사라집니다.*>새 화면 열기</s]]) assert.match((await opened('kept.set("a", { words: "not sent", aim: "" })', { lang }))[3].replace(/title="[^"]*"/g, ""), word, lang);
     // The reader stays where they read: what the old page kept for the new one is used once.
-    const same = { walkHash: fnv("this page") }, tab = (await opened("", { live: same, kept: { ...(await opened())[4], "vera-walk": (await opened())[4]["vera-walk"].replace("00000000", same.walkHash) } }));
-    assert.deepEqual(tab[5], [700], "at its place again"), assert.deepEqual((await opened("", { live: same, kept: { ...tab[4] } }))[5], [], "and not at each load");
-    const newer = { live: { ...same, syncVersion: NEW }, kept: { ...tab[4] } };
-    assert.deepEqual((await opened("", newer)).slice(0, 2), [1, true], "the same script in a newer version"), assert.deepEqual((await opened("sending = true", newer)).slice(0, 2), [0, true]);
-    for (const [why, o] of [["a hub without a copy: as before", { skill: null }], ["nor for a newer version", { skill: null, live: { ...same, syncVersion: NEW } }], ["the sync of this version", { live: { ...same, syncVersion: OLD } }], ["the page is the one of the folder", { live: { walkHash: fnv("this page") } }], ["a sync that says nothing of it", { live: {} }]]) assert.deepEqual((await opened("", o)).slice(0, 2), [0, false], why);
+    const same = { walkHash: fnv("this page"), syncVersion: NEW }, tab = await opened("", { live: same, shows: NEW, kept: { ...(await opened())[4] } });
+    assert.deepEqual([tab[0], tab[5]], [0, [700]], "at its place again"), assert.deepEqual((await opened("", { live: same, shows: NEW, kept: { ...tab[4] } }))[5], [], "and not at each load");
+    assert.deepEqual((await opened("", { live: same })).slice(0, 2), [1, true], "the same script in a newer version"), assert.deepEqual((await opened("sending = true", { live: same })).slice(0, 2), [0, true]);
+    const was = "/copies/0.1.0/hub", back = { skill: was, shows: NEW, live: { ...same, syncVersion: OLD } }, once = await opened("", back);
+    assert.deepEqual(once.slice(0, 2), [1, true], "a swap that was taken back"), assert.equal((await opened("", { ...back, kept: once[4] }))[0], 0, "one try");
+    for (const [why, o] of [["a hub without a copy: as before", { skill: null }], ["nor for a newer version", { skill: null, live: same }], ["the sync of this version", { skill: was, live: { ...same, syncVersion: OLD } }], ["a swap that has not ended", { skill: was }], ["nor with the same script", { skill: was, live: same }], ["a sync that says nothing of it", { live: {} }]]) assert.deepEqual((await opened("", o)).slice(0, 2), [0, false], why);
   });
 });
 
