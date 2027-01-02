@@ -487,7 +487,7 @@ for (const { name, root } of copies(FEATURE)) describe(`${name}: a change-over`,
     // Until the swap ended or was taken back state.js and the sync name two versions, and for a hub whose copy is lost they always do: then it is only offered. A tab that got the newer page meanwhile goes back with the hub, each time.
     for (const live of [same, { ...same, pageHash: "00000000" }]) assert.deepEqual((await opened(was, mark(OLD), live)).slice(0, 2), [0, true], "a swap that has not ended, and a copy that is lost");
     const old = { ...same, syncVersion: OLD }, [n, offers, , , kept] = await opened(was, mark(NEW), old);
-    assert.deepEqual([n, offers], [1, true], "a swap that was taken back"), assert.deepEqual((await opened(was, mark(NEW) + words, old)).slice(0, 2), [0, true]);
+    assert.deepEqual([n, offers], [1, true], "a swap that was taken back"), assert.deepEqual((await opened(was, mark(NEW) + words, old)).slice(0, 2), [0, true]); assert.deepEqual((await opened({ ...was, skill: undefined }, mark(NEW), old)).slice(0, 2), [0, false], "a hub without a copy: the sync of an older one may run on for a moment");
     assert.equal((await opened(was, mark(NEW), old, kept))[0], 0, "one try"), assert.equal((await opened(was, mark(OLD), old, kept))[0], 0), assert.equal((await opened(was, mark(NEW), old, kept))[0], 1, "and one more after the tab was right");
     const offer = { syncVersion: OLD, update: { version: "99.0.0" } }, moves = { syncVersion: OLD, update: { version: "99.0.0", installedAt: Date.now() } };
     for (const [lang, here, tab] of [["en", "Change over", "New session"], ["ko", "전환", "새 세션"]]) {
