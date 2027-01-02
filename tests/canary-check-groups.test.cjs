@@ -41,8 +41,8 @@ function lab(t, root, { gb = 64, env = {} } = {}) {
   };
   // From now on `node` is a launcher, as Volta's: it starts the real one as a child, and ends with it.
   const launcher = () => fs.writeFileSync(path.join(bin, "node"), `#!${process.execPath}\nrequire("node:child_process").spawn(process.execPath, process.argv.slice(2), { stdio: "inherit" }).on("close", c => process.exit(c));\n`, { mode: 0o755 });
-  // From now on ps gives the first question for all processes no answer; the file "told" is there once it was asked again.
-  const late = () => { fs.writeFileSync(path.join(dir, "first"), ""), fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\ncase "$1" in -A) rm "${dir}/first" 2> /dev/null && exit 2; echo x > "${dir}/told";; esac\nexec /bin/ps "$@"\n`, { mode: 0o755 }); };
+  // From now on ps gives the first question for all processes no answer.
+  const late = () => { fs.writeFileSync(path.join(dir, "first"), ""), fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\ncase "$1" in -A) rm "${dir}/first" 2> /dev/null && exit 2;; esac\nexec /bin/ps "$@"\n`, { mode: 0o755 }); };
   const turns = () => { try { const n = Math.max(...fs.readdirSync(places).map(f => +(f.match(/^turns\.(\d+)\.json$/) || [])[1]).filter(Boolean)); return JSON.parse(fs.readFileSync(path.join(places, `turns.${n}.json`), "utf8")); } catch { return []; } };
   const read = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : []);
   return { dir, line, session, free, launcher, late, read, turns, put: list => fs.writeFileSync(path.join(places, "turns.1.json"), JSON.stringify(list)),
@@ -170,21 +170,21 @@ for (const { name, root } of copies(FEATURE)) {
     assert.deepEqual(read(), ["begin " + mine, "end " + mine, "begin other", "end other"]);
   });
 
-  test(`${name}: behind a launcher of node the line's shell holds the place also when ps told it only while the line waited, and the next group shares it`, { skip: few }, async t => {
+  test(`${name}: behind a launcher of node the line's shell holds the place also when ps told it only while the line waited, and the next group shares it`, async t => {
     const { dir, line, launcher, late, runs, waits, turns, open } = lab(t, root), other = line("other", "b");
     await runs("other");
     launcher(), late();
     const a = line("a");
-    await waits(a, "turn: waiting"), await until("the line to ask again", () => fs.existsSync(path.join(dir, "told"))), await sleep(1000);
-    assert.deepEqual(turns().map(e => [e.cwd, e.by]), ["b", "a"].map(d => [path.join(dir, d), process.pid]), "the entry that waits names the session");
+    await waits(a, "turn: waiting"), await until("the entry that waits to name the session", () => turns()[1]?.by === process.pid);
     open("other"), await runs("a");
     assert.deepEqual(turns().map(e => [e.pid, e.by]), [[a.pid, process.pid]], "not the launcher, which has ended");
+    if (few) return open("a"), assert.equal(await a.done, 0);
     const b = line("b");
     await runs("b"), assert.equal(turns().length, 2, "a group of the same check runs beside it");
     open("a", "b"), assert.deepEqual(await Promise.all([a.done, b.done]), [0, 0]);
   });
 
-  test(`${name}: a group whose session ps told only while it waited goes to its own check, before one that came between`, { skip: few }, async t => {
+  test(`${name}: a group whose session ps told only while it waited goes to its own check, before one that came between`, async t => {
     const { dir, line, launcher, late, runs, waits, turns, open } = lab(t, root), other = line("other", "b"), at = (...names) => names.map(n => path.join(dir, n));
     await runs("other");
     const a = line("a");
@@ -195,7 +195,7 @@ for (const { name, root } of copies(FEATURE)) {
     const b = line("b");
     await until("the group to stand behind the first", () => turns()[2]?.cwd === at("a")[0]);
     assert.deepEqual([turns().map(e => e.cwd), turns()[2].set], [at("b", "a", "a", "c"), turns()[1].since]);
-    open("other"), await runs("a", "b"), open("a", "b", "between"), await Promise.all([other, a, b, between].map(p => p.done));
+    open("other"), await (few || runs("a", "b")), open("a", "b", "between"), await Promise.all([other, a, b, between].map(p => p.done));
   });
 
   test(`${name}: a full check that another session starts in the same worktree still waits for its turn`, async t => {
