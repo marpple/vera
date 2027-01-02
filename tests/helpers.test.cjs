@@ -81,7 +81,7 @@ test("a removal that fails", t => {
 // No test can have an id given out again when it wants to. What a note of an older process looks like then is the same: what has the id began after the note, or runs another command.
 // A program that says whether it still runs, by what it answers, and ends with this test.
 async function program(t, name) {
-  const kid = spawn(process.execPath, ["-e", "process.stdin.pipe(process.stdout)", name], { stdio: ["pipe", "pipe", "ignore"], detached: true });
+  const kid = spawn(process.execPath, ["-e", "process.stdin.pipe(process.stdout); setTimeout(() => process.exit(0), 60000).unref()", name], { stdio: ["pipe", "pipe", "ignore"], detached: true });
   atEnd(t, () => kid.kill("SIGKILL")), kid.stdin.on("error", () => {});
   kid.answers = () => new Promise(done => { kid.once("exit", () => done(false)), kid.stdout.once("data", () => done(true)), kid.stdin.write("x"); });
   assert.ok(await kid.answers());
