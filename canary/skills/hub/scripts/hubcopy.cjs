@@ -46,7 +46,7 @@ function moveLine(hub, at = inForce(hub)) {
 // in the line or by an end of it: an editor, a tail or an agent session can name the same file.
 //   sync, start, stop   this hub's sync, and the commands that start and stop it      move   move.cjs of a copy, at work on this hub
 //   sync?, move?        one of these, or not: its Node is gone, or an argument or a folder is not known. Nobody ends such a process
-//   ""                  another program, another hub, or a command that does nothing to the sync
+//   ""                  another program, another hub, or a command that ends no sync. --feedback can start one, but none while the swap is at work (move.json)
 function whose(text, hub) {
   const same = (a, b) => path.isAbsolute(a) && onDisk(a) === onDisk(b), isFile = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
   if (/\/(sync|scripts\/move)\.cjs( |$)/.test(text)) for (let i = text.indexOf(" "); i > 0; i = text.indexOf(" ", i + 1)) { // a path can hold spaces

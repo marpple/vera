@@ -19,11 +19,11 @@ for (const channel of ["", "canary/"]) {
     for (const d of [dir, bin]) fs.mkdirSync(d);
     execFileSync("git", ["init", "-q", repo]);
     fs.copyFileSync(path.join(__dirname, "..", channel, "skills/hub/templates/sync.cjs"), path.join(dir, "sync.cjs"));
-    fs.writeFileSync(path.join(bin, "orca"), `#!/bin/sh\n[ "$2" = run-current ] && exec cat "${bin}/holds"\nexit 1\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "orca"), `#!/bin/sh\nn=0\nif [ "$2" = run-current ]; then touch "${bin}/asked"; while [ -f "${bin}/slow" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n + 1)); done; fi\n[ -f "${bin}/$2" ] && exec cat "${bin}/$2"\nexit 1\n`, { mode: 0o755 });
     const env = { ...process.env, PATH: [bin, "/usr/bin", "/bin"].join(path.delimiter), VERA_CYCLE_MS: "100", VERA_UPDATE_CHECK: "0", VERA_CACHE_DIR: path.join(top, "cache") };
     const at = name => path.join(dir, name), read = name => { try { return fs.readFileSync(at(name), "utf8"); } catch { return ""; } };
     const state = more => fs.writeFileSync(at("state.js"), `window.HUB_STATE = ${JSON.stringify({ v: 2, runtime: "orca", runId: "run_1", hubWorktree: repo, lanes: [], decisions: [{ id: "K1", status: "open", text: "Ten or twenty?", options: ["Ten", "Twenty"] }], ...more })};\n`);
-    const holds = runId => runId === undefined ? fs.rmSync(path.join(bin, "holds"), { force: true }) : fs.writeFileSync(path.join(bin, "holds"), JSON.stringify({ result: { runId } }));
+    const says = (name, result) => result ? fs.writeFileSync(path.join(bin, name), JSON.stringify({ result })) : fs.rmSync(path.join(bin, name), { force: true }), holds = runId => says("run-current", runId !== undefined && { runId });
     const run = (args, of = dir) => new Promise(done => {
       const k = spawn(process.execPath, [path.join(of, "sync.cjs"), ...args], { env }), r = { out: "", said: "" };
       k.stdout.on("data", d => { r.out += d; }), k.stderr.on("data", d => { r.said += d; });
@@ -37,14 +37,14 @@ for (const channel of ["", "canary/"]) {
     assert.match((await run(["--start"])).out, /^started sync/);
     await until("its first cycle", () => read("live.js"));
     await until("its line in the list of open hubs", () => fs.readdirSync(path.join(repo, ".git")).some(f => /^vera-.*hubs$/.test(f)));
-    return { top, dir, at, read, state, holds, run, feedback, syncs, end, answer };
+    return { top, dir, bin, says, at, read, state, holds, run, feedback, syncs, end, answer };
   }
   const STARTED = /^sync: started again \(pid (\d+)\)[^\n]*\n$/;
 
-  both("a sync that was ended from outside runs again after the next --feedback, once, and an answer from the time without one is there", async t => {
+  both("a sync that was ended from outside runs again after the next --feedback, once, and an answer that was saved before it ended is there", async t => {
     const h = await hub(t);
     for (const signal of ["SIGTERM", "SIGKILL"]) {
-      await h.end(signal), h.answer();
+      h.answer(), await h.end(signal);
       const { list, said } = await h.feedback();
       assert.deepEqual([list, STARTED.test(said)], [[ID], true], `${signal}: ${said}`);
       const pid = Number(STARTED.exec(said)[1]);
@@ -58,6 +58,9 @@ for (const channel of ["", "canary/"]) {
     const h = await hub(t); await h.end("SIGKILL");
     const other = spawn(process.execPath, ["-e", "setTimeout(() => process.exit(0), 120000)", h.at("sync.cjs")], { stdio: "ignore" });
     atEnd(t, () => other.kill("SIGKILL"));
+    fs.writeFileSync(h.at("sync.pid"), String(other.pid)), fs.writeFileSync(path.join(h.bin, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    assert.deepEqual([await h.feedback(), h.syncs()], [{ list: [], said: `sync: it cannot be told whether pid ${other.pid} is this hub's sync, so none was started\n` }, []], "ps does not say what it is");
+    fs.rmSync(path.join(h.bin, "ps"));
     for (const [start, says] of [[async () => (await h.feedback()).said, STARTED], [async () => (await h.run(["--start"])).out, /^started sync \(pid \d+\)\n$/]]) {
       fs.writeFileSync(h.at("sync.pid"), String(other.pid));
       assert.match(await start(), says);
@@ -73,13 +76,26 @@ for (const channel of ["", "canary/"]) {
     assert.equal((await h.feedback()).said, "");
   });
 
+  both("a start that came first takes no place in the count, also after the loop wrote wakes.json itself", async t => {
+    const h = await hub(t), slow = path.join(h.bin, "slow"), wakes = () => JSON.parse(h.read("wakes.json") || "{}");
+    await h.end("SIGKILL"), fs.writeFileSync(slow, "");
+    const first = h.feedback();
+    await until("its question to Orca", () => fs.existsSync(path.join(h.bin, "asked")));
+    assert.match((await h.run(["--start"])).out, /^started sync/), fs.rmSync(slow);
+    assert.match((await first).said, /^sync: sync already running/);
+    assert.equal(wakes().again.n, 0);
+    h.says("ps", { worktrees: [] }), h.says("run-show", { run: { coordinator_handle: "term_1" } });
+    await until("the loop to note the holder", () => wakes().holder === "term_1");
+    assert.equal(wakes().again?.n, 0);
+  });
+
   both("nothing is started for a hub that is closed, held by another session, a copy or in a change-over, nor where that cannot be known", async t => {
     const h = await hub(t), copy = path.join(h.top, "copy"), move = text => fs.writeFileSync(h.at("move.json"), text);
     await h.end("SIGKILL"), h.answer();
     fs.cpSync(h.dir, copy, { recursive: true });
     const log = h.read("sync.log"), pid = h.read("sync.pid"), none = async (what, says, of) => {
       const { code, said } = await h.run(["--feedback"], of);
-      assert.deepEqual([code, h.syncs(), h.read("sync.log"), fs.readFileSync(path.join(of || h.dir, "sync.pid"), "utf8")], [0, [], log, pid], `${what}: ${said}`);
+      assert.deepEqual([code, h.syncs(), h.read("sync.log"), of ? fs.readFileSync(path.join(of, "sync.pid"), "utf8") : h.read("sync.pid")], [0, [], log, pid], `${what}: ${said}`);
       assert.match(said, says, what);
     };
     await none("a copy", /^sync: none runs, and none was started: [^\n]*list of open hubs[^\n]*\n$/, copy);
@@ -103,15 +119,15 @@ for (const channel of ["", "canary/"]) {
       assert.match(said, /^sync: not started: [^\n]*sync\.log says: [^\n]*EISDIR[^\n]*\n$/);
       assert.deepEqual([size() > was, STOPS.test(said)], [true, k === 3], `try ${k}: ${said}`);
     }
-    const was = size(), stopped = (await h.feedback()).said;
+    const was = size(), stopped = (await h.feedback()).said; // the developer was told at the third
     fs.rmdirSync(h.at("sync.pid"));
-    for (const said of [stopped, (await h.feedback()).said]) assert.match(said, /^sync: none runs, and none was started: [^\n]*3 times in a row[^\n]*EISDIR[^\n]*\n$/), assert.match(said, STOPS);
+    for (const said of [stopped, (await h.feedback()).said]) assert.match(said, /^sync: none runs, and none was started: [^\n]*3 times in a row[^\n]*EISDIR[^\n]*The developer was told[^\n]*\n$/), assert.doesNotMatch(said, STOPS);
     assert.deepEqual([size(), h.syncs()], [was, []]);
     assert.match((await h.run(["--start"])).out, /^started sync/), await h.end("SIGKILL");
     const later = new Date(Date.now() + 11 * MIN); // one that ran for ten minutes ends the row
     fs.utimesSync(h.at("live.js"), later, later);
-    for (let k = 0; k < 3; k++) { assert.match((await h.feedback()).said, STARTED); await until("its first cycle", () => fs.statSync(h.at("live.js")).mtimeMs < later - MIN); await h.end("SIGKILL"); }
-    assert.match((await h.feedback()).said, /3 times in a row[^\n]*sync\.log says nothing[^\n]* Tell the developer/);
+    for (let k = 0; k < 3; k++) { const was = size(); assert.match((await h.feedback()).said, STARTED); await until("the line of its page server, after its first cycle", () => size() > was); await h.end("SIGKILL"); }
+    for (const tells of [true, false]) { const { said } = await h.feedback(); assert.match(said, /3 times in a row[^\n]*sync\.log says nothing/), assert.equal(STOPS.test(said), tells, said); }
     assert.deepEqual(h.syncs(), []);
   });
 }
