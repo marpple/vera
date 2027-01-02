@@ -3706,9 +3706,9 @@ function qaDraw() {
 }
 // Before a redraw takes the list away: where the caret is, if it is in a talk.
 function qaHold() { const e = document.activeElement; qaHeld = e && e.matches && e.matches(".qa textarea") ? { el: e, a: e.selectionStart, b: e.selectionEnd } : null; }
-// The page's own scroll to a talk that was just opened. It is the reader's once they move the page: by the wheel, a finger, the pointer or a key, or upwards in any other way.
+// The page's own scroll to a talk that was just opened. It is the reader's once they move the page: by the wheel, a finger or the pointer, or upwards in any other way. A key alone moves nothing: the caret stands in the talk's field, and a letter typed there breaks the scroll off.
 let qaGlide = null;
-for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) addEventListener(type, () => { qaGlide = null; }, { capture: true, passive: true });
+for (const type of ["wheel", "touchmove", "pointerdown"]) addEventListener(type, () => { qaGlide = null; }, { capture: true, passive: true });
 addEventListener("scroll", () => { if (qaGlide) qaGlide = scrollY < qaGlide.y ? null : Object.assign(qaGlide, { y: scrollY }); }, { passive: true });
 function qaToggle(id, on, quiet) {
   const li = qaLi(id); if (!li) return;

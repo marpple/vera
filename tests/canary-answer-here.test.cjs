@@ -188,7 +188,7 @@ each("a merge that GitHub stops asks for words only where it has a field for the
 });
 
 each("words typed on a ticket are shown while its item is on hold, are not sent with the lift, and are in the field again after it", async (t, T, root, lang) => {
-  const file = path.join(root, "skills/hub/templates/dashboard.html"), kept = lang === "ko" ? "여기에 적었지만 허브에 전달되지 않은 내용입니다." : "You wrote this here, but it did not reach the hub.";
+  const file = path.join(root, "skills/hub/templates/dashboard.html"), [kept, apart] = lang === "ko" ? ["여기에 적었지만 허브에 전달되지 않은 내용입니다.", "여기에 적었지만 보낸 답에는 들어가지 않은 내용입니다."] : ["You wrote this here, but it did not reach the hub.", "You wrote this here, but it is not in the answer that was sent."];
   for (const [key, it, live] of [["walk:N1", WALK, { walkReady: ["N1"] }], ["merge:N2", MERGE, {}]]) {
     const at = `<b>${it.id}</b>`, a = await open(file, lang, { lanes: lanes(it) }, live, { fetch: () => ({ ok: true, status: 201, json: async () => ({}) }) }), box = () => (a.row(at).match(/<div class="kept"><small>([^<]*)<\/small><div class="kept-t"[^>]*>([^<]*)/) || []).slice(1);
     a.p.run(`{ const x = ACTS.find(a => a.key === "${key}"); DRAFT["${key}"] = "Is it <safe>?"; WROTE["${key}"] = JSON.stringify(x.extra); render(); }`);
@@ -197,7 +197,9 @@ each("words typed on a ticket are shown while its item is on hold, are not sent 
     assert.deepEqual([box(), /<textarea[^>]*><\/textarea>/.test(a.row(at))], [[kept, "Is it &lt;safe&gt;?"], true], key);
     a.press(at, 0); a.send(at); await a.p.settle();
     assert.deepEqual(a.posts().map(x => [x.body.kind, x.body.ref, x.body.text || ""]), [["hold", it.id, ""]]);
-    a.p.run('for (const k in SENT) delete SENT[k]; sending = null;'); a.p.set({ state: { lang, lanes: lanes(it) } }); await a.p.tick();
+    a.p.run("sending = null; render();"); // the answer has landed
+    assert.match(a.row(at), /<div class="sent"/); assert.deepEqual(box(), [apart, "Is it &lt;safe&gt;?"], `${key}, once the lift was sent`);
+    a.p.run('for (const k in SENT) delete SENT[k];'); a.p.set({ state: { lang, lanes: lanes(it) } }); await a.p.tick();
     assert.match(a.row(at), /<textarea[^>]*>Is it &lt;safe&gt;\?<\/textarea>/, `${key}, once it is lifted`); assert.deepEqual(box(), []);
   }
 });

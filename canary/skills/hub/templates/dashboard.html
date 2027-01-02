@@ -2585,7 +2585,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   }
   // Why an answer was refused and the words it left, on each ticket: with its controls, and without them. A ticket that shows an answer as sent says no reason.
   for (const x of todo) { oneSend(x.act); if (x.key) x.left = (x.act && !x.act.more ? "" : failLine(x.key)) + (/<form/.test(x.act && x.act.more) ? keptBox(T.keptOld, OLD[x.key], `<button type="button" data-put>${T.qaPutGo}</button>`) : keptWords(x.key, "", x.act || x.kind === T.walkAsked ? T.keptApart : T.kept)); }
-  for (const x of todo) if (x.was && !FAIL[x.was]?.words) x.left += keptWords(x.was); // typed before the hold, and in that field again once it is lifted; what did not arrive has a row of its own
+  for (const x of todo) if (x.was && !FAIL[x.was]?.words) x.left += keptWords(x.was, "", x.act && !x.act.more ? T.keptApart : T.kept); // typed before the hold, and in that field again once it is lifted; what did not arrive has a row of its own
   // An answer that did not arrive, whose to-do left the list: a row in its place, which is no to-do and counts as none. It goes with its reason, or once its words are put away.
   const lost = Object.keys(FAIL).filter(key => {
     const f = FAIL[key]; if (todo.some(x => x.key === key)) return false;
@@ -4333,9 +4333,9 @@ function qaDraw() {
 }
 // Before a redraw takes the list away: where the caret is, if it is in a talk.
 function qaHold() { const e = document.activeElement; qaHeld = e && e.matches && e.matches(".qa textarea") ? { el: e, a: e.selectionStart, b: e.selectionEnd } : null; }
-// The page's own scroll to a talk that was just opened. It is the reader's once they move the page: by the wheel, a finger, the pointer or a key, or upwards in any other way.
+// The page's own scroll to a talk that was just opened. It is the reader's once they move the page: by the wheel, a finger or the pointer, or upwards in any other way. A key alone moves nothing: the caret stands in the talk's field, and a letter typed there breaks the scroll off.
 let qaGlide = null;
-for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) addEventListener(type, () => { qaGlide = null; }, { capture: true, passive: true });
+for (const type of ["wheel", "touchmove", "pointerdown"]) addEventListener(type, () => { qaGlide = null; }, { capture: true, passive: true });
 addEventListener("scroll", () => { if (qaGlide) qaGlide = scrollY < qaGlide.y ? null : Object.assign(qaGlide, { y: scrollY }); }, { passive: true });
 function qaToggle(id, on, quiet) {
   const li = qaLi(id); if (!li) return;

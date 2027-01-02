@@ -202,7 +202,7 @@ index 443db2b..caaecbf 100644
    };
 @@ -2258,2 +2294,3 @@ function render(quiet) {
    for (const x of todo) { oneSend(x.act); if (x.key) x.left = (x.act && !x.act.more ? "" : failLine(x.key)) + (/<form/.test(x.act && x.act.more) ? keptBox(T.keptOld, OLD[x.key], `<button type="button" data-put>${T.qaPutGo}</button>`) : keptWords(x.key, "", x.act || x.kind === T.walkAsked ? T.keptApart : T.kept)); }
-+  for (const x of todo) if (x.was && !FAIL[x.was]?.words) x.left += keptWords(x.was); // typed before the hold, and in that field again once it is lifted; what did not arrive has a row of its own
++  for (const x of todo) if (x.was && !FAIL[x.was]?.words) x.left += keptWords(x.was, "", x.act && !x.act.more ? T.keptApart : T.kept); // typed before the hold, and in that field again once it is lifted; what did not arrive has a row of its own
    // An answer that did not arrive, whose to-do left the list: a row in its place, which is no to-do and counts as none. It goes with its reason, or once its words are put away.
 @@ -2531,2 +2565,3 @@ function render(quiet) {
        : { text: gone ? T.warn.gone : T.warn.stopped(ago(L.at)), how: gone ? T.warn.goneHow : T.warn.stoppedHow }) }].filter(Boolean);

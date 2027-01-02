@@ -195,7 +195,7 @@ for (const { name, root } of copies("closing-page")) for (const [file, least] of
   });
 }
 
-// Measured in Chrome at the usual text size in every view and both languages: the bar is 249px high at most, on the English closing page at 360px in "Large", after a failed send while the hub's session is closed, and 245px on the start page.
+// Measured in Chrome at the usual text size in every view and both languages. Above 22em, where this number applies, the bar is 249px high at most, on the English closing page at 360px in "Large", after a failed send while the hub's session is closed, and 245px on the start page. Up to 22em it is higher, and the page keeps 60vh free (the next test).
 for (const { name, root } of copies("closing-page")) test(`${name}, pages/ticket.css: the end of the page keeps free what the bar at the foot takes with its longest message`, () => {
   const start = read(`${root}skills/hub/pages/start-page.html`).match(/<style id="start-page">([\s\S]*?)<\/style>/)[1], room = [read(`${root}skills/hub/pages/ticket.css`), start].flatMap(cssRules).filter(r => r.selector.includes(".dock p[role]:not([hidden])")).map(r => Number((r.body.match(/--foot: ([\d.]+)rem/) || [0, NaN])[1]) * 16).filter(Number.isFinite);
   assert.ok(room.length && room.every(px => px >= 249), `${room}px`);

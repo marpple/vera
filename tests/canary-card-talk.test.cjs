@@ -312,7 +312,9 @@ test("a talk that was opened is brought into view once more only where the page'
     assert.deepEqual(await go({}), [["smooth", "instant"], 250], `${file}: no frames, so the page finishes its scroll`);
     assert.deepEqual(await go({ moves: true }), [["smooth"], 250], `${file}: it was finished`);
     assert.deepEqual(await go({ moves: true, reader: tell => tell("scroll", 0) }), [["smooth"], 0], `${file}: the reader went back to the top`);
-    for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) assert.deepEqual(await go({ reader: tell => tell(type) }), [["smooth"], 0], `${file}: ${type}`);
+    for (const type of ["wheel", "touchmove", "pointerdown"]) assert.deepEqual(await go({ reader: tell => tell(type) }), [["smooth"], 0], `${file}: ${type}`);
+    // The caret stands in the talk's field from the press on: a letter there breaks the smooth scroll off and jumps part of the way.
+    for (const jump of [undefined, 200]) assert.deepEqual(await go({ reader: tell => { tell("keydown"); tell("scroll", jump); } }), [["smooth", "instant"], 250], `${file}: a letter typed at once`);
     assert.deepEqual(await go({ under: -50, reader: (tell, c) => { c.scrollY = -200; } }), [[], -200], `${file}: the page began no scroll`);
   }
 });
