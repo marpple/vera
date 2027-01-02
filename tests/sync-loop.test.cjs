@@ -565,7 +565,7 @@ for (const channel of [".", "canary"]) {
     // A Node by another name is known as the one that runs --stop: --start runs the loop by that name.
     const renamed = path.join(h.top, "renamed.cjs");
     fs.writeFileSync(renamed, 'process.execPath = "/opt/bin/nodejs";\n');
-    const forms = { "by hand": [["node", h.file]], "in the folder": [["node", "sync.cjs"], { cwd: h.dir }], "in the folder, with ./": [["node", "./sync.cjs"], { cwd: h.dir }], "through a link": [["node", path.join(link, "sync.cjs")], {}, {}, path.join(link, "sync.cjs")],
+    const forms = { "by hand": [["node", h.file]], "in the folder": [["node", "sync.cjs"], { cwd: h.dir }], "in the folder, with ./": [["node", "./sync.cjs"], { cwd: h.dir }], "in the folder, stopped by its name in NFD": [["node", "sync.cjs"], { cwd: h.dir }, {}, path.join(nfd, "sync.cjs")], "through a link": [["node", path.join(link, "sync.cjs")], {}, {}, path.join(link, "sync.cjs")],
       "in NFD": [["node", path.join(nfd, "sync.cjs")]], "by a Node in a folder with a space": [[spaced, h.file]], "by a Node that is gone": [["/gone/node", h.file]], "by a Node that is gone from a folder with a space": [["/gone for good/node", h.file]],
       "by a Node with another name": [["/opt/bin/nodejs", h.file], {}, { NODE_OPTIONS: "--require=" + JSON.stringify(renamed) }] };
     for (const [form, [argv, more, env, via]] of Object.entries(forms)) {
@@ -599,6 +599,35 @@ for (const channel of [".", "canary"]) {
     const own = h.start();
     await until("the sync to write sync.pid", () => h.pid() === own.pid);
     assert.deepStrictEqual(h.run(["--stop"], h.tool("ps", 'case " $* " in *" -ww "*) exec /bin/ps "$@";; esac; /bin/ps "$@" | cut -c1-40')), { code: 0, said: "stopped sync (pid " + own.pid + ")" });
+  });
+
+  // The names are those of the main thread of Node on Linux, in src/node.cc of each line: none is set in 22, so it is the file's; MainThread in 24; node-MainThread in 26.
+  test(channel + ": where ps names the program alone by a short name, as on Linux, only one that can be no Node tells another program", { timeout: 120000 }, async t => {
+    const h = setup(t), named = path.join(h.top, "node"), spaced = path.join(h.top, "my tools", "node"), says = name => h.tool("ps", 'case " $* " in *comm=*) echo ' + name + ';; *) exec /bin/ps "$@";; esac');
+    fs.writeFileSync(named, "setTimeout(() => process.exit(0), 120000);\n"), fs.mkdirSync(path.dirname(spaced)), fs.symlinkSync(NODE, spaced);
+    const tail = h.program(TAIL, [TAIL, "-f", named, h.file]);
+    await h.shown(tail, [TAIL, "-f", named, h.file].join(" "));
+    h.names(tail);
+    assert.deepStrictEqual([h.run(["--stop"], says("tail")), await lives(tail)], [TAKEN(tail.pid), true]);
+    for (const name of ["node", "MainThread", "node-MainThread"]) {
+      const other = h.program(NODE, [NODE, named, h.file]);
+      await h.shown(other, [NODE, named, h.file].join(" "));
+      h.names(other);
+      assert.deepStrictEqual([h.run(["--stop"], says(name)).code, await lives(other), h.pid()], [1, true, other.pid], name);
+      const own = (fs.rmSync(path.join(h.dir, "sync.pid")), h.program(NODE, [spaced, h.file]));
+      await until("the sync to write sync.pid", () => h.pid() === own.pid);
+      assert.deepStrictEqual(h.run(["--stop"], says(name)), { code: 0, said: "stopped sync (pid " + own.pid + ")" }, name);
+    }
+  });
+
+  test(channel + ": a relative sync.cjs in a folder that is gone is another program's", { timeout: 120000 }, async t => {
+    const h = setup(t), gone = path.join(h.top, "gone");
+    fs.mkdirSync(gone), fs.writeFileSync(path.join(gone, "sync.cjs"), 'require("fs").writeFileSync("ready", ""); setTimeout(() => process.exit(0), 120000);\n');
+    const k = h.program(NODE, ["node", "sync.cjs"], { cwd: gone });
+    await until("it to run", () => fs.existsSync(path.join(gone, "ready")));
+    fs.rmSync(gone, { recursive: true });
+    h.names(k);
+    assert.deepStrictEqual([h.run(["--stop"]), await lives(k)], [TAKEN(k.pid), true]);
   });
 
   test(channel + ": a sync that ends right after ps told of it counts as stopped", { timeout: 120000 }, async t => {

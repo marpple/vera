@@ -2987,12 +2987,12 @@ function psOf(pid, field = "command=") {
   try { return execFileSync("ps", ["-ww", "-p", String(pid), "-o", field], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", env: utf8() }).trim().normalize("NFC") || null; }
   catch { return alive(pid) ? null : ""; }
 }
-// Whether a process works in this hub's folder, as lsof tells it. null when it does not tell.
+// Whether a process works in this hub's folder, as lsof tells it: not in one that is gone. null when it does not tell.
 function worksHere(pid) {
   try {
     const [, folder] = execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], env: utf8() }).match(/^n(\/.*)$/m);
-    const [its, own] = [folder, HUB].map(dir => fs.statSync(dir));
-    return its.dev === own.dev && its.ino === own.ino;
+    const [its, own] = [folder, HUB].map(dir => fs.statSync(dir, { throwIfNoEntry: false }));
+    return !!its && its.dev === own.dev && its.ino === own.ino;
   } catch { return null; }
 }
 // This hub's own sync.cjs, by its real path or by the path this command was run with (a link to the hub folder).
@@ -3016,10 +3016,11 @@ function isNode(pid, program) {
   if (program === process.execPath.normalize("NFC") || /^(\/\S*\/)?node$/.test(program)) return true;
   if (!/^\/.*\/node$/.test(program)) return false;
   // The folder of a Node can hold a space, as fnm's does, and so can "/usr/bin/tail -f /x/node". On macOS ps names the program alone as well, also when an update removed it: then
-  // the rest are its arguments. On Linux that is a short name without a folder, which tells nothing here.
+  // the rest are its arguments. On Linux it is a short name without a folder, for a Node the one that its main thread has: the file's in Node 22, and the other two since.
   const name = psOf(pid, "comm=");
   if (name === program) return true;
-  return name === "" || name && program.startsWith(name + " ") ? false : fs.existsSync(program) || null;
+  const another = name !== null && (name.includes("/") ? program.startsWith(name + " ") : !["node", "MainThread", "node-MainThread"].includes(name));
+  return another ? false : fs.existsSync(program) || null;
 }
 const ownsPid = () => { try { return fs.readFileSync(PID, "utf8").trim() === String(process.pid); } catch { return false; } };
 
