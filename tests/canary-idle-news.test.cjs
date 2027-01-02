@@ -251,6 +251,17 @@ for (const file of page.DASHBOARDS) {
     assert.strictEqual(shows(), "under", "and a new one of that name does not take the place by itself");
   });
 
+  test(`${file}: a pressed tab that leaves with its list hands the keyboard's focus to the tab that is pressed then`, async () => {
+    const p = await stands(file), got = [];
+    const tab = ([board]) => ({ dataset: { board }, textContent: board, matches: q => q.includes("button"), closest: () => null, focus: () => got.push(board) }), tabs = () => [...p.html().matchAll(/data-board="(\w+)" aria-pressed="(\w+)"/g)].map(m => [m[1], m[2] === "true"]);
+    Object.assign(p.app, { contains: () => true, querySelectorAll: q => q.startsWith("a[href], button") ? tabs().map(tab) : [], querySelector: q => q === 'button[data-board][aria-pressed="true"]' ? tabs().filter(t => t[1]).map(tab)[0] || null : null });
+    const draws = board => { got.length = 0; p.ctx.document.activeElement = tab([board]); p.run("render()"); return [...got]; };
+    pressTab(p, "next");
+    assert.deepStrictEqual(draws("next"), ["next"], "its list is there: it keeps the focus");
+    p.run('S.lanes[0].items[2].status = "merged"');
+    assert.deepStrictEqual(draws("next"), ["under"], "its list is empty");
+  });
+
   test(`${file}: each tab holds the name and the count of its list, in both languages, and one list alone has no button`, async () => {
     const all = [{ name: "One", countsAsPr: true, items: [work("N1", "merged"), work("N2", "merged"), work("N3", "active"), work("N4", "todo"), work("N5", "todo", { hold: true })] }];
     for (const [lang, names, begun] of [["ko", ["진행 중", "다음", "멈춤", "병합"], "시작함"], ["en", ["Under way", "Next", "Stopped", "Merged"], "Started"]]) {

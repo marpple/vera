@@ -135,7 +135,7 @@ index 7570f60..d649806 100644
 +  fitFolds();
    columns();
    moved(was);
-   if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot), caret);
+   if (spot) giveFocus([...app.querySelectorAll(FOCUS)].find(e => spotOf(e) === spot) || had.dataset.board && app.querySelector('button[data-board][aria-pressed="true"]'), caret); // a tab of the card of no to-do goes with its list
 +  litTodo();
    selectBack(picked);
    if (news) stir();
