@@ -21,8 +21,12 @@ const { execFileSync } = require("node:child_process");
 
 const SKILL = path.resolve(__dirname, "..", "SKILL.md"), HANDOVER = path.resolve(__dirname, "..", "references", "handover.md");
 
+// What the script waits for at most, in ms, one after the other: 20 s of the 30 that hooks.json gives the hook. The rest is for the
+// start of node and the reading of the files. On a busy computer git took over 5 s, and the hub was told nothing (#1079).
+const LIMITS = { input: 5000, git: 15000 };
+
 // The hook's JSON, {} without any. A client may write late, in parts, or never close the pipe: the input counts as soon as it
-// is whole, and after 5 s it is not waited for. With git's 5 s below that stays well inside the 30 s hooks.json gives.
+// is whole, and after LIMITS.input it is not waited for.
 function input() {
   if (isatty(0)) return {}; // run by hand: no hook JSON to wait for
   return new Promise(done => {
@@ -30,7 +34,7 @@ function input() {
     const read = last => {
       try { const j = JSON.parse(text); done(j && typeof j === "object" ? j : {}); } catch { if (last) done({}); }
     };
-    setTimeout(read, 5000, true);
+    setTimeout(read, LIMITS.input, true);
     process.stdin.setEncoding("utf8").on("data", d => { text += d; read(false); }).on("end", () => read(true)).on("error", () => read(true));
   });
 }
@@ -75,7 +79,7 @@ async function main() {
   let top, common;
   try {
     const out = execFileSync("git", ["-C", cwd, "rev-parse", "--show-toplevel", "--git-common-dir"],
-      { encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] }).split("\n").map(l => l.trim());
+      { encoding: "utf8", timeout: LIMITS.git, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] }).split("\n").map(l => l.trim());
     if (!out[0] || !out[1]) return "";
     top = fs.realpathSync(out[0]);
     common = path.resolve(cwd, out[1]);
@@ -87,7 +91,7 @@ async function main() {
 }
 
 if (require.main !== module) {
-  module.exports = { blockOf }; // loaded by tests: start nothing
+  module.exports = { blockOf, LIMITS }; // loaded by tests: start nothing
 } else {
   process.stdout.on("error", () => process.exit(0)); // a reader that went away
   main().catch(() => "").then(text => text ? process.stdout.write(text, () => process.exit(0)) : process.exit(0));
