@@ -21,6 +21,9 @@ Do not send the line again as it is. Write it again once, so that Claude Code ca
 - What is refused again stays undone: go on with what needs none of it, and name it in your report; a worker tells the hub, as rule 13 of its protocol says. A step of the stop list is a question to the hub or the developer, as before. Never change a permission mode, a setting or a hook to get past a prompt.
 This answer is Vera's own: what "Precedence" in SKILL.md and rule 13 say of a refused command holds for a line that is refused again after it.`;
 
+// What the script waits for at most, in ms: git twice and orca once, 23 s of the 30 that hooks.json gives the hook. With a git that
+// takes longer nothing is said, and the prompt stays (#1079).
+const LIMITS = { git: 10000, orca: 3000 };
 const read = (cmd, args, timeout) => execFileSync(cmd, args, { encoding: "utf8", timeout, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] }); // a signal it cannot ignore
 const lines = text => text.split("\n").map(l => l.trim()).filter(Boolean);
 const real = p => fs.realpathSync(p).normalize("NFC"); // git prints the on-disk form of a name, state.js holds what the hub typed
@@ -28,7 +31,7 @@ const real = p => fs.realpathSync(p).normalize("NFC"); // git prints the on-disk
 // The session's own repo folder. A `cd` of the shell moves cwd, also out of the repo, and not the folder the session started in.
 function place(cwd) {
   for (const dir of [process.env.CLAUDE_PROJECT_DIR, cwd]) try {
-    const [top, own, common] = lines(read("git", ["-C", dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], 5000));
+    const [top, own, common] = lines(read("git", ["-C", dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], LIMITS.git));
     return { top, own, common };
   } catch { /* not set, gone, or no repo */ }
 }
@@ -53,7 +56,7 @@ function isHub({ top }, mode, hubs) {
   if (mode !== "bypassPermissions") return false;
   const here = hubs.filter(S => { try { return S.runId && real(S.hubWorktree) === real(top); } catch { return false; } });
   if (!here.length) return false;
-  const { runId } = JSON.parse(read("orca", ["orchestration", "run-current", "--json"], 3000)).result;
+  const { runId } = JSON.parse(read("orca", ["orchestration", "run-current", "--json"], LIMITS.orca)).result;
   return here.some(S => S.runId === runId);
 }
 

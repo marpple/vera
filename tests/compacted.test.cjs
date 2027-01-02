@@ -100,8 +100,8 @@ test("two open hubs of the same repo give two blocks", () => {
 
 // What a client can do with the hook's input but write it whole at once (#915). feed writes each part 300 ms after the one
 // before and closes the pipe unless `open`; a script still there after 25 s is killed: hooks.json gives it 30.
-async function feed(script, cwd, parts, open) {
-  const child = spawn(process.execPath, [script], { cwd, stdio: ["pipe", "pipe", "inherit"], timeout: 25000, killSignal: "SIGKILL" });
+async function feed(script, cwd, parts, open, env = process.env) {
+  const child = spawn(process.execPath, [script], { cwd, env, stdio: ["pipe", "pipe", "inherit"], timeout: 25000, killSignal: "SIGKILL" });
   let out = "";
   child.stdout.on("data", d => { out += d; });
   child.stdin.on("error", () => {}); // it may end before it reads
@@ -137,6 +137,24 @@ for (const [channel, prefix, list] of [["Stable", "", "vera-hubs"], ["Canary", "
     names(silent, "a compaction just ran", h); // as with empty input: the script's own folder
     assert.ok(silent.at - written.at > 1000, "whole input waited for the pipe to close");
     assert.deepStrictEqual([outside.out, outside.status], ["", 0]);
+  });
+
+  // A busy computer (#1079): `git` is a stand-in, first in PATH. feed kills a script that is still there near the end of hooks.json's time.
+  test(`${channel}: a git that answers after six seconds still gives the reminder, and with one that never answers the script ends by itself, prints nothing and leaves no process`, async () => {
+    const [r, h] = setup(), pid = path.join(r, "pid"), real = path.join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "git");
+    const [late, never] = await Promise.all([`sleep 6; exec "${real}" "$@"`, `echo $$ > "${pid}"; exec sleep 300`].map(lines => {
+      const bin = tmp("compacted-bin-");
+      fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n${lines}\n`, { mode: 0o755 });
+      return feed(script, os.tmpdir(), [JSON.stringify({ cwd: r, source: "compact" })], false, { ...process.env, PATH: bin + path.delimiter + process.env.PATH });
+    }));
+    names(late, "a compaction just ran", h);
+    assert.deepStrictEqual([never.out, never.status], ["", 0]);
+    assert.doesNotMatch(spawnSync("ps", ["-o", "command=", "-p", fs.readFileSync(pid, "utf8").trim()], { encoding: "utf8" }).stdout, /sleep 300/);
+  });
+
+  test(`${channel}: what the script waits for, taken together, ends at least 5 s before the time hooks.json gives it`, () => {
+    const { input, git } = require(script).LIMITS || {}, hooks = JSON.parse(fs.readFileSync(path.join(ROOT, prefix, "hooks", "hooks.json"), "utf8")).hooks.SessionStart;
+    for (const { matcher, hooks: [{ timeout }] } of hooks) assert.ok(input + git + 5000 <= timeout * 1000, `${matcher}: ${input} + ${git} ms of ${timeout} s`);
   });
 }
 

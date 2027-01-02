@@ -87,7 +87,14 @@ async function begun(t, root, { client, state = {} } = {}) {
   const run = (cmd, args, o = {}) => { const r = spawnSync(cmd, args, { cwd: repo, env: l.env, encoding: "utf8", ...o }); return { code: r.status, out: r.stdout.trim(), err: r.stderr }; };
   return { ...l, hub, repo, wt, run,
     from: (skill, script, ...args) => run(process.execPath, [path.join(skill, "scripts", script), ...args]),
-    hook: (skill, source) => run(process.execPath, [path.join(skill, "scripts/compacted.cjs")], { input: JSON.stringify({ cwd: repo, source }) }).out,
+    // Either limit of the script can run out on a busy computer (#1079). Without its input it takes this folder, the same repo, and a compaction, so only git's leaves no text.
+    hook: (skill, source) => {
+      const began = Date.now(), { out } = run(process.execPath, [path.join(skill, "scripts/compacted.cjs")], { input: JSON.stringify({ cwd: repo, source }) }), ms = Date.now() - began;
+      const { input, git } = require(path.join(ROOT, root, "skills/hub/scripts/compacted.cjs")).LIMITS;
+      assert.ok(out, `${source}: the hook printed nothing after ${ms} ms: ${ms >= git ? `the limit of git, ${git} ms, ran out` : "no limit ran out"}`);
+      assert.ok(source === "compact" || !out.includes("a compaction just ran"), `${source}: the hook took it for a compaction after ${ms} ms: the limit of its input, ${input} ms, ran out`);
+      return out;
+    },
     named: skill => l.hub("night", null, { v: 2, hubWorktree: repo, lanes: [], workers: [], decisions: [], log, ...state, ...(skill && { skill }) }),
     more: (home, of, v = NEW) => { const to = l.at(home, "plugins/cache/mco", path.basename(l.cache), v); fs.cpSync(path.join(l.cache, v), to, { recursive: true });
       for (const [f, text] of of === "codex" ? [["config.toml", ""]] : [["plugins/known_marketplaces.json", "{}"], ["plugins/installed_plugins.json", "{}"]]) l.put(l.at(home, f), text);

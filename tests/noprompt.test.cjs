@@ -8,7 +8,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFile, execFileSync } = require("node:child_process");
+const { execFile, execFileSync, spawnSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, ".."), RUN = "run_0123456789ab";
 const CHANNELS = [["Stable", "", "vera-hubs"], ["Canary", "canary/", "vera-canary-hubs"]];
@@ -44,7 +44,7 @@ function lab(prefix, list, under = "") {
     const input = { session_id: "s1", cwd: dir, permission_mode: "bypassPermissions", hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: LINE }, permission_suggestions: [], ...over };
     const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: "", CLAUDE_PROJECT_DIR: dir, PATH };
     return new Promise(done => {
-      const child = execFile(process.execPath, [script], { cwd: os.tmpdir(), env, timeout: 20000 }, (e, stdout, stderr) => done({ status: e ? e.code : 0, stdout, stderr }));
+      const child = execFile(process.execPath, [script], { cwd: os.tmpdir(), env, timeout: 28000 }, (e, stdout, stderr) => done({ status: e ? e.code : 0, stdout, stderr }));
       child.stdin.on("error", () => {}); // it may end before it reads
       setTimeout(() => child.stdin.end(stdin ?? JSON.stringify(input)), late);
     });
@@ -231,6 +231,27 @@ for (const [channel, prefix, list] of CHANNELS) describe(channel, { concurrency:
     assert.match(prompts, /Orca does not learn that Vera's hook refused a line[^\n]*about two minutes[^\n]*answer nothing/);
     assert.match(fs.readFileSync(path.join(ROOT, "README.md"), "utf8"), /a second hook refuses a shell command[^\n]*only when you started it in `bypassPermissions` mode/);
   });
+});
+
+// A busy computer (#1079): `git` is a stand-in, first in PATH. Both channels wait at the same time. Where git never answers, the
+// script asks it twice, for the session's folder and for the shell's.
+test("in both channels a git that answers after six seconds still gives the refusal, and one that never answers leaves the prompt and no process", async () => {
+  const real = path.join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "git");
+  await Promise.all(CHANNELS.flatMap(([channel, prefix, list]) => [["answers late", `sleep 6; exec "${real}" "$@"`], ["never answers", 'echo $$ >> "$0.pids"; exec sleep 300']].map(async ([how, lines]) => {
+    const l = lab(prefix, list), git = path.join(l.bin, "git"), what = `${channel}: a git that ${how}`;
+    put(git, `#!/bin/sh\n${lines}\n`); fs.chmodSync(git, 0o755);
+    if (how === "answers late") return l.refused(what);
+    await l.silent(what);
+    const pids = fs.readFileSync(git + ".pids", "utf8").trim().split("\n");
+    assert.ok(pids.length === 2 && pids.every(pid => !spawnSync("ps", ["-o", "command=", "-p", pid], { encoding: "utf8" }).stdout.includes("sleep 300")), `${what}: ${pids}`);
+  })));
+});
+
+for (const [channel, prefix] of CHANNELS) test(`${channel}: what the script waits for, taken together, ends at least 5 s before the time hooks.json gives it`, () => {
+  // Read from the text: the script runs when it is loaded.
+  const [, git, orca] = fs.readFileSync(path.join(ROOT, prefix, "skills/hub/scripts/noprompt.cjs"), "utf8").match(/^const LIMITS = \{ git: (\d+), orca: (\d+) \};/m) || [];
+  const [{ hooks: [{ timeout }] }] = JSON.parse(fs.readFileSync(path.join(ROOT, prefix, "hooks/hooks.json"), "utf8")).hooks.PermissionRequest;
+  assert.ok(2 * git + Number(orca) + 5000 <= timeout * 1000, `2 * ${git} + ${orca} ms of ${timeout} s`);
 });
 
 test("a change to the script always asks for a run of a real hub", () => assert.ok(require("../.github/scripts/sandboxcheck.cjs").RISKY.includes("skills/hub/scripts/noprompt.cjs")));
