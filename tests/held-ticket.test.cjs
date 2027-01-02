@@ -1,14 +1,15 @@
 "use strict";
 // One question, one ticket: while an open decision names an item on hold, the item's own ticket (its merge or its walkthrough), which has no
-// button under a hold, does not stand beside it in the dashboard's to-do list. The item's card says the words of the hold in its place, without
+// button that approves under a hold, does not stand beside it in the dashboard's to-do list. The item's card says the words of the hold in its place, without
 // sending the developer to the chat for it, and still waits for them; so does its row in a summarized lane. The page is drawn from data (`page.cjs`), in both copies: skills/hub/templates/dashboard.html and
 // canary/skills/hub/templates/dashboard.html.
 require("./git-env.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { draw, DASHBOARDS } = require("./page.cjs");
+const { draw, DASHBOARD, DASHBOARDS } = require("./page.cjs");
+const { copies } = require("./channel.cjs");
 
-const HOLD = "until I looked at it";
+const HOLD = "until I looked at it", lifts = file => copies("answer-here").some(c => file === `${c.root}${DASHBOARD}`) ? 3 : 0; // the three that lift the hold, or leave it
 const item = (id, o = {}) => ({ id, title: `Title ${id}`, status: "ready", phases: 7, base: "main", pr: 7, head: "abc1234", walkthrough: `${id}-w2`, walkApproved: `${id}-w2`, ...o });
 const asks = (items, o = {}) => ({ status: "open", text: "Shall I merge it now?", options: ["Merge it", "Wait"], recommend: "Merge it", items, ...o });
 
@@ -31,9 +32,9 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) for (const auton
     const of = (items, decisions = []) => list(file, { lang, autonomy, items, decisions });
     for (const [status, kind] of [["ready", "kMerge"], ["walk", "kWalk"]]) {
       const held = item("N1", { status, hold: HOLD });
-      // No decision: the item's own ticket is the only one that says what waits, with no button.
+      // No decision: the item's own ticket is the only one that says what waits, with no button that approves.
       const alone = await of([held]);
-      assert.deepEqual([alone.rows, alone.badge("N1"), alone.holds], [[`N1 ${kind} 0`], "you", 1], `${status}: alone`);
+      assert.deepEqual([alone.rows, alone.badge("N1"), alone.holds], [[`N1 ${kind} ${lifts(file)}`], "you", 1], `${status}: alone`);
       // A decision that names it: one ticket, with its buttons. The words of the hold stand on the card, once, and the card still waits for them.
       for (const items of [["N1"], "N1", ["N9", "N1"]]) {
         const asked = await of([held], [asks(items)]);
@@ -42,7 +43,7 @@ for (const file of DASHBOARDS) for (const lang of ["en", "ko"]) for (const auton
       // One about another item, one that names none, and one that is answered or that the hub checks leave the item's ticket.
       for (const d of [asks(["N2"]), asks(undefined), asks(["N1"], { status: "answered", answer: "Wait" }), asks(["N1"], { status: "watching" })]) {
         const other = await of([held, item("N2", { status: "active", pr: undefined })], [d]);
-        assert.deepEqual(other.rows, [...(d.status === "open" ? ["01 kDec 3"] : []), `N1 ${kind} 0`], `${status}: ${d.status} ${d.items}`);
+        assert.deepEqual(other.rows, [...(d.status === "open" ? ["01 kDec 3"] : []), `N1 ${kind} ${lifts(file)}`], `${status}: ${d.status} ${d.items}`);
       }
     }
     // An id that is a number, in the item or in the decision, is the same id.

@@ -345,7 +345,8 @@ function standing(S, src, A, dir) {
   for (const d of objs(S.decisions)) {
     if (d.status === "open" && [].concat(d.options ?? []).some(o => !(typeof o === "string" ? o : Number.isFinite(o)))) out.push(`warn: ${d.id || "decisions"}: one of its options is not a text: the page draws no button for it`);
     if (d.status === "open" && String(d.id).startsWith("CODE-") && !d.unit) out.push(`warn: ${d.id}: it has no unit, so its row has no button: write the number that codereview.cjs start printed`);
-    if (d.status === "open" && d.chat && !["data", "money", "secrets"].includes(d.chat)) out.push(`warn: ${d.id || "decisions"}: chat is ${show(d.chat)}, which names no stop-list step ("data", "money", "secrets"): the page shows no button, and a click does nothing. Remove it, unless the decision asks for one of the three`);
+    if (d.status === "open" && d.chat && !["data", "money", "secrets"].includes(d.chat)) out.push(`warn: ${d.id || "decisions"}: chat is ${show(d.chat)}, which names no stop-list step ("data", "money", "secrets"): the page cannot say which step it is. Write one of the three, or remove it when the decision asks for none`);
+    if (d.status === "open" && ["data", "money", "secrets"].includes(d.chat) && [].concat(d.options ?? []).length !== 2) out.push(`warn: ${d.id || "decisions"}: it asks for a step of the stop list and has not two options: write one that confirms the step and one that refuses it`);
   }
   // The to-dos the page draws from state.js alone (templates/dashboard.html: needs, open decisions, walks, approvals, blocked items). The
   // others come from live.js, a terminal prompt and a hub that does not answer, and the rules keep both out of ask.

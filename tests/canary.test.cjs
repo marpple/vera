@@ -550,8 +550,7 @@ both("the dashboard says each to-do once, in its ticket, and shows the hub's sen
   assert.match(hub("references/merging.md"), /in the message, in `ask`, and in the item's `ext`, which its ticket shows; never "merge\?" alone/);
   const need = o => drawPage(quiet({ needs: [{ text: "Reply anything", ...o }] }), { at, workers: {}, prs: {}, answers: [], walk: { port: 4321, token: "a".repeat(32) } });
   assert.match(await need({}), /Reply anything[^\n]*data-ans=/);
-  assert.match(await need({ chat: true }), /Reply anything/);
-  assert.doesNotMatch(await need({ chat: true }), /data-ans=/);
+  assert.match(await need({ chat: true }), folder === CANARY ? /Reply anything[^\n]*data-ans=/ : /Reply anything(?![^\n]*data-ans=)/); // the Claude app's own row: canary-answer-here.test.cjs
 });
 
 // A held change before its commit had the words on its to-do row and on its card, and a held item in another owner's lane
@@ -686,7 +685,7 @@ both("a card says that commits came after the approval, with the check of the ne
   assert.ok(button(running), "the sync takes the answer while a check runs, so the button stays");
   const failed = await draw({ head: NEW, ci: "fail", pass: 2, fail: 1 });
   assert.deepEqual(card(failed), ["watch Commits after the approval", "bad CI failed: 1"]);
-  assert.match(ticket(failed), /CI failed: 1\. Check in the hub chat before you approve\./);
+  assert.match(ticket(failed), folder === CANARY ? /CI failed: 1\. It cannot be approved now\./ : /CI failed: 1\. Check in the hub chat before you approve\./);
   assert.ok(!button(failed), "the sync refuses the answer for a failed check");
   assert.deepEqual(card(await draw({ head: NEW, ci: "none" })), ["watch Commits after the approval", "watch No CI result yet"], "no check reported on the new head yet");
   assert.deepEqual(card(await draw({ head: OLD, ci: "none" })), [], "no check and no push: nothing");

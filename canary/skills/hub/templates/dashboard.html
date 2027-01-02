@@ -960,6 +960,7 @@ a.sr-t::after { content: ""; position: absolute; inset: 0; } a.sr-t:focus-visibl
    what would go, five rows high and scrolled beyond that, and the press that sends them. */
 .bk { margin-bottom: 9px; border: 1.5px solid var(--line); background: var(--card); font-size: .875rem; line-height: 1.4; }
 .bk:has(.bk-l) { border-color: var(--clay); }
+.bk-not { margin: 0; padding: 0 12px 8px; font-size: .8125rem; color: var(--text-2); }
 .bk-lead, .bk-h, .bk-f { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 14px; padding: 8px 12px; }
 .bk-lead span, .bk-h span { color: var(--text-2); } .bk-lead span { margin-right: auto; } .bk-h b { font-weight: 800; } .bk-f { justify-content: flex-end; } .bk-f span { margin-right: auto; color: var(--text-2); }
 .bk button { flex: none; padding: 6px 14px; border: 1.5px solid var(--text-3); border-radius: var(--r-ctl); background: none; color: var(--text); font: 700 .875rem/1.4 var(--sans); cursor: pointer; transition: background-color var(--t1), border-color var(--t1), color var(--t1); }
@@ -1606,6 +1607,20 @@ function drawTabs(left, small) {
   if (TABS.at && html !== TABS.html) TABS.at.innerHTML = TABS.html = html; // only when it changed: a link under the pointer or the focus stays
 }
 const refsOf = t => (t.refs || [t.links]).filter(Boolean);
+// answer-here: what a ticket says in place of "in the hub chat" while the page can send, and what a step of the stop list is.
+Object.assign(L10N.ko, { step: { data: "데이터를 바꾸는 단계입니다. 실행하면 되돌릴 수 없습니다.", money: "돈을 쓰는 단계입니다. 실행하면 되돌릴 수 없습니다.", secrets: "비밀 값이나 권한을 바꾸는 단계입니다. 실행하면 되돌릴 수 없습니다.", other: "되돌릴 수 없는 단계입니다." },
+  ansLift: "보류 풀기", liftHow: "보류를 풀면 허브가 이 작업을 이어 가고, 승인이 필요한 일은 다시 묻습니다.", needDone: "끝냈으면 '끝냈음'을 누르고 보내 주세요.", prOpen: "PR은 이미 열려 있습니다. ", ansLater: "허브가 필요한 내용을 모두 적으면 승인 버튼이 여기에 나옵니다.",
+  stopHow: f => `${f}. 지금은 병합을 승인할 수 없습니다. 허브에 전할 말은 아래에 적어 주세요.`, goneHow: f => `${f}. 승인할 것이 없습니다. 허브에 전할 말은 아래에 적어 주세요.`,
+  appHow: "Claude 앱에서는 허브 대화에 쓴 메시지로만 이 일을 이어 갈 수 있습니다. 허브 대화를 열고 아무 메시지나 보내 주세요.", appOpen: "허브 대화 열기", bkNot: n => `되돌릴 수 없는 단계 ${n}건은 여기에 들어가지 않습니다. 그 카드에서 직접 답해 주세요.` });
+Object.assign(L10N.en, { step: { data: "This step changes data. Once it runs, it cannot be taken back.", money: "This step spends money. Once it runs, it cannot be taken back.", secrets: "This step changes secrets or permissions. Once it runs, it cannot be taken back.", other: "This step cannot be taken back." },
+  ansLift: "Lift the hold", liftHow: "Once the hold is lifted, the hub goes on with this item and asks again for what needs your approval.", needDone: "Once it is done, press Done and send it.", prOpen: "The PR is open already. ", ansLater: "The button to approve comes here once the hub has written all it needs.",
+  stopHow: f => `${f}. It cannot be approved now. Write below what the hub should know.`, goneHow: f => `${f}. There is nothing left to approve. Write below what the hub should know.`,
+  appHow: "In the Claude app only a message of yours in the hub's chat sets this going. Open the hub's chat and send any message.", appOpen: "Open the hub's chat", bkNot: n => `${n === 1 ? "1 step that cannot be taken back is" : `${n} steps that cannot be taken back are`} not part of this. Answer ${n === 1 ? "it on its own ticket" : "each on its own ticket"}.` });
+L10N.ko.ansNo.hold = "계속 보류"; L10N.en.ansNo.hold = "Keep it on hold";
+// The step a decision asks for (chat: "data", "money", "secrets"), as the sync reads it: an answer carries it, so it never counts for another one.
+const askedStep = d => d && d.chat ? String(d.chat) : null;
+// On the Claude app a worker starts only in a turn the developer began, which a press here is not: such a row (chat: true) is done in the chat.
+const appOnly = n => n.chat === true && S.runtime === "claude-app";
 // A to-do's title without the id its stub already holds: the title itself leads to the item's card.
 const titleOf = t => { const own = t.id ? jump(t.id) + " " : ""; return own && t.text.startsWith(own) ? (own.startsWith("<a ") ? `<a class="to" href="#i-${t.id}">${t.text.slice(own.length)}</a>` : t.text.slice(own.length)) : t.text; };
 // Under the id a walkthrough to-do says "approve" alone, and its line says in a few words what approving does.
@@ -1831,9 +1846,9 @@ function mapMoved(was) {
 const asFile = () => !!S && S.runtime === "claude-app" && globalThis.location?.protocol === "file:";
 L10N.ko.asFile = "파일로 연 페이지여서 여기서는 아무것도 보내지 않습니다. 허브가 알려 준 주소로 열거나 허브 대화에서 말해 주세요."; L10N.en.asFile = "This page was opened as a file, so nothing is sent from here. Open it by the hub's link, or say it in the hub chat.";
 const answerAt = () => { const f = !asFile() && L && L.walk; return f && Array.isArray(L.answers) && Number.isInteger(f.port) && f.port > 0 && f.port < 65536 && /^[0-9a-f]{32}$/.test(String(f.token)) ? f : null; };
-// A decision the page may answer: the hub keeps a stop-list step for the chat (chat).
+// A decision the page may answer, one that asks for a step of the stop list (chat) too.
 // A change that waits for its commit has buttons once the hub wrote its number (unit), which a click carries (sync.cjs, sameChange).
-const clickable = d => !d.chat && !!decRef(d) && (!isCode(d) || !!d.unit);
+const clickable = d => !!decRef(d) && (!isCode(d) || !!d.unit);
 const decRef = d => okId(d.id) ? String(d.id) : typeof d.text === "string" && d.text.length <= 2000 ? d.text : ""; // what an answer calls a decision: its id, or its text without one
 const isCode = d => String(d.id).startsWith("CODE-"); // very-low: a change that waits for its commit
 // As the sync reads them (sync.cjs, optionsOf). The plan and a change that waits for its commit are an approval in any case, so
@@ -1918,13 +1933,15 @@ function bulkHtml() {
     return `<li><label><input type="checkbox" data-bk-row="${n}"${BULK.off[a.key] ? "" : " checked"}${dis}>${a.bulk.id ? `<b>${esc(a.bulk.id)}</b>` : ""}<span>${esc(a.bulk.q)}</span></label><div><span>${esc(o.name || o.label)}</span><i class="tag${k === rec ? "" : " own"}">${k === rec ? T.recTag : T.bkOwn}</i></div></li>`; }).join("")}</ul>`
     + `<div class="bk-f">${busy ? `<span role="status">${T.bkBusy(busy[0], busy[1])}</span>` : ""}<button type="button" class="bk-x" data-bk="cancel"${dis}>${T.bkCancel}</button><button type="button" class="bk-go" data-bk="send"${on.length ? dis : " disabled"}>${T.bkSend(on.length)}</button></div>`;
 }
+// A step of the stop list takes no part: its answer is a press on its own ticket.
+const bulkNot = html => { const n = ACTS.filter(a => a.extra.step).length; return html && n ? `${html}<p class="bk-not">${T.bkNot(n)}</p>` : html; };
 // The band is on the page only while it holds something: a list without one is drawn as it always was.
-const bulkBand = () => { const html = bulkHtml(); return html ? `<div class="bk" id="bk">${html}</div>` : ""; };
+const bulkBand = () => { const html = bulkNot(bulkHtml()); return html ? `<div class="bk" id="bk">${html}</div>` : ""; };
 // The band alone, after a press on a row of a ticket or on the band: a redraw of the page would cut a text being typed.
 function bulkDraw(focus) {
   let e = document.getElementById("bk");
   const l = e && e.querySelector(".bk-l"); if (l && BULK) BULK.top = l.scrollTop;
-  const html = bulkHtml(), list = !e && html && app.querySelector("ol.todo");
+  const html = bulkNot(bulkHtml()), list = !e && html && app.querySelector("ol.todo");
   if (list) { list.insertAdjacentHTML("beforebegin", '<div class="bk" id="bk"></div>'); e = document.getElementById("bk"); }
   if (!e) return;
   if (!html) { e.remove(); return; }
@@ -2491,12 +2508,12 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   };
   // state.js says ready, live.js says the merge cannot go as asked: the row says that, where it would say how to approve.
   // A PR that is merged or closed has nothing left to approve; an old answer says when it was read.
-  const mergeStop = i => {
+  const mergeStop = i => { const why = stopWhy(i); return !why ? "" : (["MERGED", "CLOSED"].includes(prOf(i).state) ? T.mergeGone : T.mergeHold)(why); };
+  const stopWhy = i => {
     const p = prOf(i);
-    const gone = !!p && (p.state === "MERGED" || p.state === "CLOSED");
     const why = !p ? "" : p.state === "MERGED" ? T.ghMerged : p.state === "CLOSED" ? T.ghClosed : p.merge === "DIRTY" ? T.ghConflict : p.ci === "fail" ? T.ciFail(esc(p.fail)) : "";
     const read = why && oldPr(p) ? ago(p.at) : "";
-    return !why ? "" : (gone ? T.mergeGone : T.mergeHold)(read ? T.ciRead(why, read) : why);
+    return read ? T.ciRead(why, read) : why;
   };
   const prGone = i => ["MERGED", "CLOSED"].includes((prOf(i) || {}).state) ? mergeStop(i) : "";
   const ciPill = i => {
@@ -2515,10 +2532,12 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   ACTS = [];
   const answerOf = (kind, ref, { buttons = [], say = "", extra = {}, bulk = null }) => {
     if (!canAnswer && !besideSync()) return null;
+    const step = kind === "decision" && askedStep(openDecisions.find(d => decRef(d) === ref));
+    if (step) { extra = { ...extra, step }; bulk = null; } // by its own press alone
     if (["decision", "merge", "blocked"].includes(kind)) extra = { ...extra, shownHash: shownHash(S, kind, kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref)) };
     // No to-do offers one button alone: beside an approval or "done" stand a way to say not yet and a way to ask, and a field
     // for their own words. Those three are a note on the to-do (kind "note", ref "<kind>:<ref>"), which approves nothing.
-    if (["walk", "merge", "need"].includes(kind) && buttons.length === 1 && !say) {
+    if (["walk", "merge", "need", "hold"].includes(kind) && buttons.length === 1 && !say) {
       const no = T.ansNo[kind], ask = T.ansExplain || T.ansAsk;
       buttons = [{ ...buttons[0], body: { ...buttons[0].body, kind, ref } }, { html: esc(no), label: no, name: no, body: { option: "no" } }, { html: `<span>${chosen("view") === "s" ? T.view.unsure : ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }];
       say = T.ansSayWhy; extra = { ...extra, kind: "note", ref: `${kind}:${ref}` };
@@ -2547,7 +2566,8 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   // Everything only the developer can do, most blocking first. Each row: what it is, where to look, how to answer.
   const todo = [
     ...waiting.map(([id, w]) => ({ id, terminal: w.terminal, kind: T.kWait, text: T.waitText(jump(id), esc(waitLabel(w))), how: promptHow(id, w.terminal) })),
-    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ key: `need:${n.text}`, kind: T.kNeed, text: esc(n.text), how: esc(n.how || T.needHow), act: n.chat ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true })),
+    ...list(S.needs).map(n => typeof n === "string" ? { text: n } : n || {}).filter(n => String(n.text || "").trim()).map(n => ({ key: `need:${n.text}`, kind: T.kNeed, text: esc(n.text), how: esc(n.how || (appOnly(n) ? T.appHow : canAnswer ? T.needDone : T.needHow)), act: appOnly(n) ? null : answer("need", n.text, { buttons: one(T.ansDone) }), keepHow: true,
+      ...(appOnly(n) && { opts: APP_SESSION.test(String(S.hubSession || "")) ? `<a class="opt" href="claude://code/continue?session=${S.hubSession}">${T.appOpen}</a>` : "" }) })),
     ...openDecisions.map(d => ({ key: `decision:${decRef(d)}`, id: d.id, kind: T.kDec, text: `<span class="ask-q">${esc(d.text)}</span>${isCode(d) && d.unit ? ` <span class="pill">${T.unit(esc(d.unit))}</span>` : ""}`,
       opts: heldCode(d) ? "" : optsOf(d).map(o => `<span class="opt chat">${esc(optName(d, o))}${o === String(d.recommend) ? T.recommend : ""}</span>`).join(""),
       how: heldCode(d) ? held(heldCode(d)) : canAnswer && !clickable(d) ? T.decChat : T.decHow, tail: list(d.items).length ? T.decWaits(list(d.items).map(jump).join(", ")) : "",
@@ -2556,12 +2576,26 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
     ...approvals.filter(ownTicket).map(i => ({ key: `merge:${i.id}`, id: i.id, kind: T.kMerge, text: `${jump(i.id)} ${esc(i.title)}`, note: (i.ext ? `<div class="how">${esc(i.ext)}</div>` : "") + (changedAfter(i) ? `<div class="how">${T.mergeChanged}</div>` : "") + (mergeWaits(i) ? `<div class="how">${pushedAfter(i) ? T.mergePushed : T.mergeRunning}</div>` : ""), refs: [prLink(i), walkLink(i)], links: (changedAfter(i) ? `<span class="pill watch">${T.changed}</span>` : "") + (mergeWaits(i) ? ciPill(i) : ""), tone: mergeWaits(i) ? "ask" : "", how: i.hold ? held(i) : mergeStop(i) || T.mergeHow(esc(i.id)), act: !i.hold && !mergeStop(i) && okId(i.id) && i.head ? answer("merge", i.id, { buttons: one(T.ansMerge(i.id), { head: i.head }) }) : null })),
     ...blockedAll.map(i => ({ key: `blocked:${i.id}`, id: i.id, kind: T.kBlocked, text: `${jump(i.id)} ${esc(i.title)}${i.ext ? `: ${esc(i.ext)}` : ""}`, refs: [prLink(i)], how: T.blockedHow, act: okId(i.id) ? answer("blocked", i.id, { say: T.ansSayBlocked }) : null })),
   ];
+  // answer-here: a step says what it is, and a ticket that had no answer gets the one that is there: a hold is lifted, an approval that GitHub
+  // stops takes a note, and one that waits for what the hub has to write says so. Without a live sync each says where to answer, as before.
+  for (const t of todo) {
+    const [, kind, ref] = /^(decision|walk|merge):([^]*)$/.exec(t.key || "") || [], d = kind === "decision" && openDecisions.find(x => decRef(x) === ref), how = x => `<div class="how">${x}</div>`;
+    if (!kind) continue;
+    if (askedStep(d)) t.note = how(Object.hasOwn(T.step, d.chat) ? T.step[d.chat] : T.step.other);
+    const i = d ? heldCode(d) : S.lanes.flatMap(l => l.items).find(x => x.id === ref);
+    if (t.act || !canAnswer && !besideSync() || t.kind === T.walkAsked) continue;
+    if (i && i.hold && okId(i.id)) { t.key = `hold:${i.id}`; if (t.act = answer("hold", i.id, { extra: { hold: String(i.hold) }, buttons: one(T.ansLift) })) t.note = how(`${held(i, T.heldIs)} ${T.liftHow}`); continue; }
+    const stop = !d && (kind === "walk" ? prGone(i) : mergeStop(i)) && (kind === "walk" || prGone(i) ? T.goneHow : T.stopHow)(stopWhy(i)), later = (kind === "walk" && i.pr ? T.prOpen : "") + T.ansLater;
+    const extra = { kind: "note", ref: t.key, ...(kind === "walk" && { round: i.walkthrough, diff: i.reviewedDiff }) }, ask = T.ansExplain || T.ansAsk;
+    t.act = stop && (kind === "walk" || i.head) ? answer(kind, ref, { extra, say: T.ansSayWhy, buttons: [{ html: `<span>${ask}</span>`, unsure: true, label: ask, name: ask, body: { explain: true } }] }) : null;
+    if (t.act && t.act.more) t.note = (t.note || "") + how(stop); else if (!t.act && canAnswer) t.how = stop || later;
+  }
   const tops = new Map([...app.querySelectorAll(".kept-t")].map(e => [e.textContent, e.scrollTop]));
   // A reason stands on the to-do it was given for. Where that one changes in its place, two go along: one nobody has seen yet, and the one that says that it changed. None stands on a to-do that comes back as another one.
   // Its words are for the row it leaves later, also when the reason is over.
   const asksNow = key => {
     const [, kind, ref] = key.match(/^(\w+):([^]*)$/), x = kind === "decision" ? openDecisions.find(d => decRef(d) === ref) : S.lanes.flatMap(l => l.items).find(i => i.id === ref);
-    return !x ? "" : kind === "walk" ? `${x.walkthrough} ${x.reviewedDiff}` : `${x.unit} ${shownHash(S, kind, x)}`;
+    return !x ? "" : kind === "hold" ? String(x.hold) : kind === "walk" ? `${x.walkthrough} ${x.reviewedDiff}` : `${x.unit} ${shownHash(S, kind, x)}`;
   };
   for (const { key, id, kind, ...x } of todo.filter(x => x.key)) {
     const f = FAIL[key], is = asksNow(key);
@@ -2864,6 +2898,7 @@ function render(quiet, still = false) { // still: nothing slides to its new plac
   const warns = [stateBroken && !gone && !S.closed && { id: "FILE", tone: "bad", kind: T.warn.state, text: T.warn.broken, how: T.warn.brokenHow },
     stale && { id: "SYNC", tone: "bad", kind: T.warn.sync, ...(ended ? { text: `${ended[0]} · ${ago(L.ended.at)}`, how: ended[1] + (stillOpen.length ? T.warn.open(stillOpen.map(jump).join(", ")) : "") }
       : { text: gone ? T.warn.gone : T.warn.stopped(ago(L.at)), how: gone ? T.warn.goneHow : T.warn.stoppedHow }) }].filter(Boolean);
+  if ((stalled || prompted) && ask && !todo.length && canAnswer) todo.push({ kind: T.kNeed, text: esc(ask), how: "" }); // answer-here: it has no answer of its own, and its words say what to do
   if ((stalled || prompted || warns.length) && ask && !todo.length) todo.push({ kind: T.kNeed, text: esc(ask), how: T.needHow });
   const endBy = (kind, takes) => !stale && list(L?.answers).some(a => a && a.kind === kind) ? "sent" : stale || !answerAt() || !takes ? "chat" : "page", [endHead, endHow] = hand ? T.close.hand[hand] : [T.close.next];
   if (waitsEnd || hand) todoN = todo.unshift({ id: "", no: two(todo.filter(t => !t.id).length + 1), tone: "end", kind: T.close.tabs[2], waitKind: endHead, text: hand ? endHead : T.close.text(endN), opts: L?.pages?.closing === false ? "" : `<a class="opt end-go" href="closing.html">${T.close.open}</a>`, how: fell ? `${esc(S.closing.why)} ${T.close.word[endBy("handover", L?.failed)]}` : endHow || T.close.how[endBy("close", L?.asked)] }); // asked: the sync takes the answers of that page. One that is out is with the hub, also where this page could send none
